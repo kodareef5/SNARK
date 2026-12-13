@@ -1,4 +1,4 @@
-// Sir. EE looks for danger once a second and reacts to a hit as soon as it lands. Food and water are the mind's (mind/).
+// The hunt, and the greeting for a player who comes back. Food, water and danger are the mind's (mind/).
 
 import { TICK_RATE } from "../../shared/coords.ts";
 import { fitBytes } from "../../shared/net/codec.ts";
@@ -18,9 +18,9 @@ import type { ServerWorld } from "../world.ts";
 import { ALARM_TICKS, EE, EE_SENT, EE_TOLD, type Ee, type EeCare, type EeState } from "./ee.ts";
 import { safeHands } from "./foraging.ts";
 import type { JobEnd, Jobs, JobsContext } from "./jobs.ts";
-import { SAY_BLOCKED, SAY_HURT, SAY_JOB_YOURS, SAY_WELCOME, SAY_WELCOME_OVER, inHisWords, tally } from "./lines.ts";
+import { SAY_BLOCKED, SAY_JOB_YOURS, SAY_WELCOME, SAY_WELCOME_OVER, inHisWords, tally } from "./lines.ts";
 import { ago } from "./orders.ts";
-import { Watch, barrier, carrier, covered, hidingPlace, type Spot } from "./senses.ts";
+import { carrier, type Spot } from "./senses.ts";
 import { permission } from "./settings.ts";
 import { takeTool, wildBudget, wildlife, wildSlot, wildSource, wildTool, type WildSource } from "./wildlife.ts";
 
@@ -29,37 +29,11 @@ export { safeFood } from "./senses.ts";
 const CHASE_LIMIT = 96;
 const SUPPLY_RANGE = CHASE_LIMIT - 8;
 const RETRY_TICKS = 20 * TICK_RATE;
-export const CLEAR_TICKS = 30 * TICK_RATE;
-const REPLAN_TICKS = 60 * TICK_RATE;
-/** After a hit he needs room to escape. He ignores beds beyond a short run. */
-export const REFUGE_NEAR = 15, BED_FAR = 300, AWAY = 60;
 /** A minute without input counts as away. */
 export const AWAY_TICKS = 60 * TICK_RATE;
 /** The camera returns to the player on its own after a lead ends. */
 const GRACE_TICKS = 2 * TICK_RATE;
 const LOOK_TICKS = TICK_RATE;
-/** Metres from the map's edge he runs to at the nearest. */
-const EDGE = 4;
-const TAU = Math.PI * 2;
-
-interface Refuge extends Spot {
-  y: number;
-  home: boolean;
-  via?: Spot;
-  entry?: Spot & { y: number };
-}
-
-interface Escape {
-  kind: "escape";
-  from: Spot;
-  to: Refuge;
-  sent: number;
-  clear: number;
-  failures: number;
-  guarding: boolean;
-  chased?: number;
-  descending?: boolean;
-}
 
 interface Hunt {
   kind: "hunt";
@@ -82,9 +56,8 @@ interface Ward {
   readonly st: EeState;
   /** The tick of his next look at it. */
   wake: number;
-  task: Escape | Hunt | null;
+  task: Hunt | null;
   huntAt?: number;
-  readonly watch: Watch;
   job: boolean;
   /** Its player has been away AWAY_TICKS. */
   away: boolean;
@@ -121,25 +94,17 @@ export class Care implements EeCare {
   private readonly ctx: CareContext;
   private readonly list: Ward[] = [];
   private readonly byClient = new Map<Client, Ward>();
-  private readonly called = new WeakMap<Client, number>();
-  private readonly watches = new WeakMap<Client, Watch>();
   /** A player who was away may miss the reason the job stopped. */
   private readonly waiting: { c: Client; st: EeState; since: number; job: boolean }[] = [];
 
   constructor(ctx: CareContext) {
     this.ctx = ctx;
-    ctx.harm.on((victim, points, by, x, z) => {
-      if (points <= 0 || !this.list.length) return;
-      const { world } = this.ctx;
+    ctx.harm.on((victim, points, by) => {
+      if (points <= 0) return;
+      // Another's blow on his prey ends that hunt.
       for (let i = this.list.length - 1; i >= 0; i--) {
         const w = this.list[i]!;
-        if (w.c.closed || w.c.ent < 0) continue;
-        if (w.task?.kind === "hunt" && w.task.source.animal === victim && by !== w.rec) {
-          this.missed(w, w.task);
-          continue;
-        }
-        if (w.rec.pid !== victim.pid && world.ents.pid[carrier(world, w.c)] !== victim.pid) continue;
-        this.flee(w, x !== undefined && z !== undefined ? { x, z } : this.at(w), true);
+        if (!w.c.closed && w.c.ent >= 0 && w.task?.source.animal === victim && by !== w.rec) this.missed(w, w.task);
       }
     });
   }
@@ -169,25 +134,7 @@ export class Care implements EeCare {
   }
 
   unsafeLeg(c: Client, ax: number, az: number, tx: number, tz: number, escaping: boolean): boolean {
-    return c.ent < 0 || !!this.watches.get(c)?.unsafe(ax, az, tx, tz, this.ctx.world.tick, escaping);
-  }
-
-  /** A job found no safe alternative. Keep the lead and recheck after the threat moves. */
-  guard(c: Client): void {
-    const w = this.byClient.get(c);
-    if (!w || w.task?.kind === "escape" || c.ent < 0) return;
-    const { world, ee } = this.ctx, tick = world.tick;
-    const here = this.at(w), from = w.watch.last ?? here;
-    if (w.task) this.ctx.led.halt(c);
-    else this.suspend(w);
-    const refuge = this.travelling(c) ? null : this.homeward(w, from);
-    const near = refuge && Math.hypot(here.x - refuge.x, here.z - refuge.z) <= 2;
-    const to = refuge && (near || !this.unsafe(c, refuge.x, refuge.z)) ? refuge : { ...here, y: NaN, home: false };
-    const t: Escape = { kind: "escape", from, to, sent: tick, clear: -1, failures: 0, guarding: true };
-    w.task = t;
-    ee.doing(c, "Keeping watch for danger");
-    if (Math.hypot(here.x - to.x, here.z - to.z) > 2) this.run(w, t);
-    else t.clear = tick;
+    return c.ent < 0 || !!this.ctx.ee.work?.mind.danger.unsafe(c, ax, az, tx, tz, escaping);
   }
 
   began(c: Client): void {
@@ -195,13 +142,10 @@ export class Care implements EeCare {
     if (!rec) return;
     let w = this.byClient.get(c);
     if (!w) {
-      const watch = this.watches.get(c) ?? new Watch();
-      this.watches.set(c, watch);
-      w = { c, rec, st: rec.own(EE), wake: this.ctx.world.tick + 1, task: null, watch, job: false, away: false, door: false };
+      w = { c, rec, st: rec.own(EE), wake: this.ctx.world.tick + 1, task: null, job: false, away: false, door: false };
       this.list.push(w);
       this.byClient.set(c, w);
     }
-    // A new order overrides the retreat.
     this.drop(w);
     w.job = false;
     const i = this.waiting.findIndex((t) => t.c === c);
@@ -212,7 +156,7 @@ export class Care implements EeCare {
     const list = this.list;
     for (let i = list.length - 1; i >= 0; i--) {
       const w = list[i]!;
-      if (w.task?.kind === "hunt") {
+      if (w.task) {
         if (!w.st.active || !permission(w.st, "hunt") || !permission(w.st, "inventory")) {
           this.resume(w);
           continue;
@@ -233,28 +177,7 @@ export class Care implements EeCare {
     const w = this.byClient.get(c), t = w?.task;
     if (!w || !t) return false;
     const tick = this.ctx.world.tick;
-    if (t.kind === "escape") {
-      if (t.descending) {
-        this.resume(w);
-      } else if (arrived && t.to.via) {
-        delete t.to.via;
-        this.dash(w, t);
-      } else if (arrived && t.chased !== undefined && tick - t.chased < TICK_RATE &&
-          !covered(this.ctx.world, t.from, this.at(w), this.ctx.world.ents.y[c.ent]!, -1)) {
-        this.run(w, t);
-      } else if (arrived) {
-        t.clear = tick;
-        this.shelter(w, t, tick);
-      } else if (++t.failures <= 2) {
-        this.run(w, t);
-      } else {
-        this.ctx.led.halt(c);
-        t.clear = t.sent = tick;
-        t.guarding = true;
-        this.help(c, why);
-        this.ctx.ee.doing(c, "Escape blocked, keeping watch");
-      }
-    } else if (t.kind === "hunt") {
+    {
       t.moving = false;
       if (arrived) w.wake = tick + 1;
       else this.missed(w, t);
@@ -267,7 +190,7 @@ export class Care implements EeCare {
     if (!w) return null;
     this.list.splice(this.list.indexOf(w), 1);
     this.byClient.delete(c);
-    if (w.task?.kind === "hunt") this.ctx.led.halt(c);
+    if (w.task) this.ctx.led.halt(c);
     const own = why === LED_TOOK || why === EE_TOLD || why === EE_SENT;
     const job = !!(w.st.job || w.job);
     if (!own && !c.closed && w.away && (job || w.task)) this.waiting.push({ c, st: w.st, since: this.ctx.world.tick, job });
@@ -298,17 +221,7 @@ export class Care implements EeCare {
     if (w.away && !quiet && st.job) ee.speak(c, SAY_WELCOME, "", tally(st.trips, st.stored));
     w.away = quiet;
     if (c.ent < 0 || c.closed || c.led === null) return;
-    const threat = w.watch.scan(this.ctx, c);
-    if (w.watch.last) w.wake = Math.min(w.wake, tick + Math.ceil(LOOK_TICKS / 2));
-    if (threat || w.task?.kind === "escape" && w.task.clear < 0) {
-      if (threat) this.flee(w, threat, false);
-      return;
-    }
-    if (!led.has(c)) return;
-    const t = w.task;
-    if (t?.kind === "escape") {
-      if (this.travelling(c) || t.clear >= 0) this.shelter(w, t, tick);
-    } else if (t?.kind === "hunt" && !this.travelling(c)) this.follow(w, t);
+    if (w.task && led.has(c) && !this.travelling(c)) this.follow(w, w.task);
   }
 
   private travelling(c: Client): boolean {
@@ -332,7 +245,7 @@ export class Care implements EeCare {
     const budget = wildBudget(this.ctx, w.rec);
     if (!(budget.available > 0 && budget.harvest > 0 && budget.live > 0)) return;
     const p = wildlife(this.ctx, c, item, origin, SUPPLY_RANGE, (x, z) => this.unsafe(c, x, z), undefined, budget);
-    if (p && !w.watch.scan(this.ctx, c) && !this.unsafe(c, p.x, p.z)) return p;
+    if (p && !this.ctx.ee.work?.mind.danger.scan(c) && !this.unsafe(c, p.x, p.z)) return p;
   }
 
   private hunt(w: Ward, item: number): boolean {
@@ -417,16 +330,9 @@ export class Care implements EeCare {
     led.press(c, BTN_PRIMARY, w.wake - world.tick, -p.pid);
   }
 
-  private help(c: Client, why: string): void {
-    const tick = this.ctx.world.tick;
-    if (tick < (this.called.get(c) ?? 0)) return;
-    this.called.set(c, tick + CLEAR_TICKS);
-    this.ctx.distress(c, why);
-  }
-
-  /** Ends his task. A hunt lets go of the body first. */
+  /** Ends his hunt, letting go of the body first. */
   private drop(w: Ward): void {
-    if (w.task?.kind === "hunt") this.ctx.led.halt(w.c);
+    if (w.task) this.ctx.led.halt(w.c);
     w.task = null;
   }
 
@@ -446,138 +352,6 @@ export class Care implements EeCare {
       if (this.ctx.ee.work?.blocked(w.c, why)) return;
     }
     this.ctx.led.release(w.c, why);
-  }
-
-  /** One alarm per incident. A pursuer can change the route or restart the whole wait. */
-  private flee(w: Ward, from: Spot, hit: boolean): void {
-    const { ee, world } = this.ctx, c = w.c, tick = world.tick;
-    if (hit) w.watch.hit(from, tick);
-    if (w.task?.kind === "escape") {
-      const t = w.task;
-      if (!hit) t.chased = tick;
-      if (t.failures > 2 && tick - t.sent < 2 * TICK_RATE) return;
-      t.from = from;
-      const { x, z } = this.at(w), next = t.to.via ?? t.to;
-      if (t.descending || t.clear >= 0 || (tick - t.sent >= 2 * TICK_RATE &&
-          (!this.away(w, from, next) || w.watch.unsafe(x, z, next.x, next.z, tick, true)))) {
-        t.failures = 0;
-        this.run(w, t);
-      }
-      return;
-    }
-    if (w.task) this.ctx.led.halt(c);
-    else this.suspend(w);
-    const t: Escape = {
-      kind: "escape", from, to: this.refuge(w, from, 0), sent: tick,
-      clear: -1, failures: 0, guarding: false,
-    };
-    if (!hit) t.chased = tick;
-    w.task = t;
-    this.help(c, hit ? "under attack" : "danger nearby");
-    ee.alarm(c, hit ? `Taking you ${t.to.home ? "home" : "clear"}: you were attacked` : "Danger nearby, retreating");
-    if (hit) ee.speak(c, SAY_HURT, t.to.home ? "home" : "clear of it");
-    this.run(w, t);
-  }
-
-  private run(w: Ward, t: Escape): void {
-    const { world, ee } = this.ctx;
-    if (t.descending || t.clear >= 0 || t.sent !== world.tick || t.failures) {
-      t.descending = false;
-      t.to = this.refuge(w, t.from, t.failures);
-      ee.doing(w.c, "Finding another escape route");
-    }
-    t.clear = -1;
-    this.dash(w, t);
-  }
-
-  private dash(w: Ward, t: Escape): void {
-    t.sent = this.ctx.world.tick;
-    const next = t.to.via ?? t.to;
-    const why = this.ctx.led.go(w.c, next.x, t.to.via ? NaN : t.to.y, next.z, { run: true, reach: 1, fly: !t.to.entry, urgent: true });
-    if (why) this.tripped(w.c, false, why);
-  }
-
-  private shelter(w: Ward, t: Escape, tick: number): void {
-    const left = CLEAR_TICKS - (tick - t.clear);
-    if (left > 0) return this.ctx.ee.doing(w.c, `Sheltering for ${Math.ceil(left / TICK_RATE)}s`);
-    if (t.guarding && w.watch.last && tick - t.clear < REPLAN_TICKS) {
-      this.ctx.ee.doing(w.c, "Keeping watch for danger");
-      return;
-    }
-    const entry = t.to.entry;
-    if (entry) {
-      if (this.unsafe(w.c, entry.x, entry.z)) return this.ctx.ee.doing(w.c, "Watching the stairs");
-      t.descending = true;
-      t.clear = -1;
-      this.ctx.ee.doing(w.c, "Heading back downstairs");
-      if (!this.ctx.led.go(w.c, entry.x, entry.y, entry.z, { fly: false, reach: 1 })) return;
-    }
-    this.resume(w);
-  }
-
-  /** Avoid routes back through the threat, even if home lies on that side. */
-  private away(w: Ward, from: Spot, to: Spot): boolean {
-    const { x, z } = this.at(w), dx = x - from.x, dz = z - from.z;
-    return (to.x - x) * dx + (to.z - z) * dz >= -0.45 * Math.hypot(dx, dz) * Math.hypot(to.x - x, to.z - z);
-  }
-
-  private homeward(w: Ward, from: Spot): Refuge | null {
-    const { world } = this.ctx, { x, z } = this.at(w);
-    const safe = (p: Spot, y: number, ref: number): boolean => {
-      if (!this.away(w, from, p)) return false;
-      if (covered(world, from, p, y, ref)) return true;
-      return Math.hypot(from.x - p.x, from.z - p.z) >= REFUGE_NEAR && !w.watch.unsafe(p.x, p.z, p.x, p.z, world.tick);
-    };
-    if (w.st.anchored) {
-      const p = { x: w.st.homeX, z: w.st.homeZ }, y = world.hf.heightAt(p.x, p.z);
-      if (Math.hypot(p.x - x, p.z - z) <= BED_FAR && safe(p, y, -1)) return { ...p, y, home: true };
-    }
-    for (const box of this.ctx.jobs.stores.list(w.c)) {
-      if (Math.hypot(box.x - x, box.z - z) > BED_FAR) continue;
-      const y = box.y - world.reg.halfY[box.kind]!;
-      if (safe(box, y, box.at)) return { x: box.x, y, z: box.z, home: true };
-    }
-    let bed: Place | null = null, least = BED_FAR;
-    for (const p of this.ctx.beds(w.rec)) {
-      const d = Math.hypot(p.x - x, p.z - z);
-      if (d <= least && safe(p, p.y, p.ref)) (bed = p), (least = d);
-    }
-    return bed ? { x: bed.x, y: bed.y, z: bed.z, home: true } : null;
-  }
-
-  private refuge(w: Ward, from: Spot, failures: number): Refuge {
-    const { world } = this.ctx, { hf, ents } = world, { x, z } = this.at(w);
-    const yaw = Math.hypot(x - from.x, z - from.z) < 0.1 ? ents.yaw[w.c.ent]! * TAU / 65536 : Math.atan2(x - from.x, z - from.z);
-    const safe = (p: Spot) => !w.watch.unsafe(x, z, p.x, p.z, world.tick, true);
-    if (!failures && !this.travelling(w.c)) {
-      const home = this.homeward(w, from);
-      const usable = home && Math.hypot(home.x - x, home.z - z) > 2 && safe(home);
-      if (usable && covered(world, from, home, home.y, -1)) return home;
-      for (const landing of this.ctx.led.stairs(w.c, 24)) {
-        if (this.away(w, from, landing) && safe(landing.entry) && safe(landing)) return { ...landing, home: false };
-      }
-      if (usable) return home;
-      const hidden = hidingPlace(world, w.watch, { x, z }, from, yaw);
-      if (hidden) return { ...hidden, y: NaN, home: false };
-    }
-    const within = (v: number, most: number): number => Math.max(EDGE, Math.min(most - EDGE, v));
-    const turns = [0, 1, -1, 2, -2];
-    let best: Refuge | null = null, longest = -1;
-    for (let i = failures; i < turns.length; i++) {
-      const a = yaw + turns[i]! * TAU / 8;
-      const tx = within(x + Math.sin(a) * AWAY, hf.sizeX), tz = within(z + Math.cos(a) * AWAY, hf.sizeZ);
-      const out = { x: tx, y: NaN, z: tz, home: false }, ground = hf.heightAt(tx, tz);
-      const dry = ground >= hf.waterTop(tx, ground, tz), clear = safe(out);
-      const room = Math.min(Math.hypot(x - tx, z - tz), barrier(world, { x, z }, out));
-      if (clear && dry && room >= REFUGE_NEAR) return out;
-      // In a tight spot prefer a way without another hunter, then dry ground, then room to run.
-      const score = room + (clear ? 2 * AWAY : 0) + (dry ? AWAY : 0);
-      if (score > longest) {
-        best = out;
-        longest = score;
-      }
-    }
-    return best!;
   }
 
   /** A stopped job gets one report when its player returns. */

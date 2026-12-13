@@ -694,11 +694,15 @@ export class Jobs implements EeJobs {
     const { ee, world } = this.ctx;
     if (!ee.care) return this.stop(job, SAY_BLOCKED, "the route is unsafe");
     // A direct order is attached to the queue just after begin returns.
-    if (job.st.jobAt === world.tick) {
-      this.unclaim(job);
-      job.step = JOB_WATCH;
-      job.wake = world.tick + 1;
-    } else ee.care.guard(job.c);
+    if (job.st.active && job.st.jobAt !== world.tick) return this.stop(job, SAY_BLOCKED, "the route is unsafe");
+    // A watching job looks again: setting out comes back here while the way is still unsafe.
+    if (job.step === JOB_WATCH && job.st.jobAt !== world.tick) {
+      job.step = JOB_OUT;
+      return this.out(job);
+    }
+    this.unclaim(job);
+    job.step = JOB_WATCH;
+    job.wake = world.tick + (job.st.jobAt === world.tick ? 1 : 2 * TICK_RATE);
   }
 
   /** A dangerous site can still have a safe stand within the search area. */

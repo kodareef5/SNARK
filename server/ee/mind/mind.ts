@@ -6,21 +6,25 @@ import { MODE_SWIM } from "../../../shared/sim/character.ts";
 import { V_FOOD } from "../../../shared/sim/vitals.ts";
 import type { Client } from "../../game.ts";
 import type { Led } from "../../led.ts";
-import type { Records } from "../../records.ts";
+import type { EntityRecord, Records } from "../../records.ts";
+import type { Signal } from "../../signal.ts";
 import type { Ee, EeState } from "../ee.ts";
 import type { Jobs } from "../jobs.ts";
 import { carrier, safeFood } from "../senses.ts";
 import { STORAGE_NEAR } from "../storage.ts";
 import type { Assignment } from "../work.ts";
+import { Danger, type DangerContext } from "./danger.ts";
 import { carried, meals, read, vessels, type Facts } from "./facts.ts";
-import { Land } from "./land.ts";
+import { Land, type Spot } from "./land.ts";
 import { CRITICAL, DRINK_TO, EAT_TO, sideActs, type SideContext } from "./side.ts";
 
-export interface MindContext extends SideContext {
+export interface MindContext extends SideContext, DangerContext {
   readonly records: Records;
   readonly led: Led;
   readonly ee: Ee;
   readonly jobs: Jobs;
+  /** A blow harmed a body (Combat.onHarm): who dealt it, and where it came from on the flat. */
+  readonly harm: Signal<[victim: EntityRecord, points: number, by?: EntityRecord | null, x?: number, z?: number]>;
 }
 
 /** He sets out for water or food below these shares, with none of it carried. */
@@ -34,10 +38,15 @@ const BAR_SECONDS = 300;
 const BERRIES = 40;
 
 /** The acts the mind adds on its own, by their key. */
-const OWN = new Set(["drink", "pantry", "forage"]);
+const OWN = new Set(["flee", "drink", "pantry", "forage"]);
 
 interface Head {
   wake: number;
+  /** Where the threat was when last seen or felt, the tick of that, and the headings tried in this escape. */
+  threat?: Spot;
+  threatAt: number;
+  look: number;
+  turn: number;
   /** Targets that failed him, and the tick each may be tried again. */
   bars: Map<string, number>;
 }
@@ -46,17 +55,29 @@ const cell = (x: number, z: number): string => `${Math.round(x / 16)},${Math.rou
 
 export class Mind {
   readonly land: Land;
+  readonly danger: Danger;
   private readonly ctx: MindContext;
   private readonly heads = new WeakMap<Client, Head>();
+  private readonly tended = new Map<number, Client>();
 
   constructor(ctx: MindContext) {
     this.ctx = ctx;
     this.land = new Land(ctx.world);
+    this.danger = new Danger(ctx);
+    ctx.harm.on((victim, points, _by, x, z) => {
+      const c = this.tended.get(victim.pid);
+      if (!c || points <= 0 || c.closed || c.ent < 0 || c.pid !== victim.pid) return;
+      const { ents } = ctx.world, h = this.head(c);
+      h.threat = x !== undefined && z !== undefined ? { x, z } : { x: ents.x[c.ent]!, z: ents.z[c.ent]! };
+      h.threatAt = ctx.world.tick;
+      h.wake = 0;
+      this.danger.hit(c, h.threat);
+    });
   }
 
   private head(c: Client): Head {
     let h = this.heads.get(c);
-    if (!h) this.heads.set(c, h = { wake: 0, bars: new Map() });
+    if (!h) this.heads.set(c, h = { wake: 0, threatAt: -Infinity, look: 0, turn: 0, bars: new Map() });
     return h;
   }
 
@@ -79,13 +100,34 @@ export class Mind {
     if (tick < h.wake) return;
     h.wake = tick + TURN;
     const { records, world, led, ee } = this.ctx, me = records.byPid.get(c.pid);
-    if (!me || me.dead || c.ent < 0 || c.closed || !led.has(c)) return;
+    if (!me || me.dead || c.ent < 0 || c.closed || !led.has(c)) {
+      if (c.closed) this.tended.delete(c.pid);
+      return;
+    }
+    this.tended.set(c.pid, c);
     const f = read(world, c, st, me);
     sideActs(this.ctx, f);
-    if (ee.care?.busy(c) || this.owns(st.queue[0])) return;
+    if (tick >= h.look) {
+      h.look = tick + 2 * TURN;
+      const seen = this.danger.scan(c);
+      if (seen) (h.threat = seen), (h.threatAt = tick);
+    }
     // In the saddle, in the air or in deep water the body is not his to turn.
     if (led.riding(c) || led.flying(c) || carrier(world, c) >= 0 || !f.grounded && world.ents.mode[c.ent] !== MODE_SWIM) return;
+    const top = st.queue[0];
+    if (h.threat && tick - h.threatAt <= TICK_RATE) {
+      // Run again only when the way he is on now leads back through it.
+      if (top?.auto !== "flee" || this.danger.unsafe(c, f.x, f.z, top.x, top.z, true)) return this.flee(f, h);
+      return;
+    }
+    if (ee.care?.busy(c) || this.owns(top)) return;
     return this.thirst(f, h) ?? this.hunger(f, h);
+  }
+
+  private flee(f: Facts, h: Head): Assignment {
+    const to = this.danger.refuge(f.c, f.st, h.threat!, h.turn++);
+    this.ctx.ee.alarm(f.c, "Danger close. Getting clear");
+    return { auto: "flee", mode: "trip", x: to.x, z: to.z, ...(Number.isFinite(to.y) && { y: to.y }), reach: 1.5, fly: true, label: "Getting clear of danger" };
   }
 
   private thirst(f: Facts, h: Head): Assignment | undefined {
@@ -125,6 +167,22 @@ export class Mind {
     const { records, world } = this.ctx, me = records.byPid.get(c.pid);
     if (!me || c.ent < 0) return "You need a living survivor";
     const f = read(world, c, st, me);
+    if (a.auto === "flee") {
+      const h = this.head(c);
+      // Out of its sight and reach the escape is over: he goes back to work at once, somewhere it is not.
+      if (world.tick - h.threatAt > TICK_RATE) {
+        h.turn = 0;
+        return "done";
+      }
+      if (Math.hypot(a.x - f.x, a.z - f.z) <= (a.reach ?? 1) + 1) {
+        const to = this.danger.refuge(c, st, h.threat!, h.turn++);
+        a.x = to.x;
+        a.z = to.z;
+        if (Number.isFinite(to.y)) a.y = to.y;
+        else delete a.y;
+      }
+      return "go";
+    }
     if (a.auto !== "drink") return "go";
     if (f.water >= DRINK_TO) return "done";
     if (f.depth > 0) return "stay";

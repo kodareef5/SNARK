@@ -17,7 +17,7 @@ import { Recovery } from "./recovery.ts";
 import { Outings, type Outing } from "./outings.ts";
 import { Expeditions, type ExpeditionContext } from "./expeditions.ts";
 import type { ProvisionsContext } from "./provisions.ts";
-import { Mind } from "./mind/mind.ts";
+import { Mind, type MindContext } from "./mind/mind.ts";
 import type { Progression } from "../progression.ts";
 import { EE, EE_SENT, EE_TOLD, type EeState } from "./ee.ts";
 import { BAG_FULL, JOB_KINDS, type GatherOptions, type JobKind, type Jobs, type JobsContext, type Relay } from "./jobs.ts";
@@ -33,6 +33,9 @@ interface Context extends ExpeditionContext, ProvisionsContext, Pick<JobsContext
   progression: Progression;
   /** One drink from the water he stands in. */
   drink(c: Client): boolean;
+  behavior: MindContext["behavior"];
+  harm: MindContext["harm"];
+  pvp(): boolean;
   advice?: Advice;
   say?: (line: string) => void;
 }
@@ -453,6 +456,8 @@ export class Work {
     this.leave(c, st);
     this.ctx.jobs.drop(c, a.label);
     this.ctx.led.halt(c);
+    // A new escape takes the place of the one he was on.
+    if (st.queue[0]?.auto === a.auto && this.mind.owns(a)) st.queue.shift();
     st.queue.unshift(a);
     this.run(c, st, "ready");
     if (st.active) this.activity.begin(c, a.auto ?? "other");
@@ -622,6 +627,10 @@ export class Work {
     }
     if (!arrived) {
       if (r.phase !== "walk" && r.phase !== "trip") return false;
+      if (this.mind.owns(r.st.queue[0])) {
+        this.fail(c, r, why);
+        return true;
+      }
       if (r.phase === "walk" && r.search?.target) {
         delete r.search.target;
         r.phase = "ready";
@@ -907,6 +916,14 @@ export class Work {
     }
   }
 
+  /** The way is unsafe. The autopilot takes other work; a player's own order waits and looks again. */
+  private unsafe(c: Client, r: Run): string {
+    if (r.st.active) return "Destination unsafe";
+    r.wake = this.ctx.world.tick + 2 * TICK_RATE;
+    this.ctx.ee.doing(c, "Waiting for the way to clear");
+    return "";
+  }
+
   private plot(st: EeState, a: Assignment, tier: HomeSite["tier"]): HomeSite {
     if (st.site && st.site.tier === tier && (a.mode !== "settle" || a.started)) return st.site;
     const anchor = (st.home || st.anchored) && a.mode !== "settle";
@@ -1136,10 +1153,7 @@ export class Work {
       if (watch.scans < 5 && jobs.depleted(c, watch.kind, a.x, a.z)) {
         const box = jobs.home(c, r.st), { ents, reg } = world;
         if (typeof box !== "string" && watch.scans === 0 && Math.hypot(box.x - ents.x[c.ent]!, box.z - ents.z[c.ent]!) > 2.5) {
-          if (!ee.safeTrip(c, box.x, box.z)) {
-            ee.care?.guard(c);
-            return "";
-          }
+          if (!ee.safeTrip(c, box.x, box.z)) return this.unsafe(c, r);
           ee.doing(c, "Going home until supplies regrow");
           r.phase = "walk";
           return led.go(c, box.x, box.y - reg.halfY[box.kind]!, box.z, { reach: 1.6, run: true, fly: true });
@@ -1205,14 +1219,11 @@ export class Work {
       if (turn !== "go") return turn;
     }
     if (a.mode === "trip") {
-      if (!ee.safeTrip(c, a.x, a.z, a.fly)) {
-        if (a.auto) return "Destination unsafe";
-        ee.care?.guard(c);
-        return "";
-      }
+      const flight = a.auto === "flee";
+      if (!flight && !ee.safeTrip(c, a.x, a.z, a.fly)) return this.unsafe(c, r);
       r.phase = "trip";
-      ee.doing(c, "To " + a.label);
-      return led.go(c, a.x, a.y ?? NaN, a.z, { reach: a.reach, run: true, fly: a.fly });
+      ee.doing(c, flight ? a.label : "To " + a.label);
+      return led.go(c, a.x, a.y ?? NaN, a.z, { reach: a.reach, run: true, fly: a.fly, urgent: flight });
     }
     if (a.mode === "gather" || a.mode === "clear" || a.mode === "pack") {
       const left = a.amount && a.amount - (a.done ?? 0);
@@ -1522,10 +1533,7 @@ export class Work {
     }
     if (step.kind === "done") this.complete(c, r, step.words);
     if (step.kind === "go") {
-      if (!ee.safeTrip(c, step.x, step.z)) {
-        ee.care?.guard(c);
-        return "";
-      }
+      if (!ee.safeTrip(c, step.x, step.z)) return this.unsafe(c, r);
       r.phase = "walk";
       return led.go(c, step.x, step.y, step.z, { reach: step.reach, run: true, fly: true });
     }

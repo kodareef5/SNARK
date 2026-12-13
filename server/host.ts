@@ -3154,6 +3154,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     supply, progression, urban, vehicles, allowed: () => rules.on("SirEEJobs"),
     use: (c, slot, item) => useSlot(own, c, slot, item),
     drink: (c) => use.drink(c),
+    behavior: creatures.mind, harm: combat.onHarm, pvp: () => !rules.on("serverPVE"),
     visible: (c, e) => skySight.maySee(c, e) && creatures.mind.sees(c.ent, e),
   }, production);
   ee.work = work;
