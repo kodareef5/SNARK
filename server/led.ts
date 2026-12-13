@@ -721,6 +721,12 @@ export class Led implements CourseOwner {
         this.climb(l);
         if (c.led === null) continue;
       }
+      // Off what the search did not know, its way is found at once: the straight line it began may lead up its stairs.
+      // Still on it a plan would be that line again, and is not made.
+      if (l.wayBlind && l.source === this.walk && !l.sideStep && !l.door && this.known(l)) {
+        this.resume(l);
+        if (c.led === null) continue;
+      }
       // Closing the door may end the trip.
       if (l.door) {
         this.doors!.turn(l, T);
@@ -862,13 +868,17 @@ export class Led implements CourseOwner {
       if (still >= DOOR_LOOK_TICKS) this.doors!.stuck(l);
       return;
     }
-    // Down from what the search did not know, its way is found. Still on it, a plan would be the same straight line,
-    // and a course given from this look is looked at again in the same tick (Courses.step): that never ended.
-    if (l.wayBlind && !l.sideStep && ((ents.flags[e]! & F_GROUNDED) !== 0 || ents.mode[e] === MODE_SWIM) && this.ways.knows(l.c, e, l.tx, l.walkMode === WALK_END ? l.gy : NaN, l.tz)) return this.resume(l);
     if (l.route?.hop && !l.suit && stands && ents.mode[e] === MODE_SWIM && still >= DOOR_LOOK_TICKS) {
       if (l.route.retry(world, l)) return this.follow(l);
     }
     if (still >= (l.urgent ? 4 * TICK_RATE : STALL_TICKS)) this.blocked(l, NO_WAY);
+  }
+
+  /** Whether the search knows where `l`'s body stands now, on its feet or afloat: a plan from there is no straight line. */
+  private known(l: Lead): boolean {
+    const { ents } = this.ctx.world, e = l.e;
+    if ((ents.flags[e]! & F_GROUNDED) === 0 && ents.mode[e] !== MODE_SWIM) return false;
+    return this.ways.knows(l.c, e, l.tx, l.walkMode === WALK_END ? l.gy : NaN, l.tz);
   }
 
   /** Metres left of the leg `l` walks: along its way, then to the leg's end. */

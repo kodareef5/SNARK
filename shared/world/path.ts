@@ -146,6 +146,11 @@ export class PathFinder {
   over = 0;
   /** Led only. Above 0, a search also ends at the first cell this many metres from its start: it asks whether a body can leave. */
   away = 0;
+  /**
+   * Led only. The height the body stands at where its search begins, NaN for none. A cell more than a stride over it is
+   * a floor it stands beside and not on, and is not where the search begins while another cell is near.
+   */
+  feet = NaN;
   /** The last way found: `count` points in metres, the first where it began. */
   readonly x: number[] = [];
   readonly z: number[] = [];
@@ -248,7 +253,7 @@ export class PathFinder {
       this.high ??= new Float32Array(SIDE * SIDE);
       (this.ledge ??= new Uint8Array(SIDE * SIDE)).fill(0);
     }
-    const start = this.nearest(fromX, fromZ, !this.unseen);
+    const start = this.nearest(fromX, fromZ, !this.unseen, this.feet);
     this.start = start;
     if (start < 0) return false;
     let gi = Math.floor(toX) - this.ox;
@@ -587,19 +592,21 @@ export class PathFinder {
 
   /**
    * The free cell whose point is nearest (x, z) and within NEAR metres of it, or -1. With `seen`, one a body at the point
-   * can walk straight to comes first, so a start beside a wall is not moved to the wall's other side.
+   * can walk straight to comes first, so a start beside a wall is not moved to the wall's other side. With `feet`, a cell
+   * more than a stride over that height is passed by, unless there is no other.
    */
-  private nearest(x: number, z: number, seen: boolean): number {
+  private nearest(x: number, z: number, seen: boolean, feet = NaN): number {
     const ci = Math.floor(x) - this.ox;
     const cj = Math.floor(z) - this.oz;
     const own = cj * SIDE + ci;
-    if (this.free(own)) return own;
+    const top = feet + this.body.stepUp + LEVEL_SLACK;
+    if (this.free(own) && !(this.high?.[own]! > top)) return own;
     let best = -1;
     let bestD = 0;
     let bestSeen = false;
     for (let j = cj - NEAR; j <= cj + NEAR; j++) {
       for (let i = ci - NEAR; i <= ci + NEAR; i++) {
-        if (i < 0 || j < 0 || i >= SIDE || j >= SIDE || !this.free(j * SIDE + i)) continue;
+        if (i < 0 || j < 0 || i >= SIDE || j >= SIDE || !this.free(j * SIDE + i) || this.high?.[j * SIDE + i]! > top) continue;
         const mx = this.pointX(j * SIDE + i);
         const mz = this.pointZ(j * SIDE + i);
         const d = (mx - x) * (mx - x) + (mz - z) * (mz - z);
@@ -613,7 +620,8 @@ export class PathFinder {
       }
     }
     // A led body is not begun out of its sight, on a wall's other side: its own steps out are looked for (LedWays).
-    return seen && !bestSeen && this.footing !== null ? -1 : best;
+    if (seen && !bestSeen && this.footing !== null) best = -1;
+    return best < 0 && !Number.isNaN(feet) ? this.nearest(x, z, seen) : best;
   }
 
   /** Led only. Whether a body can stand in the middle of the cell at (x, z) and the last search did not come to that cell. */

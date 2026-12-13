@@ -470,7 +470,7 @@ export class LedWays {
       return k.code;
     }
     const near = Math.max(0.5, reach - INSIDE);
-    let found = this.from(e, x, z, gx, gy, gz, near);
+    let found = this.from(e, x, z, ents.y[e]!, gx, gy, gz, near);
     // It is never refused for where it stands: from a nook the way begins with its own steps out.
     if (found === WAY_NONE && this.nook) found = this.out(e, gx, gy, gz, near);
     if (plain && found !== WAY_FOUND) {
@@ -557,16 +557,16 @@ export class LedWays {
     return !this.lost(e);
   }
 
-  /** `plan` from (x, z): where the body stands, or the end of its steps out of a nook. */
-  private from(e: number, x: number, z: number, gx: number, gy: number, gz: number, near: number): number {
+  /** `plan` from (x, z) at the height `feet`: where the body stands, or the end of its steps out of a nook. */
+  private from(e: number, x: number, z: number, feet: number, gx: number, gy: number, gz: number, near: number): number {
     const mine = this.mine, far = Math.hypot(gx - x, gz - z);
     const pocket = this.shutIn(mine, x, z, gx, gz);
-    const status = this.run(mine, x, z, gx, gz, near, gy, pocket ? Math.round(OUTSIDE_CELLS + OUTSIDE_A_METRE * far) : WAY_CELLS);
+    const status = this.run(mine, x, z, gx, gz, near, gy, pocket ? Math.round(OUTSIDE_CELLS + OUTSIDE_A_METRE * far) : WAY_CELLS, feet);
     if (status === PATH_FOUND || status === PATH_LEG) return this.take(mine, e, status === PATH_LEG);
     this.nook = mine.finder.expanded < NOOK_CELLS;
     // With every door open: a way then is through one that is not the body's to open.
     const any = this.any;
-    const through = this.shutIn(any, x, z, gx, gz) ? PATH_NONE : this.run(any, x, z, gx, gz, near, gy, WAY_CELLS);
+    const through = this.shutIn(any, x, z, gx, gz) ? PATH_NONE : this.run(any, x, z, gx, gz, near, gy, WAY_CELLS, feet);
     const door = through === PATH_FOUND || through === PATH_LEG ? this.barring(any) : -1;
     if (door >= 0) {
       const t = this.world.structs.chunks[door >>> 16]!, slot = door & 0xffff;
@@ -630,7 +630,7 @@ export class LedWays {
         if (this.leaves((i0 + ei) * FINE, (j0 + ej) * FINE, far)) return WAY_FOUND;
         continue;
       }
-      const found = this.from(e, (i0 + ei) * FINE, (j0 + ej) * FINE, gx, gy, gz, near);
+      const found = this.from(e, (i0 + ei) * FINE, (j0 + ej) * FINE, high[end]!, gx, gy, gz, near);
       // That cell is in a nook of its own.
       if (found === WAY_NONE && this.nook) continue;
       if (found !== WAY_FOUND) return found;
@@ -784,13 +784,16 @@ export class LedWays {
     return floors.at(x, z, r) === GROUND_FREE && floors.y > low + floors.body.stepUp && Math.abs(y - floors.y) < Math.abs(y - low);
   }
 
-  private run(s: Search, ax: number, az: number, bx: number, bz: number, near: number, level: number, cells: number): number {
+  /** One search from a to b. With `feet`, the height stood at a, it does not begin on a floor the body stands beside. */
+  private run(s: Search, ax: number, az: number, bx: number, bz: number, near: number, level: number, cells: number, feet = NaN): number {
     const f = s.finder;
     s.floors.back = false;
     f.near = near;
     f.level = level;
     f.budget = cells;
+    f.feet = feet;
     const status = f.find(ax, az, bx, bz);
+    f.feet = NaN;
     this.cells += f.expanded;
     return status;
   }
