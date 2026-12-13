@@ -119,13 +119,15 @@ export function resolveGoal<W, S>(root: W, rules: Rules<W, S>): Plan<S> {
 }
 
 const BAR_MS = [60_000, 240_000, 960_000];
+const RETRY_MS = [4_000, 8_000, 16_000];
 const WINDOW = 600_000;
 const MAX_REPEATS = 8;
 
 // Each survivor owns one record. The clock and measured work left come from its host.
 export class Progress {
-  private readonly strikes = new Map<string, { n: number; until: number; why: string }>();
+  private readonly strikes = new Map<string, { n: number; until: number; retry: number; why: string }>();
   private readonly starts = new Map<string, { times: number[]; left: number }>();
+  private nextRetry = 0;
 
   barred(sig: string, nowMs: number): boolean {
     return (this.strikes.get(sig)?.until ?? 0) > nowMs;
@@ -135,14 +137,25 @@ export class Progress {
     return this.strikes.get(sig)?.why;
   }
 
-  start(sig: string, nowMs: number, left: number): boolean {
-    if (this.barred(sig, nowMs)) return false;
+  // Only an otherwise idle host may try a failed step early.
+  retryWeight(sig: string, nowMs: number): number {
+    const st = this.strikes.get(sig);
+    if (!st || st.until <= nowMs || nowMs < this.nextRetry || nowMs < st.retry) return 0;
+    return 1 / (1 + st.n);
+  }
+
+  start(sig: string, nowMs: number, left: number, retry = false): boolean {
+    if (retry) {
+      if (!this.retryWeight(sig, nowMs)) return false;
+      this.nextRetry = nowMs + RETRY_MS[0]!;
+    } else if (this.barred(sig, nowMs)) return false;
     const prev = this.starts.get(sig);
     const times = prev && left >= prev.left ? prev.times.filter((t) => nowMs - t < WINDOW) : [];
-    if (times.length >= MAX_REPEATS) {
+    if (times.length >= MAX_REPEATS && !retry) {
       this.strike(sig, nowMs, `started ${times.length} times in 10 minutes`);
       return false;
     }
+    if (times.length >= MAX_REPEATS) times.shift();
     times.push(nowMs);
     this.starts.set(sig, { times, left });
     return true;
@@ -154,7 +167,8 @@ export class Progress {
 
   strike(sig: string, nowMs: number, why: string): number {
     const n = (this.strikes.get(sig)?.n ?? 0) + 1;
-    this.strikes.set(sig, { n, until: nowMs + BAR_MS[Math.min(n, BAR_MS.length) - 1]!, why: why.slice(0, 140) });
+    const retry = nowMs + RETRY_MS[Math.min(n, RETRY_MS.length) - 1]!;
+    this.strikes.set(sig, { n, until: nowMs + BAR_MS[Math.min(n, BAR_MS.length) - 1]!, retry, why: why.slice(0, 140) });
     return n;
   }
 

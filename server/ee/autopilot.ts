@@ -164,7 +164,8 @@ export class Autopilot {
     });
     const nodes = new Set<number>();
     for (const { material, kind, id, held, share } of reserves.sort((a, b) => a.share - b.share)) {
-      if (memory.barred("stock-" + material, now) || kind.tool && jobs.best(me, kind) < 0 ||
+      const key = "stock-" + material, barred = memory.barred(key, now);
+      if (barred && (local || !memory.retryWeight(key, now)) || kind.tool && jobs.best(me, kind) < 0 ||
           held >= 10000 || !boxes.some(b => items.inv(b).room(id, 0, items.table))) continue;
       const source = jobs.source(kind, pos.x, pos.z);
       if (!source || nodes.has(source.node) || local && source.distance > SITE_RADIUS) continue;
@@ -177,8 +178,8 @@ export class Autopilot {
       const action: Assignment = {
         ...pos, mode: "stock", label: "Building a reserve of " + material, item: reg.ids[id]!, material, amount: Math.min(10000, held + 1000),
       };
-      options.push({ key: "stock-" + material, when: use, score, action, remaining: action.amount! - held });
-      nodes.add(source.node);
+      options.push({ key, when: use, score, action, remaining: action.amount! - held });
+      if (!barred) nodes.add(source.node);
       shortages[material] = missing;
       if (close) nearby.push(material);
       if (missing) low.push(material);
@@ -217,10 +218,17 @@ export class Autopilot {
     const here = { x: ents.x[c.ent]!, z: ents.z[c.ent]! };
     const home = st.home || st.anchored ? { x: st.homeX, z: st.homeZ } : st.site ?? here;
     const pos = { x: home.x, z: home.z };
-    const options: Candidate[] = [];
+    const options: Candidate[] = [], retries: Candidate[] = [];
+    const eligible = (key: string) => !memory.barred(key, now) || memory.retryWeight(key, now) > 0;
     const add = (key: string, score: number, when: string, action: Assignment, remaining?: number) => {
-      if (!permitted({ ...action, auto: key }, p) || memory.barred(key, now) || st.proposal?.order.auto === key) return;
-      const candidate = { key, score, when, action, remaining: remaining ?? this.left(c, st, action, me) };
+      if (!permitted({ ...action, auto: key }, p) || st.proposal?.order.auto === key) return;
+      const weight = memory.barred(key, now) ? memory.retryWeight(key, now) : 1;
+      if (!weight) return;
+      const candidate = { key, score: score * weight, when, action, remaining: remaining ?? this.left(c, st, action, me) };
+      if (weight < 1) {
+        retries.push(candidate);
+        return;
+      }
       options.push(candidate);
       return candidate;
     };
@@ -248,7 +256,7 @@ export class Autopilot {
         return n + inv.bag - inv.used();
       }, 0);
       if (free < 32 && site.finished === "metal" && site.vault && boxes.some(b => b.pid === site.vault) &&
-          p.expand && p.process && p.inventory && p.stores && !loaded && !memory.barred("extra-vault", now)) {
+          p.expand && p.process && p.inventory && p.stores && !loaded && eligible("extra-vault")) {
         const vault = reg.pieceItem[reg.index.get("core:vault")!]!, def = reg.defs[vault];
         const funded = supply(vault) || def?.type === "item" && def.craft?.needs.every(n => supply(reg.index.get(n.item)!) >= n.count);
         if (funded && homeBuilder.hasVaultSpace(c, site)) {
@@ -300,7 +308,7 @@ export class Autopilot {
       const have = (name: string) => supply(id(name));
       const room = (name: string) => boxes.some(b => items.inv(b).room(id(name), 0, items.table));
       const kitchen = this.ctx.ee.work!.production;
-      if (p.tools && p.water === "auto" && !memory.barred("vessel", now)) {
+      if (p.tools && p.water === "auto" && eligible("vessel")) {
         const vessel = vesselBatch(world, me, boxes, kitchen.learning);
         if (vessel) add("vessel", 84, "Carry water and keep filled spares at home", {
           ...pos, mode: "make", item: vessel.item, amount: vessel.amount,
@@ -363,7 +371,7 @@ export class Autopilot {
       }
       const crystal = jobs.supply("crystal")!;
       if (p.gather && have("crystal") < 12 && room("crystal") && jobs.best(me, crystal) >= 0 &&
-          !memory.barred("crystal", now) && !jobs.depleted(c, crystal, pos.x, pos.z)) {
+          eligible("crystal") && !jobs.depleted(c, crystal, pos.x, pos.z)) {
         add("crystal", 81, "Keep crystal for water jars and later recipes", {
           ...pos, mode: "stock", label: "Mining crystal", item: "core:crystal", material: "crystal", amount: 12,
         });
@@ -381,7 +389,7 @@ export class Autopilot {
         const def = reg.defs[id];
         if (def?.type !== "item") continue;
         const craft = def.craft;
-        if (!craft || memory.barred(key, now) || supply(id) >= target) continue;
+        if (!craft || !eligible(key) || supply(id) >= target) continue;
         const batches = Math.min(10, ...craft.needs.map(n => Math.floor(supply(reg.index.get(n.item)!) / n.count)));
         if (batches < 1) continue;
         const station = shop.stationFor(c, pos, id);
@@ -455,7 +463,9 @@ export class Autopilot {
     if (!options.length && (st.anchored || st.home) && Math.hypot(pos.x - here.x, pos.z - here.z) > 8) {
       add("home", 1, "Return home when finished", { ...pos, mode: "trip", fly: true, reach: 5, label: "Home" });
     }
-    // Urgent actions and prerequisites never wait for a model.
+    // Keep every fresh option ahead of a retry, even a low priority supply run.
+    const retry = !options.length && retries.length > 0;
+    if (retry) options.push(...retries);
     const best = chooseGoal(options);
     if (!best) {
       const starter = next === "wood" && !site?.finished && memory.barred("wood", now) ? memory.failure("wood") : undefined;
@@ -473,7 +483,7 @@ export class Autopilot {
     // Only comparable shortages justify waiting for advice about travel and byproducts.
     const ranked = options.filter(o => o === top || top.key.startsWith("stock-") && o.key.startsWith("stock-")
       && shortages[o.action.material!]! >= shortages[top.action.material!]! - 2);
-    const moment = ranked.length > 1 && advice ? goalMoment(ranked, {
+    const moment = !retry && ranked.length > 1 && advice ? goalMoment(ranked, {
       has_tools: !missing.length, base: st.site?.finished ? [st.site.finished] : [],
       stores_low: low, next_base_step: project ?? null, shortages, nearby,
       ...(top.score < 40 && { reserve: true, waiting_for: shortage &&
@@ -498,7 +508,7 @@ export class Autopilot {
     });
     if (!plan.body) return;
     const selected = options.find(o => o.action === plan.body)!;
-    if (!memory.start(selected.key, now, selected.remaining)) return;
+    if (!memory.start(selected.key, now, selected.remaining, retry)) return;
     this.initial.set(selected.action, selected.remaining);
     selected.action.auto = selected.key;
     st.stage = next ? NAMES[next] : st.site?.finished ? NAMES[st.site.finished] : "";
