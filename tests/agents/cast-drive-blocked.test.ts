@@ -59,7 +59,7 @@ test("a wedged driver gets out and the car stays nearby on its parked beat", () 
 test("waiting on the brake costs a heartbeat and the next pedal wakes it", () => {
   const { h, drive, vehicle, driver } = atWall();
   const { urban } = h.host;
-  drive.turn = () => drive.press(0, 0, true, "drive");
+  drive.turn = () => drive.press(50, 0, true, "drive");
   h.run(4000);
   const before = urban.stepped;
   h.run(18_000);

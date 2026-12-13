@@ -233,7 +233,7 @@ export class Urban {
   private readonly pilots = new Map<number, (b: Body) => HelicopterInput | null>();
   /** Drive intents of the world's people (Cast's drivers, server/cast/drive.ts): a vehicle's steer, throttle and buttons
    * as a driver's keys would give them, and the tick they were given; a stale one stops the car on its handbrake. */
-  private readonly npcDrive = new Map<number, { x: number; z: number; buttons: number; t: number }>();
+  private readonly npcDrive = new Map<number, { x: number; z: number; buttons: number; t: number; since: number }>();
   /** The bytes a car's mechanical component would be saved as, made again each tick without allocating. */
   private readonly saver = new VehicleSaver();
   /** Per host this tick, a bit for each door someone is getting in or out by. */
@@ -1173,7 +1173,9 @@ export class Urban {
    */
   drive(vehicle: number, moveX: number, moveZ: number, buttons: number): void {
     if (this.dozing[vehicle] !== 0) this.touchBody(vehicle);
-    this.npcDrive.set(vehicle, { x: moveX, z: moveZ, buttons, t: this.ctx.world.tick });
+    const last = this.npcDrive.get(vehicle), t = this.ctx.world.tick;
+    if (last && last.x === moveX && last.z === moveZ && last.buttons === buttons) last.t = t;
+    else this.npcDrive.set(vehicle, { x: moveX, z: moveZ, buttons, t, since: t });
   }
 
   /**
@@ -1195,7 +1197,7 @@ export class Urban {
     return pilot;
   }
 
-  private npcIntent(pid: number, e: number): { x: number; z: number; buttons: number } | null {
+  private npcIntent(pid: number, e: number) {
     const i = this.npcDrive.get(e);
     if (!i) return null;
     const control = this.occupancy.control(pid), ents = this.ctx.world.ents;
@@ -1654,7 +1656,8 @@ export class Urban {
       // One of the world's people at the wheel drives it with keys as a player's (Cast); otherwise it rests on its brake.
       let npc = driven ? null : this.npcIntent(pid, e);
       // A stopped driver waiting on the brake can use the parked heartbeat until the next input.
-      if (npc && !pushed && !npc.x && !npc.z && npc.buttons === BTN_JUMP && isWheelVehicle(host.definition) &&
+      if (npc && !pushed && !npc.z && npc.buttons === BTN_JUMP && isWheelVehicle(host.definition) &&
+        (!npc.x || world.tick - npc.since >= REST_TICKS) &&
         (resting || (still(ents.vx[e]!) && still(ents.vz[e]!) && (ents.flags[e]! & F_GROUNDED)))) npc = null;
       const pilot = driven || !isRotorVehicle(host.definition) ? null : this.flownBy(pid, e);
       // Whether it has nothing to do this tick: at rest on its brake, and below with its doors shut and nobody in it.
