@@ -72,6 +72,19 @@ export interface DecideState {
   mover: { e: number; metres: number; about: Record<string, unknown> } | null;
 }
 
+/** An admin can look up a packed take without sending source paths to players. */
+export interface TakeSource {
+  sheet: string;
+  file: string;
+  start?: number;
+  end?: number;
+  voice?: string;
+}
+
+export function takeKey(id: string, take: number, hash: string): string {
+  return `${id}#${take + 1}@${hash}`;
+}
+
 /** What `POST __debug` answers an admin: the log's lines after the asked `since`, the `since` to ask next, and the server. */
 export interface DebugAnswer {
   lines: ServerLine[];

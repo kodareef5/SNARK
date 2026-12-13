@@ -48,6 +48,10 @@ export interface PageFacts {
 }
 
 export interface DebugPort {
+  readonly preview?: import("./audio-preview.ts").AudioPreview;
+  /** The browser observes this recording only while the bar is on. */
+  start?(): void;
+  stop?(saving: boolean): void;
   /** The build the running page passed to the bar. Source-only clients have none. */
   readonly build?: ReportBuild;
   /** The page's clock, in ms. */

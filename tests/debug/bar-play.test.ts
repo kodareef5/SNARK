@@ -11,8 +11,10 @@ import type { AssetArrival } from "../../client/core/assets/port.ts";
 import { BAR_H, type DebugBar } from "../../client/core/debug/debug.ts";
 import { SpanFrame } from "../../client/core/debug/spans.ts";
 import { KEY_DEBUG } from "../../client/core/debug/draw.ts";
-import { EV_LONG, EV_TASK, EV_TICK } from "../../client/core/debug/events.ts";
-import { LOG_MOST, SOURCE_PAGE, SOURCE_SERVER } from "../../client/core/debug/log.ts";
+import { EV_ERROR, EV_LONG, EV_STALL, EV_TASK, EV_TICK } from "../../client/core/debug/events.ts";
+import { LOG_MOST, SOURCE_GAME, SOURCE_PAGE, SOURCE_SERVER } from "../../client/core/debug/log.ts";
+import type { Answer, Picture } from "../../client/core/debug/port.ts";
+import { C, FLAG_AFTER_SHOT, FLAG_SHOT } from "../../client/core/debug/ring.ts";
 import { KEY_HOTBAR } from "../../client/core/ui/hud.ts";
 import { textWidth } from "../../client/core/ui/nodes.ts";
 import { LEVEL_ERROR } from "../../shared/debug.ts";
@@ -225,7 +227,11 @@ test("a press on a tab opens it, and on the open tab shuts the drawer", async ()
   const bar = await barOf(app, run);
   run(50);
   const tab = (name: string): number => app.ui.frame.nodes.slice(0, app.ui.frame.count).find((n) => n.key >= KEY_DEBUG && n.label === name)!.key;
+  const sounds: string[] = [];
+  app.ui.hear = cue => sounds.push(cue);
+  app.pointer(2, tab("Audio"), 0, 0, 0);
   app.pointer(0, tab("Network"), 0, 0, 0);
+  expect(sounds).toEqual([]);
   run(30);
   expect([bar.open, bar.tabs[bar.tab]!.name]).toEqual([true, "Network"]);
   app.pointer(0, tab("Network"), 0, 0, 0);
@@ -233,23 +239,172 @@ test("a press on a tab opens it, and on the open tab shuts the drawer", async ()
   expect(bar.open).toBe(false);
 });
 
-test("turning the bar off lets go of every hook, and on takes them again", async () => {
-  const h = new Harness({}, 1, 60, { dev: true }), { app, run } = client(h, fakePort());
+test("turning debug off detaches its hooks and starts the next recording empty", async () => {
+  const h = new Harness({}, 1, 60, { dev: true }), port = fakePort(), { app, run } = client(h, port);
+  const steps: string[] = [];
+  port.start = () => steps.push("start");
+  port.stop = saving => steps.push(saving ? "saving" : "stop");
+  port.passCpu = on => { steps.push(on ? "time" : "release"); return null; };
+  port.gpu = mode => { if (!mode) steps.push("untimed"); return false; };
   app.ui.settings.debug = true;
   const bar = await barOf(app, run);
   run(200);
+  await Bun.sleep(0);
+  const image = bar.imageOf(3, { width: 1, height: 1, data: new Uint8ClampedArray(4), version: 1 });
   const parts = app["parts"].length;
+  bar.line(SOURCE_GAME, LEVEL_ERROR, "old error");
+  expect(bar.shots!.shots.length).toBeGreaterThan(0);
   app.ui.settings.debug = false;
   run(100);
   expect([app.probe, app.session.tap, app.ui.frame.find(KEY_DEBUG)]).toEqual([null, null, null]);
   expect(app["parts"].length).toBe(parts);
+  expect([app.ui.debug, app.ui.frame.images[image], bar.requests]).toEqual([null, null, null]);
+  expect(bar.shots!.shots).toHaveLength(0);
+  expect(port.dropped).toEqual(port.taken);
+  bar.stop();
+  expect(steps).toEqual(["start", "time", "release", "untimed", "stop"]);
   const rows = bar.spans.rows;
   run(200);
   expect(bar.spans.rows).toBe(rows);
   app.ui.settings.debug = true;
-  run(200);
-  expect(app.probe).toBe(bar.spans);
-  expect(bar.spans.rows).toBeGreaterThan(rows);
+  const next = await barOf(app, run);
+  run(100);
+  expect(app.probe).toBe(next.spans);
+  expect(app.session.tap).toBe(next.net);
+  expect(next.spans.rows).toBeGreaterThan(0);
+  expect(next.net).not.toBe(bar.net);
+  expect(next.recordingFrom).toBeGreaterThan(bar.recordingFrom);
+  expect(next.log.since(1 << SOURCE_GAME, LEVEL_ERROR)).toBe(0);
+  expect(bar.spans.rows).toBe(rows);
+});
+
+test("a late port keeps socket counts, times the GPU and retries missing names", async () => {
+  const h = new Harness(), port = fakePort(), { app, run, late } = client(h, port);
+  const pending = Promise.withResolvers<FakePort>(), asked = Promise.withResolvers<void>();
+  app.debugPort = () => { asked.resolve(); return pending.promise; };
+  let calls = 0;
+  const get = port.get;
+  port.get = async path => {
+    if (++calls === 1) throw new Error("offline");
+    return get(path);
+  };
+  const page = port.page;
+  let reads = 0, errors = 10;
+  port.page = () => { reads++; return page(); };
+  port.glErrors = () => errors;
+  app.ui.settings.debug = true;
+  run(300);
+  await asked.promise;
+  run(300);
+  const bar = app.ui.debug!, start = bar.recordingFrom, bytes = bar.net.bytesIn, net = bar.net;
+  expect(bytes).toBeGreaterThan(0);
+  pending.resolve(port);
+  await Bun.sleep(0);
+  errors++;
+  await play(run, 100);
+  expect(bar.net).toBe(net);
+  expect(bar.net.bytesIn).toBeGreaterThan(bytes);
+  expect([bar.recordingFrom, reads, bar.log.since(1 << SOURCE_GAME, LEVEL_ERROR)]).toEqual([start, 1, 1]);
+  expect(bar.events.list.filter(e => e.kind === EV_ERROR).map(e => e.cause)).toEqual(["1 WebGL error"]);
+  expect([calls, bar.names]).toEqual([1, null]);
+  late(4100);
+  await play(run, 50);
+  expect(calls).toBe(2);
+  expect(bar.names?.CMD).toBeDefined();
+});
+
+test("a port that arrives after disable leaves the next recording alone", async () => {
+  const h = new Harness(), port = fakePort(), { app, run } = client(h, port);
+  const pending = Promise.withResolvers<FakePort>(), asked = Promise.withResolvers<void>();
+  let starts = 0, stops = 0;
+  port.start = () => starts++;
+  port.stop = () => stops++;
+  app.debugPort = () => { asked.resolve(); return pending.promise; };
+  app.ui.settings.debug = true;
+  run(300);
+  await asked.promise;
+  const old = app.ui.debug!;
+  app.ui.settings.debug = false;
+  run(50);
+  app.debugPort = async () => fakePort();
+  app.ui.settings.debug = true;
+  const next = await barOf(app, run);
+  pending.resolve(port);
+  await Bun.sleep(0);
+  run(50);
+  expect([starts, stops, old.port]).toEqual([0, 1, null]);
+  expect(app.session.tap).toBe(next.net);
+});
+
+test("losing admin clears private readings and ignores a late poll", async () => {
+  const h = new Harness(), port = fakePort(), { app, run } = client(h, port);
+  const pending = Promise.withResolvers<Answer>();
+  let calls = 0;
+  port.post = async () => ++calls === 1 ? pending.promise : { status: 404, text: "" };
+  run(500);
+  app.ui.settings.debug = true;
+  const bar = await barOf(app, run);
+  app.session.admin = true;
+  bar.show(bar.tabs.findIndex(t => t.name === "Server"));
+  run(50);
+  expect(calls).toBe(1);
+  const state = serverState(h.host, new TickMeter(() => gaugesOf(h.host)), h.client(app.session)!, Date.now(), false);
+  state.long = [{ tick: 300, at: port.origin + app.nowMs, ms: 75, late: 2, parts: [], counts: [], gap: [], whose: "own", text: "private" }];
+  const answer = { lines: [{ seq: 1, at: port.origin + app.nowMs, tick: 300, level: LEVEL_ERROR, text: "private" }], next: 2, server: state };
+  bar.answer(answer);
+  const tick = bar.events.list.find(e => e.kind === EV_TICK)!;
+  bar.choose(tick.at, tick);
+  bar.touch();
+  run(30);
+  expect(bar.log.since(1 << SOURCE_SERVER, LEVEL_ERROR)).toBe(1);
+  app.session.admin = false;
+  run(30);
+  expect(bar.tabs[bar.tab]!.name).toBe("Timeline");
+  expect([bar.chosenEvent, bar.server, bar.serverBefore]).toEqual([null, null, null]);
+  expect(bar.log.since(1 << SOURCE_SERVER, LEVEL_ERROR)).toBe(0);
+  expect(bar.events.list.some(e => e.kind === EV_TICK)).toBe(false);
+  app.session.admin = true;
+  run(50);
+  pending.resolve({ status: 200, text: JSON.stringify(answer) });
+  await Bun.sleep(0);
+  expect(calls).toBe(2);
+  expect(bar.server).toBeNull();
+  expect(bar.log.read([], 1 << SOURCE_SERVER, 0, 1)).toBe(0);
+});
+
+test("a pending picture leaves stalls visible and a save reads the last frame once", async () => {
+  const h = new Harness(), port = fakePort(), { app, run, late } = client(h, port);
+  const pending = Promise.withResolvers<Picture>(), take = port.shot;
+  port.shot = (wide, quality) => ({ ...take(wide, quality), picture: pending.promise });
+  app.ui.settings.debug = true;
+  const bar = await barOf(app, run);
+  run(300);
+  late(380);
+  run(60);
+  expect(bar.events.list.some(e => e.kind === EV_STALL && e.size > 380)).toBe(true);
+  late(12000);
+  run(30);
+  expect(port.taken).toHaveLength(1);
+  const rows = bar.perf.frames(0, app.nowMs);
+  expect(rows.filter(r => r[C.flags + 1]! & FLAG_AFTER_SHOT)).toHaveLength(1);
+  pending.resolve(port.taken[0]!);
+  await Bun.sleep(0);
+  expect(bar.shots!.making).toBe(0);
+  port.shot = take;
+  const taken = port.taken.length;
+  bar.save("", true);
+  port.queued.push({ at: app.nowMs, level: LEVEL_ERROR, text: "last frame" });
+  run(1);
+  app.ui.settings.debug = false;
+  run(50);
+  await Bun.sleep(0);
+  expect(port.taken.length - taken).toBe(1);
+  const capture = port.downloads[0]!;
+  expect(capture.fields.get("log")).toContain("last frame");
+  const perf = JSON.parse(capture.fields.get("perf")!), last = perf.frames.at(-1);
+  expect(last[0]).toBe(perf.window.to);
+  expect(last[1 + C.flags] & FLAG_SHOT).toBe(FLAG_SHOT);
+  expect(capture.pictures.map(p => p.w)).toEqual([640, 1280]);
 });
 
 test("a player can download the debug capture on a narrow screen without reporting", async () => {
@@ -296,23 +451,29 @@ test("three slow frames merge into one lag event, and the capture counts them by
   // No pictures, so no slow frame is left out for being beside one.
   bar.shots!.paused = true;
   await play(run, 100);
-  // Each slow frame spends 60 ms in the dash, and the frame after it comes 70 ms late.
+  // Each slow frame spends 60 ms in the dash. The second delay is longest.
+  let delay = 70;
   const dash = app["dash"], step = dash.step.bind(dash);
   let slow = false;
   dash.step = (f: Parameters<typeof step>[0]) => {
     if (slow) {
       slow = false;
       pageMs += 60;
-      late(70);
+      late(delay);
     }
     step(f);
   };
   for (let i = 0; i < 3; i++) {
+    delay = i === 1 ? 95 : 70;
     slow = true;
     await play(run, 100);
   }
   const merged = bar.events.list.filter((e) => e.kind === EV_LONG);
   expect(merged.map((e) => e.count)).toEqual([3]);
+  const group = merged[0]!;
+  bar.choose(group.at, group);
+  expect(bar.chosenAt).toBeGreaterThan(group.at);
+  expect(bar.chosenAt).toBeLessThan(group.end);
   bar.show(0);
   await play(run, 50);
   // The timeline's row shows the count by cause in place of the worst frame's cause alone.
@@ -322,6 +483,7 @@ test("three slow frames merge into one lag event, and the capture counts them by
   await play(run, 200);
   const saved = JSON.parse(port.downloads[0]!.fields.get("events")!).events.find((e: { kind: string }) => e.kind === "long frame");
   expect(saved.count).toBe(3);
+  expect(saved.worstAt).toBe(Math.round(bar.chosenAt - bar.recordingFrom));
   expect(saved.causes).toEqual([{ slot: expect.stringMatching(/\bdash$/), count: 3, ms: expect.any(Number), frame: expect.any(Number) }]);
   expect(saved.causes[0].ms).toBeGreaterThan(55);
   expect(saved.causes[0].frame).toBeGreaterThan(80);

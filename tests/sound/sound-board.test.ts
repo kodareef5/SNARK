@@ -10,8 +10,20 @@ import { changedNothing, type AdminGate } from "../../server/admin/gate.ts";
 import { Guesses } from "../../server/guesses.ts";
 import { SOURCE_DIR, boardOwners, soundBoard, soundFolders } from "../../server/sound-board.ts";
 import { artTest } from "../fixtures/needs-art.ts";
+import { takeSources } from "../../tools/pack/take-sources.ts";
 import { builtSounds } from "../fixtures/sounds.ts";
 import { coreRegistry } from "../fixtures/world.ts";
+
+test("a take reference names its original sheet, cut or synthesized voice", () => {
+  const dir = join("/repo", "art", "ui", "sound");
+  const takes = [{ file: "a.wav", start: 1, end: 2 }, { file: "b.json", voice: "click" }];
+  const sheet = { sounds: { "click/on": { range: 1, level: 0, takes } } };
+  const row = { id: "core:ui/sound/click/on", rate: 24000, at: 8, file: 1, range: 1, vary: 0,
+    takes: ["ab", "cd"].map(hash => ({ samples: 50, bytes: 20, hash })) };
+  const sources = takeSources("/repo", [{ dir, owner: "core:ui", sheet }], [row]);
+  expect(sources[row.id + "#1@ab"]).toMatchObject({ sheet: "art/ui/sound/sounds.json", file: "art/ui/sound/a.wav", start: 1, end: 2 });
+  expect(sources[row.id + "#2@cd"]).toMatchObject({ file: "art/ui/sound/b.json", voice: "click" });
+});
 
 const reg = coreRegistry();
 const FAMILIES = ["core:surface", "core:body", "core:weapon", "core:ui", "core:world"];

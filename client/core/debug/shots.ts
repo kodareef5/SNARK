@@ -11,6 +11,15 @@
 
 import type { DebugPort, Picture } from "./port.ts";
 
+/** A missing bitmap API can fail before the browser returns a promise. */
+export function takePicture(port: Pick<DebugPort, "shot">, wide: number, quality: number): ReturnType<DebugPort["shot"]> {
+  try {
+    return port.shot(wide, quality);
+  } catch (err) {
+    return { ms: 0, picture: Promise.reject(err) };
+  }
+}
+
 export interface ShotLimits {
   /** Ms between regular pictures, the least ms between an extra picture and the picture before it, and regular pictures kept. */
   readonly every: number;
@@ -104,7 +113,7 @@ export class ShotRing {
     this.asked = "";
     this.last = now;
     if (!extra) this.regular = now;
-    const { ms, picture } = this.port.shot(this.limits.wide, this.limits.quality);
+    const { ms, picture } = takePicture(this.port, this.limits.wide, this.limits.quality);
     this.making++;
     void picture.then(
       (p) => {

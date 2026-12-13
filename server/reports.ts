@@ -442,6 +442,8 @@ export function captureText(folder: string, c: CaptureFiles): string[] {
   const of = (w: Window): string => (w ? `${clockText(w.from ?? 0)}–${clockText(w.to ?? 0)}` : "?");
   const held: string[] = [];
   const perfWindow = c.perf?.window as Window, spansFrom = (c.perf?.spans as { from?: number } | undefined)?.from;
+  const sound = c.perf?.sound as { window?: Window; voices?: number; events?: { at?: number; status?: string; id?: string; cue?: string; take?: number; hash?: string }[] } | undefined;
+  if (sound?.window) held.push(`audio ${of(sound.window)}`);
   if (perfWindow) held.push(`frames one by one ${of(perfWindow)}`);
   if (spansFrom !== undefined && perfWindow) held.push(`their slots ${of({ from: spansFrom, to: perfWindow.to })}`);
   for (const [name, what] of [["events.json", "events"], ["log.json", "log"], ["net.json", "socket"]] as const) {
@@ -466,8 +468,14 @@ export function captureText(folder: string, c: CaptureFiles): string[] {
     const top = names.map((_, s) => s).filter((s) => parents[s]! >= 0 && start[s]! >= 0 && own[s]! > 0.01 && roots[s] === "frame").sort((a, b) => own[b]! - own[a]!).slice(0, 6);
     out.push(`- Where a frame went, the mean of the last second's ${spans?.mean?.frames ?? "?"} frames: the page ${fixed(ms[0], 2)} ms${ms[1]! > 0 ? `, the card ${fixed(ms[1], 2)} ms` : ""}; most by itself: ${top.map((s) => `${path(s)} ${fixed(own[s], 2)}`).join(", ")} (perf.json spans).`);
   }
+  if (sound?.events) {
+    const starts = sound.events.filter(e => e.status === "started");
+    out.push(`- Audio · ${starts.length} started, ${sound.events.length - starts.length} suppressed or failed, ${sound.voices ?? 0} active at save (${folder}/perf.json).`);
+    for (const e of starts.slice(-5)) out.push(`  - ${e.at ?? 0} ms · ${quoted((e.id || e.cue || "?") + "#" + e.take + "@" + e.hash)}`);
+  }
+  const occurrences = (rows: CapturedLine[]) => rows.reduce((n, l) => n + Math.max(1, l.count ?? 1), 0);
   const lines = (c.records["log.json"]?.lines as CapturedLine[] | undefined) ?? [], errors = lines.filter((l) => l.level === "error"), warnings = lines.filter((l) => l.level === "warn");
-  out.push(`- Log: ${lines.length} lines, ${errors.length} errors, ${warnings.length} warnings (${folder}/log.json). Lines are what the page and the server printed, quoted as data.`);
+  out.push(`- Log: ${lines.length} lines, ${occurrences(errors)} errors, ${occurrences(warnings)} warnings (${folder}/log.json). Lines are what the page and the server printed, quoted as data.`);
   for (const l of errors.slice(-5)) out.push(`  - ${l.source ?? "?"}: ${quoted((l.text ?? "").split("\n")[0]!.slice(0, 200))}${(l.count ?? 1) > 1 ? ` ×${l.count}` : ""}`);
   const net = c.records["net.json"] as { seconds?: number; categories?: { name?: string; bytes?: number[] }[] } | undefined;
   if (net?.categories?.length) {

@@ -87,6 +87,7 @@ export class SoundLibrary {
    * for a sound no longer asked for.
    */
   readonly stats = { requests: 0, loaded: 0, failed: 0, dead: 0, evicted: 0, cancelled: 0, fetched: 0, cached: 0, memory: 0, disk: 0, stale: 0 };
+  onFailure: ((sound: number, reason: string) => void) | null = null;
   private readonly port: AssetPort | null;
   private readonly state: Uint8Array;
   /** The last time each sound was wanted or played, how urgently it was wanted then, and when it may be asked for again. */
@@ -163,6 +164,11 @@ export class SoundLibrary {
     return this.playable[sound]! > 0;
   }
 
+  /** No more takes can arrive, even if the device holds some already. */
+  failed(sound: number): boolean {
+    return this.state[sound] === DEAD;
+  }
+
   /** How many of the sound's takes are on the audio device: takes 0 to this - 1 may play. */
   takes(sound: number): number {
     return this.playable[sound]!;
@@ -210,6 +216,7 @@ export class SoundLibrary {
         continue;
       }
       this.state[s] = NONE;
+      this.onFailure?.(s, a.fail === FAIL_RANGE ? "bad range" : a.fail === FAIL_HASH ? "hash mismatch" : a.data ? "wrong byte count" : a.status ? `HTTP ${a.status}` : "request failed");
       if (a.fail === FAIL_RANGE || (a.fail === FAIL_HASH && this.rehashed[s] === 1) || (a.data !== null && a.fail === 0)) {
         // The manifest is wrong about it, or its bytes are wrong twice or do not decode. Asking again would change nothing.
         this.state[s] = DEAD;
@@ -237,6 +244,7 @@ export class SoundLibrary {
         // Bytes that pass their hash and do not decode: asking again would change nothing.
         this.state[d.s] = DEAD;
         this.stats.dead++;
+        this.onFailure?.(d.s, "decode failed");
         continue;
       }
       const sound = this.sounds[d.s]!;

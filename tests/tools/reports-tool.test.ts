@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ReportStore } from "../../server/reports.ts";
-import { assets, events, list, mark, perf, remove, show } from "../../tools/reports.ts";
+import { assets, audio, events, list, mark, perf, remove, show } from "../../tools/reports.ts";
 import { jpegHead } from "../fixtures/jpeg.ts";
 
 const ROOT = join(import.meta.dir, "../..");
@@ -89,6 +89,14 @@ test("a capture's asset requests, its events' causes and its GPU timing are prin
     expect(said.some((l) => /40×  outside the page's code/.test(l))).toBe(true);
     writeFileSync(join(folder, "perf.json"), JSON.stringify({ summary: { frames: 900, target: 8.33, middle: 8.4, gpu: { frames: 800, middle: 25, p95: 30, worst: 41, timed: "frame", overReads: true } } }));
     expect(perf(dir, 1)[1]).toContain("GPU: 800 frames, middle 25.0 ms, 95th 30.0 ms, worst 41.0 ms, timed by one query over the whole frame, which reads 1.5 to 2 times long on an Apple GPU");
+    expect(audio(dir, 1)[0]).toContain("no audio history");
+    writeFileSync(join(folder, "perf.json"), JSON.stringify({ sound: { voices: 2, events: [
+      { at: 450, id: "core:dodo/sound/call", take: 2, hash: "ab", status: "started", rate: 0.95 },
+      { at: 501, cue: "pain", status: "failed", reason: "decode" },
+    ] } }));
+    const sounds = audio(dir, 1);
+    expect(sounds[1]).toContain("core:dodo/sound/call#2@ab");
+    expect(sounds[2]).toContain("decode");
     // A report without the record says so.
     rmSync(join(folder, "assets.json"));
     expect(assets(dir, 1)).toEqual([`report 1 in ${dir} has no asset requests`]);

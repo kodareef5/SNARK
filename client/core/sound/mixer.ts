@@ -109,6 +109,7 @@ export class Mixer {
     for (let i = p.starts.length - START_FIELDS; i >= 0; i -= START_FIELDS) {
       if (p.starts[i] !== serial) continue;
       p.starts.splice(i, START_FIELDS);
+      this.stats.started--;
       return;
     }
     p.stops.push(serial);
@@ -117,6 +118,13 @@ export class Mixer {
   /** Frees the voices whose sound has ended by `nowMs`. */
   expire(nowMs: number): void {
     for (let v = 0; v < VOICES; v++) if (this.serial[v] !== 0 && this.endMs[v]! <= nowMs) this.serial[v] = 0;
+  }
+
+  /** A rejected start occupies no voice and needs no stop. */
+  rejected(serial: number): void {
+    for (let v = 0; v < VOICES; v++) if (this.serial[v] === serial) this.serial[v] = 0;
+    this.stats.started--;
+    this.stats.dropped++;
   }
 
   /**

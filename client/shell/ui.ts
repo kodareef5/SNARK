@@ -87,15 +87,20 @@ export class UiView {
     this.page = new PanelSurface(root, events.dismissPanel);
     const held = this.held, send = this.send;
     let touchedButton: HTMLElement | null = null;
+    let touchedEffect = "";
     const forward = (kind: number) => (e: PointerEvent) => {
       const el = (e.target as HTMLElement).closest?.<HTMLElement>("[data-k]");
       const onPage = el?.closest<HTMLElement>(".hud-page");
       const b = el ? this.bound.get(Number(el.dataset.k)) : undefined;
       const touch = e.pointerType === "touch";
-      if (kind === 0) touchedButton = null;
+      if (kind === 0) {
+        touchedButton = null;
+        touchedEffect = touch && onPage?.dataset.panel === "debug-audio" ? el?.title ?? "" : "";
+      }
       if (onPage && el instanceof HTMLButtonElement && !b?.grab && (touch || el.classList.contains("panel-advance"))) {
         if (kind === 0 && touch) touchedButton = el;
-        if (kind === 3) touchedButton = null;
+        // Touch releases implicit capture just before its click.
+        if (kind === 3 && e.type === "pointercancel") touchedButton = null;
         return;
       }
       const owner = held.get(e.pointerId);
@@ -135,6 +140,8 @@ export class UiView {
       const type = (e as PointerEvent).pointerType;
       const touch = type === "touch" || (!type && e.detail > 0 && touchedButton === el);
       const pageButton = el instanceof HTMLButtonElement && el.closest(".hud-page");
+      // A new sound may take the same row before the finger lifts.
+      if (touch && touchedEffect && (touchedButton !== el || el?.title !== touchedEffect)) return;
       touchedButton = null;
       if (pageButton && e.button === 0 && (touch || (e.detail > 0 && el.classList.contains("panel-advance"))) && this.scale > 0 && key) {
         const y = (e.clientY + (el?.closest<HTMLElement>(".hud-page")?.scrollTop ?? 0)) / this.scale;

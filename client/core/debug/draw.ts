@@ -3,7 +3,7 @@
 // order from KEY_DEBUG, and a pressed key finds its action and argument in two tables.
 
 import { K_BUTTON, K_IMAGE, K_PANEL, K_TEXT, fitText, lineHeight, textWidth, type UiFrame } from "../ui/nodes.ts";
-import { D_DIM, D_DRAWER, D_HEAD, D_NUM, D_TAB_ON, D_WELL } from "./styles.ts";
+import { D_DIM, D_HEAD, D_NUM, D_TAB_ON, D_WELL } from "./styles.ts";
 
 /** The debug bar's keys, clear of every other screen's. */
 export const KEY_DEBUG = 600000;
@@ -109,18 +109,18 @@ export class Draw {
    * A row of buttons from `x`, each `widths[i]` wide, wrapping onto a new row where the next would pass `x + w`. Each is
    * `on[i]` chosen or not, and pressing it gives `act` and its index in `args`. Returns the room the rows take.
    */
-  buttons(x: number, y: number, w: number, labels: readonly string[], widths: readonly number[], on: readonly boolean[], act: number, args: readonly number[], chosen: number, plain: number): number {
+  buttons(x: number, y: number, w: number, labels: readonly string[], widths: readonly number[], on: readonly boolean[], act: number, args: readonly number[], chosen: number, plain: number, height = 18): number {
     let bx = x, by = y;
     for (let i = 0; i < labels.length; i++) {
       const bw = Math.min(widths[i]!, w);
       if (bx > x && bx + bw > x + w) {
         bx = x;
-        by += 22;
+        by += height + 4;
       }
-      this.button(bx, by - 2, bw, 18, on[i] ? chosen : plain, labels[i]!, act, args[i]!);
+      this.button(bx, by - 2, bw, height, on[i] ? chosen : plain, labels[i]!, act, args[i]!);
       bx += bw + 4;
     }
-    return by - y + 22;
+    return by - y + height + 4;
   }
 
   /**
@@ -144,7 +144,6 @@ export class Draw {
       n.tint = r.tint;
       n.alpha = r.alpha;
       n.image = r.image;
-      if (r.style === D_DRAWER && r.h > 4) n.panelClass = "instrument-glass";
       if (r.kind === K_BUTTON) n.panelClass = r.style === D_WELL ? "diagnostic-row" : r.style === D_TAB_ON ? "instrument-key instrument-chosen" : "instrument-key";
       n.interactive = r.interactive;
     }

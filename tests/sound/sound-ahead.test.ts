@@ -8,7 +8,8 @@ import { join } from "node:path";
 import { V_COUNT, Vitals } from "../../shared/sim/vitals.ts";
 import { RemoteSample } from "../../client/core/session.ts";
 import type { SoundSink } from "../../client/core/sound/packet.ts";
-import { Sounds, type SoundView } from "../../client/core/sound/sounds.ts";
+import { cueKey } from "../../shared/sound/cues.ts";
+import { Sounds, type SoundEvent, type SoundView } from "../../client/core/sound/sounds.ts";
 import { buildSounds, writeWav } from "../../tools/pack/sound.ts";
 import { FakeNet } from "../fixtures/assetnet.ts";
 import { chirp } from "../fixtures/sounds.ts";
@@ -74,6 +75,21 @@ test("the start set and the music wait while the first view streams in, and five
   let waited = 0;
   while (!b.frame(view(0)).music) waited++;
   expect((waited * 1000) / 30).toBeCloseTo(5000, -2);
+});
+
+test("a click replaced in the packet is absent from both playback counts", () => {
+  const { sounds, frame } = world();
+  for (let k = 0; k < 10; k++) frame();
+  const events: SoundEvent[] = [];
+  sounds.observe = e => events.push(e);
+  for (const gain of [0.1, 0.5, 1]) sounds.hear(sounds.ui, cueKey("click"), -1, 0, 0, 0, 0, gain, true);
+  frame();
+  expect(events.map(e => e.status)).toEqual(["replaced", "started", "started"]);
+  expect(events[0]).toMatchObject({ serial: 0, take: -1, kind: "ui", bus: 3 });
+  expect(events[1]).toMatchObject({ id: "core:ui/sound/click", distance: -1, take: 0 });
+  expect(sounds.mixer.stats.started).toBe(2);
+  expect(sounds.logLines().filter(line => line.endsWith("(played)"))).toHaveLength(2);
+  expect(sounds.logLines()[2]).toContain("(replaced)");
 });
 
 test("the shared splashes are held with the start set, before any body meets water", () => {

@@ -63,6 +63,10 @@ test("__debug names the codes for anyone and gives only an admin the log and sta
   writeFileSync(join(dir, "assets/manifest.json"), JSON.stringify(manifest));
   // A client built from other source, which the server says as it starts.
   writeFileSync(join(dir, "build.json"), JSON.stringify({ wire: 1 }));
+  const take = "core:dodo/sound/call#2@bf85fc293513be2d";
+  const source = { file: "assets/source/core/creatures/dodo/sound/takes/call/a.wav", start: 0.05, end: 1.651 };
+  mkdirSync(join(dir, "admin"));
+  writeFileSync(join(dir, "admin/take-sources.json"), JSON.stringify({ [take]: source }));
   const [log, warn] = [console.log, console.warn];
   console.log = console.warn = () => {};
   const config = loadConfig({}, ["-clusterid=debug", `-ClusterDirOverride=${saves}`, "?SessionName=Miami?CreativeForAll=False"]).rules;
@@ -104,9 +108,14 @@ test("__debug names the codes for anyone and gives only an admin the log and sta
     expect((await ask({ token: `${s.voice.slot}:${"00".repeat(8)}`, since: "0" }))[0]).toBe(403);
     expect((await ask({ token: "ada" }))[0]).toBe(403);
 
+    expect((await ask({ token, take }))[0]).toBe(403);
+    expect((await fetch(at.replace("__debug", "admin/take-sources.json"), { headers: tunnel })).ok).toBe(false);
     s.text("enablecheats");
     await settle(() => s.admin);
     expect(s.admin).toBe(true);
+    expect(await ask({ token, take })).toEqual([200, JSON.stringify(source)]);
+    expect((await ask({ token, take: take + "0" }))[0]).toBe(404);
+    expect((await ask({ token, take: "constructor" }))[0]).toBe(404);
     // The lines of the start were kept, the first from before there was a world.
     const all = JSON.parse((await ask({ token }))[1]) as DebugAnswer;
     expect(all.lines.find((l) => l.text.includes("was built from other source"))).toMatchObject({ tick: 0, level: LEVEL_INFO });

@@ -9,7 +9,7 @@
 
 import type { MusicPlan } from "../core/sound/music.ts";
 import { ease } from "../core/sound/ease.ts";
-import { BUSES, HIDE_SECONDS, MOVE_FIELDS, SHOW_SECONDS, START_FIELDS, type SoundPacket, type SoundSink } from "../core/sound/packet.ts";
+import { BUSES, HIDE_SECONDS, MOVE_FIELDS, SHOW_SECONDS, type SoundPacket, type SoundSink } from "../core/sound/packet.ts";
 import { RadioStream, playOnce } from "./radio-stream.ts";
 
 /** Flags of a start (client/core/sound/mixer.ts). */
@@ -129,6 +129,12 @@ export class SoundIo implements SoundSink {
     return this.ctx?.state === "running";
   }
 
+  /** The inspector borrows a held take and its bus without waking a muted page. */
+  preview(buffer: number, bus: number): { context: AudioContext; bus: GainNode; buffer: AudioBuffer | null } | null {
+    const out = this.buses[bus];
+    return this.ctx && out ? { context: this.ctx, bus: out, buffer: this.buffers.get(buffer) ?? null } : null;
+  }
+
   /** A screen's video, each through its own gain and panner into the ambience: made the first time it is heard. */
   private readonly media = new Map<HTMLMediaElement, { gain: GainNode; pan: PannerNode }>();
 
@@ -160,7 +166,6 @@ export class SoundIo implements SoundSink {
       b.copyToChannel(l.samples as Float32Array<ArrayBuffer>, 0);
       this.buffers.set(l.buffer, b);
     }
-    for (const b of p.unloads) this.buffers.delete(b);
     const all = !this.synced;
     this.synced = true;
     if (p.mixed || !this.mixed) {
@@ -179,10 +184,9 @@ export class SoundIo implements SoundSink {
       this.voices.delete(serial);
     }
     const s = p.starts;
-    for (let i = 0; i + START_FIELDS <= s.length; i += START_FIELDS) {
-      const buffer = this.buffers.get(s[i + 1]!);
-      if (buffer) this.start(ctx, now, s[i]!, buffer, s[i + 2]!, s[i + 3]!, s[i + 4]!, s[i + 5]!, s[i + 6]!, s[i + 7]!, s[i + 8]!, s[i + 9]!, s[i + 10]!);
-    }
+    if (s.length || p.unloads.length) p.startVoices(this.buffers, (buffer, i) => {
+      this.start(ctx, now, s[i]!, buffer, s[i + 2]!, s[i + 3]!, s[i + 4]!, s[i + 5]!, s[i + 6]!, s[i + 7]!, s[i + 8]!, s[i + 9]!, s[i + 10]!);
+    });
     const m = p.moves;
     for (let i = 0; i + MOVE_FIELDS <= m.length; i += MOVE_FIELDS) {
       const v = this.voices.get(m[i]!);
@@ -265,11 +269,15 @@ export class SoundIo implements SoundSink {
     if (pan) source.connect(lp).connect(g).connect(pan).connect(out);
     else source.connect(lp).connect(g).connect(out);
     const v: Voice = { source, low: lp, gain: g, pan };
-    this.voices.set(serial, v);
     source.onended = () => {
       (pan ?? g).disconnect();
       if (this.voices.get(serial) === v) this.voices.delete(serial);
     };
-    source.start(now + delay);
+    try { source.start(now + delay); }
+    catch (error) {
+      (pan ?? g).disconnect();
+      throw error;
+    }
+    this.voices.set(serial, v);
   }
 }

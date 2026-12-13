@@ -4,7 +4,7 @@
 // so that it adds nothing to the stream it measures.
 
 import { TICK_RATE } from "../shared/coords.ts";
-import { codeNames, type DebugAnswer, type DecideState, type ServerState } from "../shared/debug.ts";
+import { codeNames, type DebugAnswer, type DecideState, type ServerState, type TakeSource } from "../shared/debug.ts";
 import * as P from "../shared/net/protocol.ts";
 import { F_ALIVE, F_PLAYER, F_PROP } from "../shared/sim/entities.ts";
 import type { Connection } from "../shared/net/transport.ts";
@@ -85,6 +85,7 @@ export function serverState(host: Host, meter: TickMeter, c: Client, now = Date.
 /** What the route asks of the running server. */
 export interface DebugServer {
   readonly log: ServerLog;
+  takeSource?(key: string): Promise<TakeSource | undefined>;
   /** The session whose voice token is `token` at speaker slot `slot` (server/voice.ts sessionOf), or null. */
   sender(slot: number, token: Uint8Array): Client | null;
   /** `decide` asks for the decider too. */
@@ -112,6 +113,11 @@ export async function debugAnswer(req: Request, server: DebugServer): Promise<Re
   const sender = tokenSender(String(form.get("token") ?? ""), (slot, token) => server.sender(slot, token));
   if (!sender) return text(403, "this session is not one the server knows: reload the page");
   if (!sender.admin) return text(403, "the server's log is an admin's: enablecheats first");
+  if (form.has("take")) {
+    const source = await server.takeSource?.(String(form.get("take")));
+    if (!source) return text(404, "No source for this take in this build");
+    return Response.json(source, { headers: { "cache-control": "no-store" } });
+  }
   const asked = String(form.get("since") ?? "0");
   if (!/^\d{1,15}$/.test(asked)) return text(400, "since is the number of the last line held, or 0");
   const log = server.log, since = Number(asked);

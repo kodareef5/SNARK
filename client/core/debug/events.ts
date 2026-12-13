@@ -49,6 +49,8 @@ export interface LagEvent {
   /** When it began and its last part, on the page's clock in ms. */
   at: number;
   end: number;
+  /** When a later interval in the group became the worst one. */
+  worstAt?: number;
   kind: number;
   /** Its worst: ms for times, a count for counted things, the governor's level. */
   size: number;
@@ -157,6 +159,7 @@ export class LagEvents {
       if (kind > last.kind) last.kind = kind;
       if (f.interval <= last.size) return null;
       last.size = f.interval;
+      last.worstAt = f.at;
       last.frame = f.frame;
       last.cause = cause();
       return last;
