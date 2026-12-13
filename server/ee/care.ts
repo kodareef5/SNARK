@@ -129,7 +129,8 @@ export class Care implements EeCare {
 
   unsafe(c: Client, x: number, z: number): boolean {
     const { ents } = this.ctx.world;
-    return this.unsafeLeg(c, ents.x[c.ent]!, ents.z[c.ent]!, x, z, false);
+    // From inside a threat's range a trip that does not come nearer it is a way out, and is not refused.
+    return this.unsafeLeg(c, ents.x[c.ent]!, ents.z[c.ent]!, x, z, true);
   }
 
   unsafeLeg(c: Client, ax: number, az: number, tx: number, tz: number, escaping: boolean): boolean {
