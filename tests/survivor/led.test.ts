@@ -16,6 +16,7 @@ import { KEYS } from "../../shared/sound/cues.ts";
 import { F_GROUNDED } from "../../shared/sim/entities.ts";
 import { harvestRange, nodesOf } from "../fixtures/gather.ts";
 import { ground, suitedCamp, wall, walledIn } from "../fixtures/led-suit.ts";
+import { passage, walk } from "../fixtures/led-ways.ts";
 import { ballast, boxOf, homeBox } from "../fixtures/wood-run.ts";
 import type { Harness } from "../fixtures/net.ts";
 import { MIDDLE, camp, count, pilot, pos, put, record, room, screen, survivor, tame, until, vehicle, yard } from "../kit/kit.ts";
@@ -192,6 +193,31 @@ test("a trip with no way to its end is refused before it sets out, and the playe
   expect(led(h, ada)).toBe(false);
   h.run(1000);
   expect(Math.hypot(pos(h, ada).x - at.x, pos(h, ada).z - at.z)).toBeLessThan(0.1);
+});
+
+test("A body in a passage too narrow for the search is walked out of it, and is refused if walled in", () => {
+  const { h, ada, at } = camp();
+  try {
+    const c = h.client(ada)!, x = Math.round(at.x), south = Math.round(at.z) + 4, to = { x: x + 8, z: south - 8 };
+    // Its middle line runs between two columns of the search's cells, whose middles are in its walls.
+    passage(h, x, south, 6, 1);
+    // He stands 5 m in. The cells within the search's 3 m of him are behind the walls.
+    put(h, ada, { x, z: south + 5 });
+    h.run(100);
+    const went = walk(h, ada, to, { fly: false, reach: 1 });
+    expect([went.refused, went.arrived, went.stopped]).toEqual(["", true, -1]);
+    expect(Math.hypot(pos(h, ada).x - to.x, pos(h, ada).z - to.z)).toBeLessThan(1.5);
+    // 5 m out and 12 m on, at 4.5 m a second.
+    expect(went.seconds).toBeLessThan(6);
+    passage(h, x, south, 6, 1, true);
+    put(h, ada, { x, z: south + 5 });
+    h.run(100);
+    const shut = walk(h, ada, to, { fly: false, reach: 1 });
+    expect([shut.refused, shut.fault]).toEqual(["he found no way there", { code: "unreachable", x: to.x, z: to.z }]);
+    expect(h.host.led.reachable(c, to.x, NaN, to.z, 1)).toBe(false);
+  } finally {
+    h.host.shutdown();
+  }
 });
 
 test("A new movement on the first led tick takes over immediately", () => {

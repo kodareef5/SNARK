@@ -185,6 +185,14 @@ const DOOR_SAMPLE = 0.25;
 const GAIN = 8;
 /** A body this far above or below where the search stands it is on something the search does not know. */
 const OFF_LEVEL = 1.5;
+/** A search that ends in under this many cells without a way began in a nook: somewhere too narrow for it to leave. */
+const NOOK_CELLS = 48;
+/**
+ * The steps out of a nook are FINE metres long, at the body's own width, and go at most OUT_STEPS of them each way. They
+ * end at a cell the search can begin in, and the first OUT_TRIES such cells are tried.
+ */
+const FINE = 0.25, OUT_STEPS = 24, OUT_SIDE = 2 * OUT_STEPS + 1, OUT_TRIES = 3;
+const OUT_DX = [1, 0, -1, 0, 1, -1, -1, 1], OUT_DZ = [0, 1, 0, -1, 1, 1, -1, -1];
 /** Answers to `reachable` kept, and the ticks one holds while nothing is built or swung near. */
 const KEPT = 8, KEPT_TICKS = 2 * TICK_RATE;
 
@@ -353,6 +361,13 @@ export class LedWays {
   private readonly found = new Found(64);
   private readonly kept: Kept[] = [];
   private keptNext = 0;
+  /** The last search ended in a few cells round its start. */
+  private nook = false;
+  /** The steps out of a nook: each place's state (0 untried, 1 stood at, 2 no standing), the place before it, and its height. */
+  private readonly outState = new Uint8Array(OUT_SIDE * OUT_SIDE);
+  private readonly outFrom = new Int16Array(OUT_SIDE * OUT_SIDE);
+  private readonly outHigh = new Float32Array(OUT_SIDE * OUT_SIDE);
+  private readonly outQueue = new Int16Array(OUT_SIDE * OUT_SIDE);
 
   /** A way to a place at a given height ends within `span` metres above or below it. */
   constructor(world: ServerWorld, rights: DoorRights | null, span: number) {
@@ -408,9 +423,18 @@ export class LedWays {
       return this.straight(e, gx, gz);
     }
     const near = Math.max(0.5, reach - INSIDE);
+    const found = this.from(e, x, z, gx, gy, gz, near);
+    // It is never refused for where it stands: from a nook the way begins with its own steps out.
+    return found === WAY_NONE && this.nook ? this.out(e, gx, gy, gz, near) : found;
+  }
+
+  /** `plan` from (x, z): where the body stands, or the end of its steps out of a nook. */
+  private from(e: number, x: number, z: number, gx: number, gy: number, gz: number, near: number): number {
+    const mine = this.mine, far = Math.hypot(gx - x, gz - z);
     const pocket = this.shutIn(mine, x, z, gx, gz);
     const status = this.run(mine, x, z, gx, gz, near, gy, pocket ? Math.round(OUTSIDE_CELLS + OUTSIDE_A_METRE * far) : WAY_CELLS);
     if (status === PATH_FOUND || status === PATH_LEG) return this.take(mine, e, status === PATH_LEG);
+    this.nook = mine.finder.expanded < NOOK_CELLS;
     // With every door open: a way then is through one that is not the body's to open.
     const any = this.any;
     const through = this.shutIn(any, x, z, gx, gz) ? PATH_NONE : this.run(any, x, z, gx, gz, near, gy, WAY_CELLS);
@@ -424,6 +448,83 @@ export class LedWays {
     if (status === PATH_SHORT && !pocket && mine.finder.expanded >= WAY_CELLS) {
       const f = mine.finder, last = f.count - 1;
       if (last > 0 && Math.hypot(gx - f.x[last]!, gz - f.z[last]!) <= far - GAIN) return this.take(mine, e, true);
+    }
+    this.fault = { code: "unreachable", x: gx, z: gz };
+    return WAY_NONE;
+  }
+
+  /**
+   * The way for a body in a nook. The search stands a body wider than it is in the middle of each cell, so between two
+   * rocks or in a narrow passage it has nowhere to go. Steps at the body's own width are tried from where it stands to
+   * the nearest cells the search did not come to, and the way goes on from the first that has one. Walled in, it has no
+   * such steps.
+   */
+  private out(e: number, gx: number, gy: number, gz: number, near: number): number {
+    const { ents, reg } = this.world, p = reg.tamedMove[ents.kind[e]!]!, floors = this.truth, f = this.mine.finder;
+    const x = ents.x[e]!, y = ents.y[e]!, z = ents.z[e]!, r = p.radius;
+    const i0 = Math.round(x / FINE) - OUT_STEPS, j0 = Math.round(z / FINE) - OUT_STEPS;
+    const state = this.outState.fill(0), from = this.outFrom, high = this.outHigh, queue = this.outQueue, ends: number[] = [];
+    floors.body = p;
+    floors.up = this.mine.floors.up;
+    let head = 0, tail = 0;
+    // The places round where it stands begin the steps.
+    for (let j = OUT_STEPS - 1; j <= OUT_STEPS + 1; j++) for (let i = OUT_STEPS - 1; i <= OUT_STEPS + 1; i++) {
+      if (floors.at((i0 + i) * FINE, (j0 + j) * FINE, r) !== GROUND_FREE || Math.abs(floors.y - y) > p.stepUp) continue;
+      const n = j * OUT_SIDE + i;
+      state[n] = 1;
+      from[n] = -1;
+      high[n] = floors.y;
+      queue[tail++] = n;
+    }
+    while (head < tail && ends.length < OUT_TRIES) {
+      const n = queue[head++]!, i = n % OUT_SIDE, j = (n - i) / OUT_SIDE;
+      // Every fourth place each way is the middle of a cell.
+      if (((i0 + i) & 3) === 2 && ((j0 + j) & 3) === 2 && f.untried((i0 + i) * FINE, (j0 + j) * FINE)) {
+        ends.push(n);
+        continue;
+      }
+      for (let d = 0; d < 8; d++) {
+        const ni = i + OUT_DX[d]!, nj = j + OUT_DZ[d]!, m = nj * OUT_SIDE + ni;
+        if (ni < 0 || nj < 0 || ni >= OUT_SIDE || nj >= OUT_SIDE || state[m] !== 0) continue;
+        if (floors.at((i0 + ni) * FINE, (j0 + nj) * FINE, r) !== GROUND_FREE) state[m] = 2;
+        // A place too high or low from here may be within a stride of another beside it.
+        if (state[m] !== 0 || Math.abs(floors.y - high[n]!) > p.stepUp) continue;
+        state[m] = 1;
+        from[m] = n;
+        high[m] = floors.y;
+        queue[tail++] = m;
+      }
+    }
+    for (const end of ends) {
+      const ei = end % OUT_SIDE, ej = (end - ei) / OUT_SIDE;
+      const found = this.from(e, (i0 + ei) * FINE, (j0 + ej) * FINE, gx, gy, gz, near);
+      // That cell is in a nook of its own.
+      if (found === WAY_NONE && this.nook) continue;
+      if (found !== WAY_FOUND) return found;
+      const steps: number[] = [];
+      for (let n = from[end]!; n >= 0; n = from[n]!) steps.push(n);
+      const more = steps.length + 1;
+      for (let k = this.count - 1; k >= 0; k--) {
+        this.x[k + more] = this.x[k]!;
+        this.y[k + more] = this.y[k]!;
+        this.z[k + more] = this.z[k]!;
+      }
+      this.x[0] = x;
+      this.y[0] = y;
+      this.z[0] = z;
+      for (let k = 1; k < more; k++) {
+        const n = steps[more - 1 - k]!, i = n % OUT_SIDE;
+        this.x[k] = (i0 + i) * FINE;
+        this.y[k] = high[n]!;
+        this.z[k] = (j0 + (n - i) / OUT_SIDE) * FINE;
+      }
+      this.y[more] = high[end]!;
+      this.count += more;
+      // The doors on the way are that much further along it.
+      let length = 0;
+      for (let k = 1; k <= more; k++) length += Math.hypot(this.x[k]! - this.x[k - 1]!, this.z[k]! - this.z[k - 1]!);
+      for (let k = 0; k < this.doorAt.length; k++) this.doorAt[k] = this.doorAt[k]! + length;
+      return WAY_FOUND;
     }
     this.fault = { code: "unreachable", x: gx, z: gz };
     return WAY_NONE;

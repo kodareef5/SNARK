@@ -598,7 +598,16 @@ export class PathFinder {
         bestSeen = inSight;
       }
     }
-    return best;
+    // A led body is not begun out of its sight, on a wall's other side: its own steps out are looked for (LedWays).
+    return seen && !bestSeen && this.footing !== null ? -1 : best;
+  }
+
+  /** Led only. Whether a body can stand in the middle of the cell at (x, z) and the last search did not come to that cell. */
+  untried(x: number, z: number): boolean {
+    const i = Math.floor(x) - this.ox, j = Math.floor(z) - this.oz;
+    if (i < 0 || j < 0 || i >= SIDE || j >= SIDE) return false;
+    const c = j * SIDE + i;
+    return this.free(c) && (this.state[c]! & CLOSED) === 0 && this.offX[c] === 0 && this.offZ[c] === 0;
   }
 
   private push(c: number, cost: number, h: number): void {
