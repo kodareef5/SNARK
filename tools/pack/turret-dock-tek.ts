@@ -58,14 +58,18 @@ function crystal(m: Castings, parked: boolean, light: boolean): void {
       d = waist[k]!;
     const outward: Corner = [a[0] + b[0], a[1] + b[1] - 0.243, 0.06];
     if (light) {
-      // Light remains beneath the crystal edges, so the broad faces keep their colour.
-      const streak = (u: Corner, v: Corner, inside: Corner, size: number, paint: number): void => {
-        const corner: Corner = [u[0] + (inside[0] - u[0]) * size, u[1] + (inside[1] - u[1]) * size, u[2] + (inside[2] - u[2]) * size];
-        const lift = (p: Corner): Corner => [p[0] + outward[0] * 0.001, p[1] + outward[1] * 0.001, p[2] + 0.0003];
-        m.patch([lift(u), lift(v), lift(corner)], paint, outward);
+      // The luminous facets sit above the glass with a narrow dark seam between them.
+      const lift = [0.0015, 0.004, 0.008][m.level]! / Math.hypot(...outward);
+      const pane = (u: Corner, v: Corner, w: Corner, paint: number): void => {
+        const inset = (p: Corner, q: Corner, r: Corner): Corner => [
+          p[0] * 0.94 + (q[0] + r[0]) * 0.03 + outward[0] * lift,
+          p[1] * 0.94 + (q[1] + r[1]) * 0.03 + outward[1] * lift,
+          p[2] * 0.94 + (q[2] + r[2]) * 0.03 + outward[2] * lift,
+        ];
+        m.patch([inset(u, v, w), inset(v, w, u), inset(w, u, v)], paint, outward);
       };
-      streak(d, tip, c, k === 0 || k === 5 ? 0.057 : 0.026, k % 3 === 1 ? C.cyan : C.jade);
-      streak(a, d, b, 0.054, C.jade);
+      pane(a, c, d, k === 0 || k === 5 ? C.cyan : C.jade);
+      pane(d, c, tip, k === 2 || k === 3 ? C.jade : C.cyan);
     } else {
       const face = parked ? C.glass : k === 2 || k === 3 ? C.glass : C.jade;
       m.patch([a, b, c], face, outward);
