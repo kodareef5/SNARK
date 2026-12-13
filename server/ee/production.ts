@@ -26,6 +26,7 @@ import { permission } from "./settings.ts";
 import { Learning } from "./learning.ts";
 import type { Stores } from "./storage.ts";
 import { Homestead } from "./homestead.ts";
+import { Salvage } from "./salvage.ts";
 import type { JobKind, JobsContext } from "./jobs.ts";
 
 export interface ProductionContext {
@@ -121,6 +122,7 @@ export function spareSlot(inv: Inventory, item: number): number {
 
 export class Production {
   readonly homestead: Homestead;
+  readonly salvage: Salvage;
   readonly learning: Learning;
   private readonly ctx: ProductionContext;
   private readonly found = new Found();
@@ -128,6 +130,7 @@ export class Production {
   constructor(ctx: ProductionContext) {
     this.ctx = ctx;
     this.homestead = new Homestead(ctx);
+    this.salvage = new Salvage(ctx);
     this.learning = new Learning(ctx);
   }
 

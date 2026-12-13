@@ -914,6 +914,13 @@ export class Build {
     return (this.ctx.fixtures.find(ref)?.part(ION_WAIT)?.ready ?? 0) > this.ctx.world.tick;
   }
 
+  /** Automatic packing leaves a station alone while someone is using it. */
+  inUse(ref: number): boolean {
+    const rec = this.ctx.fixtures.find(ref);
+    return !!rec && (!!rec.fire || !!rec.jobs.length || rec.readyAt > this.ctx.world.tick || this.ionWaits(ref)
+      || !!this.ctx.world.reg.structSlots[rec.kind] && this.ctx.game.clients.some(c => c?.open === rec.pid));
+  }
+
   /** Whether a piece could be picked up as it stands: undamaged, empty, and inside its window. One that could not comes back as materials. */
   private whole(ref: number): boolean {
     const { world, rules, fixtures } = this.ctx;
