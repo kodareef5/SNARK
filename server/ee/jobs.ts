@@ -169,6 +169,8 @@ export interface GatherOptions {
   sweep?: Sweep;
   relay?: Relay;
   amount?: number;
+  /** A blocked foundation asks for one particular node, until it is gone. */
+  node?: number;
   bag?: boolean;
   starter?: boolean;
   crafting?: { item: number; count: number };
@@ -458,6 +460,7 @@ export class Jobs implements EeJobs {
     if (!rec || c.ent < 0) return "Sir. EE cannot work for you: you have no living body";
     if (!this.ctx.allowed()) return "Sir. EE takes no jobs on this server";
     if (!harvest) return "Sir. EE finds nothing to gather on this map";
+    if (options.node !== undefined && (!options.bag || options.sweep || !kind.tool || !Number.isSafeInteger(options.node) || options.node < 0)) return "Choose one tree or rock to clear";
     if (options.amount !== undefined && !(Number.isSafeInteger(options.amount) && options.amount > 0)) return "Ask for a whole number above zero";
     const st = rec.own(EE);
     if (kind === ALL) options.sweep ??= { ring: 0, mask: 0 };
@@ -483,7 +486,7 @@ export class Jobs implements EeJobs {
       if (options.sweep || options.amount !== undefined || def?.type === "item" && def.class === "consumable") reserve.set(item, Math.max(0, inv.total(item) - (options.cargo?.get(item) ?? 0)));
     }
     const job: Job = {
-      options, backup, remaining: options.amount ?? Infinity, before: 0, reserve, destination: 0, haulTo: 0, transfer: "deliver", triedStores: new Set(), ending: null,
+      options, backup, remaining: options.node === undefined ? options.amount ?? Infinity : Infinity, before: 0, reserve, destination: 0, haulTo: 0, transfer: "deliver", triedStores: new Set(), ending: null,
       kind, target: kind, covered: 0, c, rec, st, x, z, keep, step: JOB_OUT, wake: world.tick + LOOK_TICKS, node: -1, ax: 0, ay: 0, az: 0, ux: 0, uz: 1,
       hits: 0, idle: 0, swungAt: 0, near: false, gaveUp: new Set(), none: 0, carried: 0, tries: 0, slot: 0, moved: 0, stuck: false, refused: false, opened: 0, stacks: [], occasion: -1, why: "",
     };
@@ -647,6 +650,7 @@ export class Jobs implements EeJobs {
   /** The chip's words for the step he is on. */
   private words(job: Job): string {
     const k = job.kind, trip = job.st.trips + 1;
+    if (job.options.node !== undefined) return k.tool === "wood" ? "Clearing a tree for the base" : "Clearing a rock for the base";
     if (job.options.crafting && job.rec.jobs[0]?.item === job.options.crafting.item) return `${k.doing} while crafting`;
     if (job.step === JOB_OUT) return `To ${k.place} · trip ${trip}`;
     if (job.step < JOB_HOME && job.options.sweep) {
@@ -696,7 +700,7 @@ export class Jobs implements EeJobs {
   /** A dangerous site can still have a safe stand within the search area. */
   private out(job: Job): void {
     if (this.full(job)) return this.unload(job);
-    if (job.options.crafting) return this.pick(job);
+    if (job.options.crafting || job.options.node !== undefined) return this.pick(job);
     this.enter(job, JOB_OUT);
     const atHome = (job.st.anchored || job.st.home) && job.x === job.st.homeX && job.z === job.st.homeZ;
     if (this.distance(job) <= (atHome ? 31 : SITE_REACH) || this.unsafe(job, job.x, job.z)) this.pick(job);
@@ -720,6 +724,8 @@ export class Jobs implements EeJobs {
     led.halt(job.c);
     this.enter(job, JOB_PICK);
     job.wake = tick + LOOK_TICKS;
+    const target = job.options.node;
+    if (target !== undefined && !harvest.field.standing(target >> 8, target & 255)) return this.stop(job, SAY_ARRIVED, "");
     if (!job.haulTo && this.full(job)) return this.unload(job);
     const pid = job.rec.pid, claims = this.claims, gave = job.gaveUp, sweep = job.options.sweep;
     let blocked = false, danger = false, radius = SITE_RADIUS;
@@ -738,7 +744,11 @@ export class Jobs implements EeJobs {
       if (attempt >= 8) return;
       const choice = sweep && findInSweep(this.ctx, job, JOB_KINDS, k => this.best(job.rec, k) >= 0, skip);
       const range = job.options.crafting ? 12 : radius + Math.hypot(x - job.x, z - job.z);
-      const key = sweep ? choice?.key ?? -1 : harvest.nearest(x, z, range, job.kind.gathers, skip);
+      if (target !== undefined && skip(target)) {
+        if (danger) return this.guard(job);
+        return this.stop(job, SAY_BLOCKED, "he could not reach the tree or rock blocking the base");
+      }
+      const key = target ?? (sweep ? choice?.key ?? -1 : harvest.nearest(x, z, range, job.kind.gathers, skip));
       if (key < 0) {
         if (job.options.crafting) return this.stop(job, SAY_ARRIVED, "");
         if (!sweep && !job.options.clear && radius < SEARCH_RADIUS) {

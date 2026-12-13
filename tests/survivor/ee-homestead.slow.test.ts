@@ -3,6 +3,7 @@ import { EE } from "../../server/ee/ee.ts";
 import { Homestead, type HomeSite, validSite } from "../../server/ee/homestead.ts";
 import { pieceBook } from "../../shared/world/plan.ts";
 import { Found } from "../../shared/world/structures.ts";
+import { WOOD_CHUNK, WOOD_SPAWN, wood } from "../fixtures/gather.ts";
 import { boxOf, woods, type Woods } from "../fixtures/wood-run.ts";
 import { camp, id, pos, restart, survivor, until } from "../kit/kit.ts";
 
@@ -341,7 +342,14 @@ test("a starter grows into a gated metal base with a vault and outpost", () => r
 test("a stone outpost keeps its road when the house grows into a metal compound", () => raiseCompound(true));
 
 function raiseCompound(earlyYard: boolean) {
-  const { h, ada, at, me } = camp({ host: { startingCreatures: 0 }, god: true });
+  // A rock and a tree block the road. A closer tree stands beside the road.
+  const map = wood([
+    { kind: "core:tree", x: 160.5, z: 143 }, { kind: "core:rock", x: 157, z: 145 }, { kind: "core:tree", x: 165, z: 148 },
+  ]);
+  const { h, ada, at, me } = camp({
+    host: { startingCreatures: 0 }, god: true,
+    ...earlyYard && { place: { map, at: () => WOOD_SPAWN }, items: { hatchet: 1, pick: 1 }, rules: { HarvestAmountMultiplier: .25 } },
+  });
   const { items, records, led } = h.host, { structs } = h.world;
   const c = h.client(ada)!, home = new Homestead(h.host);
   let site: HomeSite = { progressive: true, tier: "wood", starter: true, x: at.x, z: at.z, boxes: [] };
@@ -376,6 +384,15 @@ function raiseCompound(earlyYard: boolean) {
     for (let i = 0; i < 650; i++) {
       const step = home.next(c, site);
       if (step.kind === "blocked") throw new Error(`${step.words} on piece ${site.parts?.length} of ${site.project ?? site.tier}`);
+      if (step.kind === "gather" && "node" in step) {
+        const { jobs } = h.host, kind = jobs.kind(step.material)!;
+        const before = items.inv(me).total(id(step.material));
+        expect(jobs.begin(c, kind, at.x, at.z, { bag: true, amount: step.amount, node: step.node })).toBe("");
+        expect(until(h, () => !jobs.of(c), 40)).toBe(true);
+        expect(me.own(EE).jobWhy).toBe("");
+        expect(items.inv(me).total(id(step.material))).toBeGreaterThan(before);
+        expect(h.world.nodeField!.standing(step.node >> 8, step.node & 255)).toBe(0);
+      }
       if (step.kind === "need") {
         expect(items.mint(me, step.item, 1)).toBe(1);
         bill.set(step.item, (bill.get(step.item) ?? 0) - 1);
@@ -420,10 +437,14 @@ function raiseCompound(earlyYard: boolean) {
       const floor = id("foundation_thatch");
       const enemy = structs.add(floor, at.x, at.y + h.reg.halfY[floor]!, at.z - 65, 0, me.team + 1, 1000);
       expect(home.status(c, site).blocked).toContain("Clear");
+      expect(home.next(c, site).kind).toBe("blocked");
       expect(home.bill(c, site).size).toBe(0);
       expect(structs.remove(enemy)).toBe(true);
+      expect(home.next(c, site)).toMatchObject({ kind: "gather", material: "wood", node: WOOD_CHUNK * 256 });
       const n = site.parts!.length;
       finish();
+      expect(h.world.nodeField!.standing(WOOD_CHUNK, 1)).toBe(0);
+      expect(h.world.nodeField!.standing(WOOD_CHUNK, 2)).toBe(id("tree"));
       expect(site.outpost).toBe(true);
       expect(site.finished).toBe("stone");
       expect(validSite(site)).toBe(true);
