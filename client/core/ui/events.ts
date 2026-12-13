@@ -11,6 +11,36 @@ export function modsOf(e: { readonly shiftKey: boolean; readonly altKey: boolean
   return (e.shiftKey ? MOD_SHIFT : 0) | (e.altKey ? MOD_ALT : 0) | (e.ctrlKey ? MOD_CTRL : 0) | (e.metaKey ? MOD_META : 0);
 }
 
+/** A second thumb gets no click while the first thumb steers. */
+export class PanelTouch {
+  private press?: { id: number; key: number; title: string; x: number; y: number; scroll: number };
+
+  clear(): void { this.press = undefined; }
+
+  pointer(kind: number, id: number, primary: boolean, key: number, title: string, x: number, y: number, scroll: number): boolean {
+    if (kind === 0) {
+      this.press = { id, key, title, x, y, scroll };
+      return false;
+    }
+    const p = this.press;
+    if (!p || p.id !== id) return false;
+    if (kind === 3 || p.key !== key || p.title !== title || p.scroll !== scroll || Math.hypot(x - p.x, y - p.y) > 10) {
+      this.clear();
+    } else if (kind === 1 && !primary) {
+      this.clear();
+      return true;
+    }
+    return false;
+  }
+
+  // WebKit can report a touch as a mouse click. A real mouse down has already cleared the press.
+  click(key: number, title: string): number {
+    const p = this.press;
+    this.clear();
+    return p && p.key === key && p.title === title ? Math.abs(p.id) + 1 : 0;
+  }
+}
+
 export interface UiEvents {
   text(key: number, value: string): void;
   dismissPanel(id: string): void;

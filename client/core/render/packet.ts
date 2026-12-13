@@ -26,8 +26,7 @@ export const TILE_QUADS = 32;
 export const TRANSIENT_BUFFER = 0xffffffff;
 /**
  * Instances a frame may carry besides entities: water surface tiles, every one of the 33 by 33 kilometre tiles round the
- * camera that the uplink's eye sees with the whole map in its picture (ultra's 8 km view reaches 17 by 17), sixteen
- * marker beams, and a piece about to be built.
+ * camera that the uplink's eye sees with the whole map in its picture (ultra's 8 km view reaches 17 by 17), and a piece about to be built.
  */
 export const MAX_WATER_TILES = 1089;
 /** Pieces set down and awaited a frame may show as built (passes/ghost.ts). */
@@ -113,7 +112,7 @@ export const DETAIL_PUFF = 16;
 export const DETAIL_ROTOR = 32;
 /** Analytic emissive strip and halo of an active vehicle lens. */
 export const DETAIL_LAMP = 64;
-/** A soft column of tier-coloured light rising from a supply capsule. */
+/** A soft column of light over a drop or a death cache. */
 export const DETAIL_BEACON = DETAIL_LAMP | 2;
 /** A horizontal transfer field with a narrow rim and a transparent centre. */
 export const DETAIL_SWEEP = DETAIL_LAMP | 3;
@@ -1105,9 +1104,9 @@ export class FramePacket {
   readonly streetKinds = new Uint8Array(STREET_TILES_FRAME * STREET_TILE_BYTES);
 
   transientCount = 0;
-  readonly transient = new Uint8Array((MAX_VIEW + MAX_WATER_TILES + 17 + MAX_PREDICTED + MAX_HOLOGRAMS + MAX_FALLING + MAX_SKINNED) * INSTANCE_BYTES);
+  readonly transient = new Uint8Array((MAX_VIEW + MAX_WATER_TILES + 1 + MAX_PREDICTED + MAX_HOLOGRAMS + MAX_FALLING + MAX_SKINNED) * INSTANCE_BYTES);
   /** Entity slot index of each transient instance, for picking. */
-  readonly transientIds = new Uint32Array(MAX_VIEW + MAX_WATER_TILES + 17 + MAX_PREDICTED + MAX_HOLOGRAMS + MAX_FALLING + MAX_SKINNED);
+  readonly transientIds = new Uint32Array(MAX_VIEW + MAX_WATER_TILES + 1 + MAX_PREDICTED + MAX_HOLOGRAMS + MAX_FALLING + MAX_SKINNED);
 
   /** Bones of every body drawn this frame, BONE_FLOATS each. */
   boneCount = 0;

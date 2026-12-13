@@ -125,7 +125,6 @@ import { LooseEntities } from "./passes/loose-entities.ts";
 import { Occlusion } from "./passes/occlusion.ts";
 import { CHUNK_CELLS, HIDDEN, NODE_BUFFERS, NearStore } from "./passes/near-store.ts";
 import { MovingStatics } from "./passes/moving-statics.ts";
-import { Beams } from "./passes/beams.ts";
 import { Ghost } from "./passes/ghost.ts";
 import { Things, type Thing } from "./passes/things.ts";
 import type { Screens } from "./passes/screens.ts";
@@ -697,11 +696,10 @@ export class Scene {
   private readonly waters: Water;
   /** The map's moving statics' parts (passes/moving-statics.ts). */
   private readonly movingStatics: MovingStatics;
-  /** Beams over places to mark, the piece about to be built, and loose meshes, each a pass, which the app sets through these. */
-  private readonly marks: Beams;
+  /** The viewer's death caches, x, y, z each. Their light joins the supply beacons. */
+  readonly beams: number[] = [];
   private readonly placing: Ghost;
   private readonly loose: Things;
-  get beams(): number[] { return this.marks.beams; }
   get ghost(): Ghost["ghost"] { return this.placing.ghost; }
   /** The pieces set down and awaited, which the app fills each frame (predict-build.ts). */
   get predicted(): Ghost { return this.placing; }
@@ -881,7 +879,6 @@ export class Scene {
     this.clouds = new Clouds(reg, pack.header.details, pack.palette);
     this.waters = new Water(world, reg, this.assets, this.packet, this.put, this.terrain);
     this.movingStatics = new MovingStatics(reg, this.assets, this.flatFlags, this.landmarkKinds);
-    this.marks = new Beams(this.assets);
     const previews = this.meshOfKind.slice();
     for (let k = 1; k < reg.defs.length; k++) {
       const def = reg.defs[k];
@@ -1247,7 +1244,7 @@ export class Scene {
       ["heavy", { draw: (f) => this.heavyPass?.draw?.(f) }],
       ["map events", { update: (f) => this.mapEventPass?.update(f), draw: (f) => this.mapEventPass?.draw(f) }],
       ["ion", { update: (f) => this.ionPass?.update(f) }],
-      ["beams", this.marks],
+      ["beams", { draw: (f) => { if (this.beams.length) this.made?.supplyDrops.beacons.caches(f, this.beams); } }],
       ["rubble", { update: (f) => this.made?.rubble.update(f), draw: (f) => this.made?.rubble.draw(f) }],
       // A tree cut by a blade is stepped before the near store draws, which draws its hot stump (tree-cut-late.ts).
       ["tree falls", { update: (f) => this.made?.treeCuts.update(f), draw: (f) => { const trees = this.made?.treeFalls; if (trees && trees.count > 0) trees.frame(this.now, this.fallTree); this.made?.treeCuts.draw(f); } }],

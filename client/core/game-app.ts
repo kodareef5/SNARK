@@ -347,6 +347,11 @@ export class GameApp {
     this.ui.registry = reg;
     this.ui.palette = pack.palette;
     this.ui.touchPlay = this.touch;
+    this.ui.screen<FieldDock>("dock").toggleVisor = () => {
+      if (!this.hud.visorReady) return;
+      this.touch.more = false;
+      this.visor.held = !this.visor.held;
+    };
     this.ui.startBuilding = (item) => this.startBuilding(item);
     this.ui.pressKey = (code) => { this.key(code, true, false, this.ui.inputDevice); this.key(code, false, false, this.ui.inputDevice); };
     this.ui.holdKey = (code, down) => { this.key(code, down, false, this.ui.inputDevice); };
@@ -762,6 +767,7 @@ export class GameApp {
     this.controls.release();
     this.ui.cancelPresses();
     this.touch.reset();
+    if (this.ui.touch) this.visor.held = false;
     this.builder?.strip.letGo();
     this.prompts.release();
     this.alt = this.shift = this.ui.shift = false;
@@ -1105,6 +1111,7 @@ export class GameApp {
     ui.creatureAhead = this.lookedAt >= 0;
     ui.aimed = this.target >= 0;
     this.touch.frame(nowMs, ui.touch ? ui.touchShown : 0, this.touchTarget, ui.touch && ui.playingField && !!ui.frame.find(KEY_ZONE_LOOK));
+    if (ui.touch && this.visor.held && (!ui.playingField || !this.hud.visorReady)) this.visor.held = false;
     ui.screen<MenuScreen>("menu").storage?.step(ui, forTouch(tierOf(ui.settings.tier), ui.settings.touchFirst), this.stream?.port ?? null, this.scene?.assets.residency ?? null, this.sounds?.library ?? null, nowMs);
     this.nowMs = nowMs;
     // The debug bar is a file of its own, fetched once Settings.debug is first on.
@@ -1387,7 +1394,7 @@ export class GameApp {
     }
     const beams = scene.beams;
     beams.length = 0;
-    if (session.corpseLocator) for (const m of session.markers) if (m.kind === MARKER_DEATH) beams.push(m.x, m.y, m.z);
+    if (session.corpseLocator) for (const m of session.markers) if (m.kind === MARKER_DEATH && m.kit) beams.push(m.x, m.y, m.z);
     hud.dpr = this.dpr;
     scene.hour = this.hud.hour = this.sky.step(session.serverTick, session.dayOffset, session.clock, this.interval, this.ui.screen<MenuScreen>("menu").held.hour, session.creative);
     scene.viewHeight = f.height;

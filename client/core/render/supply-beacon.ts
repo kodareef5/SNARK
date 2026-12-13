@@ -1,25 +1,47 @@
-// Both capsule models emit the same light at touchdown.
+// Supply drops and the viewer's death caches share a blended draw. Each reserves its own cards.
 import { SHAFT_HEIGHT } from "../../../shared/sim/supply.ts";
 import type { Frame } from "./pass.ts";
 import { DETAIL, DETAIL_BEACON, DETAIL_GLOW, GLOW_STEPS } from "./packet.ts";
 import { SHAFTS_MOST, shaftKeeps, shaftRadius } from "./supply.ts";
 import { VehicleCards } from "./vehicle-cards.ts";
 
-export class SupplyBeacons extends VehicleCards {
-  constructor() { super(2 * SHAFTS_MOST); }
+type View = Pick<Frame, "cam" | "packet" | "viewHeight">;
+const CACHE_MARKS = 16;
+const CACHE_HEIGHT = 80;
+const CACHE_TINT = 0x24ff9a;
 
-  add(f: Pick<Frame, "cam" | "packet" | "viewHeight">, x: number, y: number, z: number, fraction: number, power: number, rgb: number, ringed: boolean): boolean {
+export class SupplyBeacons extends VehicleCards {
+  constructor() { super(2 * (SHAFTS_MOST + CACHE_MARKS)); }
+
+  add(f: View, x: number, y: number, z: number, fraction: number, power: number, rgb: number, ringed: boolean): boolean {
+    if (this.count + 2 > 2 * SHAFTS_MOST) return false;
+    return this.light(f, x, y, z, SHAFT_HEIGHT * fraction, power, rgb, ringed ? 5 : 3, 1);
+  }
+
+  /** After the drops. A short, narrow green shaft dims at arm's length so the kit stays readable. */
+  caches(f: View, marks: readonly number[]): void {
+    const { cam, packet } = f;
+    const count = Math.floor(marks.length / 3);
+    const take = Math.min(CACHE_MARKS, count);
+    packet.dropped += count - take;
+    for (let i = 0; i < take * 3; i += 3) {
+      const x = marks[i]! - cam.x, y = marks[i + 1]! - cam.y, z = marks[i + 2]! - cam.z;
+      const power = Math.max(0.2, Math.min(1, Math.hypot(x, y, z) / 4));
+      this.light(f, x, y, z, CACHE_HEIGHT, power, CACHE_TINT, 3, 0.55);
+    }
+  }
+
+  private light(f: View, x: number, y: number, z: number, height: number, power: number, rgb: number, spread: number, width: number): boolean {
     const cam = f.cam, p = f.packet;
     const reach = Math.hypot(x, z);
     const fog = Math.max(0, Math.min(1, (reach - p.fogStart) / Math.max(1, p.fogEnd - p.fogStart)));
     const shows = Math.round(255 * power * shaftKeeps(reach, fog));
-    if (shows < 1 || this.count + 2 > 2 * SHAFTS_MOST) return false;
+    if (shows < 1) return false;
     const scale = reach > 0.9 * cam.far ? 0.9 * cam.far / reach : 1;
-    const tall = SHAFT_HEIGHT * fraction * scale;
-    const radius = shaftRadius(reach, cam.fovY, f.viewHeight) * scale;
-    const spread = ringed ? 5 : 3;
+    const tall = height * scale;
+    const radius = shaftRadius(reach, cam.fovY, f.viewHeight) * scale * width;
     const wide = radius * spread;
-    const glow = 1.25 * scale;
+    const glow = 1.25 * scale * width;
     x *= scale;
     y *= scale;
     z *= scale;

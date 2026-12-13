@@ -9,6 +9,7 @@ type Step = [depth: number, radius: number, finish: number];
 const Z: V = [0, 0, 1], BACK: V = [0, 0, -1], DOWN: V = [0, -1, 0], X: V = [1, 0, 0], Y: V = [0, 1, 0];
 const BLACK = 4, IRON = 0, STEEL = 1, ARMOR = 2, EDGE = 3, BRASS = 5, GLASS = 6, ICE = 7;
 const PANEL = 8, VENT = 9, STRIP = 10, GOLD = 11, OPTIC = 12, IRIS = 13, FAN = 14, MARK = 15;
+export { ARMOR, BLACK, BRASS, EDGE, GOLD, ICE, IRON, STEEL };
 const palette = defaultPalette();
 const colors = eePaint.map(([r, g, b]) => nearestColour(palette, r, g, b));
 const plus = (a: V, b: V, t = 1): V => [a[0] + b[0] * t, a[1] + b[1] * t, a[2] + b[2] * t];
@@ -21,7 +22,7 @@ const TAU = Math.PI * 2;
 const active = (t: number) => t === ICE || t === GOLD || t === IRIS || t === STRIP;
 const at = (o: V, u: V, v: V, x: number, y: number): V => plus(plus(o, u, x), v, y);
 
-class Casting {
+export class Casting {
   private xyz: number[] = [];
   private n: number[] = [];
   private uv: number[] = [];

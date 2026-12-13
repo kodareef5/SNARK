@@ -53,6 +53,20 @@ test("a hand order gathers the shortage and counts only completed new units", ()
   expect(items.audit()).toEqual([]);
 });
 
+test("by hand he gathers for the whole batch before he makes the first of it", () => {
+  const { me, next, give, make } = workshop();
+  const task = make("pick", 2);
+  me.engrams.push(id("engram-pick"));
+  give("wood", 2);
+  give("stone", 2);
+  // Enough thatch for one pick, and two are wanted.
+  give("thatch", 12);
+  expect(next(task)).toMatchObject({ kind: "gather", material: "thatch", amount: 8 });
+  give("thatch", 8);
+  expect(next(task).kind).toBe("wait");
+  expect(me.jobs[0]!.left).toBe(2);
+});
+
 test("a blueprint pays its recipe cost and survives making a locked item", () => {
   const { h, me, next, give, make, items } = workshop();
   const task = make("hatchet");
@@ -287,8 +301,9 @@ test("for a packful he gathers what the box lacks before he takes, and keeps the
     gathered.set(step.material, step.amount);
     items.mint(me, id(step.material), step.amount);
   }
-  // Back with the load he crafts. The box keeps its flint until the pack runs out.
-  expect([gathered.has("flint"), step.kind, items.inv(box).total(flint)]).toEqual([true, "wait", 2]);
+  // Back with the load he takes what the box holds, and queues all four.
+  for (let i = 0; i < 6 && !me.jobs.length; i++) step = next(task);
+  expect([gathered.has("flint"), step.kind, items.inv(box).total(flint), me.jobs[0]?.left]).toEqual([true, "wait", 0, 4]);
   expect(items.audit()).toEqual([]);
 });
 

@@ -265,13 +265,15 @@ async function boot(): Promise<void> {
   let crowdPrinted = false;
   // Trips keep their usual sound unless measuring how a new player joins.
   if (params.has("trip")) app.ui.settings.muted = params.get("muted") === "1";
+  let back: import("../core/touch-guard.ts").TouchBack | undefined;
+  let leavingPage = false;
   app.page = {
     origin: location.origin,
     protocol: location.protocol,
     hostname: location.hostname, host: location.host, pathname: location.pathname,
-    go: (url) => location.assign(url),
+    go: (url) => { leavingPage = true; if (back?.armed) location.replace(url); else location.assign(url); },
     open: (url) => void open(url, "_blank", "noopener"),
-    reload: () => location.reload(),
+    reload: () => { leavingPage = true; location.reload(); },
     arrived: () => arrival && history.replaceState(null, "", location.pathname + location.search),
     json: (name) => fetchJson(fetch, name),
   };
@@ -425,6 +427,37 @@ async function boot(): Promise<void> {
       void import("../core/ui/touch.ts").then((m) => {
         m.installMobileArt(app.ui.frame);
         app.ui.layer = m;
+        const step = back = new m.TouchBack(history.state);
+        const playing = () => !leavingPage && m.protectPlay(session, app.ui.touch);
+        const confirmExit = (e: BeforeUnloadEvent) => {
+          if (!playing()) return;
+          e.preventDefault();
+          e.returnValue = true;
+        };
+        const enter = (short: boolean) => {
+          if (!playing()) return;
+          addEventListener("beforeunload", confirmExit);
+          if (short) try { step.enter(history, location.hash); } catch {}
+        };
+        if ("ontouchend" in window) {
+          addEventListener("touchstart", e => {
+            if (e.isTrusted) step.begin(e.timeStamp, e.touches.length);
+          }, { capture: true, passive: true });
+          addEventListener("touchend", e => {
+            if (e.isTrusted) enter(step.released(e.timeStamp));
+          }, { capture: true, passive: true });
+        } else {
+          addEventListener("pointerup", e => {
+            if (e.isTrusted && e.pointerType === "touch") enter(true);
+          });
+        }
+        addEventListener("popstate", e => {
+          if (!step.moved(e.state)) return;
+          removeEventListener("beforeunload", confirmExit);
+          if (!playing()) return;
+          app.blur();
+          app.ui.pressKey("Escape");
+        });
       }, () => { layering = false; });
     }
     if (!app.ui.wantsPointerLock && document.pointerLockElement) document.exitPointerLock();

@@ -104,7 +104,6 @@ function build(f: UiFrame, over: Screen, c: ScreenCtx): boolean {
     plate.interactive = true;
     const key = keys ? bindings[t.entry.id] ?? "" : "";
     const inner = w - (key ? badge(f, k, x + w - 3 * u, top + 3 * u, key) + 3 * u : 0);
-    // Its picture by its id: Tribe's field-menu art is Survivor's, which here would show twice.
     const picture = f.picture(k + 300, words ? x + 6 * u : x + (inner - icon) / 2, top + (h - icon) / 2, icon, icon, S_LABEL, "ui:glass-" + t.entry.id);
     if (words) f.text(k + 400, x + icon + 12 * u, top + (h - lineHeight(S_LABEL)) / 2, inner - icon - 12 * u, S_LABEL, t.entry.label);
     else if (!picture) f.text(k + 400, x + 2 * u, top + (h - lineHeight(S_KEY_SMALL)) / 2, inner - 4 * u, S_KEY_SMALL, fitText(t.entry.label, inner - 4 * u, S_KEY_SMALL));

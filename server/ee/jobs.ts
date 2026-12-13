@@ -173,7 +173,7 @@ export interface GatherOptions {
   node?: number;
   bag?: boolean;
   starter?: boolean;
-  crafting?: { item: number; count: number };
+  crafting?: { item: number; count: number; range?: number };
   homeOnly?: boolean;
   /** Automatic stocking accepts the full harvest when the last hit exceeds the target. */
   bulk?: boolean;
@@ -751,7 +751,7 @@ export class Jobs implements EeJobs {
     for (let attempt = 0; ; attempt++) {
       if (attempt >= 8) return;
       const choice = sweep && findInSweep(this.ctx, job, JOB_KINDS, k => this.best(job.rec, k) >= 0, skip);
-      const range = job.options.crafting ? 12 : radius + Math.hypot(x - job.x, z - job.z);
+      const range = job.options.crafting ? job.options.crafting.range ?? 12 : radius + Math.hypot(x - job.x, z - job.z);
       if (target !== undefined && skip(target)) {
         if (danger) return this.guard(job);
         return this.stop(job, SAY_BLOCKED, "he could not reach the tree or rock blocking the base");

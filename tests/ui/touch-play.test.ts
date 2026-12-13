@@ -9,7 +9,7 @@ import { BOARD_ON } from "../../shared/sim/skate-state.ts";
 import { BOARD_ID } from "../../content/vehicles/skateboard.ts";
 import { App } from "../../client/core/app.ts";
 import { VehicleTelemetry } from "../../client/core/hud/vehicle.ts";
-import { KEY_TOUCH_BUTTON, KEY_ZONE_LOOK, KEY_ZONE_MOVE, T_AIM, T_ATTACK, T_BAG, T_CHARACTER, T_CHAT, T_COUNT, T_CANCEL, T_DOWN, T_FOLLOW, T_FOLLOW_ONE, T_HOLD, T_JUMP, T_LOWER, T_MAP, T_MELEE, T_MENU, T_MIC, T_MORE, T_ORBIT, T_PACK, T_PULSE, T_RAISE, T_RELOAD, T_ROLL, T_ROTATE, T_SHIFT, T_SIC, T_SNAP, T_STANCE, T_STAY, T_STAY_ONE, T_USE, T_VIEW, type TouchTarget } from "../../client/core/touch.ts";
+import { KEY_TOUCH_BUTTON, KEY_ZONE_LOOK, KEY_ZONE_MOVE, T_AIM, T_ATTACK, T_BAG, T_CHARACTER, T_CHAT, T_COUNT, T_CANCEL, T_DOWN, T_FOLLOW, T_FOLLOW_ONE, T_HOLD, T_JUMP, T_LOWER, T_MAP, T_MELEE, T_MIC, T_MORE, T_ORBIT, T_PACK, T_PULSE, T_RAISE, T_RELOAD, T_ROLL, T_ROTATE, T_SHIFT, T_SIC, T_SNAP, T_STANCE, T_STAY, T_STAY_ONE, T_USE, T_VIEW, T_VISOR, type TouchTarget } from "../../client/core/touch.ts";
 import { KEY_CHAT_OPEN, KEY_CHAT_INPUT, KEY_CHAT_PANEL, KEY_CHAT_ROW, KEY_CHAT_SEND, KEY_CHAT_TAG } from "../../client/core/ui/chat.ts";
 import { BitReader } from "../../shared/net/codec.ts";
 import { C_INPUT, InputBuffer, TEXT_GLOBAL, TEXT_MOTD, readInputs } from "../../shared/net/protocol.ts";
@@ -91,7 +91,7 @@ function layerFits(ui: Ui, [, w, h, insets]: Phone, where: string): void {
   expect(f.width * (h / f.height), where).toBeLessThanOrEqual(w + 1);
   const unit = h / f.height, [l, t, r, b] = insets.map((v) => v / unit) as [number, number, number, number];
   expect(f.find(KEY_TOUCH_BUTTON + T_USE), where).not.toBeNull();
-  for (const which of [T_ATTACK, T_JUMP, T_STANCE, T_MENU, T_BAG, T_CHARACTER, T_CHAT, T_MAP]) {
+  for (const which of [T_ATTACK, T_JUMP, T_STANCE, T_VISOR, T_BAG, T_CHARACTER, T_CHAT, T_MAP]) {
     expect(f.find(KEY_TOUCH_BUTTON + which), where).toBeNull();
   }
   expect(f.find(KEY_UNMUTE), where).toBeNull();
@@ -138,6 +138,13 @@ function clusterFits(ui: Ui, [, , h, insets]: Phone, has: readonly number[], lac
   }
   // Round buttons keep a finger's gap between them.
   const round = has.map((k) => f.find(KEY_TOUCH_BUTTON + k)!).map((n) => [n.x + n.w / 2, n.y + n.h / 2, n.w / 2] as const);
+  if (has.includes(T_VISOR)) {
+    const stick = ui.touchPlay!;
+    for (const [x, y, radius] of round) {
+      const distance = Math.hypot(x - stick.stickX, y - stick.stickY) - radius;
+      expect(distance * unit, where).toBeGreaterThanOrEqual(stick.padRadius);
+    }
+  }
   for (let i = 0; i < round.length; i++) for (let j = i + 1; j < round.length; j++) expect(Math.hypot(round[i]![0] - round[j]![0], round[i]![1] - round[j]![1]) - round[i]![2] - round[j]![2], `${where}: buttons ${has[i]} and ${has[j]}`).toBeGreaterThanOrEqual(3.9);
 }
 
@@ -325,7 +332,7 @@ test("the layer follows the last thing used: a key or a pad's stick puts it away
   const run = (ms: number) => h.run(ms, (now) => void app.frame((last = now), 1280, 720));
   run(600);
   const f = app.ui.frame, shown = (): boolean => f.find(KEY_ZONE_MOVE) !== null;
-  expect([app.ui.touch, shown(), f.find(KEY_TOUCH_BUTTON + T_MENU)]).toEqual([false, false, null]);
+  expect([app.ui.touch, shown(), f.find(KEY_TOUCH_BUTTON + T_VISOR)]).toEqual([false, false, null]);
   // A finger on anything the interface has.
   app.pointer(0, KEY_HOTBAR, 0, 0, 0, 1);
   run(50);
@@ -388,6 +395,13 @@ test("each situation has its own cluster on the same arcs, at every window", () 
   const helm = (boat: boolean, rotor: boolean, more: object = {}) => (d: Direct): void => { d.hud.vehicle = Object.assign(new VehicleTelemetry(), { active: true, rotor, boat }, more); };
   const SITUATIONS: [string, (d: Direct) => void, readonly number[], readonly number[]][] = [
     ["the second page", (d) => { d.ui.settings.playControls = d.ui.touchPlay!.more = true; }, ...SECOND_PAGE],
+    ["a visor", (d) => {
+      d.ui.settings.playControls = d.hud.visorReady = d.hud.visor = d.hud.zooming = true;
+    }, [T_ATTACK, T_JUMP, T_STANCE, T_MORE, T_RAISE, T_LOWER, T_VISOR], [T_RELOAD, T_AIM]],
+    ["a scope", (d) => {
+      d.ui.settings.playControls = d.hud.scope = d.hud.zooming = true;
+      d.hud.ammo = "1 / 5";
+    }, [T_ATTACK, T_JUMP, T_STANCE, T_MORE, T_AIM, T_RAISE, T_LOWER, T_RELOAD], [T_VISOR]],
     ["building", (d) => { d.ui.building = true; }, [T_ATTACK, T_RELOAD, T_FOLLOW_ONE, T_SNAP, T_RAISE, T_LOWER, T_CANCEL], [T_JUMP, T_STANCE, T_MORE, T_ROTATE]],
     ["placing a vehicle", (d) => { d.ui.placing = true; }, [T_ATTACK, T_ROTATE, T_SNAP, T_CANCEL], [T_JUMP, T_STANCE, T_MORE, T_RAISE]],
     ["a flyer", (d) => { d.ui.flyer = true; }, [T_ATTACK, T_JUMP, T_ROLL, T_HOLD, T_MORE], [T_STANCE, T_AIM]],
@@ -405,6 +419,51 @@ test("each situation has its own cluster on the same arcs, at every window", () 
     d.build();
     clusterFits(d.ui, window, has, lacks, `${what}, ${window[0]}`);
   }
+});
+
+test("a touch visor cycles plain, night and heat without losing zoom", () => {
+  const h = new Harness({}, 1, 60, { dev: true }), app = phone(h, "visor");
+  const run = (ms: number) => h.run(ms, (now) => app.frame(now, 390, 844));
+  const mode = () => app.ui.frame.find(KEY_TOUCH_BUTTON + T_VISOR);
+  run(600);
+  for (const cmd of ["enablecheats", "armor meridian"]) {
+    app.session.text(cmd);
+    run(300);
+  }
+  expect(mode()).toBeNull();
+  expect(app.ui.frame.find(KEY_TOUCH_BUTTON + T_AIM)).toBeNull();
+  app.touch.more = true;
+  tapLabel(app, "Field menus", run);
+  run(450);
+  tapLabel(app, "Visor", run);
+  run(450);
+  const start = app.visor.zoom;
+  expect(app.touch.more).toBe(false);
+  expect(app.hud.visorLabel).toBe("PLAIN");
+  tapLabel(app, "Zoom in", run);
+  const zoom = app.visor.zoom;
+  expect(zoom).toBeGreaterThan(start);
+  app.pointer(0, mode()!.key, 0, 0, 0, 3);
+  app.pointer(3, mode()!.key, 0, 0, 0, 3);
+  expect(app.visor.id).toBe("plain");
+  for (const view of ["NIGHT", "HEAT", "PLAIN"]) {
+    tapLabel(app, "Mode", run);
+    expect([app.hud.visor, app.hud.visorLabel, app.visor.zoom]).toEqual([true, view, zoom]);
+  }
+  tapLabel(app, "Zoom out", run);
+  expect(app.visor.zoom).toBeCloseTo(start);
+  tapLabel(app, "Field menus", run);
+  run(450);
+  tapLabel(app, "Visor", run);
+  run(450);
+  expect([app.visor.up, mode()]).toEqual([false, null]);
+  tapLabel(app, "Field menus", run);
+  run(450);
+  tapLabel(app, "Visor", run);
+  expect(app.visor.up).toBe(true);
+  app.blur();
+  run(100);
+  expect(app.visor.up).toBe(false);
 });
 
 test("More turns the cluster's page and back, a way of going is held on by its button, and the stick's rim sprints only on foot", () => {
@@ -478,8 +537,7 @@ test("a whole client's chat by touch: the welcome, the box, and Send says it", (
   const f = app.ui.frame;
   expect([chatLog(f), f.find(KEY_CHAT_PANEL)], name).toEqual([["Welcome to SNARK. Type /help"], null]);
   expect([app.ui.typing, f.find(KEY_CHAT_SEND)], name).toEqual([false, null]);
-  tapLabel(app, "Field menus", run);
-  tapLabel(app, "Chat", run);
+  tapLabel(app, "Open chat", run);
   expect([app.ui.chat.open, app.ui.typing], name).toEqual([true, true]);
   chatBoxFits(f, window);
   app.textInput(KEY_CHAT_INPUT, "anyone near the docks?");
