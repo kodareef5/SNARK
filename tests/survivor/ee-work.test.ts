@@ -10,7 +10,7 @@ import { validOrder } from "../../server/ee/saved-work.ts";
 import { EE_DEFAULTS, EE_OP_ORDER } from "../../shared/net/ee.ts";
 import { CMD_EE, RESULT_DENIED, RESULT_INVALID, RESULT_OK } from "../../shared/net/protocol.ts";
 import { boxOf, grovePlace, homeBox, told, woods } from "../fixtures/wood-run.ts";
-import { camp, count, id, pilot, pos, put, restart, rules, send, survivor, until } from "../kit/kit.ts";
+import { camp, count, creature, id, pilot, pond, pos, put, restart, rules, send, survivor, until } from "../kit/kit.ts";
 
 test("a counted delivery and the next job survive a manual pause", () => {
   const { h, ada, st, box, me } = woods({ off: 12 });
@@ -1051,4 +1051,40 @@ test("a gatherer resumes the approach when the walker loses its route", () => {
   expect(st.job?.node).toBe(node);
   expect(until(h, () => h.host.harvest!.hits > 0, 12)).toBe(true);
   h.host.shutdown();
+});
+
+test("An autopilot gather with a threat on the way to every node ends at once", () => {
+  const { h, ada, me, st } = woods();
+  try {
+    h.say(ada, "ee auto");
+    expect(until(h, () => /To the trees|Chopping/.test(st.doing), 5)).toBe(true);
+    const at = pos(h, ada), a = st.queue[0]!, d = Math.hypot(a.x - at.x, a.z - at.z);
+    // A blow from the side his work is on. He remembers it for thirty seconds.
+    h.host.combat.onHarm.emit(me, 2, null, at.x + (a.x - at.x) / d * 12, at.z + (a.z - at.z) / d * 12);
+    expect(until(h, () => st.doing === "the route is unsafe", 28)).toBe(true);
+    // No wait for the way to clear: other work begins.
+    expect(until(h, () => !!st.queue[0] && st.queue[0].auto !== "flee", 2)).toBe(true);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("A hunter by the way to his building ground ends the job, and he builds there once it has gone", () => {
+  const { h, ada, me } = camp({ place: pond(), items: { pick: 1, hatchet: 1 } });
+  try {
+    const st = me.own(EE);
+    h.host.tune.read("HomeByWaterBeyond=5\n");
+    h.say(ada, "ee auto");
+    expect(until(h, () => st.doing.startsWith("To clear ground for the house"), 3)).toBe(true);
+    const at = pos(h, ada), raptor = creature(h, "raptor", { x: at.x + 8, z: at.z + 6 });
+    h.host.creatures.mind.stay(raptor.e, h.world.tick + 12_000);
+    expect(until(h, () => st.queue[0]?.auto === "flee", 2)).toBe(true);
+    expect(until(h, () => st.queue[0]?.auto !== "flee", 10)).toBe(true);
+    // The hunter is still by the way: the job is given back, and he does not stand at it.
+    expect(until(h, () => !st.queue.length && st.doing === "Destination unsafe", 2)).toBe(true);
+    h.host.discardCreature(raptor.rec);
+    expect(until(h, () => !!st.site?.surveyed, 60)).toBe(true);
+  } finally {
+    h.host.shutdown();
+  }
 });
