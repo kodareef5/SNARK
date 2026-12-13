@@ -118,7 +118,7 @@ function remap(a: Assignment, table: Uint16Array): Assignment {
 }
 
 function inProgress(st: EeState, a: Assignment): Assignment {
-  return st.job && (!st.job.options.bag || st.job.options.sweep) ? { ...a, cargo: [...pending(st.job)] } : a;
+  return st.job && !st.job.options.returnAt && (!st.job.options.bag || st.job.options.sweep) ? { ...a, cargo: [...pending(st.job)] } : a;
 }
 
 saved({

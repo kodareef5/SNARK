@@ -751,7 +751,7 @@ export class Production {
       if (!working && !pending.fired) return blocked(`The ${name} job ended without its output`);
       if ((pending.fired || world.reg.powered[on.kind]) && !on.fire) return blocked(`The station went out making ${name}`);
       if (world.tick > pending.until) return blocked(`Check fuel, ingredients and space for ${name}`);
-      return wait(`Making ${name}`, on.jobs[0]?.doneAt);
+      return wait(`Making ${name}`, on.jobs[0]?.doneAt ?? (task.autopilot && pending.fired ? pending.until - 15 * TICK_RATE : undefined));
     }
     if (on !== me) {
       const action = this.open(c, me, task, on);

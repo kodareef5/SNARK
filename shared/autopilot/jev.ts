@@ -83,15 +83,33 @@ export interface GoalFacts {
   stores_low: string[];
   shortages?: Record<string, number>;
   nearby?: string[];
+  reserve?: boolean;
+  waiting_for?: string;
   /** The rung of the base ladder the survivor is on. */
   next_base_step: string | null;
 }
 
 /** Which goal the survivor takes up next, when no one has set one. Each option says when it is right. */
 export function goalMoment(options: { key: string; when: string }[], facts: GoalFacts): Moment {
+  const key = `${options.map((o) => o.key).join("|")}:${JSON.stringify(facts)}`;
+  if (facts.reserve) {
+    const loads = options.map(o => {
+      const load = o.key.slice("stock-".length);
+      return { load, shortage_pct: (facts.shortages?.[load] ?? 0) * 10, trip: facts.nearby?.includes(load) ? "short" : "long", use: o.when };
+    });
+    return {
+      kind: "goal", key,
+      state: { next_project: facts.next_base_step ?? "none", project_waiting_for: facts.waiting_for ?? "none", loads },
+      questions: { goal: {
+        type: "choice",
+        instructions: "Which available load best advances the project? For metal prefer ore then stone for paste. For wood prefer timber. For stone prefer stone. With no project prefer a short trip. If otherwise equal choose the larger shortage.",
+        criteria: Object.fromEntries(options.map(o => [o.key, "Gather " + o.when])),
+      } },
+    };
+  }
   return {
     kind: "goal",
-    key: `${options.map((o) => o.key).join("|")}:${JSON.stringify(facts)}`,
+    key,
     state: {
       has_tools: facts.has_tools,
       base_standing: facts.base.length ? facts.base : "none",

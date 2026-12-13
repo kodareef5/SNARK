@@ -73,7 +73,7 @@ interface Run {
   wake: number;
   last: number;
   attempts: number;
-  assembling?: { words: string; next: number };
+  assembling?: { words: string; next: number; trip?: number };
   hand?: { words: string; craft: HandCraft; wake: number };
   distance?: number;
   moved?: { x: number; z: number; tick: number };
@@ -427,7 +427,7 @@ export class Work {
   private leave(c: Client, st: EeState): void {
     const a = st.queue[0];
     for (const task of [a?.task, a?.house, ...a?.tools ?? []]) if (task) this.production.interrupt(c, task);
-    if (a && st.job && (!st.job.options.bag || st.job.options.sweep)) {
+    if (a && st.job && !st.job.options.returnAt && (!st.job.options.bag || st.job.options.sweep)) {
       a.cargo = [...this.ctx.jobs.pending(c)];
       a.trips = st.trips;
       a.stored = st.stored;
@@ -663,11 +663,19 @@ export class Work {
         continue;
       }
       if (tick < r.wake) {
+        if (r.assembling?.trip && tick >= r.assembling.trip && r.phase === "ready" && !this.ctx.ee.care?.busy(c)) {
+          this.forgeTrip(c, r, r.assembling);
+        }
         if (r.assembling && tick >= r.assembling.next && r.phase === "ready" && !this.ctx.ee.care?.busy(c)) {
           this.ctx.ee.doing(c, r.assembling.words + " · " + Math.ceil((r.wake - tick) / TICK_RATE) + "s");
           r.assembling.next += TICK_RATE;
         }
         continue;
+      }
+      if (r.assembling && r.phase === "job" && r.st.job?.options.returnAt) {
+        if (tick < r.wake + 10 * TICK_RATE) continue;
+        this.ctx.jobs.drop(c, "Returning to the forge");
+        r.phase = "ready";
       }
       delete r.assembling;
       if (this.ctx.ee.care?.busy(c)) continue;
@@ -753,8 +761,10 @@ export class Work {
           }
         }
       }
+      const pending = a.house?.pending ?? a.task?.pending;
       const why = this.advance(c, r, a);
       if (why) this.fail(c, r, why);
+      else if (pending && !a.house?.pending && !a.task?.pending && this.running.get(c) === r) this.progress(c, r);
     }
   }
 
@@ -1135,7 +1145,7 @@ export class Work {
     if (a.mode === "storage") {
       if (task.pending) return this.act(c, r, a, this.production.prepare(c, task, []));
       const site = r.st.site;
-      const step = a.auto ? site?.progressive && this.production.homestead.extra(c, site, r.st.engram, true)
+      const step = a.auto ? site?.progressive && this.production.homestead.extra(c, site, r.st.engram, true, a.auto === "extra-vault")
         : this.production.homestead.storage(c, a);
       if (!step) return "No free storage floor at home";
       if (step.kind === "need") return this.act(c, r, a, this.production.prepare(c, task, step.bill));
@@ -1331,7 +1341,36 @@ export class Work {
   private countdown(c: Client, r: Run, words: string, wake: number): void {
     this.ctx.ee.doing(c, words + " · " + Math.ceil((wake - this.ctx.world.tick) / TICK_RATE) + "s");
     r.assembling = { words, next: this.ctx.world.tick + TICK_RATE };
+    const order = r.st.queue[0], pending = (order?.house ?? order?.task)?.pending;
+    if (order?.auto && (order.mode === "settle" || order.auto === "workshop-ingot") &&
+        pending?.fired && this.ctx.world.reg.ids[pending.item] === "core:ingot") {
+      r.assembling.trip = this.ctx.world.tick + 1;
+    }
     r.last = r.wake = wake;
+  }
+
+  private forgeTrip(c: Client, r: Run, timer: NonNullable<Run["assembling"]>): void {
+    const { world, jobs } = this.ctx, order = r.st.queue[0], task = order?.house ?? order?.task;
+    delete timer.trip;
+    if (!task?.pending || r.st.job || r.wake - world.tick < 45 * TICK_RATE) return;
+    const trip = this.pilot.duringSmelt(c, r.st);
+    if (trip === "thinking") {
+      timer.trip = world.tick + Math.ceil(TICK_RATE / 10);
+      return;
+    }
+    if (!trip) return;
+    this.production.interrupt(c, task);
+    r.phase = "job";
+    const why = jobs.begin(c, jobs.kind(trip.material!)!, trip.x, trip.z, {
+      amount: 1000, bulk: true, homeOnly: true, returnAt: r.wake - 25 * TICK_RATE,
+      onDone: reason => {
+        if (this.running.get(c) !== r || r.phase !== "job") return;
+        r.phase = "ready";
+        this.pilot.finish(c, r.st, trip, reason);
+        if (!reason && !r.st.note) timer.trip = world.tick + TICK_RATE;
+      },
+    });
+    if (why) r.phase = "ready";
   }
 
   private duringCraft(c: Client, r: Run, a: Assignment, craft: HandCraft, words: string): boolean {
@@ -1411,6 +1450,7 @@ export class Work {
       const name = this.ctx.world.reg.ids[step.item]?.replace(/^core:/, "");
       if (a.auto && ee.care?.supply?.(c, step.item)) return "";
       if (name && this.ctx.jobs.supply(name)) return this.gather(c, r, a, name, step.amount, true, step.keep);
+      this.pilot.shortage(r.st, a, step.item, this.bag(c, step.item) + step.amount);
       return step.words;
     }
     if (step.kind === "gather") return this.gather(c, r, a, step.material, step.amount, true, step.keep);

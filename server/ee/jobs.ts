@@ -177,6 +177,7 @@ export interface GatherOptions {
   homeOnly?: boolean;
   /** Automatic stocking accepts the full harvest when the last hit exceeds the target. */
   bulk?: boolean;
+  returnAt?: number;
   hands?: boolean;
   grow?: boolean;
   repaired?: boolean;
@@ -236,6 +237,8 @@ export interface Job {
   uz: number;
   /** The hits it had left at his last swing, the swings since one gained, the tick of the last, and whether he has stepped in. */
   hits: number;
+  gathered?: number;
+  approachBest?: { distance: number; tick: number };
   idle: number;
   swungAt: number;
   near: boolean;
@@ -486,7 +489,7 @@ export class Jobs implements EeJobs {
       if (options.sweep || options.amount !== undefined || def?.type === "item" && def.class === "consumable") reserve.set(item, Math.max(0, inv.total(item) - (options.cargo?.get(item) ?? 0)));
     }
     const job: Job = {
-      options, backup, remaining: options.node === undefined ? options.amount ?? Infinity : Infinity, before: 0, reserve, destination: 0, haulTo: 0, transfer: "deliver", triedStores: new Set(), ending: null,
+      options, backup, remaining: options.node === undefined && !options.bulk ? options.amount ?? Infinity : Infinity, before: 0, reserve, destination: 0, haulTo: 0, transfer: "deliver", triedStores: new Set(), ending: null,
       kind, target: kind, covered: 0, c, rec, st, x, z, keep, step: JOB_OUT, wake: world.tick + LOOK_TICKS, node: -1, ax: 0, ay: 0, az: 0, ux: 0, uz: 1,
       hits: 0, idle: 0, swungAt: 0, near: false, gaveUp: new Set(), none: 0, carried: 0, tries: 0, slot: 0, moved: 0, stuck: false, refused: false, opened: 0, stacks: [], occasion: -1, why: "",
     };
@@ -652,6 +655,7 @@ export class Jobs implements EeJobs {
     const k = job.kind, trip = job.st.trips + 1;
     if (job.options.node !== undefined) return k.tool === "wood" ? "Clearing a tree for the base" : "Clearing a rock for the base";
     if (job.options.crafting && job.rec.jobs[0]?.item === job.options.crafting.item) return `${k.doing} while crafting`;
+    if (job.options.returnAt && job.step < JOB_HOME) return k.doing + " while smelting";
     if (job.step === JOB_OUT) return `To ${k.place} · trip ${trip}`;
     if (job.step < JOB_HOME && job.options.sweep) {
       const what = job.options.bag ? "Filling your pack" : job.step === JOB_PICK ? k.doing : job.target.doing;
@@ -700,7 +704,7 @@ export class Jobs implements EeJobs {
   /** A dangerous site can still have a safe stand within the search area. */
   private out(job: Job): void {
     if (this.full(job)) return this.unload(job);
-    if (job.options.crafting || job.options.node !== undefined) return this.pick(job);
+    if (job.options.crafting || job.options.node !== undefined || job.options.bulk && this.distance(job) <= SEARCH_RADIUS) return this.pick(job);
     this.enter(job, JOB_OUT);
     const atHome = (job.st.anchored || job.st.home) && job.x === job.st.homeX && job.z === job.st.homeZ;
     if (this.distance(job) <= (atHome ? 31 : SITE_REACH) || this.unsafe(job, job.x, job.z)) this.pick(job);
@@ -730,7 +734,7 @@ export class Jobs implements EeJobs {
     const pid = job.rec.pid, claims = this.claims, gave = job.gaveUp, sweep = job.options.sweep;
     let blocked = false, danger = false, radius = SITE_RADIUS;
     const laden = this.ctx.load(job.rec) >= (job.rec.carryWeight?.[1] ?? Infinity);
-    const local = laden || job.options.crafting;
+    const local = laden || job.options.crafting || job.options.bulk;
     const x = local ? world.ents.x[job.c.ent]! : job.x, z = local ? world.ents.z[job.c.ent]! : job.z;
     const skip = (key: number): boolean => {
       const table = harvest.field.store.chunks[key >> 8]!, slot = key & 255;
@@ -751,6 +755,9 @@ export class Jobs implements EeJobs {
       const key = target ?? (sweep ? choice?.key ?? -1 : harvest.nearest(x, z, range, job.kind.gathers, skip));
       if (key < 0) {
         if (job.options.crafting) return this.stop(job, SAY_ARRIVED, "");
+        if (job.options.returnAt) return this.last(job, SAY_ARRIVED, "");
+        if (job.options.bulk && pending(job).size && (radius >= SEARCH_RADIUS ||
+            this.ctx.load(job.rec) >= LOAD_SHARE * (job.rec.carryWeight?.[1] ?? Infinity))) return this.unload(job);
         if (!sweep && !job.options.clear && radius < SEARCH_RADIUS) {
           radius = Math.min(radius * 2, SEARCH_RADIUS);
           continue;
@@ -836,6 +843,7 @@ export class Jobs implements EeJobs {
     const ents = this.ctx.world.ents, e = job.c.ent, off = near ? STEP_IN : STAND;
     const x = job.ax + job.ux * off, z = job.az + job.uz * off;
     job.near = near;
+    delete job.approachBest;
     job.idle = 0;
     this.enter(job, JOB_NEAR);
     const why = this.ctx.led.go(job.c, x, NaN, z, { run: Math.hypot(ents.x[e]! - x, ents.z[e]! - z) > RUN_OVER, reach: 1 });
@@ -928,6 +936,7 @@ export class Jobs implements EeJobs {
     }
     if (!fits(inv, items.table, next)) return this.unload(job);
     if (this.full(job, next) && !this.portion(job, next)) return this.unload(job);
+    if (tool && job.options.returnAt && inv.dur[slot] === 1) return this.last(job, SAY_ARRIVED, "");
     if (tool && inv.dur[slot] === 1 && job.options.intervene && this.best(job.rec, job.target, slot) < 0) {
       if (!job.options.bag && this.ctx.load(job.rec) >= (job.rec.carryWeight?.[1] ?? Infinity) && pending(job).size) return this.unload(job);
       const why = job.target.tool === "wood" ? "the last wood tool has one use left" : "the last pick has one use left";
@@ -957,6 +966,11 @@ export class Jobs implements EeJobs {
     job.swungAt = tick;
     const claim = this.claims.get(job.node);
     if (claim?.pid === rec.pid) claim.t = tick;
+    if (job.options.bulk && !job.idle) {
+      job.gathered = (job.gathered ?? 0) + 1;
+      // Limit even weightless harvests and powered trips to one useful load.
+      if (job.gathered >= 12 || this.ctx.load(rec) >= 3 * (rec.carryWeight?.[1] ?? Infinity)) return this.unload(job);
+    }
     if (job.options.bag) {
       this.gain(job, this.inBag(job) - job.before);
       if (job.remaining <= 0) return this.stop(job, SAY_ARRIVED, "");
@@ -985,6 +999,7 @@ export class Jobs implements EeJobs {
     const claim = job.node >= 0 ? this.claims.get(job.node) : undefined;
     if (claim?.pid === job.rec.pid) claim.t = tick;
     if (job.step === JOB_WATCH) return this.guard(job);
+    if (job.options.returnAt && tick >= job.options.returnAt && job.step < JOB_HOME) return this.last(job, SAY_ARRIVED, "");
     if (job.step === JOB_PICK) return this.pick(job);
     if (job.step === JOB_HOME) {
       const target = this.destination(job);
@@ -993,6 +1008,13 @@ export class Jobs implements EeJobs {
     if (job.step !== JOB_NEAR && job.step !== JOB_WORK) return;
     if (this.unsafe(job, job.ax, job.az)) return this.pick(job);
     if (this.hitsLeft(job) === 0) return this.pick(job);
+    if (job.options.bulk && job.step === JOB_NEAR) {
+      const { led } = this.ctx, distance = led.progress(job.c);
+      if (distance !== null) {
+        if (!job.approachBest || distance < job.approachBest.distance - 1 || led.resting(job.c)) job.approachBest = { distance, tick };
+        else if (tick - job.approachBest.tick >= 9 * TICK_RATE) return this.giveUp(job);
+      }
+    }
     if (job.step !== JOB_WORK) return;
     if (tick - job.swungAt >= IDLE_TICKS) return this.missed(job);
     if (job.target.tool) return this.ctx.led.press(job.c, BTN_PRIMARY, HOLD_TICKS, this.nodeRef(job));

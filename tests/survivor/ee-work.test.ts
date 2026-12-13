@@ -685,9 +685,33 @@ test("A stocked home gathers a reserve without spending its last slots", () => {
   try {
     st.policy = { ...EE_DEFAULTS, build: false };
     for (const name of ["wood", "thatch", "stone", "flint", "fiber"]) h.host.items.mint(box, id(name), 1000);
-    const order = h.host.ee.work!.pilot.next(c, st);
-    expect(order).toMatchObject({ mode: "stock", amount: 1100 });
+    const work = h.host.ee.work!;
+    const spy = spyOn(work.advice!, "pick").mockReturnValue("stock-fiber");
+    const order = work.pilot.next(c, st);
+    const prompt = spy.mock.calls[0]![2];
+    expect(prompt.state).toMatchObject({ next_project: "none", project_waiting_for: "none" });
+    expect(prompt.state).toMatchObject({ loads: expect.arrayContaining([expect.objectContaining({ load: "fiber", shortage_pct: 50 })]) });
+    expect(prompt.questions.goal!.criteria).not.toHaveProperty("stock-thatch");
+    spy.mockRestore();
+    expect(order).toMatchObject({ mode: "stock", material: "fiber", amount: 2000 });
     expect(validOrder(order)).toBe(true);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("A reserve run fills the load beyond one boosted harvest", () => {
+  const { h, ada, box, st } = woods({
+    off: 8, items: {}, rules: { HarvestAmountMultiplier: 50, ItemStackSizeMultiplier: 10 },
+  });
+  try {
+    for (const name of ["wood", "thatch", "stone", "flint", "fiber"]) h.host.items.mint(box, id(name), 1000);
+    st.policy = { ...EE_DEFAULTS, build: false, tools: false, mend: false };
+    h.say(ada, "ee auto");
+    expect(until(h, () => box.inv!.total(id("fiber")) > 1000, 35)).toBe(true);
+    expect(h.host.harvest!.hits).toBeGreaterThan(1);
+    expect(st.active).toBe(true);
+    expect(h.host.items.audit()).toEqual([]);
   } finally {
     h.host.shutdown();
   }

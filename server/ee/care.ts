@@ -37,6 +37,7 @@ export const HUNGRY = 0.5, FED = 0.6, SPENT = 0.1;
 const ENOUGH = 0.3;
 const DETOUR = 24;
 const CHASE_LIMIT = 4 * DETOUR;
+const SUPPLY_RANGE = CHASE_LIMIT - 8;
 const WATER_TRIP = 0.3;
 const RETRY_TICKS = 20 * TICK_RATE;
 export const CLEAR_TICKS = 30 * TICK_RATE;
@@ -595,23 +596,23 @@ export class Care implements EeCare {
     this.walk(w, t);
   }
 
-  private prey(w: Ward, item: number, origin: Spot, emergency = false): WildSource | undefined {
+  private prey(w: Ward, item: number, origin: Spot, meal = false): WildSource | undefined {
     const { world, items } = this.ctx, { c, st } = w;
     if (!st.active || !permission(st, "hunt") || !permission(st, "inventory") || world.tick < (w.huntAt ?? 0) || !item) return;
     const { ents } = world;
     if (!safeHands(w.rec) || (ents.mflags[c.ent]! & MF_LADEN) && !(ents.jetGear[c.ent]! & JET_GREAVES)) return;
     const inv = items.inv(w.rec);
     if (!inv.room(item, 0, items.table)) return;
-    const budget = emergency ? undefined : wildBudget(this.ctx, w.rec);
+    const budget = meal && this.status(w, w.food) === "critical" ? undefined : wildBudget(this.ctx, w.rec);
     if (budget && !(budget.available > 0 && budget.harvest > 0 && budget.live > 0)) return;
-    const p = wildlife(this.ctx, c, item, origin, DETOUR, (x, z) => this.unsafe(c, x, z), undefined, budget);
+    const p = wildlife(this.ctx, c, item, origin, meal ? DETOUR : SUPPLY_RANGE, (x, z) => this.unsafe(c, x, z), undefined, budget);
     if (p && !w.watch.scan(this.ctx, c) && !this.unsafe(c, p.x, p.z)) return p;
   }
 
   private hunt(w: Ward, item: number, meal: boolean): boolean {
     const { ee, world, items } = this.ctx, { c, st } = w, { reg, tick } = world;
     const origin = this.at(w);
-    const source = this.prey(w, item, origin, meal && this.status(w, w.food) === "critical");
+    const source = this.prey(w, item, origin, meal);
     if (!source) return false;
     if (meal) {
       if (!permission(st, "process") || !permission(st, "inventory") || items.inv(w.rec).total(item)) return false;
@@ -655,7 +656,7 @@ export class Care implements EeCare {
     const inv = items.inv(w.rec);
     if (!st.active || !permission(st, "hunt") || !permission(st, "inventory")) return this.resume(w);
     const here = this.at(w);
-    const p = wildlife(this.ctx, c, t.item, here, DETOUR, (x, z) => this.unsafe(c, x, z), t.source.animal);
+    const p = wildlife(this.ctx, c, t.item, here, t.meal ? DETOUR : CHASE_LIMIT, (x, z) => this.unsafe(c, x, z), t.source.animal);
     // Follow only the same animal beyond the initial search area.
     if (!p || Math.hypot(p.x - t.origin.x, p.z - t.origin.z) > CHASE_LIMIT ||
         p.pid === p.animal.pid && world.tick - t.started >= 35 * TICK_RATE ||

@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { EE } from "../../server/ee/ee.ts";
 import { Homestead, type HomeSite, validSite } from "../../server/ee/homestead.ts";
 import { baseLayout } from "../../shared/autopilot/base.ts";
+import { EE_DEFAULTS } from "../../shared/net/ee.ts";
 import { pieceBook } from "../../shared/world/plan.ts";
 import { Found } from "../../shared/world/structures.ts";
 import { WOOD_CHUNK, WOOD_SPAWN, wood } from "../fixtures/gather.ts";
@@ -519,6 +520,13 @@ function raiseCompound(earlyYard: boolean) {
     expect(home.hasVaultSpace(c, site)).toBe(true);
     expect(home.extraVault(c, site)).toMatchObject({ kind: "need", item: id("piece_vault"), amount: 1 });
     expect(items.mint(me, id("piece_vault"), 1)).toBe(1);
+    if (!i && earlyYard) {
+      const st = me.own(EE);
+      Object.assign(st, { site, home: vault.pid, boxes: site.boxes, homeX: vault.x, homeZ: vault.z });
+      st.policy = { ...EE_DEFAULTS, hunt: false, food: "off", water: "off" };
+      const pilot = h.host.ee.work!.pilot;
+      expect(pilot.next(c, st)).not.toMatchObject({ auto: "extra-vault" });
+    }
     for (let tries = 0; tries < 6; tries++) {
       const step = i ? home.extra(c, site, "auto", true, true) : home.extraVault(c, site);
       if (!step) throw new Error("Lost a vault location");
@@ -581,6 +589,23 @@ function raiseCompound(earlyYard: boolean) {
   expect(home.next(c, { ...site, boxes: [vault.pid] })).toMatchObject({ kind: "box", pid: vault.pid });
   expect(gate("gate_stone")).toBeDefined();
   expect(gate("gate_metal")).toBeDefined();
+  if (earlyYard) {
+    const st = me.own(EE), pilot = h.host.ee.work!.pilot;
+    st.site = site;
+    st.boxes = site.boxes;
+    st.policy = { ...EE_DEFAULTS, hunt: false, food: "off", water: "off", tools: false, mend: false, gather: false };
+    me.xp = h.host.progression.most(me);
+    const turret = h.reg.defs[id("piece_turret_auto")]!;
+    if (turret.type !== "item" || !turret.craft) throw Error("Missing workshop recipe");
+    for (const need of turret.craft.needs) {
+      const item = h.reg.index.get(need.item)!;
+      expect(items.mint(vault, item, need.count)).toBe(need.count);
+    }
+    st.policy.process = false;
+    expect(pilot.next(c, st)).toBeUndefined();
+    st.policy.process = true;
+    expect(pilot.next(c, st)).toMatchObject({ mode: "stock", item: "core:piece_turret_auto", amount: 1 });
+  }
   expect(items.audit()).toEqual([]);
 }
 
@@ -629,6 +654,7 @@ test("an older home keeps exterior doors and the floors it already has", () => {
 
 test("Autopilot builds its workshop to finish a metal upgrade", () => {
   const { h, me, ada, at } = camp({
+    place: { map: wood([{ kind: "core:bush", x: 182, z: 162 }]), at: () => WOOD_SPAWN },
     host: { startingCreatures: 0 }, items: { pick: 1, hatchet: 1 },
     rules: { PlayerCharacterWaterDrainMultiplier: 0, PlayerCharacterFoodDrainMultiplier: 0 },
   });
@@ -668,8 +694,11 @@ test("Autopilot builds its workshop to finish a metal upgrade", () => {
   for (const [name, n] of Object.entries(supplies)) expect(items.mint(box, id(name), n)).toBe(n);
   h.say(ada, "ee engram auto");
   h.say(ada, "ee auto build on");
-  h.say(ada, "ee auto gather off");
+  site.project = "outpost";
   h.say(ada, "ee auto");
+  expect(until(h, () => !!st.job?.options.returnAt, 60)).toBe(true);
+  expect(st.queue[0]?.house?.pending?.item).toBe(id("ingot"));
+  expect(until(h, () => h.host.harvest!.hits > 0, 35)).toBe(true);
   expect(until(h, () => st.site?.finished === "metal" || !!st.failures?.length, 2200)).toBe(true);
   expect(st.failures ?? []).toEqual([]);
   expect(items.inv(box).total(id("ore"))).toBe(0);

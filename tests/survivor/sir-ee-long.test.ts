@@ -244,7 +244,7 @@ test("Looking for supplies leaves the pilot in place and ignores a tame", () => 
   h.say(ada, "ee auto hunt on");
   h.say(ada, "ee auto");
   expect(care.canSupply(c, id("hide"))).toBe(false);
-  creature(h, "parasaur", { x: at.x + 7, z: at.z });
+  creature(h, "parasaur", { x: at.x + 37, z: at.z });
   const st = h.host.ee.state(c)!, before = st.doing;
   expect(care.canSupply(c, id("hide"))).toBe(true);
   expect(care.canSupply(c, id("chitin"))).toBe(false);
