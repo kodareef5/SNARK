@@ -19,8 +19,8 @@ import type { MountFacet } from "../shared/content/kinds/structures.ts";
 import { HUMAN } from "../shared/anim/human.ts";
 import { MOUNT_RANGES, MOUNT_EMPTY, MOUNT_FIRING, MOUNT_HOLDING, MOUNT_IDLE, SHOT_UNITS, aimMount, lead, periodUnits, rateUnits, shotAt, shotTick } from "../shared/sim/mount.ts";
 import { MOUNT_ROWS, writeMountRow, writeMountsHead, writeOwnMount } from "../shared/net/mounts.ts";
-import { OWN_MOUNT, S_MOUNTS } from "../shared/net/protocol.ts";
-import { YAW_UNITS } from "../shared/coords.ts";
+import { OWN_MOUNT, S_MOUNTS, RESULT_DENIED, RESULT_OK, RESULT_WAIT, TEXT_NOTICE } from "../shared/net/protocol.ts";
+import { TICK_RATE, YAW_UNITS } from "../shared/coords.ts";
 import { F_ALIVE, F_GROUNDED } from "../shared/sim/entities.ts";
 import { MF_DOWN, MODE_WALK, stanceEye } from "../shared/sim/character.ts";
 import { AIM_SHARE, aimPoint } from "../shared/anim/aim-point.ts";
@@ -35,6 +35,7 @@ import type { Items } from "./items.ts";
 import type { Projectiles } from "./projectiles.ts";
 import { part, type EntityRecord, type Records } from "./records.ts";
 import { saved } from "./saved.ts";
+import { rowOf } from "./settings/catalog.ts";
 import type { Rules } from "./settings/rules.ts";
 import type { ServerWorld } from "./world.ts";
 
@@ -110,6 +111,9 @@ const F_AWAY = 8;
 const F_BOLT = 16;
 const F_INTERCEPTS = 32;
 
+const ITEM_MOVE = event("item.move");
+/** Metres and sight checks a manual inventory transfer can ask for. */
+const STOCK_REACH = 30, STOCK_CHECKS = 128;
 const MOUNT_KILL = event("mount.kill");
 const MOUNT_EMPTIED = event("mount.empty");
 const MOUNT_DESTROYED = event("mount.destroyed");
@@ -260,6 +264,7 @@ export class Mounts {
   private ownDirty = new Uint8Array(0);
   private rowNumber = 0;
   private readonly owned: number[] = [];
+  private readonly stockAt = new WeakMap<Client, number>();
   /** Rows told and not yet taken back, over every session: none, and a quiet tick tells nobody anything. */
   private toldRows = 0;
   /** Hot mounts: offered something lately, or holding or firing. */
@@ -737,6 +742,74 @@ export class Mounts {
       for (const [, s] of this.byId) this.limitDirty.add(s);
       this.relimit();
     }
+  }
+
+  /** Only stored stacks move. A loaded magazine belongs to its turret. */
+  stock(c: Client, open: EntityRecord, split: boolean, access: (other: EntityRecord) => boolean): number {
+    const { world, rules, game, items, records, bus } = this.ctx;
+    const here = this.byId.get(open.pid), team = records.byPid.get(c.pid)?.team;
+    if (!team || here === undefined || this.ref[here] !== open.at || this.team[here] !== team) return RESULT_DENIED;
+    if ((this.stockAt.get(c) ?? 0) > world.tick) return RESULT_WAIT;
+    this.stockAt.set(c, world.tick + Math.ceil(TICK_RATE / 3));
+    const item = this.magItem[here]!, x = this.px[here]!, y = this.py[here]!, z = this.pz[here]!;
+    const reach = rowOf("TurretAmmoBoxRange") ? Math.min(STOCK_REACH, rules.num("TurretAmmoBoxRange")) : STOCK_REACH;
+    const picks: { s: number; d: number }[] = [];
+    this.within(x, z, reach, s => {
+      if (s === here || this.magItem[s] !== item || this.team[s] !== team) return;
+      if (!split && !this.recs[s]?.inv?.total(item)) return;
+      const d = (this.px[s]! - x) ** 2 + (this.py[s]! - y) ** 2 + (this.pz[s]! - z) ** 2;
+      if (d <= reach * reach) picks.push({ s, d });
+    });
+    picks.sort((a, b) => a.d - b.d || this.ref[a.s]! - this.ref[b.s]!);
+    const row = (s: number) => {
+      const rec = this.recs[s]!, inv = items.inv(rec), held = inv.total(item);
+      return { s, rec, held, room: inv.room(item, 0, items.table), change: -held };
+    };
+    const current = row(here), rows = [current];
+    for (let i = 0; i < Math.min(picks.length, STOCK_CHECKS); i++) {
+      const { s } = picks[i]!, rec = this.recs[s]!;
+      if (rec.at === this.ref[s] && access(rec)) rows.push(row(s));
+    }
+    if (!split) current.change = current.room;
+    else {
+      // Fill small inventories first. Every remaining share differs by at most one.
+      rows.sort((a, b) => a.held + a.room - b.held - b.room || a.rec.pid - b.rec.pid);
+      let total = rows.reduce((n, r) => n + r.held, 0);
+      for (let i = 0; i < rows.length; i++) {
+        const r = rows[i]!, want = Math.min(r.held + r.room, Math.floor(total / (rows.length - i)));
+        r.change = want - r.held;
+        total -= want;
+      }
+    }
+    // Ask about the entire transfer before changing any inventory.
+    const plan: { from: typeof current; to: typeof current; n: number }[] = [];
+    let donor = 0;
+    for (const to of rows) {
+      while (to.change > 0) {
+        while (donor < rows.length && rows[donor]!.change >= 0) donor++;
+        if (donor === rows.length) break;
+        const from = rows[donor]!, n = Math.min(-from.change, to.change);
+        const refusal = bus.before(ITEM_MOVE, { byPid: c.pid, from: from.rec.pid, to: to.rec.pid, item: world.reg.ids[item]!, n });
+        if (refusal) {
+          game.sendText(c, TEXT_NOTICE, refusal);
+          return RESULT_DENIED;
+        }
+        plan.push({ from, to, n });
+        from.change += n;
+        to.change -= n;
+      }
+    }
+    let moved = 0;
+    for (const { from, to, n } of plan) {
+      if (!items.give(from.rec, to.rec, item, n)) continue;
+      moved += n;
+      this.touchOwn(from.s);
+      this.touchOwn(to.s);
+      if (this.state[to.s] === MOUNT_EMPTY) this.emptyAt[to.s] = 0;
+    }
+    const none = !split && !current.room ? "This turret is full." : "No compatible stored ammo to move.";
+    game.sendText(c, TEXT_NOTICE, moved ? `Moved ${moved} between turrets.` : none);
+    return RESULT_OK;
   }
 
   /** Moves ammunition from box `box` into its tribe's mounts within `r` metres, the emptiest first. Returns items moved. */

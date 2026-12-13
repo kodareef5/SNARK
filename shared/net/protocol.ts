@@ -767,6 +767,8 @@ export const OPEN_TAKE_ONLY = 1;
 export const OPEN_SOURCE_KIND = 2;
 /** A device's fixture ref (u32) follows the source kind so its inventory can open its controls. */
 export const OPEN_DEVICE_REF = 4;
+/** A tribe member can move ammunition from this turret's inventory. Its ref follows as a u32. */
+export const OPEN_TURRET_REF = 8;
 /**
  * Bytes of the open box's name: the server cuts a longer one at a whole character and the client reads no more. It is
  * a supply capsule's at its longest ("Ringed", a tier's and a class's name at SUPPLY_NAME_BYTES each, "drop").

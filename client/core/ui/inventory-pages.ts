@@ -45,6 +45,7 @@ export const BOX_SEARCH = STORE_KEYS + 15,
   BOX_ALL = STORE_KEYS + 16,
   BOX_SORT = STORE_KEYS + 17,
   GEAR = STORE_KEYS + 18;
+export const PULL_AMMO = STORE_KEYS + 23, SPLIT_AMMO = STORE_KEYS + 24;
 export const LOAD_ELEMENT = STORE_KEYS + 19, GENERATOR_SWITCH = STORE_KEYS + 20, SHIELD_CONTROLS = STORE_KEYS + 21;
 
 export const GENERATOR_RANGE = STORE_KEYS + 22;
@@ -223,6 +224,11 @@ export class InventoryPages {
       panelButton(f, b, right - cell, cy, cell, 44 * u, bw, be);
       cy += 49 * u;
     };
+    if (source.turretRef !== undefined && this.side === BOX_OPEN) {
+      label(left, cy, inner, this.controlError || "Stored ammo · tribe turrets in sight", true);
+      cy += 26 * u;
+      pair(PULL_AMMO, "Pull all nearby", SPLIT_AMMO, "Split evenly", !this.controlSeq, !this.controlSeq);
+    }
     if (generator || shield) {
       const stock = source.inventory.total(reg.index.get("core:element")!);
       const lit = generator && !!reg.burning[s.station!.kind];

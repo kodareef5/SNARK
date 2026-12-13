@@ -3,7 +3,7 @@
 
 import type { ItemDef } from "../shared/content/defs.ts";
 import { fitBytes, type BitReader } from "../shared/net/codec.ts";
-import { SPLASH_UNITS, TEXT_NOTICE, MAX_OPEN_NAME_BYTES, OPEN_DEVICE_REF, OPEN_SOURCE_KIND, OPEN_TAKE_ONLY, OWN_KEPT, BOX_OPEN, BOX_SELF, CMD_ATTACH, CMD_CLOSE, CMD_CRAFT, CMD_CRAFT_AT, CMD_CRAFT_BLUEPRINT, CMD_CREATE, CMD_DETACH, CMD_DROP, CMD_LEARN, CMD_LOAD, CMD_MOVE, MOVE_AUTO, CMD_REPAIR, CMD_RESPAWN, CMD_SELECT, CMD_SPEND, CMD_UNLOAD, CMD_USE, OWN_BUFFS, OWN_HELD, OWN_RULES, RULE_PVE, RULE_SHOP, RULE_CORPSE_LOCATOR, RULE_CREATIVE, RULE_SEARCH_STREET, RULE_SEARCH_WRECKS, RULE_SURVIVORS_PASS, RULE_CROSSHAIR, RULE_DAMAGE_NUMBERS, RULE_GLOBAL_CHAT, RULE_HIT_MARKERS, RULE_MAP_LOCATION, RULE_THIRD_PERSON, OWN_LOOK, OWN_MARKERS, OWN_OPEN, OWN_PROGRESSION, OWN_RESPAWN, OWN_SLOTS, OWN_SUBJECT, OWN_RIDE, OWN_VITALS, OWN_VOICE, OWN_WEIGHT, OWN_XP, MAX_NAME_BYTES, MAX_PLACE_NAME_BYTES, RESULT_DENIED, RESULT_FULL, RESULT_INVALID, RESULT_OK, RESULT_SHORT, RESULT_STALE, SESSION_CREATING, SESSION_DEAD } from "../shared/net/protocol.ts";
+import { SPLASH_UNITS, TEXT_NOTICE, MAX_OPEN_NAME_BYTES, OPEN_DEVICE_REF, OPEN_TURRET_REF, OPEN_SOURCE_KIND, OPEN_TAKE_ONLY, OWN_KEPT, BOX_OPEN, BOX_SELF, CMD_ATTACH, CMD_CLOSE, CMD_CRAFT, CMD_CRAFT_AT, CMD_CRAFT_BLUEPRINT, CMD_CREATE, CMD_DETACH, CMD_DROP, CMD_LEARN, CMD_LOAD, CMD_MOVE, MOVE_AUTO, CMD_REPAIR, CMD_RESPAWN, CMD_SELECT, CMD_SPEND, CMD_UNLOAD, CMD_USE, OWN_BUFFS, OWN_HELD, OWN_RULES, RULE_PVE, RULE_SHOP, RULE_CORPSE_LOCATOR, RULE_CREATIVE, RULE_SEARCH_STREET, RULE_SEARCH_WRECKS, RULE_SURVIVORS_PASS, RULE_CROSSHAIR, RULE_DAMAGE_NUMBERS, RULE_GLOBAL_CHAT, RULE_HIT_MARKERS, RULE_MAP_LOCATION, RULE_THIRD_PERSON, OWN_LOOK, OWN_MARKERS, OWN_OPEN, OWN_PROGRESSION, OWN_RESPAWN, OWN_SLOTS, OWN_SUBJECT, OWN_RIDE, OWN_VITALS, OWN_VOICE, OWN_WEIGHT, OWN_XP, MAX_NAME_BYTES, MAX_PLACE_NAME_BYTES, RESULT_DENIED, RESULT_FULL, RESULT_INVALID, RESULT_OK, RESULT_SHORT, RESULT_STALE, SESSION_CREATING, SESSION_DEAD } from "../shared/net/protocol.ts";
 import { LOOK_BYTES, validLook } from "../shared/anim/look.ts";
 import { TOKEN_BYTES } from "../shared/voice/packet.ts";
 import { ORB_GAIN_UNITS, orbOnly } from "../shared/world/orb.ts";
@@ -261,14 +261,18 @@ export function addOwnState(ctx: OwnContext): void {
 
   // The open container is announced when it changes, then synced like the survivor's own inventory. What is sent of a
   // creature that is open, and of the tames an open box's soul balls keep, goes with it.
-  own.group(OWN_OPEN, (c) => {
+  own.group(OWN_OPEN, (c, rec) => {
     const sent = (c.sent[OWN_OPEN] ??= { pid: 0, version: -1, kept: false }) as OpenSent;
     const open = ctx.openOf(c);
     const openPid = open ? open.pid : 0;
-    // A platform crossing a chunk edge can give the same open shield a new ref.
-    if (openPid !== sent.pid || (sent.deviceRef !== undefined && open?.at !== sent.deviceRef)) {
+    const use = open && open.at >= 0 ? ctx.world.reg.device[open.kind]?.use : "";
+    const flag = use === "Shield" ? OPEN_DEVICE_REF
+      : use === "Turret" && ctx.world.trust.sameTribe(rec.team, open!.team) ? OPEN_TURRET_REF : 0;
+    const ref = flag ? open!.at : undefined;
+    // A platform crossing a chunk edge can give the same device a new ref.
+    if (openPid !== sent.pid || ref !== sent.deviceRef) {
       const w = game.beginOwn(OWN_OPEN);
-      sent.deviceRef = undefined;
+      sent.deviceRef = ref;
       w.bool(open !== null);
       if (open) {
         w.varint(ctx.items.inv(open).cap);
@@ -276,13 +280,9 @@ export function addOwnState(ctx: OwnContext): void {
         const name = open.name || (tag ? holdWord(tag) : "");
         w.string(fitBytes(name, MAX_OPEN_NAME_BYTES));
         const takeOnly = ctx.world.reg.takeOnly[open.kind] === 1;
-        const shield = open.at >= 0 && ctx.world.reg.device[open.kind]?.use === "Shield";
-        w.u8((takeOnly ? OPEN_TAKE_ONLY : 0) | OPEN_SOURCE_KIND | (shield ? OPEN_DEVICE_REF : 0));
+        w.u8((takeOnly ? OPEN_TAKE_ONLY : 0) | OPEN_SOURCE_KIND | flag);
         w.u16(open.kind);
-        if (shield) {
-          sent.deviceRef = open.at;
-          w.u32(open.at);
-        }
+        if (ref !== undefined) w.u32(ref);
       }
       game.endOwn(c);
       sent.pid = openPid;

@@ -1,4 +1,5 @@
-import { elementSlot, generatorOpen, GENERATOR_RANGE, GENERATOR_SWITCH, LOAD_ELEMENT, SHIELD_CONTROLS, BAG, BOX_ALL, BOX_HALF, BOX_SEARCH, BOX_SORT, BOX_USE, DETAILS, EMPTY, GEAR, InventoryPages, SOURCE, STORE_END, STORED, TRANSFER, storedSlot, type TameView } from "./inventory-pages.ts";
+import { STRUCT_PULL_AMMO, STRUCT_SPLIT_AMMO } from "../../../shared/world/upkeep.ts";
+import { PULL_AMMO, SPLIT_AMMO, elementSlot, generatorOpen, GENERATOR_RANGE, GENERATOR_SWITCH, LOAD_ELEMENT, SHIELD_CONTROLS, BAG, BOX_ALL, BOX_HALF, BOX_SEARCH, BOX_SORT, BOX_USE, DETAILS, EMPTY, GEAR, InventoryPages, SOURCE, STORE_END, STORED, TRANSFER, storedSlot, type TameView } from "./inventory-pages.ts";
 import { toggleRange } from "../range-guide.ts";
 import { PACK_ARRANGE, PACK_BAG, PACK_BELT, PACK_GEAR, PACK_GHOST, PACK_KEYS, PACK_SEARCH, PACK_SORT, PACK_STORE, PACK_STORE_ALL, PACK_TRANSFER, SurvivorPack } from "./survivor-pack.ts";
 import { SORTS } from "./stack-tools.ts";
@@ -354,6 +355,14 @@ export class InventoryScreen implements Screen {
     }
     const box = this.visit.visible(c.session.open);
     if (kind === 0 && button === 0 && box && !this.card.depth) {
+      if ((key === PULL_AMMO || key === SPLIT_AMMO) && box.turretRef !== undefined) {
+        const ref = box.turretRef;
+        if (!this.scope.controlSeq) this.scope.controlSeq = c.session.command(CMD_STRUCT, w => {
+          w.u32(ref);
+          w.u8(key === PULL_AMMO ? STRUCT_PULL_AMMO : STRUCT_SPLIT_AMMO);
+        });
+        return true;
+      }
       if (key === SHIELD_CONTROLS && box.deviceRef !== undefined) {
         const ref = box.deviceRef;
         if (!this.scope.controlSeq) this.scope.controlSeq = c.session.command(CMD_STRUCT, w => writeDeviceAct(w, ref, 0, 0, ""));

@@ -3,7 +3,7 @@
 // The bag alone has the survivor's sheet beside it, and an open tame's sheet takes a middle column where three fit.
 import { expect, test } from "bun:test";
 import { hotbarCell, hotbarLeft, hotbarTop } from "../../client/core/hud/layout.ts";
-import { STRUCT_DEVICE, STRUCT_LIGHT } from "../../shared/world/upkeep.ts";
+import { STRUCT_DEVICE, STRUCT_LIGHT, STRUCT_PULL_AMMO, STRUCT_SPLIT_AMMO } from "../../shared/world/upkeep.ts";
 import { HudModel } from "../../client/core/hud.ts";
 import type { ClientSession } from "../../client/core/session.ts";
 import { BOX_ALL, BOX_HALF, BOX_SEARCH, BOX_SORT, GEAR, STORED, STORE_BAR, STORE_KEYS } from "../../client/core/ui/inventory-pages.ts";
@@ -179,6 +179,29 @@ test("shield storage opens controls for its own piece even at reference zero", (
   build();
   expect(button("Shield controls")).toBeUndefined();
   expect(button("Load 1 Element")).toBeUndefined();
+});
+
+test("turret inventory offers pull and split only for a turret we can manage", () => {
+  const { ui, session, sent, build, button, click } = tekBox("turret_auto");
+  build();
+  expect(button("Pull all nearby")).toBeUndefined();
+  session.open!.turretRef = 0;
+  ui.inputDevice = 2;
+  build(390 / 844);
+  const pull = button("Pull all nearby")!, split = button("Split evenly")!;
+  expect(pull.h * ui.frame.unit).toBeGreaterThanOrEqual(44);
+  expect(split.x + split.w).toBeLessThanOrEqual(ui.frame.width - ui.frame.right);
+  expect(button("Shield controls")).toBeUndefined();
+  click("Pull all nearby");
+  click("Split evenly");
+  expect(sent.map(m => m.op)).toEqual([CMD_STRUCT]);
+  ui.screen<InventoryScreen>("inventory").answer(1, RESULT_OK, session.serverTick);
+  build();
+  click("Split evenly");
+  expect(sent.map(m => {
+    const r = new BitReader(m.bytes);
+    return [m.op, r.u32(), r.u8()];
+  })).toEqual([[CMD_STRUCT, 0, STRUCT_PULL_AMMO], [CMD_STRUCT, 0, STRUCT_SPLIT_AMMO]]);
 });
 
 test("the first close leaves a generator without visiting the crafting page", () => {

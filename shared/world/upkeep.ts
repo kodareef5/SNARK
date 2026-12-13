@@ -31,6 +31,8 @@ export const STRUCT_REST = 14;
 /** Sit facing out from the nearest edge of the bed. */
 export const STRUCT_SIT = 15;
 export const STRUCT_DOG_HOME = 16;
+/** Gather compatible stores here, or divide them among the nearby turrets. */
+export const STRUCT_PULL_AMMO = 17, STRUCT_SPLIT_AMMO = 18;
 /** Bytes of STRUCT_DEVICE's string. */
 export const DEVICE_TEXT_BYTES = 72;
 /** The PIN value that means none. */

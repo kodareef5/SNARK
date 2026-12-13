@@ -1739,6 +1739,10 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     awake: () => creatures.awake, awakeCount: () => creatures.awakeCount, ridden: (e) => riding.occupied(e) || play.playerOf(e) !== null,
     tribeName: (team) => tribes.byId.get(team)?.name ?? "", spill: (x, y, z, name) => death.spill(x, y, z, name) });
   castHost.mounts = mounts;
+  build.stock = (c, ref, split, access) => {
+    const open = containers.openOf(c);
+    return open?.at === ref ? mounts.stock(c, open, split, access) : RESULT_DENIED;
+  };
   build.onLeaving.on((ref, rec, how, byPid) => mounts.leaving(ref, rec, how, byPid));
   build.onLanded.on((rec) => mounts.landed(rec));
   const clouds = new Clouds({ world, records, buffs, rules });

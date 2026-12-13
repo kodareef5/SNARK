@@ -22,7 +22,7 @@ import { ROLE_FOUNDATION, ROLE_PILLAR, enemyGap, enemyGapFound, floorTop, freePo
 import { Collapse } from "../shared/world/collapse.ts";
 import { Found, GONE_FELL, GONE_TAKEN, moveRowTimers, toldHealth, type PartTable } from "../shared/world/structures.ts";
 import { Support } from "../shared/world/support.ts";
-import { ACT_REACH, DEVICE_TEXT_BYTES, NO_PIN, PIN_TRIES, PIN_WAIT_TICKS, STRUCT_DEMOLISH, STRUCT_DEVICE, STRUCT_LIGHT, STRUCT_LOCK, STRUCT_NAME, STRUCT_PICKUP, STRUCT_PIN, STRUCT_REPAIR, STRUCT_REST, STRUCT_SIT, STRUCT_TRAVEL, STRUCT_TEK_DOOR, STRUCT_SEARCH, STRUCT_TEK_SOLID, STRUCT_UNLOCK, STRUCT_USE, cost, refundOf, repairCostOf, STRUCT_DOG_HOME } from "../shared/world/upkeep.ts";
+import { ACT_REACH, DEVICE_TEXT_BYTES, NO_PIN, PIN_TRIES, PIN_WAIT_TICKS, STRUCT_DEMOLISH, STRUCT_DEVICE, STRUCT_LIGHT, STRUCT_LOCK, STRUCT_NAME, STRUCT_PICKUP, STRUCT_PIN, STRUCT_REPAIR, STRUCT_REST, STRUCT_SIT, STRUCT_TRAVEL, STRUCT_TEK_DOOR, STRUCT_SEARCH, STRUCT_TEK_SOLID, STRUCT_UNLOCK, STRUCT_USE, cost, refundOf, repairCostOf, STRUCT_DOG_HOME, STRUCT_PULL_AMMO, STRUCT_SPLIT_AMMO } from "../shared/world/upkeep.ts";
 import { TekPhaseWalls } from "./tek-phase-walls.ts";
 import { TekDoors } from "./tek-doors.ts";
 import type { Fixtures } from "./fixtures.ts";
@@ -96,9 +96,10 @@ export interface BuildContext {
 const BUILD_PLACE = event("build.place");
 const BUILD_PLACED = event("build.placed");
 const STRUCTURE_ACT = event("structure.act");
+const CONTAINER_OPEN = event("container.open");
 const STRUCTURE_GONE = event("structure.gone");
 /** What is done to a piece, as a module is told it, by STRUCT_ action. And why one is gone, by GONE_ cause. */
-const ACT_WORDS: readonly string[] = ["pickup", "demolish", "repair", "lock", "unlock", "pin", "use", "light", "name", "travel", "tekDoor", "tekSolid", "search", "device", "rest", "sit", "dogHome"];
+const ACT_WORDS: readonly string[] = ["pickup", "demolish", "repair", "lock", "unlock", "pin", "use", "light", "name", "travel", "tekDoor", "tekSolid", "search", "device", "rest", "sit", "dogHome", "pullAmmo", "splitAmmo"];
 const GONE_WORDS: readonly string[] = ["taken", "destroyed", "fell"];
 
 /** A survivor who picked up or demolished a piece is owed what stood on it. `action` says which. `cache` takes what does not fit. */
@@ -133,6 +134,7 @@ export class Build {
   last = -1;
   /** What a device kind's use and STRUCT_DEVICE go to (server/devices.ts). The host sets it. */
   devices: Devices | null = null;
+  stock: ((c: Client, ref: number, split: boolean, access: (other: EntityRecord) => boolean) => number) | null = null;
   /**
    * A piece with a fixture record is going, while its row can still be read: how, and who took it (0 for nobody). `how` is
    * "" for a piece that falls whole, whose record lands with it (onLanded), or goes after it with `ref` -1 where it cannot.
@@ -331,7 +333,7 @@ export class Build {
   }
 
   /** Whether nothing stands between the eye of body `e` and piece `ref`, along the line to the piece's middle or along where the body looks. */
-  private inSight(e: number, ref: number, x: number, y: number, z: number, centreOnly = false): boolean {
+  private inSight(e: number, ref: number, x: number, y: number, z: number, centreOnly = false, skip = -1): boolean {
     const world = this.ctx.world;
     const ents = world.ents;
     const ex = ents.x[e]!;
@@ -340,7 +342,7 @@ export class Build {
     const far = Math.hypot(x - ex, y - ey, z - ez);
     if (far < 1e-6) return true;
     if (reachBarredTo(world, e, ex, ey, ez, x, y, z)) return false;
-    const hit = castWorld(world, ex, ey, ez, (x - ex) / far, (y - ey) / far, (z - ez) / far, far);
+    const hit = castWorld(world, ex, ey, ez, (x - ex) / far, (y - ey) / far, (z - ez) / far, far, false, skip);
     if (hit === HIT_NONE || (hit === HIT_STRUCTURE && rayHit.ref === ref)) return true;
     if (centreOnly) return false;
     const d = this.look;
@@ -794,6 +796,18 @@ export class Build {
       if (!this.inSight(e, ref, x, y, z)) return RESULT_FAR;
       const done = this.use(c, ref, code);
       return done < 0 ? RESULT_INVALID : done;
+    }
+    if (action === STRUCT_PULL_AMMO || action === STRUCT_SPLIT_AMMO) {
+      if (!this.stock || reg.device[kind]?.use !== "Turret") return RESULT_INVALID;
+      if (!mine) return RESULT_NOT_YOURS;
+      if (!this.inSight(e, ref, x, y, z)) return RESULT_FAR;
+      return this.stock(c, ref, action === STRUCT_SPLIT_AMMO, other => {
+        const at = other.at, u = structs.chunks[Math.floor(at / 65536)], k = at & 65535;
+        if (!u || u.kind[k] !== other.kind || !tribes.may(rec, u.owner[k]!) || fixtures.find(at) !== other) return false;
+        if (!this.keeps(c, at) || !this.inSight(e, at, u.x[k]!, u.y[k]!, u.z[k]!, true, ref)) return false;
+        return this.ctx.bus.before(STRUCTURE_ACT, { byPid: rec.pid, ref: at, action: "use" }) === ""
+          && this.ctx.bus.before(CONTAINER_OPEN, { byPid: rec.pid, pid: other.pid }) === "";
+      });
     }
     if (action === STRUCT_LIGHT) {
       if (reg.lights[kind] === 0) return RESULT_INVALID;
