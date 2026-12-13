@@ -2,6 +2,7 @@
 
 import { TICK_RATE } from "../shared/coords.ts";
 import { outlineBox } from "../shared/world/lattice/forms.ts";
+import { castWorld, HIT_STRUCTURE, rayHit } from "../shared/world/ray.ts";
 import { Found } from "../shared/world/structures.ts";
 import type { Client } from "./game.ts";
 import type { Lead } from "./led.ts";
@@ -195,7 +196,17 @@ export class LedDoors {
           this.barred = true;
           continue;
         }
-        const way = Math.hypot(x - bx, z - bz) + Math.hypot(x - l.gx, z - l.gz);
+        this.middle(ref, t.kind[slot]!);
+        const dx = this.at.x - bx, dz = this.at.z - bz, dy = this.at.y - by - 1;
+        const gx = l.gx - this.at.x, gz = l.gz - this.at.z;
+        const angle = t.yaw[slot]! * (2 * Math.PI / 65536), nx = Math.sin(angle), nz = Math.cos(angle);
+        const d = Math.hypot(dx, dy, dz);
+        let way = d + Math.hypot(gx, gz);
+        // In a vestibule prefer the exit over walking back through the entrance.
+        if ((dx * nx + dz * nz) * (gx * nx + gz * nz) < 0) way += DOOR_ROUND;
+        if (way >= least) continue;
+        // The outer door may still be behind an inner wall.
+        if (d > .1 && castWorld(this.world, bx, by + 1, bz, dx / d, dy / d, dz / d, d, true) === HIT_STRUCTURE && rayHit.ref !== ref) way += DOOR_ROUND;
         if (way < least) (best = ref), (least = way);
       }
     }

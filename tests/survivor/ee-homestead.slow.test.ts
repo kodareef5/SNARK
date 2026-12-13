@@ -356,7 +356,7 @@ test("a starter grows into a gated metal base with a working vault", () => {
       if (step.kind === "blocked") throw new Error(step.words);
       if (step.kind === "go") walk(step);
       if (step.kind === "need") {
-        expect([id("piece_storage_large"), id("piece_foundation_thatch")]).toContain(step.item);
+        expect([id("piece_storage_large"), id("piece_foundation_thatch"), id("piece_foundation_wood")]).toContain(step.item);
         items.mint(me, step.item, 1);
       }
       if (step.kind === "box") {
@@ -404,10 +404,6 @@ test("a starter grows into a gated metal base with a working vault", () => {
     expect(site.finished).toBe(tier);
     expect(site.fr).toBe(frame);
     for (const pid of early) expect(records.byPid.get(pid)?.kind).toBe(id("foundation_" + tier));
-    if (tier === "stone") {
-      fillShelves();
-      expect(stores).toHaveLength(8);
-    }
     expect(site.boxes).toEqual(stores);
     const rows = site.parts!.map(pid => h.reg.ids[records.byPid.get(pid)!.kind]!);
     const width = tier === "wood" ? 3 : tier === "stone" ? 5 : 6;
@@ -415,6 +411,8 @@ test("a starter grows into a gated metal base with a working vault", () => {
     expect(rows.filter(s => s === "core:ceiling_" + tier)).toHaveLength(width === 3 ? 9 : 2 * width * width - 1);
     expect(rows.every(s => s.endsWith("_" + tier))).toBe(true);
     if (tier === "wood") {
+      fillShelves(true);
+      expect(stores).toHaveLength(8);
       for (const name of ["forge", "smithy", "mortar", "fabricator"]) {
         items.mint(me, id("piece_" + name), 1);
         const kind = id(name);

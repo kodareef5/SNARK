@@ -561,7 +561,10 @@ export class Production {
         && station && !cook && this.homestead.supports(station, site)) {
         const plan = this.learning.quote(me, [item], me.part(EE)?.engram, undefined, true);
         if (plan.why) return blocked(plan.why);
-        if (plan.train) return { kind: "train", level: plan.train, words: `Earning level ${plan.train} for ${name}` };
+        // A smithy can be built long before its first metal foundation.
+        if (plan.train && !(task.autopilot && site.finished === "stone" && site.tier === "metal")) {
+          return { kind: "train", level: plan.train, words: `Earning level ${plan.train} for ${name}` };
+        }
         if (this.station(me, site, item, false)) return blocked("I need access to the tribe station");
         const step = this.homestead.station(c, site, station);
         if (step.kind === "need") return this.source(c, me, task, step.item, 1, [...path, item]);

@@ -106,10 +106,8 @@ const workshop = new Map([
 
 // One box per floor. The offsets leave room for the fire, benches and their approaches.
 const woodShelves = [[0, -1, 0, 1], [2, -1, .55, -1], [2, -2, .55, -1]] as const;
-const shelves = [
-  [0, 0, 0, 0], ...woodShelves,
-  [-1, 1, .55, -.8], [-1, -3, .55, .8], [2, -3, 0, .8], [0, -3, 0, .8],
-] as const;
+const stoneShelves = [[0, -3, 0, .8], [2, -3, 0, .8], [-1, -3, .55, .8], [-1, 1, .55, -.8]] as const;
+const shelves = [[0, 0, 0, 0], ...woodShelves, ...stoneShelves] as const;
 
 const blocked = (words: string): ProductionStep => ({ kind: "blocked", words });
 
@@ -612,20 +610,22 @@ export class Homestead {
       }
       if (!occupied) return { x, y, z, aside: col >= 2 ? 1.8 : -1.8 };
     }
-    if (!extend || site.tier !== "wood" || site.finished || site.starter || !site.boxes.length) return;
+    if (!extend || site.starter || !site.boxes.length) return;
+    const wing = site.finished === "wood";
+    if (!wing && (site.tier !== "wood" || site.finished)) return;
     const corner = this.design("wood")[0]!, ref = structs.refAt(frame.gid, corner.k0, corner.k1);
     if (ref < 0 || !site.parts?.includes(this.ctx.fixtures.find(ref)?.pid ?? 0) || !build.keeps(c, ref)) return;
     const floor = (col: number, row: number) => ({
       ...this.cell("wood", { form: "foundation", cell: [col, row], level: 0 }),
-      kind: reg.index.get("core:foundation_thatch")!,
+      kind: reg.index.get(wing ? "core:foundation_wood" : "core:foundation_thatch")!,
     });
-    for (const [col, row, side, along] of woodShelves) {
+    for (const [col, row, side, along] of wing ? stoneShelves : woodShelves) {
       const tile = floor(col, row);
       if (structs.refAt(frame.gid, tile.k0, tile.k1) >= 0) continue;
       const missing = [tile];
-      // The third box needs a connected floor across the future aisle.
-      if (col === 2 && row === -1) {
-        const aisle = floor(1, -1);
+      // Each corner needs a connected floor across the future aisle.
+      if (col === 2 && row === -1 || col === -1 && row === 1) {
+        const aisle = wing ? floor(-1, 0) : floor(1, -1);
         if (structs.refAt(frame.gid, aisle.k0, aisle.k1) < 0) missing.unshift(aisle);
       }
       if (!this.space(frame, missing)) return;
