@@ -16,6 +16,7 @@ import type { Assignment } from "../work.ts";
 import { Danger, type DangerContext } from "./danger.ts";
 import { carried, foodRoom, meals, read, vessels, type Facts } from "./facts.ts";
 import { Land, type Spot } from "./land.ts";
+import { emergencyMeal } from "./meal.ts";
 import { interrupts } from "../saved-work.ts";
 import { permission } from "../settings.ts";
 import { sideActs, type SideContext } from "./side.ts";
@@ -218,6 +219,10 @@ export class Mind {
           amount: Math.min(want, box.inv.count[slot]!), label: "Taking food from the box" };
       }
     }
+    if (f.food <= t.Critical && !this.barred(h, "cook", f.tick)) {
+      const meal = emergencyMeal(this.ctx, f);
+      if (meal) return meal;
+    }
     if (!f.policy.berries || !f.policy.gather || this.barred(h, "berries@" + cell(f.x, f.z), f.tick)) return;
     const kind = jobs.kind("berries");
     if (!kind || jobs.depleted(c, kind, f.x, f.z)) return;
@@ -256,7 +261,7 @@ export class Mind {
     if (!why) return;
     const h = this.head(c), until = this.ctx.world.tick + this.ctx.tune.BarSeconds * TICK_RATE;
     if (a.auto === "drink") h.bars.set("water@" + cell(a.x, a.z), until);
-    else if (a.auto === "pantry") h.bars.set("box@" + a.target, until);
+    else if (a.auto === "pantry") h.bars.set(a.mode === "make" ? "cook" : "box@" + a.target, until);
     else if (a.auto === "forage") h.bars.set("berries@" + cell(a.x, a.z), until);
   }
 }

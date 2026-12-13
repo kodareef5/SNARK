@@ -451,6 +451,7 @@ export class Work {
 
   private leave(c: Client, st: EeState): void {
     const a = st.queue[0];
+    if (a?.auto === "pantry" && a.task?.pending?.lit) a.task.fire = a.task.pending.pid;
     for (const task of [a?.task, a?.house, ...a?.tools ?? []]) if (task) this.production.interrupt(c, task);
     if (a && st.job && !st.job.options.returnAt && (!st.job.options.bag || st.job.options.sweep)) {
       a.cargo = [...this.ctx.jobs.pending(c)];
@@ -865,8 +866,8 @@ export class Work {
   private fail(c: Client, r: Run, why: string): void {
     const { led, ee } = this.ctx;
     if (this.mind.owns(r.st.queue[0])) {
-      const a = r.st.queue.shift()!;
       this.leave(c, r.st);
+      const a = r.st.queue.shift()!;
       this.mind.finish(c, a, why);
       if (r.st.active) this.activity.end(c, why);
       this.run(c, r.st, "ready");

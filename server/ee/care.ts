@@ -2,9 +2,10 @@
 
 import { TICK_RATE } from "../../shared/coords.ts";
 import { fitBytes } from "../../shared/net/codec.ts";
-import { EE_WHY_BYTES } from "../../shared/net/protocol.ts";
+import { EE_WHY_BYTES, RESULT_OK } from "../../shared/net/protocol.ts";
 import { BTN_PRIMARY, JET_GREAVES, MF_LADEN, MODE_SWIM } from "../../shared/sim/character.ts";
 import { F_GROUNDED } from "../../shared/sim/entities.ts";
+import { V_FOOD } from "../../shared/sim/vitals.ts";
 import type { Behavior } from "../behavior.ts";
 import type { Place } from "../beds.ts";
 import type { Corpses } from "../corpses.ts";
@@ -156,12 +157,13 @@ export class Care implements EeCare {
     for (let i = list.length - 1; i >= 0; i--) {
       const w = list[i]!;
       if (w.task) {
-        if (!w.st.active || !permission(w.st, "hunt") || !permission(w.st, "inventory")) {
+        const meal = w.st.queue[0]?.auto === "pantry";
+        if (!w.st.active || !permission(w.st, "hunt") || !permission(w.st, "inventory") || meal && !this.urgent(w, w.task.item)) {
           this.resume(w);
           continue;
         }
         // A broken or replaced tool must not hold primary on an unrelated item.
-        if (w.c.led?.gatherRef !== undefined && !wildTool(this.ctx.world, w.rec)) {
+        if (w.c.led?.gatherRef !== undefined && !wildTool(this.ctx.world, w.rec) && !(w.rec.held < 0 && meal)) {
           this.ctx.led.halt(w.c);
           w.task.moving = false;
           w.wake = tick;
@@ -234,6 +236,13 @@ export class Care implements EeCare {
     return { x: ents.x[e]!, z: ents.z[e]! };
   }
 
+  private urgent(w: Ward, item: number): boolean {
+    const { world, ee } = this.ctx, a = w.st.queue[0], v = w.rec.vitals;
+    return a?.auto === "pantry" && a.mode === "make" && world.reg.ids[item] === "core:meat" &&
+      !!v && !!ee.work && v.at(V_FOOD, world.tick) <= v.max[V_FOOD]! * ee.work.tune.Critical &&
+      permission(w.st, "process") && w.st.policy?.food !== "off" && safeHands(w.rec);
+  }
+
   private prey(w: Ward, item: number, origin: Spot): WildSource | undefined {
     const { world, items } = this.ctx, { c, st } = w;
     if (!st.active || !permission(st, "hunt") || !permission(st, "inventory") || world.tick < (w.huntAt ?? 0) || !item) return;
@@ -242,8 +251,9 @@ export class Care implements EeCare {
     const inv = items.inv(w.rec);
     if (!inv.room(item, 0, items.table)) return;
     const budget = wildBudget(this.ctx, w.rec);
-    if (!(budget.available > 0 && budget.harvest > 0 && budget.live > 0)) return;
-    const p = wildlife(this.ctx, c, item, origin, SUPPLY_RANGE, (x, z) => this.unsafe(c, x, z), undefined, budget);
+    const urgent = this.urgent(w, item);
+    if ((!urgent && budget.available <= 0) || budget.harvest <= 0 || budget.live <= 0) return;
+    const p = wildlife(this.ctx, c, item, origin, SUPPLY_RANGE, (x, z) => this.unsafe(c, x, z), undefined, urgent ? undefined : budget);
     if (p && !this.ctx.ee.work?.mind.danger.scan(c) && !this.unsafe(c, p.x, p.z)) return p;
   }
 
@@ -310,7 +320,7 @@ export class Care implements EeCare {
     const slot = wildSlot(world, inv, p, t.item);
     if (slot >= 0) {
       if (!takeTool(this.ctx, c, w.rec, slot)) return this.harvested(w, t);
-    } else return this.harvested(w, t);
+    } else if (!this.urgent(w, t.item) || w.rec.held >= 0 && this.ctx.select(c, 255) !== RESULT_OK) return this.harvested(w, t);
     const radius = world.reg.bodyRadius[p.animal.kind]!;
     if (distance > 1.15) {
       if (!t.moving || Math.hypot(t.source.x - p.x, t.source.z - p.z) >= 0.6) {
