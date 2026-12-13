@@ -43,7 +43,11 @@ export class Salvage {
   private readonly found = new Found();
   private readonly falling = new Uint32Array(1);
 
-  constructor(private readonly ctx: ProductionContext) {}
+  private readonly ctx: ProductionContext;
+
+  constructor(ctx: ProductionContext) {
+    this.ctx = ctx;
+  }
 
   preview(c: Client): SalvagePlan | string {
     const { world, records, build, fixtures } = this.ctx, { ents, structs, reg } = world;
@@ -66,7 +70,7 @@ export class Salvage {
     const fr = [...choices][0]!, frame = structs.frames.get(fr)!;
     if (frame.carrier || frame.mount) return "Only a base on land can be packed";
     if (!world.trust.sameTribe(me.team, frame.team)) return "Choose your own base";
-    const large = "Choose a base within 32 m and up to 512 pieces";
+    const large = `Choose a base within ${STORAGE_NEAR} m and up to ${MAX_PIECES} pieces`;
     if (frame.live > MAX_PIECES) return large;
     const rows: Piece[] = [];
     let best = Infinity, bx = x, bz = z;
@@ -172,7 +176,9 @@ export class Salvage {
     if (!me || c.state !== SESSION_ALIVE || c.ent < 0 || me.out) return blocked("You need a living survivor");
     if (!frame || frame.carrier || frame.mount || frame.live !== plan.keyed || frame.team !== plan.team || me.team !== plan.team) return blocked(CHANGED);
     if (c.open) return blocked("Close your other inventory first");
-    if (build.collapse.busy) return { kind: "wait", words: "Waiting for loose pieces to settle" };
+    if (build.collapse.busy && frame.chunks.some(chunk => build.collapse.chunks.has(chunk))) {
+      return { kind: "wait", words: "Waiting for loose pieces to settle" };
+    }
     let supplies: EntityRecord | undefined;
     const x = ents.x[c.ent]!, z = ents.z[c.ent]!, eye = ents.y[c.ent]! + stanceEye(reg.move[ents.kind[c.ent]!]!, ents.stance[c.ent]!);
     const distance = (p: Piece) => Math.hypot(p.x - x, p.y - eye, p.z - z);
@@ -182,6 +188,7 @@ export class Salvage {
       if (!t || t.owner[s] !== plan.team || structs.frameAt(p.ref) !== (p.loose ? 0 : plan.fr) || p.pid && box?.pid !== p.pid) return blocked(CHANGED);
       // A door can swing on the way in. Its fixture stays bound through the swing.
       if (t.mod[s] !== p.mod && (!p.pid || !reg.opens[p.kind] || t.kind[s] !== p.kind && t.kind[s] !== reg.opens[p.kind])) return blocked(CHANGED);
+      if (!p.pid && reg.opens[p.kind]) p.pid = fixtures.ensure(p.ref).pid;
       if (box && build.inUse(p.ref)) return blocked("Finish using the base and put out fires first");
       if (box?.inv?.used()) supplies ??= box;
     }

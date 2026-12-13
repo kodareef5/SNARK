@@ -1,11 +1,12 @@
 import { expect, test } from "bun:test";
 import { EE } from "../../server/ee/ee.ts";
 import { STRUCT_UNITS } from "../../shared/coords.ts";
+import { RESULT_OK } from "../../shared/net/protocol.ts";
 import { floorTop, units } from "../../shared/world/snap.ts";
 import { cost, refundOf } from "../../shared/world/upkeep.ts";
 import { listener } from "../fixtures/module.ts";
 import { house, raise } from "../fixtures/plans.ts";
-import { camp, id, type CampOptions } from "../kit/kit.ts";
+import { camp, id, survivor, type CampOptions } from "../kit/kit.ts";
 
 function site(options: CampOptions = {}, width = 1) {
   const { h, ada, me, at } = camp({ ...options, rules: { AlwaysAllowStructurePickup: true, ...options.rules } });
@@ -116,4 +117,27 @@ test("a piece replaced in the same slot invalidates the old pack-up", () => {
   expect(salvage.step(c, plan).kind).toBe("blocked");
   expect(structs.frameAt(ref)).toBe(base.fr);
   expect(h.host.build.pickedUp).toBe(0);
+});
+
+test("walking through the front door keeps the original pack-up valid", () => {
+  const { h, c, structs, salvage, preview, base } = site({}, 3);
+  const plan = preview();
+  const door = base.refs.find(ref => h.reg.opens[structs.chunks[ref >>> 16]!.kind[ref & 65535]!]! > 0)!;
+  expect(salvage.step(c, plan).kind).toBe("wait");
+  h.run(300);
+  expect(h.host.build.use(c, door)).toBe(RESULT_OK);
+  expect(salvage.step(c, plan).kind).toBe("wait");
+  expect(plan.rows).toHaveLength(plan.count - 2);
+});
+
+test("pack-up waits for someone standing on a floor to step off", () => {
+  const { h, at, c, floor, structs, salvage, preview, base } = site();
+  const bob = survivor(h, "bob"), x = at.x, z = at.z + 3;
+  const y = floorTop(structs, h.reg, floor, units(x), units(z)) / STRUCT_UNITS;
+  const plan = preview();
+  h.world.ents.setPosition(h.ent(bob), x, y, z);
+  expect(salvage.step(c, plan).kind).toBe("blocked");
+  expect(structs.frameAt(floor)).toBe(base.fr);
+  h.world.ents.setPosition(h.ent(bob), x + 6, at.y, z);
+  expect(salvage.step(c, plan).kind).toBe("done");
 });

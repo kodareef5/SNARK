@@ -918,7 +918,7 @@ export class Build {
   inUse(ref: number): boolean {
     const rec = this.ctx.fixtures.find(ref);
     return !!rec && (!!rec.fire || !!rec.jobs.length || rec.readyAt > this.ctx.world.tick || this.ionWaits(ref)
-      || this.ctx.game.clients.some(c => c?.open === rec.pid));
+      || !!this.ctx.world.reg.structSlots[rec.kind] && this.ctx.game.clients.some(c => c?.open === rec.pid));
   }
 
   /** Whether a piece could be picked up as it stands: undamaged, empty, and inside its window. One that could not comes back as materials. */
