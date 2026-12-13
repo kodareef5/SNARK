@@ -467,7 +467,7 @@ export class Autopilot {
           trips.set(source.node, candidate);
           continue;
         }
-        const [first, second] = other.score >= score ? [other, candidate] : [candidate, other];
+        const [first, second] = other.score >= candidate.score ? [other, candidate] : [candidate, other];
         options.splice(options.indexOf(second), 1);
         trips.set(source.node, first);
         if (shortages[second.action.material!]! >= 8) {

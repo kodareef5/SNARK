@@ -903,6 +903,17 @@ test("Jev gets eligible stock choices and rounded shortages after urgent work", 
   }
 });
 
+test("A tuned job wins when one tree can meet two shortages", () => {
+  const { h, c, st } = woods({ off: 8, items: { pick: 1, hatchet: 1 } });
+  try {
+    st.policy = { ...EE_DEFAULTS, build: false };
+    h.host.tune.read("[Jobs]\nstock-thatch=80");
+    expect(h.host.ee.work!.pilot.next(c, st)).toMatchObject({ mode: "stock", material: "thatch" });
+  } finally {
+    h.host.shutdown();
+  }
+});
+
 test("the fallback prefers one trip that supplies two equal shortages", () => {
   const { h, c, st, box } = woods({ off: 8, items: { pick: 1, hatchet: 1 } });
   st.policy = { ...EE_DEFAULTS, build: false };

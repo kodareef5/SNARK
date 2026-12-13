@@ -256,6 +256,8 @@ test("A live Sir. EE file survives a failed read and resets on removal", () => {
 test("The file scores a job by its key, or by the part before a dash", () => {
   const tune = tuneOf("[Jobs]\nstock=99\nstock-wood=12\n");
   expect([tune.score("stock-wood", 40), tune.score("stock-stone", 40), tune.score("meals", 86)]).toEqual([12, 99, 86]);
+  expect(tune.read("[Jobs]\nstock=1e400\n[Expect]\nDeaths=Infinity")).toHaveLength(2);
+  expect(tune.score("stock-wood", 40)).toBe(40);
 });
 
 test("The example file holds every number at its built-in value", () => {

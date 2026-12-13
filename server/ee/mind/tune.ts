@@ -104,7 +104,7 @@ export function tuneOf(text: string | null = null): Tune {
         }
         const name = line.slice(0, Math.max(0, eq)).trim(), key = name.toLowerCase(), word = line.slice(eq + 1).trim();
         const where = `${TUNE_FILE}:${i + 1} ${name || line}`, n = eq > 0 && word !== "" ? Number(word) : NaN;
-        if (Number.isNaN(n)) refused.push(`${where} is not a Name=number line`);
+        if (!Number.isFinite(n)) refused.push(`${where} is not a Name=number line`);
         else if (section === "jobs") jobs.set(key, n);
         else if (section === "expect") {
           const mark = MARK_NAMES.get(key);
