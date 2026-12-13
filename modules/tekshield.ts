@@ -266,10 +266,12 @@ function tekShield(m: ModuleContext): void {
     on: {
       raised: (f) => {
         const d = devices.get(f.device ?? -1);
+        d?.touch();
         if (d) log(d.team, `${where(d)} is standing.`);
       },
       lowered: (f) => {
         const d = devices.get(f.device ?? -1);
+        d?.touch();
         if (d && f.fuel <= 0) log(d.team, `${where(d)} ran out of element.`);
       },
       broke: (f, by) => {
@@ -290,6 +292,7 @@ function tekShield(m: ModuleContext): void {
       },
       respawned: (f) => {
         const d = devices.get(f.device ?? -1);
+        d?.touch();
         if (d) log(d.team, `${where(d)} is rising again.`);
       },
     },

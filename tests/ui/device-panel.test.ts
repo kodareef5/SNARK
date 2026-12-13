@@ -290,7 +290,7 @@ test("a survivor can start the generator and adjust a shield through storage", (
 });
 
 test("a powered Tek shield opens storage on tap and controls on hold", () => {
-  const { h, ada, at } = camp({ screen: true, items: { piece_tek_shield: 1, piece_tek_generator: 1 }, host: { modules: [tekshield] } });
+  const { h, ada, at } = camp({ screen: true, rules: { ShieldPowerUpTimeInSeconds: 5 }, items: { piece_tek_shield: 1, piece_tek_generator: 1 }, host: { modules: [tekshield] } });
   try {
     const gen = setDown(h, ada, "core:piece_tek_generator", -3, 0);
     const ref = setDown(h, ada, "core:piece_tek_shield", 0, 3);
@@ -315,11 +315,11 @@ test("a powered Tek shield opens storage on tap and controls on hold", () => {
     h.run(300);
     const device = view.app.ui.screen<DevicePanel>("device");
     expect(device.panel?.ref).toBe(ref);
-    expect(device.mount).toMatch(/^Charging · 4:\d\d remaining$/);
+    expect(device.mount).toMatch(/^Charging · 0:\d\d remaining$/);
     const clock = device.mount;
     h.run(1200);
     expect(device.mount).not.toBe(clock);
-    expect(device.mount).toMatch(/^Charging · 4:\d\d remaining$/);
+    expect(device.mount).toMatch(/^Charging · 0:\d\d remaining$/);
     const radius = () => device.panel!.rows.find(row => row.type === ROW_NUMBER)!;
     const before = radius();
     expect(before.label).toContain("Radius");
@@ -327,6 +327,9 @@ test("a powered Tek shield opens storage on tap and controls on hold", () => {
     view.app.pointer(0, node(frame.nodes.slice(0, frame.count), "+").key, 0, 0, 0);
     h.run(300);
     expect(radius().value).toBe(before.value + before.step);
+    h.run(2700);
+    expect(device.mount).toBe("");
+    expect(device.panel!.rows.find(row => row.type === ROW_TEXT)?.text).toContain("Standing");
   } finally {
     h.host.shutdown();
   }
