@@ -1252,6 +1252,7 @@ export class GameApp {
       this.split = this.sound && this.stream ? new SplitPort(this.stream.port) : null;
       f.scene = this.scene = new Scene(world, this.reg, this.pack, this.split ? { manifest: this.stream!.manifest, port: this.split.assets } : this.stream, { farPalms: this.tools?.farPalms ?? false });
       this.effects();
+      this.scene.listener = session;
       this.scene.waterHits = this.f.waterHits;
       this.scene.supply = this.supply;
       this.scene.characters.edition = session.peopleBook.editionColours;

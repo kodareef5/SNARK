@@ -237,6 +237,7 @@ cue("supply/settle", "prop", "build", "world", "fire", "a landed capsule's louvr
 cue("supply/count", "prop", "item", "world", "fire", "a chime for each step of a drop's tier, as its lantern opens", { falls: ["core:supply/count", "core:tech/chime"] });
 cue("supply/open", "prop", "item", "world", "fire", "a capsule's hatch is first opened", { falls: ["core:supply/open", "core:bang/gate"] });
 cue("supply/gone", "prop", "item", "world", "fire", "a capsule shuts and goes", { falls: ["core:supply/gone", "core:tech/pulse"] });
+cue("generator/hum", "structure", "build", "world", "fire", "a running Tek Generator hums through walls", { loop: true, falls: ["{owner}/hum", "core:tech/obelisk"] });
 // A teleport (client/core/teleport/hearing.ts), heard from S_TELEPORT and the tick at each pad.
 cue("teleport/hum", "structure", "build", "world", "fire", "a teleport charges: at both pads, rising to its move", { loop: true, falls: ["{owner}/hum", "core:tech/obelisk"] });
 cue("teleport/lock", "structure", "item", "world", "fire", "a teleport locks who goes, at both pads", { falls: ["core:tech/chime"] });

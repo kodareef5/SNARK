@@ -29,6 +29,8 @@ const K = {
   openMetal: cueKey("door/open/metal"),
   closeWood: cueKey("door/close/wood"),
   closeMetal: cueKey("door/close/metal"),
+  start: cueKey("mount/power/on"),
+  stop: cueKey("mount/power/off"),
   light: cueKey("fire/light"),
   out: cueKey("fire/out"),
   burn: cueKey("fire/burn"),
@@ -291,7 +293,9 @@ export class BuildSounds implements BreakSounds {
         hear(o, opening ? (metal ? K.openMetal : K.openWood) : metal ? K.closeMetal : K.closeWood, -1, x, y + 1, z, 0, 1, false);
       } else if (reg.lights[was] === kind) {
         const lit = reg.burning[kind] === 1;
-        hear(o, lit ? K.light : K.out, -1, x, y, z, 0.2, 1, false);
+        const generator = (lit ? kind : was) === reg.index.get("core:tek_generator_lit");
+        const cue = generator ? (lit ? K.start : K.stop) : (lit ? K.light : K.out);
+        hear(o, cue, -1, x, y, z, 0.2, 1, false);
       } else if (reg.breakSet[kind] !== 0 && reg.breakSet[kind] === reg.breakSet[was]) {
         // A city piece took a broken form.
         hear(o, HIT[t]!, -1, x, y, z, 0.5, CITY_GAIN, false);

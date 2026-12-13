@@ -100,6 +100,7 @@ import {
   OWN_XP,
   OWN_WEIGHT,
   OWN_COMPANION,
+  OWN_TEK_HUM,
   OWN_STRUCTURES,
   OWN_RESPAWN,
   CHOOSE_ARRIVED,
@@ -1059,6 +1060,7 @@ export class ClientSession {
   private readonly framesTold = new FramesTold();
   carryWeight: [number, number] | null = null;
   hasCompanion = false;
+  tekHum = false;
   /** `spent` is the points spent per stat in STAT_NAMES order; melee, speed and crafting are multiples of the base. */
   readonly progress = { xp: 0, level: 1, statPoints: 0, spent: [] as number[], melee: 1, speed: 1, crafting: 1, engramPoints: 0, engrams: [] as number[], jobs: [] as { item: number; left: number; doneAt: number }[], version: 0 };
   /** Resource nodes around the body, filled from the map minus those the server reports used up. */
@@ -2788,6 +2790,7 @@ export class ClientSession {
         }
       },
     });
+    ownKinds.add({ kind: OWN_TEK_HUM, read(s, r) { const on = r.bool(); if (!r.overflow) s.tekHum = on; } });
     ownKinds.add({ kind: OWN_COMPANION, read(s, r) { const has = r.bool(); if (!r.overflow) s.hasCompanion = has; } });
     ownKinds.add({
       kind: OWN_WEIGHT,
@@ -3099,6 +3102,7 @@ export class ClientSession {
     this.arms.now = null; this.arms.warned = 0;
     this.play.reset();
     this.hasCompanion = false;
+    this.tekHum = false;
     this.crashes.clear();
     this.motions.clear(); this.corpseMotions.clear(); this.corpseRetryAt = -TICK_RATE;
     this.roadLights.clear();

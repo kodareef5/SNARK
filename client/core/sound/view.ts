@@ -14,6 +14,7 @@ import { HIT_STRUCTURE, castWorld, rayHit } from "../../../shared/world/ray.ts";
 import { groundOfMaterial } from "./ground.ts";
 import type { NodeSpot } from "../../../shared/world/nodes.ts";
 import type { ClientSession } from "../session.ts";
+import { generatorNear } from "../tek-near.ts";
 import { FIELDS_SEEN } from "../fields-seen.ts";
 import type { SkyClock } from "../sky.ts";
 import type { BuiltNear, Ride, SoundView, Sounds } from "./sounds.ts";
@@ -74,6 +75,7 @@ export function soundView(session: ClientSession, sky: SkyClock | null = null): 
   const field = session.nodeField;
   return {
     ownId: handleIndex(session.ownHandle),
+    generator: generatorNear(session),
     body: alive && session.driving < 0 ? own : null,
     suit: alive && session.driving < 0 ? own : null,
     own: {
@@ -137,6 +139,7 @@ export function soundView(session: ClientSession, sky: SkyClock | null = null): 
     lit: (x, z, r, out) => {
       const structs = session.world?.structs;
       if (!structs) return;
+      const generator = session.registry.index.get("core:tek_generator_lit");
       const campfire = session.registry.index.get("core:campfire_lit") ?? -1;
       const n = structs.query(x - r, z - r, x + r, z + r, rows);
       for (let i = 0; i < n; i++) {
@@ -144,6 +147,7 @@ export function soundView(session: ClientSession, sky: SkyClock | null = null): 
         const t: ChunkTable | null | undefined = structs.chunks[Math.floor(ref / 65536)];
         const slot = ref & 0xffff;
         const kind = t?.kind[slot] ?? 0;
+        if (kind === generator || t?.concealed?.has(slot)) continue;
         if (t && session.registry.burning[kind] === 1) out.push(t.x[slot]!, t.y[slot]!, t.z[slot]!, kind);
         // A wreck ablaze crackles as a campfire does, in its voice.
         else if (t && session.registry.ablaze[kind] === 1 && campfire >= 0) out.push(t.x[slot]!, t.y[slot]! + 1, t.z[slot]!, campfire);

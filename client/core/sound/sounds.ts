@@ -45,6 +45,8 @@ import { SupplySounds } from "./supply.ts";
 import { SplashSounds } from "./splashes.ts";
 import type { WaterHitRing } from "../water-hits.ts";
 import { OrbSounds } from "./orb.ts";
+import { generatorSound } from "./generator.ts";
+import type { GeneratorSpot } from "../tek-near.ts";
 import { FieldSounds } from "./fields.ts";
 import type { FieldsSeen } from "../fields-seen.ts";
 import { TICK_RATE } from "../../../shared/coords.ts";
@@ -119,6 +121,7 @@ export interface SoundView extends PeopleView {
   orbs?: readonly OrbSite[];
   /** The session's fields' shells, for their hum and strikes (fields.ts). */
   fields?: FieldsSeen | null;
+  generator?: GeneratorSpot | null;
   /** What the ambience reads of the map near the ear: the buildings and the pieces of the chunks held (ambience.ts). */
   map?: AmbienceMap | null;
   /** The clocks and the map, for the radio's schedule (radio.ts), and the station of the radio in the player's hand. */
@@ -291,6 +294,7 @@ export class Sounds {
   private readonly orb: number;
   private readonly fields = new FieldSounds();
   private readonly shield: number;
+  private readonly generator: number;
   private readonly peopleLoop = (id: number, owner: number, key: number, x: number, y: number, z: number, level: number, on: boolean, flat: boolean): void => this.loop(id, owner, key, x, y, z, level, on, flat);
   private readonly shieldLoop = (id: number, key: number, x: number, y: number, z: number, level: number, on: boolean): void => this.loop(id, this.shield, key, x, y, z, level, on, false);
   /** How the ambience is heard (ambience.ts). */
@@ -372,6 +376,7 @@ export class Sounds {
     this.capsule = this.resolver.owner("core:supply_capsule");
     this.orb = this.resolver.owner("core:orb");
     this.shield = this.resolver.owner("core:tek_shield");
+    this.generator = this.resolver.owner("core:tek_generator");
     const survivor = reg.defs.find((d) => d?.type === "species" && (d as { class?: string }).class === "survivor");
     this.survivor = this.resolver.owner(survivor?.id ?? "core:survivor");
     this.isSurvivor = (kind) => (reg.defs[kind] as { class?: string } | null)?.class === "survivor" && reg.defs[kind]?.type === "species";
@@ -467,6 +472,7 @@ export class Sounds {
     if (view?.airSupport) this.airSounds.update(view.airSupport, this.helicopter, this.capsule, this.hear, this.airLoop, ear);
     if (view?.supply) this.supply.update(view.supply.list, view.supply.tick, TICK_RATE, ear.x, ear.y, ear.z, this.capsule, this.hear, (id, key, x, y, z, level, on) => this.loop(id, this.capsule, key, x, y, z, level, on, false));
     this.orbs.update(view?.orbs, ear.x, ear.y, ear.z, (id, key, x, y, z, level, on) => this.loop(id, this.orb, key, x, y, z, level, on, false));
+    generatorSound(view?.generator, ear.x, ear.y, ear.z, this.generator, this.airLoop);
     this.fields.update(view?.fields, ear.x, ear.y, ear.z, this.shield, this.hear, this.shieldLoop);
     for (let i = 0; i < this.producers.length; i++) this.producers[i]!.update(this.ear, this.ownerOf, this.hear, this.airLoop);
     WIELD.hearing?.update(this.ear, this.ownerOf, this.hear, this.airLoop);

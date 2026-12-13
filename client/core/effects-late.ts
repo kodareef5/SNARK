@@ -13,6 +13,7 @@ import { SupplyDrops } from "./render/passes/supply-drops.ts";
 import { TideEyes } from "./render/passes/tide-eyes.ts";
 import { LATE } from "./render/programs.ts";
 import { FACE_FRAGMENT, FACE_VERTEX } from "./render/screen-shade.ts";
+import { GeneratorMotes } from "./render/generator-motes.ts";
 import { Splashes } from "./render/splashes.ts";
 import { BreakEffects } from "./break-effects.ts";
 import { Rubble } from "./render/passes/rubble.ts";
@@ -35,6 +36,7 @@ function sceneEffects(s: SceneParts): SceneEffects {
     blasts,
     splashes: new Splashes(s.details),
     damage: new DamageNumbers(),
+    generator: new GeneratorMotes(),
     dust,
     supplyDrops: new SupplyDrops(s.reg, s.assets, s.palette, s.details),
     eyes: new TideEyes(s.assets),
