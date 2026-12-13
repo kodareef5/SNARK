@@ -2,7 +2,7 @@
 
 import type { ItemDef } from "../../shared/content/defs.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
-import { JET_CAPACITY, JET_GREAVES, LADEN_PACE, MODE_WALK } from "../../shared/sim/character.ts";
+import { JET_CAPACITY, JET_GREAVES, LADEN_PACE, MF_OUT, MF_ROOTED, MODE_WALK, STANCE_STAND } from "../../shared/sim/character.ts";
 import { F_GROUNDED } from "../../shared/sim/entities.ts";
 import { FLAG_BLUEPRINT, stackOf, type Inventory, type ItemTable } from "../../shared/sim/items.ts";
 import { SUIT_STEP_DEFAULT } from "../../shared/sim/suit-params.ts";
@@ -170,19 +170,25 @@ interface HaulCheck {
 const checks = new WeakMap<Job, HaulCheck>();
 
 /** Include the approach to the next node before committing an overweight survivor to that walk. */
-export function canHaul(world: ServerWorld, e: number, box: EntityRecord, reach: number, mayPass?: (ref: number) => boolean, via?: { x: number; z: number }, job?: Job, mind?: Behavior): boolean {
+export function canHaul(world: ServerWorld, e: number, to: EntityRecord | Pick<Job, "x" | "z">, reach: number, mayPass?: (ref: number) => boolean, via?: { x: number; z: number }, job?: Job, mind?: Behavior): boolean {
   const { ents, reg, hf } = world;
   if ((ents.jetGear[e]! & JET_GREAVES) === 0 || (ents.flags[e]! & F_GROUNDED) === 0 || ents.mode[e] !== MODE_WALK) return false;
   const p = reg.tamedMove[ents.kind[e]!]!, suit = p.suit ?? SUIT_STEP_DEFAULT;
-  const x = ents.x[e]!, z = ents.z[e]!, dx = box.x - x, dz = box.z - z, d = Math.hypot(dx, dz);
+  const x = ents.x[e]!, z = ents.z[e]!, dx = to.x - x, dz = to.z - z, d = Math.hypot(dx, dz);
   const seconds = (JET_CAPACITY - ents.jetSpent[e]!) / (suit.haulCost * TICK_RATE);
   const range = seconds * p.walkSpeed * LADEN_PACE * (ents.speedQ[e]! / 1000);
   if (range <= 0 || Math.max(0, d - reach) > range || d > PATH_REACH) return false;
-  if (Math.abs(box.y - reg.halfY[box.kind]! - groundUnder(hf, box.x, box.z, p.radius)) > p.stepUp) return false;
+  const box = "pid" in to ? to : null;
+  if (box) {
+    if (Math.abs(box.y - reg.halfY[box.kind]! - groundUnder(hf, box.x, box.z, p.radius)) > p.stepUp) return false;
+  } else {
+    if (ents.stance[e] !== STANCE_STAND || (ents.mflags[e]! & (MF_ROOTED | MF_OUT)) !== 0 || seconds < 1) return false;
+    if (hf.waterTop(x, ents.y[e]!, z) > ents.y[e]! || hf.waterAt(to.x, to.z) > hf.heightAt(to.x, to.z)) return false;
+  }
   const from = via ?? { x, z }, ax = from.x, az = from.z;
-  const stamp = job ? shapeStamp(world, Math.min(ax, box.x) - 3, Math.min(az, box.z) - 3, Math.max(ax, box.x) + 3, Math.max(az, box.z) + 3) : 0;
+  const stamp = job ? shapeStamp(world, Math.min(ax, to.x) - 3, Math.min(az, to.z) - 3, Math.max(ax, to.x) + 3, Math.max(az, to.z) + 3) : 0;
   const cached = job && checks.get(job);
-  if (cached && cached.node === job.node && cached.pid === box.pid && cached.reach === reach && cached.stamp === stamp) {
+  if (box && cached && cached.node === job.node && cached.pid === box.pid && cached.reach === reach && cached.stamp === stamp) {
     const moved = Math.hypot(x - cached.x, z - cached.z);
     if (!via && moved <= 1.25) return cached.metres + moved <= range;
   }
@@ -191,7 +197,7 @@ export function canHaul(world: ServerWorld, e: number, box: EntityRecord, reach:
   const approach = via ? finder.distance(e, x, z, ax, az, 1, mayPass, mind) : 0;
   if (approach > range) return false;
   const direct = !via && (d <= reach || clearWalk(world, e, dx / d, dz / d, d - reach + p.radius, p.radius) >= d - reach);
-  const metres = direct ? Math.max(0, d - reach) : finder.distance(e, ax, az, box.x, box.z, reach, mayPass, mind);
-  if (job && metres < Infinity) checks.set(job, { node: job.node, pid: box.pid, x: ax, z: az, reach, stamp, metres });
+  const metres = direct ? Math.max(0, d - reach) : finder.distance(e, ax, az, to.x, to.z, reach, mayPass, mind);
+  if (box && job && metres < Infinity) checks.set(job, { node: job.node, pid: box.pid, x: ax, z: az, reach, stamp, metres });
   return approach + metres <= range;
 }
