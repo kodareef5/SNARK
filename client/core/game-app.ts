@@ -21,7 +21,7 @@ import type { DebugPort } from "./debug/port.ts";
 import { collect, loadCollector } from "./render/collector-load.ts";
 import type { Manifest } from "../../shared/pack/manifest.ts";
 import type { Registry } from "../../shared/content/registry.ts";
-import { JET_CUIRASS, MODE_FLYER, MODE_WALK } from "../../shared/sim/character.ts";
+import { JET_CUIRASS, MF_LED, MODE_FLYER, MODE_WALK } from "../../shared/sim/character.ts";
 import { PI, TAU } from "../../shared/math/scalar.ts";
 import { CARRY_THROW, CMD_CARRY, EVENT_CLASH, EVENT_COLLECT, MARKER_DEATH, REJECT_DENIED, REJECT_FULL, REJECT_NAME, REJECT_PASSWORD, REJECT_SIGNIN, REJECT_TRAVEL, REJECT_VERSION, RESULT_LOCKED, RESULT_OK, RESULT_WAIT, SESSION_ALIVE, RESULT_NO_SNAP, TEXT_NOTICE } from "../../shared/net/protocol.ts";
 import { HIT_NONE, HIT_STRUCTURE, castWorld, lookDirection, rayHit } from "../../shared/world/ray.ts";
@@ -286,8 +286,8 @@ export class GameApp {
   /** The screen's device pixels a CSS pixel. */
   dpr = 1;
   private interval = 0;
-  /** Whether the keys are a flyer's, and the last tick stepped before its wing was last wanted. */
-  private flying = false;
+  /** Whether the player flies the mount, and the last tick stepped before its wing was last wanted. */
+  private flyingByHand = false;
   private wingFrom = 0;
   private wingWas = false;
 
@@ -820,8 +820,10 @@ export class GameApp {
     const s = this.session;
     const c = this.controls;
     const flyer = s.sessionState === SESSION_ALIVE && s.driving >= 0 && this.reg.flies[s.own.kind] === 1;
-    if (flyer !== this.flying) c.fly(flyer, flyer && s.own.mode === MODE_FLYER, flyer && !!this.reg.groundActions[s.own.kind]?.soar);
-    this.flying = flyer;
+    // A tab can first see the mount aloft. Holding jump for it would take control from Sir. EE.
+    const byHand = flyer && (s.own.mflags & MF_LED) === 0;
+    if (flyer !== c.onFlyer || byHand !== this.flyingByHand) c.fly(flyer, byHand && s.own.mode === MODE_FLYER, flyer && !!this.reg.groundActions[s.own.kind]?.soar);
+    this.flyingByHand = byHand;
     const deck = s.sessionState === SESSION_ALIVE && s.driving >= 0 && this.reg.ids[s.own.kind] === "core:grayzer";
     c.deck(deck);
     if (deck) void loadCollector();

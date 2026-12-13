@@ -55,6 +55,11 @@ const REST_PITCH = Math.round((LED_REST_PITCH / (Math.PI / 2)) * PITCH_LIMIT);
 const BARRED = "a door on the way is not yours to open";
 const TAU = Math.PI * 2;
 
+/** A stick returning to centre can still send a few units of its 127. */
+function moved(x: number, z: number): boolean {
+  return x * x + z * z >= 8 * 8;
+}
+
 /** Metres of uninterrupted footing ahead in the given unit direction. */
 export function clearWalk(world: ServerWorld, e: number, dx: number, dz: number, range: number, step: number): number {
   const { ents, reg, hf } = world, p = reg.tamedMove[ents.kind[e]!]!;
@@ -303,7 +308,7 @@ export class Led implements CourseOwner {
     const l = new Lead(c, e, ents.gen[e]!);
     l.hand = l.ownAt = this.ctx.world.tick;
     // A fresh key on the very next tick counts. A key held through the order must come up first.
-    l.armed = c.heldX === 0 && c.heldZ === 0 && (c.heldButtons & BTN_JUMP) === 0;
+    l.armed = !moved(c.heldX, c.heldZ) && (c.heldButtons & BTN_JUMP) === 0;
     this.list.push(l);
     this.byClient.set(c, l);
     this.byEnt.set(e, l);
@@ -494,7 +499,7 @@ export class Led implements CourseOwner {
       if (inputs.has(T)) {
         const k = T & inputs.mask, buttons = inputs.buttons[k]!, pitch = inputs.pitch[k]!;
         const keys = l.ride && l.ride.stage !== "approach" ? BTN_JUMP | BTN_USE : BTN_JUMP;
-        const quiet = inputs.moveX[k] === 0 && inputs.moveZ[k] === 0 && (buttons & keys) === 0;
+        const quiet = !moved(inputs.moveX[k]!, inputs.moveZ[k]!) && (buttons & keys) === 0;
         if (quiet) l.armed = true;
         else if (l.armed) {
           this.end(l, LED_TOOK, false);

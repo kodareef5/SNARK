@@ -4,7 +4,33 @@ import { LedFlyer } from "../../server/led-flyer.ts";
 import { EE_DEFAULTS } from "../../shared/net/ee.ts";
 import { MODE_FLYER, STAMINA_UNITS } from "../../shared/sim/character.ts";
 import { ground } from "../fixtures/led-suit.ts";
-import { camp, pilot, ride, tame, until } from "../kit/kit.ts";
+import { ScreenHarness, camp, pilot, ride, screen, tame, tap, until } from "../kit/kit.ts";
+
+test("A tab that wakes in flight leaves Sir. EE in control until the player moves", () => {
+  const { h, ada } = camp({ place: ground([]), screen: true });
+  const { ee, led } = h.host, c = h.client(ada)!, { ents } = h.world;
+  try {
+    const { e } = tame(h, ada, "griffin");
+    const view = screen(h, ada);
+    tap(h, view, "Escape");
+    if (!(h instanceof ScreenHarness)) throw new Error("A screen is required");
+    h.screens.delete(ada);
+    ee.call(c);
+    ee.state(c)!.policy = { ...EE_DEFAULTS, fly: true };
+    ents.stamina[e] = ents.staminaMax[e]! * STAMINA_UNITS;
+    expect(led.take(c)).toBe("");
+    expect(led.go(c, 128, NaN, 224)).toBe("");
+    expect(until(h, () => ada.driving === e && ada.own.mode === MODE_FLYER, 6)).toBe(true);
+    h.screens.set(ada, view);
+    h.run(400);
+    expect([led.has(c), view.app.controls.wing]).toEqual([true, false]);
+    expect(view.app.key("KeyW", true)).toBe(true);
+    h.run(400);
+    expect([led.has(c), c.drive, view.app.controls.wing]).toEqual([false, e, true]);
+  } finally {
+    h.host.shutdown();
+  }
+});
 
 test("A player can take over the griffin in flight without losing the seat", () => {
   const { h, ada } = camp({ place: ground([]) });
