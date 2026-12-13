@@ -371,8 +371,8 @@ new Sheet(SERVER_ROWS, "snark", "Sir. EE")
   .f("SirEEStorageReach", 8, "Metres from the survivor that Sir. EE can move supplies through walls in tribe storage. Zero requires ordinary reach and a clear view.", live({ live: true, public: true, min: 0, max: 32, note: "Ours (planning/workstreams/sir-ee.md)." }))
   .b("SirEEJev", false, "Allow OpenRouter Jev to choose between permitted autopilot tasks.", live({ live: true }))
   .t("SirEEModelKey", "", "OpenRouter key for autopilot. Defaults to OPENROUTER_API_KEY.", live({ live: true, secret: true }))
-  .i("SirEECallsPerHour", 600, "Maximum autopilot requests per server per hour.", live({ live: true, min: 0, max: 36000 }))
-  .i("SirEEPlayerCallsPerHour", 60, "Maximum autopilot requests per survivor per hour.", live({ live: true, min: 0, max: 3600 }))
+  .i("SirEECallsPerHour", 6000, "Maximum autopilot requests per server per hour.", live({ live: true, min: 0, max: 36000 }))
+  .i("SirEEPlayerCallsPerHour", 600, "Maximum autopilot requests per survivor per hour.", live({ live: true, min: 0, max: 3600 }))
   .b("SirEEJobs", true, "Sir. EE may gather, store and make supplies for a survivor. Turning this off ends work and still allows trips.", live({ live: true, public: true, note: "Ours (planning/workstreams/sir-ee.md)." }));
 
 new Sheet(SERVER_ROWS, "snark", "Flight")

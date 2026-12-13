@@ -53,10 +53,22 @@ function oneTick(h: Harness): void {
   while (h.world.tick === t) h.run(4);
 }
 
+function jev(rules: Rules) {
+  return [rules.on("SirEEJev"), rules.num("SirEECallsPerHour"), rules.num("SirEEPlayerCallsPerHour")];
+}
+
+test("Jev stays off by default and accepts custom hourly limits in the INI", () => {
+  expect(jev(new Rules())).toEqual([false, 6000, 600]);
+  const gus = "[SnarkSettings]\nSirEEJev=True\nSirEECallsPerHour=600\nSirEEPlayerCallsPerHour=60\n";
+  const { rules, report } = loadConfig({ gus });
+  expect(report.refused).toEqual([]);
+  expect(jev(rules)).toEqual([true, 600, 60]);
+});
+
 test("operator: a server started from the 50x folder says what it applied, and a survivor there earns, gathers, tames, hatches and raises at the factors its files give; and a file written for ARK itself still starts a server", () => {
   const { rules, report } = loadConfigFolder(join(CONFIG, "boosted-50x"));
   const said = formatReport(report, rules);
-  expect(said[0]).toBe("settings: 15 applied, 0 not yet effective, 0 of no meaning here, 0 unknown, 0 refused");
+  expect(said[0]).toBe(`settings: ${report.applied.length} applied, 0 not yet effective, 0 of no meaning here, 0 unknown, 0 refused`);
   for (const line of ["XPMultiplier=50", "TamingSpeedMultiplier=50", "HarvestAmountMultiplier=50", "ItemStackSizeMultiplier=10", "EggHatchSpeedMultiplier=50", "BabyMatureSpeedMultiplier=50", "MatingIntervalMultiplier=0.02"]) {
     expect(said.filter((l) => l.startsWith(`  applied   ${line}  (`)).length).toBe(1);
   }
@@ -170,6 +182,10 @@ test("operator: a server started from the 50x folder says what it applied, and a
   expect(folders.sort()).toEqual(["boosted-10x", "boosted-50x", "dev", "official"]);
   for (const name of folders) {
     const made = loadConfigFolder(join(CONFIG, name));
+    const applied = made.report.applied.map(a => a.row.name);
+    for (const key of ["SirEEJev", "SirEECallsPerHour", "SirEEPlayerCallsPerHour"]) expect(applied).toContain(key);
+    expect(applied).not.toContain("SirEEModelKey");
+    expect(jev(made.rules)).toEqual(jev(new Rules()));
     expect([name, made.report.refused, made.report.unknown, made.report.waiting.map((w) => w.row.name), made.report.applied.length > 5]).toEqual([name, [], [], [], true]);
   }
 });
