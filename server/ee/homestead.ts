@@ -123,6 +123,8 @@ const workshop = new Map([
 const woodShelves = [[0, -1, 0, 1], [2, -1, .55, -1], [2, -2, .55, -1]] as const;
 const stoneShelves = [[0, -3, 0, .8], [2, -3, 0, .8], [-1, -3, .55, .8], [-1, 1, .55, -.8]] as const;
 const shelves = [[0, 0, 0, 0], ...woodShelves, ...stoneShelves] as const;
+// The two east corners leave a landing at each end of the stairs.
+const vaultShelves = [[3, 1, -.5, -.6], [3, -3, -.5, .6]] as const;
 
 const NO_PLOT = "I need clear, level ground for the base";
 const blocked = (words: string): ProductionStep => ({ kind: "blocked", words });
@@ -436,7 +438,8 @@ export class Homestead {
     const me = records.byPid.get(c.pid), where = this.floor(c, spot, kind);
     if (!where || !me) return blocked("The marked floor is gone or occupied");
     const item = reg.pieceItem[kind]!;
-    if (!items.inv(me).total(item)) return { kind: "need", item, amount: 1, bill: [{ item, count: 1 }], words: "Preparing a storage box" };
+    const vault = kind === reg.index.get("core:vault");
+    if (!items.inv(me).total(item)) return { kind: "need", item, amount: 1, bill: [{ item, count: 1 }], words: vault ? "Preparing a vault" : "Preparing a storage box" };
     const { x, z } = spot, dx = ents.x[c.ent]! - x, dz = ents.z[c.ent]! - z;
     const flat = Math.hypot(dx, dz);
     if (flat < 1.1) {
@@ -452,7 +455,7 @@ export class Homestead {
     if (code === RESULT_RATE) return { kind: "wait", words: "Waiting for the next building turn" };
     if (code === RESULT_ENEMY_NEAR) return blocked("Another tribe controls this plot");
     if (code !== RESULT_OK) return blocked("I cannot place storage on the marked floor");
-    return { kind: "box", pid: fixtures.ensure(build.last).pid, words: "Storage ready on the marked floor" };
+    return { kind: "box", pid: fixtures.ensure(build.last).pid, words: vault ? "Another vault is ready" : "Storage ready on the marked floor" };
   }
 
   private bench(frame: Frame, site: HomeSite, kind: number, slot: { row: number; side: number; along: number }) {
@@ -705,9 +708,12 @@ export class Homestead {
     const { records, world, build } = this.ctx, { structs, reg, hf, claims } = world;
     const frame = site.fr && structs.frames.get(site.fr), me = records.byPid.get(c.pid);
     if (!site.progressive || !frame || frame.carrier || !me || c.ent < 0 || frame.team !== me.team) return;
+    const vault = kind === reg.index.get("core:vault");
+    if (vault && (frame.mount || site.tier !== "metal" || site.finished !== "metal" || site.starter || !site.vault ||
+        !this.status(c, { ...site, project: "vault" }).ready)) return;
     const yaw = frame.yaw * Math.PI * 2 / YAW_UNITS, cos = Math.cos(yaw), sin = Math.sin(yaw);
     const y = frame.oy / U;
-    for (const [col, row, side, along] of shelves) {
+    for (const [col, row, side, along] of vault ? vaultShelves : shelves) {
       const tile = this.cell(site.tier, { form: "foundation", cell: [col, row], level: 0 });
       const floor = structs.refAt(frame.gid, tile.k0, tile.k1);
       if (floor < 0 || !build.keeps(c, floor)) continue;
@@ -716,11 +722,13 @@ export class Homestead {
       if (hf.waterTop(x, y, z) >= y || claims.enemyNear(frame.team, x, z, ENEMY_FOUNDATION, ENEMY_PILLAR)) continue;
       if (clearFault(world, kind, x, y + reg.halfY[kind]!, z, frame.yaw) || build.keepClear.ask(x, z)) continue;
       if (this.floor(c, { x, y, z }, kind)?.floor !== floor) continue;
+      if (vault && (!site.parts?.includes(this.ctx.fixtures.find(floor)?.pid ?? 0) ||
+          !placeFree(world, x + 1.8 * cos, y, z - 1.8 * sin, .45, 2))) continue;
       // An older or hand-placed box can be off centre on this same foundation.
       let occupied = false;
       for (const ref of structs.deck.of(frame.gid).keys()) {
         const t = structs.chunks[ref >>> 16]!, s = ref & 65535, def = reg.defs[t.kind[s]!];
-        if (def?.type !== "structure" || def.class !== "container" || t.y[s]! - reg.halfY[t.kind[s]!]! > y + .1) continue;
+        if (def?.type !== "structure" || !vault && def.class !== "container" || t.y[s]! - reg.halfY[t.kind[s]!]! > y + .1) continue;
         if (Number.isFinite(floorTop(structs, reg, floor, t.x[s]! * U, t.z[s]! * U))) {
           occupied = true;
           break;
@@ -728,7 +736,7 @@ export class Homestead {
       }
       if (!occupied) return { x, y, z, aside: col >= 2 ? 1.8 : -1.8 };
     }
-    if (!extend || site.starter || !site.boxes.length) return;
+    if (vault || !extend || site.starter || !site.boxes.length) return;
     const wing = site.finished === "wood";
     if (!wing && (site.tier !== "wood" || site.finished)) return;
     const corner = this.design("wood")[0]!, ref = structs.refAt(frame.gid, corner.k0, corner.k1);
@@ -754,15 +762,25 @@ export class Homestead {
     }
   }
 
-  hasShelf(c: Client, site: HomeSite, extend = false): boolean {
-    return !!site.progressive && !!site.fr && !!this.spareShelf(c, site, this.container(c), extend);
+  hasVaultSpace(c: Client, site: HomeSite): boolean {
+    return this.hasShelf(c, site, false, true);
   }
 
-  extra(c: Client, site: HomeSite, policy?: EngramPolicy, extend = false): HomeStep | undefined {
+  extraVault(c: Client, site: HomeSite): HomeStep | undefined {
+    return this.extra(c, site, undefined, false, true);
+  }
+
+  hasShelf(c: Client, site: HomeSite, extend = false, vault = false): boolean {
+    const box = vault ? this.ctx.world.reg.index.get("core:vault")! : this.container(c);
+    return !!site.progressive && !!site.fr && !!this.spareShelf(c, site, box, extend);
+  }
+
+  extra(c: Client, site: HomeSite, policy?: EngramPolicy, extend = false, vault = false): HomeStep | undefined {
     const frame = site.fr && this.ctx.world.structs.frames.get(site.fr);
-    if (!frame) return;
+    if (!frame || vault && !site.progressive) return;
     if (site.progressive) {
-      const box = this.container(c, policy), spot = this.spareShelf(c, site, box, extend);
+      const box = vault ? this.ctx.world.reg.index.get("core:vault")! : this.container(c, policy);
+      const spot = this.spareShelf(c, site, box, extend);
       if (!spot) return;
       if ("missing" in spot) return this.place(c, site, spot, box);
       const step = this.storage(c, spot, box, spot.aside);

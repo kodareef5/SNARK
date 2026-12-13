@@ -282,6 +282,8 @@ test("the first room reuses its starter box and prices the missing shell", () =>
   expect(validSite({ ...site, project: "outpost" })).toBe(false);
   expect(validSite({ ...site, outpost: true })).toBe(false);
   expect(home.status(c, { ...site, project: "outpost" }).blocked).toContain("stone house");
+  expect(home.hasVaultSpace(c, site)).toBe(false);
+  expect(home.extraVault(c, site)).toBeUndefined();
   expect(validSite({ ...site, progressive: 2 })).toBe(false);
   expect(validSite({ ...site, vault: -1 })).toBe(false);
   const bob = survivor(h, "bob", { at: { x: at.x + 3, z: at.z } });
