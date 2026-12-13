@@ -73,7 +73,6 @@ export interface CareContext extends Pick<JobsContext, "harvest" | "close" | "se
   pvp(): boolean;
   suspend(c: Client): void;
   resume(c: Client): boolean;
-  distress(c: Client, why: string): void;
   readonly world: ServerWorld;
   readonly records: Records;
   readonly items: Items;

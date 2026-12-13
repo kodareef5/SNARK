@@ -259,9 +259,12 @@ test("a named home supplies a shortage and a stranger's station stays untouched"
   me.engrams.push(id("engram-hatchet"));
   items.mint(box, id("flint"), 20);
   task.home = box.pid;
-  expect(next(task).kind).toBe("wait");
+  // He goes out for what no box holds before he takes the rest from home.
+  let step = next(task);
+  expect(step).toMatchObject({ kind: "gather", material: "wood" });
+  for (; step.kind === "gather"; step = next(task)) items.mint(me, id(step.material), step.amount);
+  expect(step.kind).toBe("wait");
   expect(items.inv(box).total(id("flint"))).toBe(19);
-  expect(next(task)).toMatchObject({ kind: "gather", material: "wood" });
   expect(next(make("ingot")).kind).toBe("blocked");
   expect(forge.inv).toBeNull();
   expect(items.audit()).toEqual([]);

@@ -7,7 +7,7 @@ export interface Spot {
   z: number;
 }
 
-/** Metres across a tile of the water map, and between its samples. */
+/** Metres across a tile of the water map, and between the samples a shore is looked for. */
 const TILE = 128, STEP = 8;
 /** Metres of water a body stands in to drink and to fill a skin: over the ankle, under the chest. */
 const WADE_LEAST = 0.15, WADE_MOST = 0.7;
@@ -40,11 +40,25 @@ export class Land {
       const y = hf.heightAt(x, z);
       return hf.waterTop(x, y, z) - y;
     };
+    // A shore can drop from dry to deep inside one step: the wading depth is then found between the two samples.
+    const shore = (wx: number, wz: number, dx: number, dz: number): void => {
+      for (let i = 0; i < 6; i++) {
+        const mx = (wx + dx) / 2, mz = (wz + dz) / 2, d = depth(mx, mz);
+        if (d >= WADE_LEAST && d <= WADE_MOST) return void out.push(mx, mz);
+        if (d > WADE_MOST) (wx = mx), (wz = mz);
+        else (dx = mx), (dz = mz);
+      }
+    };
     for (let z = tz * TILE + STEP / 2; z < (tz + 1) * TILE; z += STEP) {
       for (let x = tx * TILE + STEP / 2; x < (tx + 1) * TILE; x += STEP) {
         const d = depth(x, z);
-        if (d < WADE_LEAST || d > WADE_MOST) continue;
-        if (depth(x - STEP, z) < 0 || depth(x + STEP, z) < 0 || depth(x, z - STEP) < 0 || depth(x, z + STEP) < 0) out.push(x, z);
+        for (const [nx, nz] of [[x + STEP, z], [x, z + STEP]] as const) {
+          const n = depth(nx, nz);
+          if (d < 0 === n < 0) continue;
+          const wet = d < 0 ? n : d, wx = d < 0 ? nx : x, wz = d < 0 ? nz : z;
+          if (wet >= WADE_LEAST && wet <= WADE_MOST) out.push(wx, wz);
+          else if (wet > WADE_MOST && wet !== Infinity) shore(wx, wz, d < 0 ? x : nx, d < 0 ? z : nz);
+        }
       }
     }
     const spots = Float32Array.from(out);

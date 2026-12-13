@@ -36,6 +36,11 @@ export interface Facts {
 
 const ALL_ON: EePolicy = { ...EE_DEFAULTS, car: true, ride: true, fly: true };
 
+/** The most food his body holds, in the points a meal's food is counted in. */
+export function foodRoom(me: EntityRecord): number {
+  return (me.vitals?.max[V_FOOD] ?? 100e6) / 1e6;
+}
+
 export function read(world: ServerWorld, c: Client, st: EeState, me: EntityRecord): Facts {
   const { ents, hf, tick } = world, e = c.ent;
   const x = ents.x[e]!, y = ents.y[e]!, z = ents.z[e]!;

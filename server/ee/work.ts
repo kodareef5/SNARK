@@ -16,7 +16,6 @@ import type { EntityRecord } from "../records.ts";
 import { Recovery } from "./recovery.ts";
 import { Outings, type Outing } from "./outings.ts";
 import { Expeditions, type ExpeditionContext } from "./expeditions.ts";
-import type { ProvisionsContext } from "./provisions.ts";
 import { Mind, type MindContext } from "./mind/mind.ts";
 import type { Progression } from "../progression.ts";
 import { EE, EE_SENT, EE_TOLD, type EeState } from "./ee.ts";
@@ -25,16 +24,18 @@ import { starterGrove, sweepResources, type Sweep } from "./foraging.ts";
 import type { HomeSite, Survey } from "./homestead.ts";
 import { STORAGE_NEAR } from "./storage.ts";
 import { nextMove } from "./organize.ts";
-import { SAY_OFF_TO } from "./lines.ts";
+import { SAY_JOB_YOURS, SAY_OFF_TO, tally } from "./lines.ts";
 import type { HandCraft, Production, ProductionStep, ProductionTask, Supplies } from "./production.ts";
 
-interface Context extends ExpeditionContext, ProvisionsContext, Pick<JobsContext, "allowed"> {
+interface Context extends ExpeditionContext, Pick<JobsContext, "allowed"> {
   jobs: Jobs;
+  use(c: Client, slot: number, item: number): number;
   progression: Progression;
   /** One drink from the water he stands in. */
   drink(c: Client): boolean;
   behavior: MindContext["behavior"];
   harm: MindContext["harm"];
+  distress: MindContext["distress"];
   pvp(): boolean;
   advice?: Advice;
   say?: (line: string) => void;
@@ -572,6 +573,11 @@ export class Work {
     r.outing?.cancel?.();
     this.leave(c, r.st);
     this.running.delete(c);
+    // An act of the mind's own does not outlive the lead: the mind names it again when the need is still there.
+    if (this.mind.owns(r.st.queue[0]) && !r.st.active) {
+      r.st.queue.shift();
+      if (why === LED_TOOK || why === EE_TOLD || why === EE_SENT) this.ctx.ee.speak(c, SAY_JOB_YOURS, "", tally(r.st.trips, r.st.stored));
+    }
     if (r.st.active) {
       const st = r.st, { world, records } = this.ctx;
       const dead = records.byPid.get(c.pid)?.dead;
@@ -710,6 +716,12 @@ export class Work {
         continue;
       }
       let a = r.st.queue[0];
+      // The need is met on the way: the danger is gone, or he drank in passing.
+      if (a && r.phase === "trip" && this.mind.owns(a) && this.mind.over(c, r.st, a)) {
+        this.ctx.led.halt(c);
+        r.phase = "ready";
+        r.wake = tick;
+      }
       if (r.st.active) this.activity.sample(c, tick, r.assembling && r.phase === "ready" ? "craft" : r.phase, r.st.doing);
       if (!a && !r.st.active && !r.outing || (r.st.active || r.outing || a?.mode !== "trip") && !this.ctx.allowed()) {
         this.ctx.led.release(c, "jobs are turned off");

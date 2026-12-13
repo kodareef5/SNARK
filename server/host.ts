@@ -3148,13 +3148,24 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   });
   ee.jobs = jobs;
   const production = new Production({ world, records, items, containers, fixtures, build, plans, progression, led, stores, move: moveForEe });
+  // His tribe hears where he is when something has him.
+  const distress = (c: Client, why: string): void => {
+    const me = records.byPid.get(c.pid);
+    if (!me || !tribes.of(me) || c.ent < 0) return;
+    const x = Math.round(world.ents.x[c.ent]!), z = Math.round(world.ents.z[c.ent]!);
+    for (const to of game.clients) {
+      if (to?.active && !to.closed && to !== c && records.byPid.get(to.pid)?.team === me.team) {
+        game.sendText(to, TEXT_NOTICE, `Sir. EE needs help at ${x}, ${z} for ${me.name || "a tribemate"}. ${why}`);
+      }
+    }
+  };
   const work = new Work({
     world, records, items, led, ee, jobs, beds, containers, move: moveForEe, advice: new Advice(rules, undefined, Date.now, say),
     say: opts.log ?? (opts.dev && !opts.wild && !opts.dbPath ? undefined : say),
     supply, progression, urban, vehicles, allowed: () => rules.on("SirEEJobs"),
     use: (c, slot, item) => useSlot(own, c, slot, item),
     drink: (c) => use.drink(c),
-    behavior: creatures.mind, harm: combat.onHarm, pvp: () => !rules.on("serverPVE"),
+    behavior: creatures.mind, harm: combat.onHarm, pvp: () => !rules.on("serverPVE"), distress,
     visible: (c, e) => skySight.maySee(c, e) && creatures.mind.sees(c.ent, e),
   }, production);
   ee.work = work;
@@ -3173,16 +3184,6 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     close: (c) => containers.close(c),
     suspend: (c) => work.suspend(c),
     resume: (c) => work.resume(c),
-    distress(c, why) {
-      const me = records.byPid.get(c.pid);
-      if (!me || !tribes.of(me) || c.ent < 0) return;
-      const x = Math.round(world.ents.x[c.ent]!), z = Math.round(world.ents.z[c.ent]!);
-      for (const to of game.clients) {
-        if (to?.active && !to.closed && to !== c && records.byPid.get(to.pid)?.team === me.team) {
-          game.sendText(to, TEXT_NOTICE, `Sir. EE needs help at ${x}, ${z} for ${me.name || "a tribemate"}. ${why}`);
-        }
-      }
-    },
     harm: combat.onHarm,
     use: (c, slot, expect) => useSlot(own, c, slot, expect),
     drink: (c) => use.drink(c),
