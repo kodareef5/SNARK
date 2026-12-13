@@ -201,7 +201,9 @@ export class Autopilot {
     // A harvest his pack had no room for: he unloads before he gathers again, whatever the pack weighs.
     if (a.mode === "empty") this.heavy.delete(st);
     else if (reason && /carry weight|pack slots/.test(reason)) this.heavy.add(st);
-    if (reason) memory.strike(key, this.time(), reason);
+    // A threat on the way is no fault of the job: it is asked again soon, with no strike.
+    if (reason && /unsafe/i.test(reason)) memory.defer(key, this.time(), this.ctx.tune.DangerRetrySeconds * 1000, reason);
+    else if (reason) memory.strike(key, this.time(), reason);
     else if (memory.settle(key, this.time(), before, after, "No measurable gain") && this.ctx.advice) this.ctx.advice.totals.progress++;
     if (reason || memory.barred(key, this.time())) {
       st.note = reason || memory.failure(key)!;

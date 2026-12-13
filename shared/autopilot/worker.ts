@@ -172,6 +172,13 @@ export class Progress {
     return n;
   }
 
+  /** Bars a step for a short time with no strike: what stopped it was not the step's fault. An idle host tries it sooner. */
+  defer(sig: string, nowMs: number, ms: number, why: string): void {
+    const st = this.strikes.get(sig);
+    if (st && st.until > nowMs + ms) return;
+    this.strikes.set(sig, { n: st?.n ?? 0, until: nowMs + ms, retry: nowMs + Math.min(ms, RETRY_MS[0]!), why: why.slice(0, 140) });
+  }
+
   gain(sig: string): void {
     this.strikes.delete(sig);
     this.starts.delete(sig);

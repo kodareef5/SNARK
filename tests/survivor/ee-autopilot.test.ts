@@ -105,6 +105,25 @@ test("An early retry shares a cooldown and keeps the ordinary bar until a gain",
   expect(log.start("wood", 13000, 1)).toBe(true);
 });
 
+test("A job a threat stopped is asked again in seconds and takes no strike", () => {
+  const log = new Progress();
+  log.defer("stone", 0, 15000, "the route is unsafe");
+  expect(log.barred("stone", 14000)).toBe(true);
+  // With nothing else to do he tries it after four seconds.
+  expect(log.retryWeight("stone", 3000)).toBe(0);
+  expect(log.retryWeight("stone", 4000)).toBeGreaterThan(0);
+  expect(log.barred("stone", 15000)).toBe(false);
+  // Its first real failure is still its first strike: a minute, not four.
+  log.strike("stone", 15000, "blocked");
+  expect(log.barred("stone", 74000)).toBe(true);
+  expect(log.barred("stone", 75000)).toBe(false);
+  // A longer bar already in force is kept.
+  log.strike("wood", 0, "blocked");
+  log.defer("wood", 1000, 15000, "Destination unsafe");
+  expect(log.barred("wood", 59000)).toBe(true);
+  expect(log.failure("wood")).toBe("blocked");
+});
+
 test("Repeated starts still throttle a job without locking out a later retry", () => {
   const log = new Progress();
   for (let start = 0; start < 8; start++) expect(log.start("empty", 0, 1)).toBe(true);

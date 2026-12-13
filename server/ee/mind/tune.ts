@@ -46,8 +46,8 @@ const NUMBERS = {
   SurveyMetres: [140, 14, 140],
   // A door whose floor is this far above the ground in front gets a ramp. The first floor is laid no higher.
   RampOverMetres: [0.25, 0.05, 0.5],
-  // Seconds a place that failed him is left alone, and a food or drink he was refused.
-  BarSeconds: [300, 0, 86400], RefusedSeconds: [60, 0, 86400],
+  // Seconds a place that failed him is left alone, a food or drink he was refused, and a job a threat was on the way to.
+  BarSeconds: [300, 0, 86400], RefusedSeconds: [60, 0, 86400], DangerRetrySeconds: [15, 1, 3600],
 } as const satisfies Record<string, readonly [value: number, least: number, most: number]>;
 
 /** Replay targets have no effect on live play. */
