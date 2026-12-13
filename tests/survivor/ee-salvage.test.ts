@@ -1,12 +1,14 @@
 import { expect, test } from "bun:test";
 import { EE } from "../../server/ee/ee.ts";
+import { baseLayout } from "../../shared/autopilot/base.ts";
 import { STRUCT_UNITS } from "../../shared/coords.ts";
 import { EE_OP_ORDER } from "../../shared/net/ee.ts";
 import { CMD_EE, RESULT_DENIED, RESULT_OK } from "../../shared/net/protocol.ts";
 import { floorTop, units } from "../../shared/world/snap.ts";
 import { cost, refundOf } from "../../shared/world/upkeep.ts";
+import { suitUp } from "../fixtures/led-suit.ts";
 import { listener } from "../fixtures/module.ts";
-import { house, raise } from "../fixtures/plans.ts";
+import { at as piece, grid, house, raise, STONE } from "../fixtures/plans.ts";
 import { camp, id, send, survivor, until, type CampOptions } from "../kit/kit.ts";
 
 function site(options: CampOptions = {}, width = 1) {
@@ -173,4 +175,121 @@ test("only a fresh manual preview can pack up the selected base once", () => {
   expect(h.host.items.inv(me).total(id("wood"))).toBe(4);
   expect(h.host.items.audit()).toEqual([]);
   h.host.shutdown();
+});
+
+// The old two-storey stone house kept the four walls of the original room on both floors.
+function stoneHome(pickup = true) {
+  const { h, ada, me, at } = camp({ rules: { AlwaysAllowStructurePickup: pickup, StructurePickupTimeAfterPlacement: 1 }, host: { wild: false } });
+  const { reg, host } = h, { structs } = h.world, { fixtures } = host;
+  const layout = baseLayout("stone").filter(p => p.form !== "thing");
+  const pieces = layout.map(({ form, side, level, cell: [x, z] }) => {
+    const cell = grid(-x + Number(side === "w"), -z + Number(side === "n"));
+    const dir = side === "w" || side === "e" ? 3 : 0, kind = id(form + "_stone");
+    const turn = Number(reg.forms.turns[kind]! > 1 && (side === "s" || side === "w"));
+    return piece(reg, form, STONE, cell, 4 * (level + Number(form === "ceiling")), dir, turn);
+  });
+  const base = raise(h, pieces, me.team, at.x, at.z);
+  const c = h.client(ada)!, salvage = host.ee.work!.production.salvage;
+  const rows = base.refs.map(ref => fixtures.ensure(ref));
+  const site = me.own(EE).site = { x: at.x, z: at.z, fr: base.fr, tier: "stone" as const, finished: "stone" as const,
+    progressive: true, parts: rows.map(r => r.pid), boxes: [] };
+  const inside = rows.filter((_, i) => {
+    const { side, cell: [x, z] } = layout[i]!;
+    return side && x >= 0 && x <= 2 && z >= -2 && z <= 0 &&
+      !(side === "w" && x === 0 && z === -2 || side === "e" && x === 2 && z === -1);
+  });
+  const wall = inside[0]!, door = inside.find(r => r.kind === id("door_stone"))!;
+  const frame = inside.find(r => r.kind === id("doorframe_stone"))!;
+  const outside = rows.find(r => !inside.includes(r) && r.kind === id("door_stone"))!;
+  const plan = (pids: number[]) => {
+    const value = salvage.interior(c, site, pids);
+    if (typeof value === "string") throw new Error(value);
+    return value;
+  };
+  return { h, ada, me, c, salvage, site, wall, inside, door, frame, outside, plan };
+}
+
+test("Interior clearance keeps the two floors, outer shell and home identity", () => {
+  const { h, ada, c, me, salvage, site, inside, outside, plan } = stoneHome();
+  try {
+    suitUp(h, ada);
+    const preview = plan(inside.map(r => r.pid));
+    expect(preview.keyed).toBe(148);
+    expect(preview.count).toBe(24);
+    const trip = { label: "Clearing partitions", walk: true, step: () => salvage.step(c, preview) };
+    expect(h.host.ee.work!.depart(c, trip)).toBe("");
+    expect(until(h, () => !h.host.led.has(c), 80)).toBe(true);
+    h.run(300);
+    expect(preview.rows).toHaveLength(0);
+    expect(h.world.structs.frames.get(site.fr)?.live).toBe(124);
+    expect(me.own(EE).site).toBe(site);
+    expect(site.parts.length).toBe(124);
+    expect(site.parts.includes(outside.pid)).toBe(true);
+    expect([h.host.build.fallen, h.host.build.spilled]).toEqual([0, 0]);
+    expect(h.host.items.audit()).toEqual([]);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("A partition door must come out before its frame", () => {
+  const { h, c, salvage, site, frame, door, plan } = stoneHome();
+  try {
+    expect(salvage.interior(c, site, [frame.pid])).toContain("depends");
+    const preview = plan([frame.pid, door.pid]);
+    expect(salvage.step(c, preview).kind).toBe("wait");
+    expect(site.parts.includes(door.pid)).toBe(false);
+    expect(site.parts.includes(frame.pid)).toBe(true);
+    h.run(300);
+    expect(salvage.step(c, preview).kind).toBe("done");
+    h.run(300);
+    expect(h.world.structs.frames.get(site.fr)?.live).toBe(146);
+    expect([h.host.build.fallen, h.host.build.spilled]).toEqual([0, 0]);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("Clearance refuses an outer door, untracked addition or damaged wall", () => {
+  const { h, c, salvage, site, wall, outside } = stoneHome();
+  try {
+    expect(typeof salvage.interior(c, site, [outside.pid])).toBe("string");
+    site.parts = site.parts.filter(pid => pid !== wall.pid);
+    expect(typeof salvage.interior(c, site, [wall.pid])).toBe("string");
+    site.parts.push(wall.pid);
+    h.world.structs.damage(wall.at, 1);
+    expect(typeof salvage.interior(c, site, [wall.pid])).toBe("string");
+    expect(h.host.build.pickedUp).toBe(0);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("A late hit or a bystander halts interior clearance without demolition", () => {
+  const { h, c, salvage, wall, plan } = stoneHome(false);
+  try {
+    const bob = survivor(h, "bob"), preview = plan([wall.pid]);
+    h.world.ents.setPosition(h.ent(bob), wall.x, wall.y, wall.z);
+    expect(salvage.step(c, preview).kind).toBe("blocked");
+    h.world.ents.setPosition(h.ent(bob), wall.x + 6, wall.y, wall.z);
+    h.world.structs.damage(wall.at, 1);
+    expect(salvage.step(c, preview).kind).toBe("blocked");
+    expect([h.host.build.pickedUp, h.host.build.demolished]).toEqual([0, 0]);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("A healthy aged partition pays the ordinary partial refund", () => {
+  const { h, c, me, salvage, wall, plan } = stoneHome(false);
+  try {
+    const kind = wall.kind;
+    expect(salvage.step(c, plan([wall.pid])).kind).toBe("done");
+    expect(refundOf(h.reg, kind)).toBe(true);
+    const bag = h.host.items.inv(me);
+    for (let i = 0; i < cost.n; i++) expect(bag.total(cost.item[i]!)).toBe(cost.count[i]!);
+    expect([h.host.build.demolished, h.host.build.spilled]).toEqual([1, 0]);
+  } finally {
+    h.host.shutdown();
+  }
 });
