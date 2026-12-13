@@ -20,8 +20,8 @@ import type { Connection } from "../shared/net/transport.ts";
 import { Body, BTN_SPRINT, MF_DOWN, STANCE_STAND, MODE_FLYER, MODE_SWIM, MODE_WALK, STANCE_CROUCH } from "../shared/sim/character.ts";
 import { F_ALIVE, F_GROUNDED, F_PLAYER } from "../shared/sim/entities.ts";
 import type { Seat } from "../shared/sim/seats.ts";
-import { STRUCT_UNITS } from "../shared/coords.ts";
-import { DECK_FLOOR, GRAYZER_ID } from "../shared/grayzer.ts";
+import { chunkAt, STRUCT_UNITS } from "../shared/coords.ts";
+import { DECK_BED, DECK_FLOOR, DECK_TOP, GRAYZER_ID, MAST_FORWARD, onDeck } from "../shared/grayzer.ts";
 import { keyAt } from "../shared/world/lattice/frames.ts";
 import { capsuleFree, groundUnder } from "../shared/world/collide.ts";
 import { event } from "./events/bus.ts";
@@ -462,14 +462,20 @@ export class Riding {
   deckSeat(c: Client): number {
     const { world, records } = this.ctx, { ents } = world, a = c.ent;
     if (a < 0 || c.drive >= 0 || ents.seat[a]) return -1;
-    for (const f of world.structs.frames.carried) {
-      const e = records.entOf.get(f.carrier);
-      if (e === undefined || e < 0 || world.reg.ids[ents.kind[e]!] !== GRAYZER_ID) continue;
-      const r = f.yaw * TAU / 65536, y = f.oy / STRUCT_UNITS;
-      const from = { x: ents.x[a]!, y: ents.y[a]! + .02, z: ents.z[a]! };
-      const to = { x: f.ox / STRUCT_UNITS + Math.sin(r) * 4.26, y: y + .02, z: f.oz / STRUCT_UNITS + Math.cos(r) * 4.26 };
-      if (Math.abs(from.y - y) > .25 || Math.hypot(from.x - to.x, from.z - to.z) > 4) continue;
-      if (this.seating.corridor(from, to, c.pid, [c.pid], f.carrier)) return e;
+    const x = ents.x[a]!, z = ents.z[a]!, y = ents.y[a]!;
+    const { dims } = world, w = dims.chunksX;
+    const start = chunkAt(dims, x-7, z-7), end = chunkAt(dims, x+7, z+7);
+    for (let row = start; row <= end; row += w) for (let j = 0; j <= end % w - start % w; j++) {
+      for (let e = ents.chunkHead[row+j]!; e >= 0; e = ents.next[e]!) {
+        if (world.reg.ids[ents.kind[e]!] !== GRAYZER_ID || ents.grown[e] || !(ents.flags[e]! & F_ALIVE)) continue;
+        const h = y - ents.y[e]!;
+        if (Math.min(Math.abs(h-DECK_BED), Math.abs(h-DECK_TOP)) > .25) continue;
+        const r = ents.yaw[e]! * TAU / 65536, s = Math.sin(r), co = Math.cos(r);
+        if (!onDeck(x-ents.x[e]!, z-ents.z[e]!, s, co)) continue;
+        const from = { x, y: y+.02, z };
+        const to = { x: ents.x[e]! + s * MAST_FORWARD, y: y+.02, z: ents.z[e]! + co * MAST_FORWARD };
+        if (Math.hypot(x-to.x, z-to.z) <= 4 && this.seating.corridor(from, to, c.pid, [c.pid], ents.pid[e]!)) return e;
+      }
     }
     return -1;
   }
@@ -575,6 +581,14 @@ export class Riding {
           const stance = this.seating.stance(ae, seatPoint, at, host, true);
           if (stance >= 0) return { ...at, stance };
         }
+      }
+      // The stock walkway is still there when the front panels are missing.
+      const top = y + DECK_BED + .02;
+      const front = { x: x + MAST_FORWARD * s, y: top, z: z + MAST_FORWARD * co };
+      for (const i of [1.5, -1.5]) {
+        const at = { x: x + co*i + s*1.5, y: top, z: z + co*1.5 - s*i };
+        const stance = this.seating.stance(ae, front, at, host, true);
+        if (stance >= 0) return { ...at, stance };
       }
     }
     for (const [lx, lz] of [[side * wide, along], [-side * wide, along], [0, -off], [side * wide, -off], [-side * wide, -off], [side * wide, off], [-side * wide, off], [0, off], [0, 0]] as const) {

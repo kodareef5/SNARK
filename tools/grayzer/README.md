@@ -31,7 +31,7 @@ Mount with **E**. Open cargo with **F** and transfer shards, a metal pillar and 
 | Left mouse | Raise the left foreleg and drive it down |
 | Hold right mouse | Collect stone, wood and plant nodes in the forward arc |
 | Space | Short chassis jump |
-| C while parked | Fit the ten foundations once |
+| C while parked | Fit ten metal foundations from cargo to unlock building and the driveway |
 | X while parked | Lower or stow the two-lane driveway |
 | N while parked | Fit one metal pillar on the crown with at least three storeys enabled |
 | E | Prefer a clear forward deck panel when getting off. At the front of the deck, look into open space and use E to retake the seat |
@@ -40,6 +40,10 @@ Mount with **E**. Open cargo with **F** and transfer shards, a metal pillar and 
 The collector requires a driver with tribe access, cargo room and Element shards in the mount. A productive pulse consumes one shard every nine simulation ticks at most. The camera looks over the driver’s shoulder. Aim from the forward bay. The mast and jaw must point to the same node. Walls and hostile Tek fields block the beam. The host uses the ordinary resource field for depletion, yield, bonuses, XP and regrowth. Maximum reach from the jaw is 47 m. The cone follows the solved jaw. The return pulse marks a server-confirmed harvest. Misses, zero yields and vetoed drops consume no shards. The mount uses normal creature stat, food and berry-taming rules for this test build.
 
 ## Driveway and building
+
+The stock deck supports landing and walking immediately. A foot passenger keeps the mount parked. Dismount onto the front of the deck with E. Shift+E still chooses the ground. A fitted Grayzer cannot travel through a teleporter.
+
+On footfalls the driver can knock over trees without gathering them, crush unprotected cars and hurt wild creatures. Large buildings and player structures block the path. City damage and ramming must both be enabled to break small map houses and billboard posts. Back up and turn to get around a blocker.
 
 Park on dry, level ground. Leave the two rear panels in place and 21 m of clear ground behind their edge. The 6 m wide tail bed covers a 10 m rise with one continuous tyre contact surface. The deployed bed takes one structure slot and costs no materials. Its traction strips also apply to attached slabs while deployed. The brake holds the carrier until the driveway retracts. Clear the traffic before pressing X again.
 

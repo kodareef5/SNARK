@@ -12,6 +12,13 @@ export const DECK_COST = 10;
 /** Contact plane of the stock deck with the underside of a foundation. */
 export const DECK_BED = 9.625;
 export const DECK_TOP = DECK_BED + .375;
+const DECK_REAR = 12, DECK_SIDE = 3;
+export const DECK_REACH = Math.hypot(DECK_REAR, DECK_SIDE);
+/** The stock surface extends past the foundation grid to either side of the seat. */
+export function onDeck(dx: number, dz: number, s: number, c: number): boolean {
+  const along = dx * s + dz * c;
+  return along >= -DECK_REAR && along <= 5 && Math.abs(dx * c - dz * s) <= DECK_SIDE;
+}
 export const DRIVE_ID = "core:grayzer_driveway";
 export const DRIVE_RUN = 21;
 export const DRIVE_BACK = 12 + DRIVE_RUN / 2;

@@ -13,7 +13,10 @@ import { capsuleFree } from "../../shared/world/collide.ts";
 import { HIT_STRUCTURE, castWorld, rayHit } from "../../shared/world/ray.ts";
 import { GONE_BLAST, GONE_TAKEN } from "../../shared/world/structures.ts";
 import { GRENADE_REACH, ROCKET_REACH, city, grenade, rifle, rocket, type City } from "../fixtures/city.ts";
-import { count, put, record, survivor } from "../kit/kit.ts";
+import { listener } from "../fixtures/module.ts";
+import { SIDE_FRONT, Sketch, sketchCity } from "../fixtures/sketch.ts";
+import { start } from "../fixtures/slots.ts";
+import { count, pilot, put, record, ride, survivor, tame } from "../kit/kit.ts";
 
 const version = (c: City, ref: number): number => c.h.world.structs.chunks[Math.floor(ref / 65536)]!.version;
 const mapKind = (c: City, ref: number): number => c.h.world.structs.mapKind(Math.floor(ref / 65536), ref & 0xffff);
@@ -306,6 +309,87 @@ test("a city wall inside a tribe's protect radius is spared on a PvE server", ()
   expect(c.form(near)).toBe(FORM_HEAP);
 });
 
+test("a driven Grayzer clears touched house walls but spares big buildings", () => {
+  class House extends Sketch {
+    override row(id?: number) { return { ...super.row(id), kind: "apartment_block", form: "house", recipe: "house" }; }
+  }
+  const small = new House(2, 3, 8, 40, 40), tall = new House(1, 1, 8, 80, 40);
+  const large = new House(3, 3, 8, 120, 40), shop = new Sketch(1, 1, 8, 160, 40);
+  small.storeys = small.playable = 2;
+  tall.storeys = tall.playable = 3;
+  const houses = [small, tall, large, shop];
+  for (const s of houses) s.edge("wall8", "limestucco", 0, 0, SIDE_FRONT, 0);
+  small.edge("wall8", "limestucco", 1, 0, SIDE_FRONT, 0);
+  const c = sketchCity(houses), { h } = c;
+  const ada = survivor(h, "ada"), { rec, e } = tame(h, ada, "grayzer");
+  const step = (ref: number) => {
+    const p = c.at(ref);
+    return h.host.combat.city.trample(rec, ref, p.x, p.y, p.z);
+  };
+  const wall = c.refs[0]!;
+  expect(step(wall)).toBe(false);
+  ride(h, ada, e);
+  expect(c.all.map(rows => step(rows[0]!))).toEqual([true, false, false, false]);
+  expect([c.id(wall), c.hp(c.refs[1]!)]).toEqual(["", c.full(c.refs[1]!)]);
+  expect(h.host.cityCollapse.waiting).toBe(1);
+  expect(h.host.cityRegrow.kept).toBe(1);
+  h.host.shutdown();
+});
+
+test("Grayzer trampling respects rules, damage hooks and the rider's break limit", () => {
+  const mod = listener("step", ["damage"]);
+  let scale = 0;
+  mod.heard.each = (e) => { e.data.scale = scale; };
+  const c = city([{ kind: "core:zzstreet_billboard_small_bare", x: 100, z: 100 }, { kind: "core:zzstreet_pole", x: 96, z: 84 },
+    { kind: "core:zzstreet_bench", x: 96, z: 71 }], 4, { modules: [mod.def] });
+  const { h } = c, rules = h.host.rules, breaks = h.host.combat.city;
+  const [board, pole, bench] = c.refs as [number, number, number];
+  const ada = survivor(h, "ada"), { rec, e } = tame(h, ada, "grayzer");
+  ride(h, ada, e);
+  const step = (ref: number) => breaks.trample(rec, ref, 100, 0, 100);
+  expect(rules.assign("CityBreaksPerMinute", "1", "console")).toBe("");
+  expect(step(board)).toBe(false);
+  scale = 1;
+  for (const setting of ["CityRamming", "AllowCityDamage"]) {
+    expect(rules.assign(setting, "False", "console")).toBe("");
+    expect(step(board)).toBe(false);
+    expect(rules.assign(setting, "True", "console")).toBe("");
+  }
+  expect(c.hp(board)).toBe(c.full(board));
+  expect(step(bench)).toBe(false);
+  expect(rules.assign("CityResistanceMultiplier", "2", "console")).toBe("");
+  expect(step(board)).toBe(false);
+  expect(c.hp(board)).toBeCloseTo(c.full(board) / 2);
+  expect(step(board)).toBe(true);
+  expect([c.id(board), breaks.capped(record(h, ada)), breaks.capped(null)]).toEqual(["", true, false]);
+  expect(step(pole)).toBe(false);
+  expect(c.hp(pole)).toBe(c.full(pole));
+  h.host.shutdown();
+});
+
+test("a Grayzer's deck spares no poles but other bases keep city protection", () => {
+  const c = city([{ kind: "core:zzstreet_lamp_lit", x: 100, z: 100 }, { kind: "core:zzstreet_pole", x: 82, z: 100 }]);
+  const { h } = c, { structs } = h.world;
+  const [lamp, pole] = c.refs as [number, number];
+  const ada = survivor(h, "ada"), bob = record(h, survivor(h, "bob", { at: { x: 200, z: 60 } }));
+  const { rec, e } = tame(h, ada, "grayzer");
+  ride(h, ada, e);
+  const step = (ref: number) => h.host.combat.city.trample(rec, ref, 100, 1, 100);
+  const floor = start(h.world, h.reg.index.get("core:foundation_wood")!, 103, 7, 100, 0, rec.team);
+  expect(step(floor)).toBe(false);
+  expect(step(lamp)).toBe(false);
+  structs.frames.get(structs.frameAt(floor))!.carrier = rec.pid;
+  expect(step(lamp)).toBe(true);
+  const built = structs.add(h.reg.index.get("core:wall")!, 84, 1, 100, 0, bob.team, 100);
+  expect(h.host.rules.assign("serverPVE", "True", "console")).toBe("");
+  expect(step(pole)).toBe(false);
+  expect(h.host.rules.assign("serverPVE", "False", "console")).toBe("");
+  expect(step(pole)).toBe(true);
+  expect(step(built)).toBe(false);
+  expect(c.hp(built)).toBe(100);
+  h.host.shutdown();
+});
+
 test("a survivor past the breaks cap changes nothing more until it refills", () => {
   const walls = [0, 1, 2, 3].map((k) => ({ shape: "wall8" as const, finish: "limestucco" as const, x: 100 + k * 20, z: 100 }));
   const c = city(walls);
@@ -352,4 +436,47 @@ test("a client says a city piece's stage, never its health", () => {
   sounds.structure(open, 0, 100, 1, 100, 100, 0, GONE_BLAST);
   sounds.update(0, 0, 0, hear, () => {});
   expect(heard).toEqual([["hit/stone", 0.9], ["hit/stone", 0.9], ["hit/stone", 0.9], ["destroy/stone", 1]]);
+});
+
+test("a ridden Grayzer clears a small facade and stops at the high rise", () => {
+  class Home extends Sketch {
+    override row(id?: number) { return { ...super.row(id), kind: "apartment_block", form: "house", recipe: "house" }; }
+  }
+  const low = new Home(1, 1, 8, 100, 102), high = new Home(1, 1, 8, 100, 112);
+  low.storeys = low.playable = 2;
+  high.storeys = high.playable = 5;
+  for (const block of [low, high]) block.edge("wall8", "limestucco", 0, 0, SIDE_FRONT, 0);
+  const c = sketchCity([low, high]), { h } = c;
+  try {
+    const ada = survivor(h, "ada", { at: { x: 100, z: 83 } });
+    const { e } = tame(h, ada, "grayzer");
+    ride(h, ada, e);
+    const p = pilot(h, ada);
+    h.world.ents.yaw[e] = p.yaw = 0;
+    p.moveZ = 1;
+    h.run(8200);
+    expect(c.id(c.all[0]![0]!)).toBe("");
+    const wall = c.all[1]![0]!;
+    expect(c.hp(wall)).toBe(c.full(wall));
+    expect(h.world.ents.z[e]!).toBeGreaterThan(99);
+    expect(h.world.ents.z[e]!).toBeLessThan(103);
+  } finally { h.host.shutdown(); }
+});
+
+test("only a moving Grayzer breaks the billboard it touches", () => {
+  const c = city([{ kind: "core:zzstreet_billboard_small", x: 100, z: 100 }]);
+  const { h } = c;
+  try {
+    const ada = survivor(h, "ada", { at: { x: 100, z: 85 } });
+    const { e } = tame(h, ada, "grayzer");
+    ride(h, ada, e);
+    const p = pilot(h, ada);
+    h.world.ents.yaw[e] = p.yaw = 0;
+    h.run(400);
+    expect(c.hp(c.refs[0]!)).toBe(c.full(c.refs[0]!));
+    p.moveZ = 1;
+    h.run(3700);
+    expect(c.id(c.refs[0]!)).toBe("");
+    expect(h.world.ents.z[e]!).toBeGreaterThan(95);
+  } finally { h.host.shutdown(); }
 });

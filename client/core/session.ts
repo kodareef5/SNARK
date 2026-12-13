@@ -4,7 +4,8 @@ import { skateClock, skateWordMotion } from "../../shared/sim/skate-state.ts";
 import { makeBuildPreview, readBuildPreview } from "../../shared/net/build-preview.ts";
 import { PREDICTED_REACH } from "./map-first.ts";
 export { PREDICTED_REACH } from "./map-first.ts";
-import { Blockers, bodyBlocks, mostBlockingReach, survivorKind } from "../../shared/sim/blockers.ts";
+import { DECK_REACH } from "../../shared/grayzer.ts";
+import { Blockers, bodyBlocks, hasDeck, mostBlockingReach, survivorKind } from "../../shared/sim/blockers.ts";
 import "./fields-load.ts";
 import type { SessionFields } from "./fields-load.ts";
 import { chainedEmote, bedCarriesBody, emoteAt } from "../../shared/anim/emote.ts";
@@ -127,6 +128,7 @@ import {
   EVENT_BREATH, EVENT_STRIKE, EVENT_GAINED, EVENT_GATHER_NOTICE, EVENT_HAND_PICK, EVENT_CLASH, EVENT_CRESCENT, EVENT_FELL, EVENT_GUARD, EVENT_HORN, EVENT_WHISTLE, GATHER_BROKE,
   EVENT_TAMED,
   OWN_SUBJECT,
+  OWN_PLATFORM_BRAKE,
   OWN_RIDE,
   OWN_OVERHEAD,
   EVENT_HURT,
@@ -974,6 +976,7 @@ export class ClientSession {
    * it is imprinted on and, while young, its want.
    */
   subject: Subject | null = null;
+  private platformBrake = 0;
   /** The creature the survivor rides (OWN_RIDE), or null. Shares are 0 to 1; `xp` is the share of its level. */
   mount: { name: string; level: number; xp: number; health: number; food: number; weight: number } | null = null;
   /**
@@ -1939,6 +1942,13 @@ export class ClientSession {
       this.world!.blockers = null;
       this.bumped(t);
       this.meetVehicles(t, p);
+      const brake = this.platformBrake;
+      if (brake && this.driving >= 0 && this.registry.ids[this.own.kind] === "core:grayzer" &&
+          (brake === 3 || (brake === 1 ? inp.moveZ[i]! > 0 : inp.moveZ[i]! < 0))) {
+        const b = this.own, was = this.footBefore;
+        b.x = was.x; b.z = was.z; b.vx = b.vz = 0;
+        if (brake === 3) { b.yaw = was.yaw; b.y = was.y; b.vy = 0; b.grounded = true; }
+      }
       if (p.breach && stepOut.jumped && this.footBefore.mode === MODE_SWIM) {
         this.breachLaunchMount = this.driving;
         this.breachLaunchTick = t;
@@ -2070,13 +2080,18 @@ export class ClientSession {
     for (let j = 0; j < v.count; j++) {
       const id = v.id[j]!, kind = v.kind[j]!;
       if (id === own || !(reg.footRadius[kind]! > 0) || reg.vehicle[kind] || (v.flags[j]! & (F_PROP >>> 1)) !== 0) continue;
-      if (v.seat[j] !== 0 || v.grown[j] !== 0 || !bodyBlocks(reg, kind, v.cue[j]!, team !== 0 && v.team[j] === team, this.own.kind)) continue;
-      if (this.survivorsPass && survivorKind(reg, kind) && survivorKind(reg, this.own.kind)) continue;
+      if (v.seat[j] !== 0 || v.grown[j] !== 0) continue;
       const bx = dequantX(v.qx[j]!), bz = dequantX(v.qz[j]!);
-      if (Math.abs(bx - x) > far || Math.abs(bz - z) > far) continue;
-      list.add(reg, id, kind, bx, dequantY(v.qy[j]!), bz, (v.yaw[j]! * TAU) / 1024, (v.anim[j]! & 15) !== 0, this.own.kind, x, this.own.y, z, this.own.yaw, false, false, v.anim[j]!, v.cue[j]!, v.tick);
+      const deck = hasDeck(reg, kind, v.cue[j]!, this.own.kind);
+      const reach = deck ? far + DECK_REACH : far;
+      if (Math.abs(bx - x) > reach || Math.abs(bz - z) > reach) continue;
+      const by = dequantY(v.qy[j]!), yaw = (v.yaw[j]! * TAU) / 1024;
+      if (deck) list.addDeck(bx, by, bz, yaw);
+      if (!bodyBlocks(reg, kind, v.cue[j]!, team !== 0 && v.team[j] === team, this.own.kind)) continue;
+      if (this.survivorsPass && survivorKind(reg, kind) && survivorKind(reg, this.own.kind)) continue;
+      list.add(reg, id, kind, bx, by, bz, yaw, (v.anim[j]! & 15) !== 0, this.own.kind, x, this.own.y, z, this.own.yaw, false, false, v.anim[j]!, v.cue[j]!, v.tick);
     }
-    return list.count > 0 ? list : null;
+    return list.count || list.deckCount ? list : null;
   }
 
   private sendInputs(newest: number, sampled: number): void {
@@ -2586,6 +2601,10 @@ export class ClientSession {
         }
       },
     });
+    ownKinds.add({ kind: OWN_PLATFORM_BRAKE, read(s, r) {
+      const code = r.bits(2);
+      if (!r.overflow) s.platformBrake = code;
+    } });
     ownKinds.add({
       kind: OWN_RIDE,
       read(s, r) {
@@ -3108,6 +3127,7 @@ export class ClientSession {
     // A new connection is told its weapons and warnings afresh, and only when it has some.
     this.arms.now = null; this.arms.warned = 0;
     this.play.reset();
+    this.platformBrake = 0;
     this.hasCompanion = false;
     this.tekHum = false;
     this.crashes.clear();

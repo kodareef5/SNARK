@@ -361,7 +361,13 @@ export class Combat {
     this.survivor = reg.index.get("core:survivor")!;
     this.knockable = Uint8Array.from(reg.defs, d => d?.type === "species" && d.knockable ? 1 : 0);
     this.city = new CityBreaks({ world: ctx.world, rules: ctx.rules, items: ctx.items, progression: ctx.progression, survivor: this.survivor,
-      spared: (by, team, type) => this.spared(by, team, type, false), rider: (by) => this.riderOf?.(by) ?? null });
+      spared: (by, team, type) => this.spared(by, team, type, false), rider: (by) => this.riderOf?.(by) ?? null,
+      trampleScale: (by, ref, kind) => {
+        const scale = this.dealt(by) * ctx.buffs.dealtOf(by) * (this.damageModifier?.(by) ?? 1)
+          * ctx.rules.num("StructureResistanceMultiplier") / ctx.rules.num("CityResistanceMultiplier");
+        return scale && ctx.bus.n[DAMAGE] ? scale * this.asked("structure", ref, reg.ids[kind]!, 0, by, 0, DMG_MELEE, ZONE_NONE) : scale;
+      },
+    });
     this.sportTarget = Uint8Array.from(reg.defs, (d, kind) => {
       if (d?.type !== "species" || !sportTargetKind(d)) return 0;
       return d.skeleton === HUMAN.id || ctx.world.anims[kind]?.rig.zone.some(z => z !== 0) ? 1 : 2;

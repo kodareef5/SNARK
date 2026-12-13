@@ -8,6 +8,8 @@
 import { BREAK_FAMILIES, FORM_BREACH_A, FORM_BREACH_B, FORM_HEAP, FORM_HUNG, FORM_OPEN, FORM_WHOLE, formKind } from "../shared/content/breaks.ts";
 import type { ItemDef, MaterialDef } from "../shared/content/defs.ts";
 import { TICK_RATE } from "../shared/coords.ts";
+import { GRAYZER_ID } from "../shared/grayzer.ts";
+import { BUILDING_NAMED, blankFrame } from "../shared/world/buildings.ts";
 import { DAMAGE_TYPES, DMG_EXPLOSIVE, DMG_MELEE } from "../shared/sim/damage.ts";
 import { F_ALIVE, F_HELD, F_PROP } from "../shared/sim/entities.ts";
 import { capsuleBox, capsuleFree } from "../shared/world/collide.ts";
@@ -38,6 +40,8 @@ const FISTS = 0.1;
 /** Concrete of these families holds a building up, and nothing rams through it. */
 const BEARING = new Set(["slab", "pier", "beam", "wall", "deck", "shell"].map((f) => BREAK_FAMILIES.indexOf(f as (typeof BREAK_FAMILIES)[number])));
 const SHELL = BREAK_FAMILIES.indexOf("shell");
+/** Map posts a driven Grayzer can knock down and the city can replace. */
+export const STREET_POST = /^core:zzstreet_(?:billboard(?:_(?:low|mid|small|tall|grand))?(?:_bare)?|pole(?:_leaning)?|lamp(?:_lit|_leaning)?|signal(?:_bent)?|post_bare)$/;
 
 export interface CityContext {
   readonly world: ServerWorld;
@@ -51,6 +55,8 @@ export interface CityContext {
   readonly spared: (by: EntityRecord | null, team: number, type: number) => boolean;
   /** Who a hit by `by` is counted against: its rider, for a mount. */
   readonly rider: (by: EntityRecord) => EntityRecord | null;
+  /** The share of the piece's full health lost to a step, after rules and module vetoes. */
+  readonly trampleScale: (by: EntityRecord, ref: number, kind: number) => number;
 }
 
 /** What judges a building's support (server/city-collapse.ts). */
@@ -79,6 +85,7 @@ export class CityBreaks {
   private readonly wreckClearance: WreckClearance;
   private readonly allowances = new Map<number, Allowance>();
   private readonly found = new Found();
+  private readonly footprint = blankFrame();
   /** Between `gather` and `settle` (a blast), what falls and what is destroyed waits to go as one batch a chunk. */
   private gathering = false;
   private readonly falls: number[] = [];
@@ -121,7 +128,7 @@ export class CityBreaks {
    * tribe's own from `by`: then the piece is spared too. With `rolling`, nobody's doing (a car that rolls by itself) is
    * spared on a PvE server, as another tribe's would be. Only chunks that hold something built are looked at.
    */
-  spares(by: EntityRecord | null, ref: number, mapKind: number, type: number, rolling = false): boolean {
+  spares(by: EntityRecord | null, ref: number, mapKind: number, type: number, rolling = false, carrier = 0): boolean {
     const { world, rules, spared } = this.ctx;
     const reach = rules.num("CityProtectRadius");
     const nobody = rolling && !by;
@@ -149,6 +156,12 @@ export class CityBreaks {
           const lx = Math.abs(dx * cos - dz * sin) - hx, ly = Math.abs(u.y[s]! - y) - hy, lz = Math.abs(dx * sin + dz * cos) - hz;
           const [ex, ey, ez] = [lx > 0 ? lx : 0, ly > 0 ? ly : 0, lz > 0 ? lz : 0];
           if (ex * ex + ey * ey + ez * ez > reach * reach) continue;
+          // A Grayzer's own deck travels with it and cannot protect the road underfoot.
+          if (carrier) {
+            const piece = (cz * dims.chunksX + cx) * 65536 + s;
+            const gid = structs.frameAt(piece) || structs.deck.at(piece)?.fr;
+            if (gid && structs.frames.get(gid)?.carrier === carrier) continue;
+          }
           if (nobody || spared(by, team, type)) return true;
           // The same tribe's next piece would say the same.
           last = team;
@@ -494,6 +507,35 @@ export class CityBreaks {
       this.silent++;
     }
     return hp - left;
+  }
+
+  /** A driven Grayzer clears the map piece it touched. Untouched walls still bear until the usual collapse check. */
+  trample(by: EntityRecord, ref: number, x: number, y: number, z: number): boolean {
+    const { world, rules } = this.ctx;
+    const { reg, structs, buildings } = world;
+    if (by.dead || !by.team || reg.ids[by.kind] !== GRAYZER_ID || !this.ctx.rider(by)) return false;
+    const kind = this.kindOf(ref);
+    if (!kind || !rules.on("AllowCityDamage") || !rules.on("CityRamming") || reg.breakFamily[kind] === WRECK) return false;
+    const chunk = Math.floor(ref / 65536), slot = ref & 65535, t = structs.chunks[chunk]!;
+    if (!STREET_POST.test(reg.ids[kind]!)) {
+      if (!buildings || formOf(reg, t.kind[slot]!) === FORM_HEAP) return false;
+      const b = buildings.buildingOf(chunk, slot);
+      // The generated form describes the house players see, even on land classed as apartments.
+      if (b < 0 || buildings.form(b) !== "house" || buildings.storeys(b) > 2 || (buildings.flags(b) & BUILDING_NAMED)) return false;
+      const f = buildings.frame(b, this.footprint);
+      if (f.width > 24 || f.depth > 24 || f.width * f.depth > 384) return false;
+    }
+    if (this.capped(by) || this.spares(by, ref, kind, DMG_MELEE, false, by.pid)) return false;
+    this.broke = false;
+    const damage = reg.maxHp[kind]! * this.ctx.trampleScale(by, ref, t.kind[slot]!);
+    if (!(damage > 0)) return false;
+    const hp = t.hp[slot]!;
+    if (hp > damage) {
+      this.keep(ref, kind, hp, hp - damage);
+      return false;
+    }
+    this.fell(by, ref, false, x, y, z, hp);
+    return true;
   }
 
   /**

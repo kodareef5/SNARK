@@ -947,6 +947,8 @@ export const OWN_SHOP = ownKind();
 export const OWN_EE = ownKind();
 /** One bit while a lit generator is audible nearby, with no position or owner. */
 export const OWN_TEK_HUM = ownKind();
+/** A driven carrier is free, blocked ahead, blocked astern or parked. */
+export const OWN_PLATFORM_BRAKE = ownKind();
 /** How a lead ended: by the player's own doing, by arriving, or stopped for a reason. */
 export const EE_END_OWN = 0, EE_END_ARRIVED = 1, EE_END_STOPPED = 2;
 /** Bytes of what he is doing and of why he stopped, at the most. */

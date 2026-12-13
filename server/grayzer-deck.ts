@@ -1,3 +1,7 @@
+import { OWN_PLATFORM_BRAKE } from "../shared/net/protocol.ts";
+import type { Combat } from "./combat.ts";
+import type { Harvest } from "./harvest.ts";
+import { GrayzerStride } from "./grayzer-stride.ts";
 import { CHUNK_SIZE, chunkAt, STRUCT_UNITS as U } from "../shared/coords.ts";
 import { DECK_BED, DECK_COST, DECK_FLOOR, DECK_TOP, DRIVE_ID, DRIVE_BACK, DRIVE_RUN, HEAD_POST, HEAD_BED, GRAYZER_ID } from "../shared/grayzer.ts";
 import { TAU } from "../shared/math/scalar.ts";
@@ -19,6 +23,8 @@ import type { Rules } from "./settings/rules.ts";
 import type { EntityRecord } from "./records.ts";
 
 interface DeckContext {
+  combat: Combat;
+  harvest: Harvest | null;
   rules: Rules;
   world: ServerWorld;
   game: GameServer;
@@ -46,6 +52,7 @@ export class GrayzerDeck {
   private readonly post: number;
   private readonly top: number;
   private readonly ctx: DeckContext;
+  private readonly brakes = new WeakMap<Client, number>();
   private readonly warned = new WeakMap<Client, number>();
   private readonly installed = new WeakMap<Client, number>();
 
@@ -64,6 +71,24 @@ export class GrayzerDeck {
       if (!keyAt(reg.forms, this.plate, Int32Array.of(2 * i - 1, 0, 0, -7), 0, 0, 0, key))
         throw Error("Invalid Grayzer rear panel");
     });
+    const { world, game, records, tribes, combat, harvest } = ctx;
+    world.stride = new GrayzerStride(this.kind, {
+      world, game, records, combat, harvest,
+      mayDrive: (c, rec) => !!rec.team && !c.apart && c.active && !c.closed && c.ent >= 0 && !rec.out &&
+        !(world.ents.mflags[c.ent]! & (MF_DOWN | MF_OUT | MF_ROOTED)) &&
+        tribes.may(records.byPid.get(c.pid), rec.team),
+      brake: (c, code, ramp) => {
+        this.brakes.set(c, code);
+        if (code === 3) this.warn(c, ramp ? "Retract the driveway with X before moving." : "Deck brake engaged. Clear the deck first.");
+      },
+    });
+    game.own.group(OWN_PLATFORM_BRAKE, c => {
+      const code = c.drive >= 0 && world.ents.kind[c.drive] === this.kind ? this.brakes.get(c) ?? 0 : 0;
+      if ((c.sent[OWN_PLATFORM_BRAKE] ?? 0) === code) return;
+      game.beginOwn(OWN_PLATFORM_BRAKE).bits(code, 2);
+      game.endOwn(c);
+      c.sent[OWN_PLATFORM_BRAKE] = code;
+    });
     this.watchDecks();
     ctx.game.players.onMountInput.on((e, c) => {
       if (ctx.world.ents.kind[e] !== this.kind || !(c.pressed & (BTN_CROUCH | BTN_PRONE | BTN_MOD))) return;
@@ -71,6 +96,13 @@ export class GrayzerDeck {
       this.installed.set(c, ctx.world.tick + 30);
       ctx.notice(c.pid, this.install(e, c));
     });
+  }
+
+  private warn(c: Client, text: string): void {
+    const { world, notice } = this.ctx;
+    if ((this.warned.get(c) ?? 0) > world.tick) return;
+    notice(c.pid, text);
+    this.warned.set(c, world.tick + 90);
   }
 
   private install(e: number, c: Client): string {
@@ -87,9 +119,9 @@ export class GrayzerDeck {
       if (c.pressed & BTN_MOD) return this.pillar(rec, f);
       return "Deck fitted. Dismount to build on its foundations.";
     }
-    if (!(c.pressed & BTN_CROUCH)) return "Fit the deck first with C.";
+    if (!(c.pressed & BTN_CROUCH)) return "For building and the driveway, load ten metal foundations and press C. You can already stand on the deck.";
     const item = reg.pieceItem[this.plate]!;
-    if (!item || items.inv(rec).total(item) < DECK_COST) return "Load ten metal foundations into Grayzer, park and press C.";
+    if (!item || items.inv(rec).total(item) < DECK_COST) return "You can land here now. For building, load ten metal foundations into Grayzer, park and press C.";
     const x = ents.x[e]!, y = ents.y[e]!, z = ents.z[e]!, yaw = ents.yaw[e]!;
     if (this.blocked(e, 0, x, y, z, yaw)) return "Find a clear area away from other buildings.";
     const f = structs.frames.make(units(x), units(y) + this.top, units(z), yaw, rec.team);
@@ -332,7 +364,7 @@ export class GrayzerDeck {
   }
 
   step(): void {
-    const { world, records, game, pin, notice } = this.ctx, { structs, ents } = world;
+    const { world, records, game, pin } = this.ctx, { structs, ents } = world;
     for (const f of structs.frames.carried) {
       const rec = records.byPid.get(f.carrier);
       if (!rec || rec.kind !== this.kind) continue;
@@ -359,10 +391,8 @@ export class GrayzerDeck {
       ents.vx[e] = ents.vy[e] = ents.vz[e] = 0;
       for (const c of game.clients) if (c?.drive === e) {
         ents.loadBody(e, c.body);
-        if ((this.warned.get(c) ?? 0) <= world.tick) {
-          notice(c.pid, drive ? "Retract the driveway with X before moving." : "Deck brake engaged. Check for people or obstacles.");
-          this.warned.set(c, world.tick + 90);
-        }
+        this.brakes.set(c, 3);
+        this.warn(c, drive ? "Retract the driveway with X before moving." : "Deck brake engaged. Check for people or obstacles.");
       }
       pin(e);
     }

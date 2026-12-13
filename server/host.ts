@@ -1677,7 +1677,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     persistence.plans = plans;
   }
   const projectiles = new Projectiles({ world, game, records, items, combat, bus }, (opts.seed ?? 1) + 97);
-  const grayzerDeck = new GrayzerDeck({ rules, world, game, records, items, tribes, limits: build.limits, tameLimits, notice, pin: e => riding.syncAfterContact(e) });
+  const grayzerDeck = new GrayzerDeck({ rules, world, game, records, items, tribes, combat, harvest, limits: build.limits, tameLimits, notice, pin: e => riding.syncAfterContact(e) });
   const delaySaddlePulse = wireSaddlePulses(world, game, records, items, progression, projectiles, notice);
   const loose = new Loose({ world, game, records, items, combat, death });
   const sportsBalls = new SportsBalls({ world, records, items, combat, death });

@@ -165,6 +165,20 @@ test("a reset by radius sets back only the loose pieces inside its circle", () =
   expect([whole(c, c.refs), h.host.cityRegrow.kept]).toEqual([true, 0]);
 });
 
+test("the city replaces lost street posts but leaves other street furniture alone", () => {
+  const c = city([{ kind: "core:zzstreet_billboard_mid", x: 100, z: 100 }, { kind: "core:zzstreet_bench", x: 112, z: 100 }]);
+  const [post, bench] = c.refs as [number, number];
+  expect(c.h.host.rules.assign("CityRegrowDays", "0", "console")).toBe("");
+  strike(c, post);
+  strike(c, bench);
+  ticks(c, 40);
+  expect([c.id(post), c.id(bench)]).toEqual(["", ""]);
+  period(c.h, 30);
+  ticks(c, 40);
+  expect([c.id(post), c.id(bench)]).toEqual(["core:zzstreet_billboard_mid", ""]);
+  c.h.host.shutdown();
+});
+
 test("a broken piece of no building returns by the same clock, and a healed chunk leaves the save", () => {
   const db = join(dir, "regrow.db");
   const c = city([{ shape: "wall8", finish: "concrete", x: 100, z: 100 }, { shape: "wall8", finish: "concrete", x: 100, z: 110 }], 4, { dbPath: db });

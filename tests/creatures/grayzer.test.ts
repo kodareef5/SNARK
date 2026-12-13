@@ -4,8 +4,9 @@ import { skyEye } from "../fixtures/eye.ts";
 import { expect } from "bun:test";
 import { test } from "../fixtures/needs-art.ts";
 import { corePack } from "../fixtures/pack.ts";
-import { wood, WOOD_SPAWN, woodNode } from "../fixtures/gather.ts";
-import { camp, id, pilot, ride, tame, press, pos, restart, survivor, put, type CampOptions } from "../kit/kit.ts";
+import { wood, WOOD_CHUNK, WOOD_SPAWN, woodNode } from "../fixtures/gather.ts";
+import { V_HEALTH } from "../../shared/sim/vitals.ts";
+import { camp, creature, id, pilot, ride, tame, press, pos, restart, survivor, put, type CampOptions } from "../kit/kit.ts";
 import { BTN_PRONE, BTN_MOD, BTN_SPRINT, BTN_SECONDARY, BTN_CROUCH, BTN_USE } from "../../shared/sim/character.ts";
 import { EVENT_COLLECT } from "../../shared/net/protocol.ts";
 import { STRUCT_UNITS as U } from "../../shared/coords.ts";
@@ -310,7 +311,10 @@ test("the driveway locks the brake and can still stow after an admin disables it
   }
   const old = f.oz;
   p.moveZ = 1;
+  h.run(500);
+  const waiting = ada.stats.corrections;
   h.run(900);
+  expect(ada.stats.corrections).toBe(waiting);
   p.moveZ = 0;
   h.run(500);
   expect(f.oz).toBe(old);
@@ -436,4 +440,134 @@ test("a pedestrian blocks both ramp motions and a lowered ramp survives restart"
   const ref = ramps[0]!;
   expect(structs.chunks[ref >>> 16]!.kind[ref & 65535]).toBe(id("grayzer_driveway"));
   next.host.shutdown();
+});
+
+function walker(options: CampOptions = {}) {
+  const { h, ada, me } = camp({ tribe: "Survey", place: { map: wood([]), at: () => WOOD_SPAWN }, ...options });
+  const { rec, e } = tame(h, ada, "grayzer");
+  ride(h, ada, e);
+  const p = pilot(h, ada);
+  h.world.ents.yaw[e] = p.yaw = 0;
+  h.run(500);
+  return { h, ada, me, rec, e, p, a: h.world.ents };
+}
+
+test("Grayzer fells a tree, brakes at a tribe wall and backs out", () => {
+  const { h, ada, e, p, a, me } = walker({ place: { map: wood([
+    { kind: "core:tree", x: 160, z: 171, variant: 2 },
+    { kind: "core:tree", x: 166, z: 171, variant: 2 },
+  ]), at: () => WOOD_SPAWN } });
+  try {
+    const t = h.world.structs;
+    const wall = t.add(id("wall_metal"), 160, 1.5, 177, 0, me.team, 1200);
+    p.moveZ = 1;
+    h.run(5600);
+    expect(h.host.harvest!.cut(WOOD_CHUNK, 0) || h.host.harvest!.crushed(WOOD_CHUNK, 0)).toBeTruthy();
+    expect(h.host.harvest!.cut(WOOD_CHUNK, 1)).toBe(0);
+    expect(h.host.harvest!.crushed(WOOD_CHUNK, 1)).toBe(false);
+    expect(h.host.harvest!.hits).toBe(0);
+    expect(t.chunks[wall >>> 16]!.hp[wall & 65535]).toBe(1200);
+    expect(a.z[e]!).toBeGreaterThan(169);
+    expect(a.z[e]!).toBeLessThan(171);
+    const count = ada.stats.corrections;
+    h.run(800);
+    expect(ada.stats.corrections).toBe(count);
+    p.moveZ = -1;
+    h.run(1600);
+    expect(a.z[e]!).toBeLessThan(169);
+  } finally { h.host.shutdown(); }
+});
+
+test("a bare deck holds still under a foot passenger and lets go on exit", () => {
+  const { h, ada, e, p, a } = walker();
+  try {
+    const bob = survivor(h, "bob", { tribe: "Survey" });
+    h.say(bob, "tp 161 9.9 153");
+    h.run(600);
+    expect(pos(h, bob).y).toBeCloseTo(9.625, 2);
+    p.moveZ = 1;
+    p.yaw = .7;
+    h.run(500);
+    const count = ada.stats.corrections;
+    h.run(1200);
+    expect([a.z[e], a.yaw[e], pos(h, bob).y]).toEqual([160, 0, 9.625]);
+    expect(ada.stats.corrections).toBe(count);
+    put(h, bob, { x: 133, z: 150 });
+    h.run(1000);
+    expect(a.z[e]!).toBeGreaterThan(161);
+  } finally { h.host.shutdown(); }
+});
+
+test("a grounded stride crushes an empty car, leaving a car beside it alone", () => {
+  const { h, e, p, a } = walker();
+  try {
+    const car = h.host.spawnVehicle("core:compact", 160, 173, 0, 0, { y: .05 });
+    const side = h.host.spawnVehicle("core:compact", 167, 173, 0, 0, { y: .05 });
+    expect(Math.min(car, side)).toBeGreaterThanOrEqual(0);
+    const carId = a.handleOf(car), sideId = a.handleOf(side);
+    h.run(600);
+    expect(a.resolve(carId)).toBe(car);
+    p.moveZ = 1;
+    h.run(4800);
+    expect(a.resolve(carId)).toBe(-1);
+    expect(a.resolve(sideId)).toBe(side);
+    expect(a.z[e]!).toBeGreaterThan(170);
+  } finally { h.host.shutdown(); }
+});
+
+test("Grayzer hurts a wild creature in its path but cannot farm idle hits", () => {
+  const { h, e, p, a } = walker();
+  try {
+    const target = creature(h, "trike", { x: 160, z: 172 }, 60);
+    h.host.creatures.mind.stay(target.e, 0xffffffff);
+    const hp = () => h.host.survival.value(target.rec, V_HEALTH);
+    const start = hp();
+    p.moveZ = 1;
+    h.run(2700);
+    expect(hp()).toBeLessThan(start);
+    expect(a.z[e]!).toBeLessThan(169);
+    p.moveZ = 0;
+    h.run(500);
+    const rest = hp();
+    h.run(1200);
+    expect(hp()).toBeGreaterThanOrEqual(rest);
+  } finally { h.host.shutdown(); }
+});
+
+test("the bare deck takes a dismount and lets the driver back in", () => {
+  const { h, ada, p, e, a } = walker();
+  try {
+    press(h, ada, BTN_USE);
+    h.run(900);
+    expect(ada.driving).toBe(-1);
+    expect(pos(h, ada).y).toBeCloseTo(9.625, 2);
+    const yaw = a.yaw[e]!;
+    h.host.creatures.mind.face(e, 150, 160);
+    h.run(600);
+    expect(a.yaw[e]).toBe(yaw);
+    p.pitch = .3;
+    press(h, ada, BTN_USE);
+    h.run(900);
+    expect(ada.driving).toBe(e);
+  } finally { h.host.shutdown(); }
+});
+
+test("a stride cannot fell a tree behind a hostile field", () => {
+  const fields = fieldsModule();
+  const { h, p } = walker({
+    host: { modules: [fields.def] },
+    place: { map: wood([{ kind: "core:tree", x: 160, z: 174, variant: 2 }]), at: () => WOOD_SPAWN },
+  });
+  try {
+    const api = fields.heard.m!.fields;
+    const barrier = api.raise(strangerShell(160, 2, 177, 5)) as number;
+    h.run(500);
+    p.moveZ = 1;
+    h.run(4500);
+    expect(h.host.harvest!.cut(WOOD_CHUNK, 0)).toBe(0);
+    expect(h.host.harvest!.crushed(WOOD_CHUNK, 0)).toBe(false);
+    api.remove(barrier);
+    h.run(2500);
+    expect(h.host.harvest!.cut(WOOD_CHUNK, 0) || h.host.harvest!.crushed(WOOD_CHUNK, 0)).toBeTruthy();
+  } finally { h.host.shutdown(); }
 });

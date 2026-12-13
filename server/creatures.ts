@@ -514,6 +514,7 @@ export class Creatures {
       if (breaching) this.footBefore.copy(b);
       if (combat) stepCreature(world, b, 0, move, input.yaw, input.pitch, buttons, pressed, p, combat, TICK_DT, false);
       else stepBody(world, b, flown ? flown.moveX : 0, move, input.yaw, input.pitch, buttons, p, TICK_DT);
+      if (world.stride?.kind === kind) world.stride.move(e, b, move, null);
       const hitVehicle = breaching ? this.feet.meet(e, this.footBefore, b, p) : -1;
       const punch = flown ? stepOut.punch : -1;
       world.blockers = null;
