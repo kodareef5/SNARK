@@ -615,6 +615,8 @@ export class Work {
 
   private retry(c: Client, r: Run, why: string, depleted = false): boolean {
     if (why.includes("not yours") || why.includes("locked")) return false;
+    // The walker searched and found no way: waiting longer does not open one. One short wait, then other work.
+    if (!depleted && r.attempts >= 1 && /found no way/.test(why)) return false;
     if (!depleted && ++r.attempts > 4) return false;
     const seconds = depleted ? 60 : 2 ** r.attempts;
     r.phase = "ready";

@@ -449,6 +449,10 @@ export class Autopilot {
     if (!options.length && (st.anchored || st.home) && Math.hypot(pos.x - here.x, pos.z - here.z) > 8) {
       add("home", 1, "Return home when finished", { ...pos, mode: "trip", fly: true, reach: 5, label: "Home" });
     }
+    // With nothing else to do he stores a pack half full or more, and the next gather starts light.
+    if (!options.length && !retries.length && load >= .5 && boxes.length) {
+      add("empty", 100, "Store supplies while nothing else is to do", { ...pos, mode: "empty", label: "Unloading supplies" });
+    }
     // Keep every fresh option ahead of a retry, even a low priority supply run.
     const retry = !options.length && retries.length > 0;
     if (retry) options.push(...retries);
