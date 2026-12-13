@@ -23,6 +23,12 @@ export function floor(h: Harness, team: number, x: number, z: number, n: number,
   for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) add(h, "foundation_wood", x + 3 * (i - (n - 1) / 2), y, z + 3 * (j - (n - 1) / 2), 0, team);
 }
 
+/** A slope up to the south edge of a floor `n` foundations square with its middle at (x, z), `top` metres up: a roof piece, 3 m wide, at the edge's west end. */
+export function slope(h: Harness, team: number, x: number, z: number, n: number, top: number): void {
+  const half = h.reg.halfY[id("roof_wood")]!;
+  add(h, "roof_wood", x - 1.5 * (n - 1), h.world.hf.heightAt(x, z) + top - half, z - 1.5 * n - 1.5, 0, team);
+}
+
 /** Leads `s` beside a floor 6 m square and `top` metres up with no slope, onto its middle, and off again: both trips. */
 export function upAndDown(h: Harness, s: ClientSession, team: number, mid: Spot, top: number): { up: Walked; down: Walked; high: number; low: number } {
   const ents = h.world.ents, e = h.ent(s), ground = h.world.hf.heightAt(mid.x, mid.z);

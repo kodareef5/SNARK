@@ -628,17 +628,21 @@ export class LedWays {
 
   /** The height `e` would stand at over (x, z) in the world as it is, doors shut: on the floor there or the ground. NaN where it cannot. */
   stands(e: number, x: number, z: number): number {
+    const floors = this.real(e);
+    return floors.at(x, z, floors.body.radius) === GROUND_FREE ? floors.y : NaN;
+  }
+
+  /** The world as it is, set for `e`: it walks the floors over walkable ground where it stands on one now. */
+  private real(e: number): Floors {
     const { ents, reg } = this.world, floors = this.truth;
     floors.body = reg.tamedMove[ents.kind[e]!]!;
-    floors.up = this.mine.floors.up;
-    return floors.at(x, z, floors.body.radius) === GROUND_FREE ? floors.y : NaN;
+    floors.up = this.onFloor(floors, ents.x[e]!, ents.y[e]!, ents.z[e]!);
+    return floors;
   }
 
   /** Metres `e` can walk on from where it stands in the unit direction (dx, dz), at most `range`: each step within a stride of the last. */
   clear(e: number, dx: number, dz: number, range: number, step: number): number {
-    const { ents, reg } = this.world, floors = this.truth, p = reg.tamedMove[ents.kind[e]!]!;
-    floors.body = p;
-    floors.up = this.mine.floors.up;
+    const { ents } = this.world, floors = this.real(e), p = floors.body;
     let y = ents.y[e]!, far = 0;
     for (let i = 1; i * step <= range; i++) {
       const t = i * step;

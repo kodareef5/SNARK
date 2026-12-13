@@ -5,7 +5,7 @@
 import { expect, test } from "bun:test";
 import type { ClientSession } from "../../client/core/session.ts";
 import type { Client } from "../../server/game.ts";
-import { STALL_END } from "../../server/led.ts";
+import { STALL_END, STALL_LEG } from "../../server/led.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { EE_DEFAULTS } from "../../shared/net/ee.ts";
 import { EE_END_ARRIVED, TEXT_NOTICE } from "../../shared/net/protocol.ts";
@@ -15,7 +15,7 @@ import { F_GROUNDED } from "../../shared/sim/entities.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { flatMap } from "../fixtures/map.ts";
 import { ground, shutIn, suitedCamp, wall, walledIn, walls } from "../fixtures/led-suit.ts";
-import { across, floor, upAndDown, walk, yard as gapYard } from "../fixtures/led-ways.ts";
+import { across, floor, slope, upAndDown, walk, yard as gapYard } from "../fixtures/led-ways.ts";
 import { PIECE, pad, padCamp, stand } from "../fixtures/teleport.ts";
 import type { Harness } from "../fixtures/net.ts";
 import { camp, id, pond, pos, put, record, ride, survivor, tame, until, vehicle, type Place } from "../kit/kit.ts";
@@ -162,6 +162,63 @@ test("He jumps onto a floor up to a metre over the ground with no slope, and wal
     } finally {
       h.host.shutdown();
     }
+  }
+});
+
+test("Within reach on the flat beside a floor 2 m up, he walks on round to its slope and up", () => {
+  const { h, ada, me, at } = camp({ host: { wild: false } });
+  try {
+    const mid = { x: at.x, z: at.z + 12 }, e = h.ent(ada), ents = h.world.ents, top = h.world.hf.heightAt(mid.x, mid.z) + 2;
+    floor(h, me.team, mid.x, mid.z, 2, 2);
+    slope(h, me.team, mid.x, mid.z, 2, 2);
+    // The way to the slope goes down the floor's east side, 2.3 m from the place and 2 m under it.
+    ents.setPosition(e, mid.x + 4, top - 2, mid.z + 6);
+    h.run(300);
+    const went = walk(h, ada, { x: mid.x + 2, y: top, z: mid.z }, { fly: false, reach: 2.5 });
+    expect([went.refused, went.arrived, went.why, went.fault]).toEqual(["", true, "", null]);
+    expect(Math.abs(ents.y[e]! - top)).toBeLessThan(0.1);
+    // 22 m of way at 4.5 m a second.
+    expect(went.seconds).toBeLessThan(7);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("Stops a long walk apart that bring him no nearer end the leg at twelve seconds stood in all", () => {
+  const { h, ada, me, at } = camp({ host: { wild: false } });
+  try {
+    const c = h.client(ada)!, e = h.ent(ada), ents = h.world.ents, home = { x: at.x, z: at.z + 20 };
+    gapYard(h, me.team, home, 1.2);
+    survivor(h, "bob", { at: { x: home.x + 0.5, z: home.z - 6 } });
+    const lead = h.host.led as unknown as { byClient: Map<unknown, { stood: number; stoodLast: number }> };
+    // Stood 50 ticks at the gap he is set 14 m back: over two seconds' walk, so the ladder counts each stop afresh.
+    const STOP = 50;
+    let backs = 0;
+    const each = (): void => {
+      const l = lead.byClient.get(c);
+      if (!l || l.stood < STOP || l.stoodLast !== h.world.tick) return;
+      backs++;
+      ents.setPosition(e, at.x, ents.y[e]!, at.z);
+    };
+    const went = walk(h, ada, home, { fly: false, reach: 1, each, limit: 90 });
+    expect([went.refused, went.arrived, went.fault?.code]).toEqual(["", false, "stalled"]);
+    expect(backs).toBe(Math.floor(STALL_LEG / STOP));
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("A walk past the search's 96 m is planned in two parts and arrives", () => {
+  const { h, ada, at } = camp({ cheats: false, host: { wild: false } });
+  try {
+    const c = h.client(ada)!, lead = h.host.led as unknown as { byClient: Map<unknown, { wayShort: boolean }> };
+    let short = false;
+    const went = walk(h, ada, { x: at.x, z: at.z + 105 }, { fly: false, run: true, each: () => void (short ||= !!lead.byClient.get(c)?.wayShort) });
+    expect([went.refused, went.arrived, short]).toEqual(["", true, true]);
+    // 105 m at a run of 7.2 m a second.
+    expect(went.seconds).toBeLessThan(17);
+  } finally {
+    h.host.shutdown();
   }
 });
 

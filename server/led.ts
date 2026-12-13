@@ -52,6 +52,8 @@ const STAND_METRES = 0.3;
  */
 export const STALL_LEAP = 4, STALL_JUMP = TICK_RATE, STALL_ASIDE = 2 * TICK_RATE, STALL_PLAN = 3 * TICK_RATE, STALL_END = 6 * TICK_RATE;
 const STALL_ROUND = 2, STALL_LAPSE = 2 * TICK_RATE;
+/** Ticks stood on one leg, over stops that came no nearer its end, at which the trip is given up. */
+export const STALL_LEG = 2 * STALL_END;
 /** Walks one body begins in a tick: a trip, its door, a way found again. More is a leg that ends where it begins. */
 const WALKS_A_TICK = 6;
 /** The rungs from the last, and the one for a body stopped on a leg of a door's passage. */
@@ -161,6 +163,8 @@ export class Lead {
   readonly wayZ: number[] = [];
   wayN = 0;
   wayNext = 0;
+  /** Its course ends at the way's last point, not within reach of the leg's end: the two differ where the way climbs. */
+  wayEnd = false;
   /** The shut door the leg stops before, or -1; and whether the leg ends short of its place, to be planned again there. */
   wayDoor = -1;
   wayShort = false;
@@ -176,6 +180,14 @@ export class Lead {
   stoodZ = 0;
   /** The rung of the ladder its last step came to, taken before the next step: a STALL_ rung, RUNG_DOOR, or 0. */
   rung = 0;
+  /** Ticks stood against things on this leg since a stop last came nearer its end than `stoodNear` metres. */
+  stoodLeg = 0;
+  stoodNear = Infinity;
+  /** Nothing stops it now: the trip sets off, or goes on past a door, a pad, a ride or a leg of a long way. */
+  unstopped(): void {
+    this.stood = this.rung = this.stoodLeg = 0;
+    this.stoodNear = Infinity;
+  }
   /** Walks begun in the tick `walkTick`. */
   walks = 0;
   walkTick = -1;
@@ -443,7 +455,7 @@ export class Led implements CourseOwner {
     this.faults.delete(c);
     l.closed.clear();
     l.avoid.length = 0;
-    l.stood = l.rung = 0;
+    l.unstopped();
     l.gx = x;
     l.gy = y;
     l.gz = z;
@@ -754,6 +766,16 @@ export class Led implements CourseOwner {
     if (l.pad) return this.checkPad(l, true);
     const y = this.ctx.world.ents.y[e]!;
     if (l.atHeight(y)) return this.tripEnd(l, true, "");
+    // Within reach on the flat, beside the floor the place is on: the rest of the way goes up or down to it.
+    if (l.wayNext < l.wayN && !l.wayEnd) {
+      const last = l.wayN - 1;
+      if (this.ctx.courses.give(e, course([{ x: l.wayX[last]!, z: l.wayZ[last]!, radius: DOOR_REACH, kind: 0, priority: 0, pull: 0 }]), this, l.pace) === "") {
+        l.wayEnd = true;
+        l.wx = l.wayX[last]!;
+        l.wz = l.wayZ[last]!;
+        return;
+      }
+    }
     l.fault = { code: "unreachable", x: l.gx, z: l.gz };
     this.tripEnd(l, false, y < l.gy ? "the place is above where he could walk" : "the place is below where he could walk");
   }
@@ -765,7 +787,7 @@ export class Led implements CourseOwner {
     l.wayDoor = -1;
     l.source?.stop(l);
     l.source = null;
-    l.stood = l.rung = 0;
+    l.unstopped();
     if (this.doors?.enter(l, ref)) return;
     l.closed.add(ref);
     this.follow(l);
@@ -879,6 +901,17 @@ export class Led implements CourseOwner {
       if (l.stood < DOOR_STALL) return;
       l.stood = 0;
       l.rung = RUNG_DOOR;
+      return;
+    }
+    // Stops that each end short of the last rung still end the leg, unless they come nearer its end one after another.
+    const far = Math.hypot(l.tx - x, l.tz - z);
+    if (far < l.stoodNear - STALL_ROUND) {
+      l.stoodNear = far;
+      l.stoodLeg = 0;
+    }
+    l.stoodLeg += l.stood - was;
+    if (l.stoodLeg >= STALL_LEG) {
+      l.rung = STALL_END;
       return;
     }
     for (const rung of RUNGS) {
@@ -1095,7 +1128,7 @@ export class Led implements CourseOwner {
   private passed(l: Lead): void {
     const after = l.after;
     l.after = AFTER_NONE;
-    l.stood = l.rung = 0;
+    l.unstopped();
     if (after === AFTER_STAND) {
       this.stand(l);
       l.state = LED_IDLE;
@@ -1107,7 +1140,7 @@ export class Led implements CourseOwner {
 
   /** The trip goes on from where the body stands, by a way found now: after a door, a pad, a ride or a leg of a long way. */
   private follow(l: Lead): void {
-    l.stood = l.rung = 0;
+    l.unstopped();
     const why = this.setOff(l);
     if (why !== "") this.tripEnd(l, false, why, false);
   }
@@ -1234,6 +1267,7 @@ export class Led implements CourseOwner {
     this.legOf(l, x, z, reach, mode);
     l.wayN = n;
     l.wayNext = 1;
+    l.wayEnd = false;
     l.wayDoor = door;
     l.wayShort = short && door < 0;
     l.wayBlind = blind;
