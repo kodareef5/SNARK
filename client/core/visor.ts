@@ -5,6 +5,7 @@
 // Night vision amplifies the light by more the darker the hour, so by day it does not white out, as ARK's Tek helmet's
 // does not; its grain is heavier in the dark, and a picture made larger past the glass is grainier the further it goes.
 
+import { T_VISOR } from "./touch.ts";
 import type { KeyRow } from "./key-row.ts";
 import type { OpticFacet } from "../../shared/content/defs.ts";
 import { opticMost } from "./optics.ts";
@@ -133,6 +134,7 @@ export class Visor {
 export const VISOR_KEYS: readonly KeyRow[] = [{
   name: "visor",
   keys: ["KeyN"],
+  touch: { KeyN: T_VISOR },
   when: (c) => c.ui.wantsPointerLock && (c.visorOptic !== null || c.visor.held),
   press(c, _code, down, repeat) {
     if (down && !repeat) {

@@ -19,7 +19,7 @@ export interface TouchTarget {
 export const KEY_ZONE_MOVE = 5600;
 export const KEY_ZONE_LOOK = 5601;
 export const KEY_TOUCH_BUTTON = 5610;
-export const T_ATTACK = 0, T_JUMP = 1, T_AIM = 2, T_STANCE = 3, T_RELOAD = 4, T_USE = 5, T_MENU = 6, T_BAG = 7, T_CHARACTER = 8, T_MAP = 9;
+export const T_ATTACK = 0, T_JUMP = 1, T_AIM = 2, T_STANCE = 3, T_RELOAD = 4, T_USE = 5, T_VISOR = 6, T_BAG = 7, T_CHARACTER = 8, T_MAP = 9;
 export const T_PULSE = 10;
 /** More opens the second page of the touch controls. */
 export const T_MORE = 11, T_MELEE = 12, T_VIEW = 13, T_ORBIT = 14, T_FOLLOW = 15, T_STAY = 16, T_SIC = 17;
@@ -48,7 +48,7 @@ const LOOK_SLOP_PX = 9;
 
 /** What a tap of a button presses for a moment. */
 const TAPS: Readonly<Record<number, string>> = {
-  [T_MENU]: "Escape", [T_BAG]: "KeyI", [T_CHARACTER]: "KeyP", [T_MAP]: "KeyM", [T_CANCEL]: "Escape", [T_CHAT]: "Enter",
+  [T_VISOR]: "KeyN", [T_BAG]: "KeyI", [T_CHARACTER]: "KeyP", [T_MAP]: "KeyM", [T_CANCEL]: "Escape", [T_CHAT]: "Enter",
   [T_VIEW]: "KeyV", [T_ORBIT]: "KeyK", [T_FOLLOW]: "KeyJ", [T_STAY]: "KeyU", [T_STAY_ONE]: "KeyY", [T_SIC]: "Period", [T_ROTATE]: "KeyE", [T_RAISE]: "ArrowUp", [T_LOWER]: "ArrowDown",
 };
 /** What a button holds down while a finger is on it. The same key means what the body's state makes of it: R reloads on foot and yaws a helicopter. */
