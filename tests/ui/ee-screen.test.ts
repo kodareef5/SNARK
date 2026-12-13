@@ -618,6 +618,81 @@ test("Autopilot reports its task and building stage and pauses in one tap", () =
   expect(p.sent.at(-1)).toEqual({ op: EE_OP_ORDER, request: "auto off" });
 });
 
+test("Start honors saved permissions and offers home plus storage separately", () => {
+  const p = player();
+  const saved = { active: false, stage: "", policy: { ...EE_DEFAULTS, build: false } };
+  p.tell(1, "", "", null, null, undefined, saved);
+  p.open();
+  expect(p.rows().slice(0, 2)).toEqual(["Start autopilot · Building off", "Home + storage · Enable + start"]);
+  p.choose(4);
+  expect(p.rows(KEY_EE_PLACE)[0]).toBe("Build a home · Off");
+  p.key("Escape");
+  p.choose(1);
+  expect(p.sent).toEqual([{ op: EE_OP_ORDER, request: "auto" }]);
+  p.answer(P.RESULT_DENIED);
+  expect(p.node(KEY_EE_ROW + 9)?.text).toBe("0   Home + storage");
+  p.choose(0, 0);
+  expect(p.sent.slice(1)).toEqual([{ op: EE_OP_ORDER, request: "auto home" }]);
+  p.answer(P.RESULT_OK);
+  expect(p.ee().isOpen()).toBe(false);
+});
+
+test("A running pilot can build and stock in one tap on a short screen", () => {
+  const p = player({ width: 844, height: 390 }, true);
+  const work = { queue: ["Gather wood"], carrier: "", note: "" };
+  const pilot = { active: true, stage: "", policy: { ...EE_DEFAULTS, build: false }, failures: ["No storage"] };
+  p.tell(3, "No storage", "", null, null, work, pilot);
+  p.ee().show();
+  p.draw();
+  expect(p.rows().slice(0, 2)).toEqual(["Pause autopilot · Take control", "Home + storage · Turn on"]);
+  const action = p.node(KEY_EE_ROW + 9)!;
+  expect(action.y + action.h).toBeLessThan(p.ui.frame.height);
+  expect(action.h * p.ui.frame.unit).toBeGreaterThanOrEqual(44);
+  p.click(KEY_EE_ROW + EE_ROW_MANUAL);
+  expect(p.node(KEY_EE_BACK + 3)?.interactive).toBe(true);
+  p.click(KEY_EE_BACK + 3);
+  p.click(KEY_EE_BACK);
+  p.click(KEY_EE_ROW + 9);
+  expect(p.sent).toEqual([{ op: EE_OP_ORDER, request: "auto home" }]);
+  p.answer(P.RESULT_DENIED);
+  expect(p.node(KEY_EE_ROW + 3)?.label).toBe("Building… · Off");
+  p.tell(3, "Building", "", null, null, work, { ...pilot, policy: EE_DEFAULTS });
+  expect(p.rows().some(r => r.startsWith("Home + storage"))).toBe(false);
+});
+
+test("Stock off never promises a delivery and Stop stays available on manual trips", () => {
+  const p = player({ width: 360, height: 740 }, true);
+  const pilot = { active: false, stage: "", policy: { ...EE_DEFAULTS, stock: false } };
+  p.tell(1, "", "", null, null, undefined, pilot);
+  p.ee().show();
+  p.draw();
+  expect(p.rows()[0]).toBe("Start autopilot · Stock off");
+  expect(p.node(KEY_EE_ROW + 2)?.label).toContain("Stock off");
+  expect(p.node(KEY_EE_ROW + 9)?.text).toBe("Home + storage");
+  expect(p.node(KEY_EE_ROW + 29)?.text).toBe("Enable + start");
+  p.tell(3, "To camp", "", null, null, undefined, pilot);
+  expect(p.rows().some(r => r.startsWith("Home + storage"))).toBe(false);
+  p.click(KEY_EE_ROW);
+  expect(p.sent).toEqual([{ op: EE_OP_STOP }]);
+});
+
+test("A full menu keeps keyboard access to the queue and recent failures", () => {
+  const p = player();
+  const work = { queue: ["Gather wood"], carrier: "", note: "" };
+  const policy = { ...EE_DEFAULTS, build: false, stock: false };
+  p.tell(1, "", "", null, null, work, { active: false, stage: "", policy, failures: ["No storage"] });
+  p.open();
+  expect(p.rows()[0]).toBe("Start autopilot · Build + stock off");
+  p.choose(9);
+  expect(p.node(KEY_EE_TITLE)?.text).toBe("Queue");
+  p.key("Escape");
+  expect(p.node(KEY_EE_ROW + 10)?.text).toBe("Recent failures…");
+  p.key("ArrowDown");
+  p.key("Enter");
+  expect(p.node(KEY_EE_TITLE)?.text).toBe("Recent failures");
+  expect(p.sent).toHaveLength(0);
+});
+
 test("Travel shows current permissions and only the server can change them", () => {
   const p = player();
   p.open();
