@@ -5,6 +5,7 @@ import { F_ALIVE, F_HELD, F_PLAYER } from "../../shared/sim/entities.ts";
 import { BLUEPRINT_KG, FLAG_BLUEPRINT, type Inventory } from "../../shared/sim/items.ts";
 import { V_FOOD, V_HEALTH, V_WATER } from "../../shared/sim/vitals.ts";
 import type { Client } from "../game.ts";
+import { LONG_TRIP } from "../led-route.ts";
 import type { Progression } from "../progression.ts";
 import type { EntityRecord } from "../records.ts";
 import type { Drop, Supply } from "../supply.ts";
@@ -18,7 +19,6 @@ export interface DropContext extends AfterDeath {
   supply: Supply;
   progression: Progression;
   visible(c: Client, e: number): boolean;
-  canFly?(c: Client): boolean;
 }
 
 export interface HuntTrip extends Spot {
@@ -38,6 +38,7 @@ const MAX_DROPS = 3;
 const CONTEST = 24;
 const SIGHT = 72;
 const RESERVE = 0.85;
+const FINAL_WALK = 7;
 const RARE = new Set(["core:element", "core:element_shard"]);
 
 export class DropHunt {
@@ -83,12 +84,13 @@ export class DropHunt {
     const { records, world, progression, supply } = this.ctx, { ents, tick } = world;
     const me = records.byPid.get(c.pid);
     if (c.ent < 0 || !me || !this.ready(me)) return;
-    const level = progression.level(me), speed = this.ctx.canFly?.(c) ? 12 : 4;
+    const level = progression.level(me), delay = this.ctx.led.flightDelay(c);
+    const seconds = (d: number) => d > LONG_TRIP + FINAL_WALK ? Math.min(d / 4, delay + d / 12) : d / 4;
     let choice: Drop | undefined, best = Infinity;
     for (const d of supply.drops) {
       if (d.left || d.opened || d.level > level || t.tried?.includes(d.id)) continue;
-      const out = Math.hypot(ents.x[c.ent]! - d.x, ents.z[c.ent]! - d.z) / speed;
-      const back = Math.hypot(t.x - d.x, t.z - d.z) / speed;
+      const out = seconds(Math.hypot(ents.x[c.ent]! - d.x, ents.z[c.ent]! - d.z));
+      const back = seconds(Math.hypot(t.x - d.x, t.z - d.z));
       const arrival = Math.max(out, (d.land - tick) / TICK_RATE);
       if (arrival - out > 20 || arrival + 10 >= (d.end - tick) / TICK_RATE || arrival + back + 20 >= (t.until - tick) / TICK_RATE) continue;
       const score = (arrival + back / 3 + 8) / (1 + 0.2 * d.count + (d.ringed ? 0.75 : 0));
@@ -180,7 +182,10 @@ export class DropHunt {
     const d = supply.get(t.target)!;
     const distance = Math.hypot(ents.x[c.ent]! - d.x, ents.z[c.ent]! - d.z);
     if (distance > 2.5 || Math.abs(ents.y[c.ent]! - d.y) > 2.5) {
-      return { kind: "go", x: d.x, y: d.y, z: d.z, reach: 1.7, words: `To ${d.tierName} drop · ${Math.round(distance)} m` };
+      // Landing on the capsule can block every dismount. Walk the last few metres.
+      const gap = distance > LONG_TRIP && Number.isFinite(led.flightDelay(c)) ? FINAL_WALK / distance : 0;
+      const x = d.x + (ents.x[c.ent]! - d.x) * gap, z = d.z + (ents.z[c.ent]! - d.z) * gap;
+      return { kind: "go", x, y: d.y, z, reach: 1.7, words: `To ${d.tierName} drop · ${Math.round(distance)} m` };
     }
     if (!d.landed) return { kind: "wait", words: "Waiting for the capsule to land", wake: Math.min(tick + TICK_RATE, d.land) };
     const box = records.byPid.get(d.pid);
