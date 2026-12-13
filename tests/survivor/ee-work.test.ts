@@ -693,6 +693,7 @@ test("an unreachable tool is retried after the missing supplies arrive", () => {
   h.say(ada, "ee auto");
   expect(until(h, () => !!st.failures?.some(f => f.key === "pick"), 10)).toBe(true);
   expect(h.say(ada, "ee failures")[0]).toContain("pick");
+  expect(h.say(ada, "ee why")[0]).toMatch(/Lately: .*pick/);
   expect(told(ada).pilot?.failures?.join(" ")).toContain("pick");
   for (const [name, n] of Object.entries({ stone: 1, wood: 1, thatch: 10 })) h.host.items.mint(me, id(name), n);
   h.run(5000);
