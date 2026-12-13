@@ -15,7 +15,7 @@ import { LED_TOOK, type Led } from "../led.ts";
 import { part, type EntityRecord, type Records } from "../records.ts";
 import { moved, saved } from "../saved.ts";
 import type { ServerWorld } from "../world.ts";
-import { validOrder } from "./saved-work.ts";
+import { playerOrders, resumable, savedInterruption, validOrder } from "./saved-work.ts";
 import { pending } from "./loads.ts";
 import { validSite, type HomeSite } from "./homestead.ts";
 import type { ProductionTask } from "./production.ts";
@@ -121,7 +121,7 @@ function remap(a: Assignment, table: Uint16Array): Assignment {
 }
 
 function inProgress(st: EeState, a: Assignment): Assignment {
-  return st.job && !st.job.options.returnAt && (!st.job.options.bag || st.job.options.sweep) ? { ...a, cargo: [...pending(st.job)] } : a;
+  return a === st.queue[0] && st.job && !st.job.options.returnAt && (!st.job.options.bag || st.job.options.sweep) ? { ...a, cargo: [...pending(st.job)] } : a;
 }
 
 saved({
@@ -140,8 +140,8 @@ saved({
       w.uint53(p.team);
       w.bool(p.safe);
     }
-    const a = st.active ? st.queue[0] : st.paused;
-    const task = a && a.auto !== "recover" && (st.active ? inProgress(st, a) : a);
+    const a = resumable(st);
+    const task = a && st.active ? inProgress(st, a) : a;
     w.bool(!!task);
     if (task) w.string(JSON.stringify(remap(task, to.toSaved)));
     const aside = !!st.aside?.length;
@@ -168,8 +168,10 @@ saved({
     if (r.bool()) {
       try {
         const a: unknown = JSON.parse(r.string(32768));
-        if (validOrder(a) && a.auto) st.paused = remap(a, from.toRuntime);
-        else from.refused = true;
+        if (!savedInterruption(a)) {
+          if (validOrder(a) && a.auto) st.paused = remap(a, from.toRuntime);
+          else from.refused = true;
+        }
       } catch {
         from.refused = true;
       }
@@ -205,7 +207,7 @@ saved({
   },
   write(rec, w, to) {
     const st = rec.part(EE)!;
-    const queue = st.manual ?? st.queue;
+    const queue = playerOrders(st);
     const work = queue.length > 0 || st.carrier !== 0;
     const policy = st.engram === "auto" ? SAVED_AUTO : st.engram === "never" ? SAVED_NEVER : st.engram === "ask" ? SAVED_ASK : 0;
     const home = st.home !== 0 || st.anchored;
@@ -257,8 +259,9 @@ saved({
       const raw = r.string(32768);
       if (r.overflow) return;
       try {
-        const queue: Assignment[] = JSON.parse(raw);
-        if (!Array.isArray(queue) || queue.length > EE_QUEUE_MAX || !queue.every(validOrder)) {
+        const list: unknown = JSON.parse(raw);
+        const queue = Array.isArray(list) && list.filter(a => !savedInterruption(a));
+        if (!queue || queue.length > EE_QUEUE_MAX || !queue.every(validOrder)) {
           from.refused = true;
           return;
         }

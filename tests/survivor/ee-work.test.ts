@@ -7,7 +7,9 @@ import { TICK_RATE } from "../../shared/coords.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { flatMap } from "../fixtures/map.ts";
 import { validOrder } from "../../server/ee/saved-work.ts";
-import { EE_DEFAULTS, EE_OP_ORDER } from "../../shared/net/ee.ts";
+import { RecordCodec, idMap } from "../../server/persist/codec.ts";
+import { savedAs, savedId } from "../../server/saved.ts";
+import { EE_DEFAULTS, EE_OP_ORDER, EE_QUEUE_MAX, writePolicy } from "../../shared/net/ee.ts";
 import { CMD_EE, RESULT_DENIED, RESULT_INVALID, RESULT_OK } from "../../shared/net/protocol.ts";
 import { boxOf, grovePlace, homeBox, told, woods } from "../fixtures/wood-run.ts";
 import { camp, count, creature, id, pilot, pond, pos, put, restart, rules, send, survivor, until } from "../kit/kit.ts";
@@ -103,6 +105,82 @@ test("a saved queue waits for resume and keeps the approved destination", () => 
     expect(st.queue).toHaveLength(0);
   } finally {
     again.host.shutdown();
+  }
+});
+
+const pantry = { auto: "pantry", mode: "take", x: 100, z: 101, target: 42, item: "core:berry", amount: 2, label: "Food" } as const;
+const flee = { auto: "flee", mode: "trip", x: 98, z: 110, label: "Escape" } as const;
+const away = { auto: "away", mode: "pack", x: 99, z: 115, label: "Gather", material: "wood", item: "core:wood" } as const;
+const orders = () => Array.from({ length: EE_QUEUE_MAX }, (_, i) => ({ mode: "trip" as const, x: 80 + i, z: 95, label: "Stop " + i }));
+
+test("A full queue keeps its slots and order through two urgent acts and a restart", () => {
+  const { h, me, ada } = camp({ save: true });
+  const st = me.own(EE), work = h.host.ee.work!;
+  st.out = true;
+  st.queue = [flee, pantry, ...orders()];
+  expect(work.news(st)?.queue).toEqual(orders().map(a => a.label));
+  expect(work.cancel(h.client(ada)!, 1)).toBe("");
+  expect(st.queue.slice(0, 4).map(a => a.label)).toEqual(["Escape", "Food", "Stop 0", "Stop 2"]);
+  st.queue.splice(3, 0, orders()[1]!);
+  const again = restart(h);
+  try {
+    const back = survivor(again, "ada", { cheats: false });
+    const saved = again.host.ee.state(again.client(back)!)!;
+    expect(saved.queue.map(a => a.label)).toEqual(orders().map(a => a.label));
+  } finally {
+    again.host.shutdown();
+  }
+});
+
+test("An update during a food run keeps the interrupted load", () => {
+  const { h, me, ada } = camp({ save: true });
+  h.say(ada, "ee auto");
+  const st = me.own(EE);
+  st.queue = [flee, pantry, { mode: "stock", auto: "stock-wood", label: "Wood", x: 91, z: 95, amount: 40, item: "core:wood", cargo: [[id("wood"), 6]] }];
+  const again = restart(h);
+  try {
+    const saved = again.host.records.byPid.get(me.pid)!.part(EE)!;
+    expect(saved.resumeAfterUpdate).toBe(true);
+    expect(saved.paused).toMatchObject({ auto: "stock-wood", cargo: [[id("wood"), 6]] });
+  } finally {
+    again.host.shutdown();
+  }
+});
+
+test("Old saves shed urgent acts but still reject broken or excess player orders", () => {
+  const { h, me } = camp();
+  const codec = new RecordCodec(Uint16Array.from(h.reg.ids, (_, i) => i), idMap(h.reg, h.reg.ids.map((n, i) => [n, i]), h.reg.ids.length), false);
+  const auto = savedAs(savedId("ee_autopilot"))!, manual = savedAs(savedId("sir_ee"))!;
+  const writeAuto = auto.write, writeManual = manual.write;
+  const load = (task: unknown, queue: unknown[]) => {
+    auto.write = (_, w) => {
+      writePolicy(w, EE_DEFAULTS, true);
+      w.varint(0);
+      w.bool(true);
+      w.string(JSON.stringify(task));
+    };
+    manual.write = (_, w) => {
+      w.u8(8);
+      w.uint53(0);
+      w.string(JSON.stringify(queue));
+    };
+    return codec.decode({ pid: me.pid, kind: me.kind, x: 0, y: 0, z: 0, yaw: 0, data: codec.encode(me) });
+  };
+  try {
+    const st = me.own(EE);
+    st.out = true;
+    st.policy = { ...EE_DEFAULTS };
+    const saved = load(away, [flee, pantry, ...orders()])!.part(EE)!;
+    expect(saved.queue).toHaveLength(EE_QUEUE_MAX);
+    expect(saved.paused).toBeUndefined();
+    expect(load(pantry, [])!.part(EE)!.paused).toBeUndefined();
+    expect(load(away, [...orders(), ...orders()])).toBeNull();
+    expect(load({ ...pantry, target: 0 }, [])).toBeNull();
+    expect(load(away, [{ ...away, auto: undefined }])).toBeNull();
+  } finally {
+    auto.write = writeAuto;
+    manual.write = writeManual;
+    h.host.shutdown();
   }
 });
 
