@@ -52,6 +52,8 @@ const STAND_METRES = 0.3;
  */
 export const STALL_LEAP = 4, STALL_JUMP = TICK_RATE, STALL_ASIDE = 2 * TICK_RATE, STALL_PLAN = 3 * TICK_RATE, STALL_END = 6 * TICK_RATE;
 const STALL_ROUND = 2, STALL_LAPSE = 2 * TICK_RATE;
+/** Walks one body begins in a tick: a trip, its door, a way found again. More is a leg that ends where it begins. */
+const WALKS_A_TICK = 6;
 /** The rungs from the last, and the one for a body stopped on a leg of a door's passage. */
 const RUNGS = [STALL_END, STALL_PLAN, STALL_ASIDE, STALL_JUMP, STALL_LEAP], RUNG_DOOR = -1;
 /** A walker that goes under this share of its walking pace in a tick stands. */
@@ -174,6 +176,9 @@ export class Lead {
   stoodZ = 0;
   /** The rung of the ladder its last step came to, taken before the next step: a STALL_ rung, RUNG_DOOR, or 0. */
   rung = 0;
+  /** Walks begun in the tick `walkTick`. */
+  walks = 0;
+  walkTick = -1;
   jumpedAt = -TICK_RATE;
   /** A jump over what stands ahead: the tick it is pressed and the way it faces. */
   hopAt = -TICK_RATE;
@@ -434,6 +439,7 @@ export class Led implements CourseOwner {
     if (!l) return "it is not led";
     this.halt(c);
     l.fault = null;
+    l.walks = 0;
     this.faults.delete(c);
     l.closed.clear();
     l.avoid.length = 0;
@@ -808,8 +814,9 @@ export class Led implements CourseOwner {
       if (still >= DOOR_LOOK_TICKS) this.doors!.stuck(l);
       return;
     }
-    // Down from what the search did not know, its way is found.
-    if (l.wayBlind && !l.sideStep && (ents.flags[e]! & F_GROUNDED) !== 0) return this.resume(l);
+    // Down from what the search did not know, its way is found. Still on it, a plan would be the same straight line,
+    // and a course given from this look is looked at again in the same tick (Courses.step): that never ended.
+    if (l.wayBlind && !l.sideStep && (ents.flags[e]! & F_GROUNDED) !== 0 && this.ways.knows(l.c, e, l.tx, l.walkMode === WALK_END ? l.gy : NaN, l.tz)) return this.resume(l);
     if (l.route?.hop && !l.suit && stands && ents.mode[e] === MODE_SWIM && still >= DOOR_LOOK_TICKS) {
       if (l.route.retry(world, l)) return this.follow(l);
     }
@@ -1146,6 +1153,10 @@ export class Led implements CourseOwner {
   private walkTo(l: Lead, x: number, z: number, reach: number, mode = WALK_ON, via?: readonly number[], known = false): string {
     const world = this.ctx.world, ents = world.ents, e = l.e, ways = this.ways;
     let tx = x, tz = z, radius = reach, n = 0, door = -1, short = false, blind = false;
+    // A leg whose end sets it walking again in the same tick could go on for ever. An order from outside counts afresh.
+    if (l.walkTick !== world.tick) l.walks = 0;
+    l.walkTick = world.tick;
+    if (++l.walks > WALKS_A_TICK) return NO_WAY;
     if (mode !== WALK_STRAIGHT) {
       const found = ways.plan(l.c, e, x, mode === WALK_END ? l.gy : NaN, z, reach, l.closed, l.avoid);
       if (found !== WAY_FOUND && (mode === WALK_END || known)) {

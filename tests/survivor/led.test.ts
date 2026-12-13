@@ -16,10 +16,10 @@ import { KEYS } from "../../shared/sound/cues.ts";
 import { F_GROUNDED } from "../../shared/sim/entities.ts";
 import { harvestRange, nodesOf } from "../fixtures/gather.ts";
 import { ground, shutIn, suitedCamp, wall, walledIn } from "../fixtures/led-suit.ts";
-import { across, passage, upAndDown, walk } from "../fixtures/led-ways.ts";
+import { across, floor, passage, upAndDown, walk } from "../fixtures/led-ways.ts";
 import { ballast, boxOf, homeBox } from "../fixtures/wood-run.ts";
 import type { Harness } from "../fixtures/net.ts";
-import { MIDDLE, camp, count, pilot, pos, put, record, room, screen, survivor, tame, until, vehicle, yard } from "../kit/kit.ts";
+import { MIDDLE, camp, count, id, pilot, pos, put, record, room, screen, survivor, tame, until, vehicle, yard } from "../kit/kit.ts";
 
 const led = (h: Harness, s: ClientSession): boolean => h.host.led.has(h.client(s)!);
 /** The last thing Sir. EE said to `s` (server/ee/ee.ts), and every way he may say `occasion` of `word`. */
@@ -259,6 +259,55 @@ test("A body in a passage too narrow for the search is walked out of it, and is 
     const shut = walk(h, ada, to, { fly: false, reach: 1 });
     expect([shut.refused, shut.fault]).toEqual(["he found no way there", { code: "unreachable", x: to.x, z: to.z }]);
     expect(h.host.led.reachable(c, to.x, NaN, to.z, 1)).toBe(false);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("From a floor too high for the search he walks straight off; held up there, the trip ends stalled", () => {
+  const { h, ada, me, at } = camp({ host: { wild: false } });
+  try {
+    // A floor 3 m up is over the 2.5 m the search walks: his way from it is the straight line.
+    const mid = { x: at.x, z: at.z + 10 }, e = h.ent(ada), ents = h.world.ents, ground = h.world.hf.heightAt(mid.x, mid.z);
+    const to = { x: mid.x, z: mid.z - 14 };
+    floor(h, me.team, mid.x, mid.z, 4, 3);
+    ents.setPosition(e, mid.x, ground + 3, mid.z + 5);
+    h.run(300);
+    expect(Math.abs(ents.y[e]! - ground - 3)).toBeLessThan(0.05);
+    const went = walk(h, ada, to, { fly: false, reach: 1 });
+    expect([went.refused, went.arrived, went.fault]).toEqual(["", true, null]);
+    expect(Math.abs(ents.y[e]! - ground)).toBeLessThan(0.05);
+    // 18 m at 4.5 m a second, and the drop.
+    expect(went.seconds).toBeLessThan(7);
+    // Stopped up there by a wall across that line, the trip ends where he stands. It once never ended its tick.
+    ents.setPosition(e, mid.x, ground + 3, mid.z + 5);
+    for (const o of [-4.5, -1.5, 1.5, 4.5]) h.world.structs.add(id("wall"), mid.x + o, ground + 4.5, mid.z + 2, 0, 0, 1000);
+    h.run(300);
+    const held = walk(h, ada, to, { fly: false, reach: 1, limit: 20 });
+    expect([held.refused, held.arrived, held.fault?.code, held.why.startsWith("he was stopped at ")]).toEqual(["", false, "stalled", true]);
+    expect([Math.abs(ents.y[e]! - ground - 3) < 0.05, held.seconds < 9, ents.mflags[e]! & MF_LED]).toEqual([true, true, 0]);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("A trip refused is refused again without a second search, until something is built near", () => {
+  const { h, ada, at } = camp({ cheats: false });
+  try {
+    const c = h.client(ada)!, lead = h.host.led, ways = (lead as unknown as { ways: { cells: number } }).ways;
+    const asked = (): [string, number] => {
+      const before = ways.cells;
+      expect(lead.take(c)).toBe("");
+      return [lead.go(c, at.x, NaN, at.z + 20, { fly: false }), ways.cells - before];
+    };
+    shutIn(h, at.x, at.z);
+    const first = asked(), again = asked();
+    expect([first[0], first[1] > 0, again]).toEqual(["he found no way there", true, ["he found no way there", 0]]);
+    expect(lead.fault(c)).toEqual({ code: "unreachable", x: at.x, z: at.z + 20 });
+    // A wall put up 10 m off changes nothing for him, and the way is searched for again.
+    h.world.structs.add(h.reg.index.get("core:wall")!, at.x + 10, h.world.hf.heightAt(at.x + 10, at.z) + 1.5, at.z, 0, 0, 1000);
+    const after = asked();
+    expect([after[0], after[1] > 0]).toEqual(["he found no way there", true]);
   } finally {
     h.host.shutdown();
   }

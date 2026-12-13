@@ -117,6 +117,8 @@ export class PathFinder {
   body: Walker;
   /** Cells one search may expand. */
   budget = PATH_BUDGET;
+  /** Led only. The search begins in the free cell nearest its start, in sight of it or not: for one run back from a place. */
+  unseen = false;
   /**
    * Per structure kind, 1 for a wall with a doorway in its middle (Registry.doorway), or null. A cell beside a doorway whose
    * middle is blocked may stand on the line through the doorway's middle instead, so a body only a little narrower than the
@@ -242,7 +244,7 @@ export class PathFinder {
       this.high ??= new Float32Array(SIDE * SIDE);
       (this.ledge ??= new Uint8Array(SIDE * SIDE)).fill(0);
     }
-    const start = this.nearest(fromX, fromZ, true);
+    const start = this.nearest(fromX, fromZ, !this.unseen);
     this.start = start;
     if (start < 0) return false;
     let gi = Math.floor(toX) - this.ox;
