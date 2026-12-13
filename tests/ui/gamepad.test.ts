@@ -51,6 +51,26 @@ test("opening a menu stops attacks; a held trigger cannot resume until released 
   expect(r.controls.buttons & BTN_PRIMARY).toBe(BTN_PRIMARY);
 });
 
+test("A stick held to select a menu item cannot start walking as the menu closes", () => {
+  const r = rig();
+  Object.assign(r.target, { inMenu: true });
+  r.pad.axes = [.3, -.8, 0, 0];
+  r.pad.buttons[0]!.pressed = true;
+  r.step();
+  expect(r.actions).toEqual(["nav:-1:0", "nav:0:1"]);
+  Object.assign(r.target, { inMenu: false });
+  r.step();
+  expect([r.controls.moveX, r.controls.moveZ, r.controls.buttons]).toEqual([0, 0, 0]);
+  r.pad.buttons[0]!.pressed = false;
+  r.step();
+  expect(r.controls.moveZ).toBe(0);
+  r.pad.axes = [0, 0, 0, 0];
+  r.step();
+  r.pad.axes[1] = -.8;
+  r.step();
+  expect(r.controls.moveZ).toBeCloseTo(padAxis(.8));
+});
+
 test("holding HUD inspection survives the transition to cursor navigation and releases on disconnect",()=>{
   const r=rig(); r.pad.buttons[8]!.pressed=true; r.step(); r.step(350); r.step();
   expect(r.target.inspecting).toBe(true); expect(r.actions).toEqual(["KeyH:true"]);

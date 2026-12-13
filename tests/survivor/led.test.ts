@@ -159,6 +159,29 @@ test("A new movement on the first led tick takes over immediately", () => {
   expect(lead.has(c)).toBe(false);
 });
 
+test("Stick drift neither cancels a lead nor blocks the next deliberate input", () => {
+  const { h, ada } = camp({ cheats: false });
+  const c = h.client(ada)!, lead = h.host.led;
+  const step = (x: number, z: number, buttons = 0): void => {
+    c.inputs.set(h.world.tick + 1, x, z, 0, 0, buttons);
+    h.server.tick();
+  };
+  try {
+    step(0, 0);
+    expect(lead.take(c)).toBe("");
+    step(2, -4);
+    expect(lead.has(c)).toBe(true);
+    step(32, 0);
+    expect(lead.has(c)).toBe(false);
+    step(1, 0);
+    expect(lead.take(c)).toBe("");
+    step(1, 0, BTN_JUMP);
+    expect(lead.has(c)).toBe(false);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
 test("a led body told to face a tree and press attack swings, and the blow lands", () => {
   const { h, ada } = camp({ place: { map: harvestRange(), at: () => MIDDLE } });
   const tree = nodesOf(h, "core:tree", MIDDLE.x, MIDDLE.z)[0]!;

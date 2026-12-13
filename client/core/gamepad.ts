@@ -79,6 +79,7 @@ export class GamepadInput {
   private vehicleKeys: Readonly<Record<number, string>> | undefined;
   private building=false;
   private selecting=false;
+  private menuStick = false;
   private reload=false;
 
   update(pads: readonly (PadSample|null)[], now: number, target: PadTarget): void {
@@ -113,7 +114,9 @@ export class GamepadInput {
     const pedal = (i: number) => Math.max(0, Math.min(1, pad.buttons[i]?.value ?? 0));
     const drive = target.drivingCar ? pedal(7) - pedal(6) : z;
     if(x||drive||yaw||pitch)target.used();
-    target.move(target.inMenu?0:x,target.inMenu?0:drive);
+    // A stick held through a menu choice must centre before it can walk the body.
+    if (!x && !z) this.menuStick = false;
+    target.move(target.inMenu || this.menuStick ? 0 : x, target.inMenu || (this.menuStick && !target.drivingCar) ? 0 : drive);
     if(!target.inMenu)target.look(yaw*dt*.65,pitch*dt*.65);
     const direction=target.inMenu ? (down(12)||z>.5?-1:down(13)||z<-.5?1:down(14)||x<-.5?-2:down(15)||x>.5?2:0) : 0;
     if(direction && (direction!==this.repeatDirection || now>=this.repeatAt)) {
@@ -140,8 +143,11 @@ export class GamepadInput {
       target.used();
       if(i===9){this.pulse("Escape",target);continue;}
       if(target.inMenu) {
-        if(i===0){this.selecting=true;target.navigate(0,1);}
-        else if(i===1)this.pulse("Escape",target);
+        if (i === 0) {
+          this.selecting = true;
+          this.menuStick = !!(x || z);
+          target.navigate(0, 1);
+        } else if (i === 1) this.pulse("Escape", target);
         continue;
       }
       if (target.drivingCar && (i === 6 || i === 7)) continue;
