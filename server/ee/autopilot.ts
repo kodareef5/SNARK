@@ -2,12 +2,12 @@
 import { PAR, nextStage, chooseGoal, goalMoment, priority, Progress, resolveGoal } from "../../shared/autopilot/index.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { EE_DEFAULTS, type EePolicy } from "../../shared/net/ee.ts";
-import { FLAG_BLUEPRINT } from "../../shared/sim/items.ts";
 import type { Client } from "../game.ts";
 import type { EntityRecord } from "../records.ts";
 import type { Advice } from "./advice.ts";
 import type { EeState } from "./ee.ts";
 import type { Jobs, JobsContext } from "./jobs.ts";
+import { spareSlot } from "./production.ts";
 import type { Assignment } from "./work.ts";
 
 type Context = Pick<JobsContext, "world" | "records" | "items" | "ee"> & { jobs: Jobs; advice?: Advice };
@@ -153,12 +153,7 @@ export class Autopilot {
       if (jobs.best(me, jobs.kind(kind)!) >= 0) continue;
       missing.push(name);
       const item = reg.index.get("core:" + name)!;
-      const spare = p.stores && p.tools && boxes.find(b => {
-        const inv = b.inv;
-        if (!inv) return false;
-        const slot = inv.item.findIndex((id, i) => id === item && !(inv.flags[i]! & FLAG_BLUEPRINT));
-        return slot >= 0 && inv.dur[slot]! > 0;
-      });
+      const spare = p.stores && p.tools && boxes.find(b => b.inv && spareSlot(b.inv, item) >= 0);
       if (spare) {
         add(name, name === "pick" ? 94 : 93, "Take a spare gathering tool from home", {
           ...pos, mode: "make", target: spare.pid, amount: 1, item: reg.ids[item]!, label: "Collecting a " + name,

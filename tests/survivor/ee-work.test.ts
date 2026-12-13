@@ -546,6 +546,49 @@ test("a survivor leaves an inaccessible cache and takes a spare tool at home", (
   h.host.shutdown();
 });
 
+test("autopilot takes a working spare even when a broken pick comes first", () => {
+  const { h, ada, box, me } = woods({ off: 2 });
+  const { items } = h.host, tools = items.inv(box), bag = items.inv(me);
+  items.mint(box, id("pick"), 2);
+  const broken = tools.item.indexOf(id("pick"));
+  items.setDur(box, broken, 0);
+  h.say(ada, "ee auto gather off");
+  h.say(ada, "ee auto");
+  expect(until(h, () => count(h, ada, "pick") === 1, 4)).toBe(true);
+  expect(bag.dur[bag.item.indexOf(id("pick"))]).toBeGreaterThan(0);
+  expect(tools.item[broken]).toBe(id("pick"));
+  expect(items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+test("disabling mending leaves a broken pick and allows a new one", () => {
+  const { h, ada, me } = camp({ items: { pick: 1, stone: 1, wood: 1, thatch: 10 } });
+  const { items } = h.host, bag = items.inv(me), broken = bag.item.indexOf(id("pick"));
+  items.setDur(me, broken, 0);
+  me.engrams.push(id("engram-pick"));
+  h.say(ada, "ee auto gather off");
+  h.say(ada, "ee auto mend off");
+  h.say(ada, "ee auto");
+  expect(until(h, () => count(h, ada, "pick") === 2, 6)).toBe(true);
+  expect(bag.dur[broken]).toBe(0);
+  expect(items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+test("autopilot keeps spare stone in a full pack when stocking is off", () => {
+  const { h, ada, me, box, st } = woods({ off: 2, items: { stone: 194 } });
+  me.engrams.push(id("engram-pick"));
+  h.host.items.mint(box, id("wood"), 1);
+  h.host.items.mint(box, id("thatch"), 10);
+  h.say(ada, "ee auto stock off");
+  h.say(ada, "ee auto gather off");
+  h.say(ada, "ee auto");
+  expect(until(h, () => !!st.failures?.some(f => f.key === "pick"), 3)).toBe(true);
+  expect(boxOf(h, box).stone ?? 0).toBe(0);
+  expect(h.host.items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
 test("starting autopilot can unload a rooted survivor beside storage", () => {
   const { h, ada, me, box, st } = woods({ off: 1.8 });
   h.host.items.mint(me, id("stone"), 215);
