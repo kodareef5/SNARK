@@ -92,19 +92,21 @@ export class Mind {
 
   /**
    * Work clear of a threat that sits on his work: wood, thatch or stone near a place the threat does not reach,
-   * on the side away from it first. Nothing with a heavy pack: he has no room to gather.
+   * on the side away from it first. With a heavy pack he has no room to gather, and only goes there.
    */
   away(c: Client, st: EeState): Assignment | undefined {
     const { world, jobs, records, items, tune } = this.ctx, { ents, hf } = world;
     const me = records.byPid.get(c.pid);
     if (!me || c.ent < 0 || !st.active || !permission(st, "gather")) return;
-    if (items.inv(me).weight(items.table) > (me.carryWeight?.[1] ?? Infinity) * .7) return;
+    const heavy = items.inv(me).weight(items.table) > (me.carryWeight?.[1] ?? Infinity) * .7;
     const x = ents.x[c.ent]!, z = ents.z[c.ent]!, from = this.head(c).threat;
     const back = from ? Math.atan2(x - from.x, z - from.z) : 0;
     for (const far of [tune.AwayMetres, tune.AwayMetres * 2]) for (const turn of [0, 1, -1, 2, -2, 3, -3, 4]) {
       const a = back + turn * Math.PI / 4, px = x + Math.sin(a) * far, pz = z + Math.cos(a) * far;
       if (px < 16 || pz < 16 || px > hf.sizeX - 16 || pz > hf.sizeZ - 16 || this.danger.unsafe(c, x, z, px, pz)) continue;
-      for (const material of ["wood", "thatch", "stone"]) {
+      const y = hf.heightAt(px, pz);
+      if (heavy && hf.waterTop(px, y, pz) < y) return { auto: "away", mode: "trip", x: px, z: pz, reach: 3, fly: true, label: "a place clear of danger" };
+      for (const material of heavy ? [] : ["wood", "thatch", "stone"]) {
         const kind = jobs.supply(material), source = kind && jobs.source(kind, px, pz);
         if (!source || source.distance > 40) continue;
         return { auto: "away", mode: "pack", x: px, z: pz, material, item: "core:" + material, label: "Gathering clear of danger" };
