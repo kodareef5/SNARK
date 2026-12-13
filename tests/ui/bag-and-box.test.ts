@@ -16,7 +16,7 @@ import { PACK_BAR, PACK_GEAR, PACK_KEYS, PACK_SEARCH, PACK_SORT, PACK_STORE, PAC
 import { S_FOOD, S_HEALTH, S_OXYGEN } from "../../client/core/ui/style.ts";
 import { Ui } from "../../client/core/ui/ui.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
-import { CMD_CLOSE, CMD_DROP, CMD_MOVE, CMD_STRUCT, CMD_ORDER, CMD_SADDLE, CMD_SPEND, CMD_USE, MOVE_AUTO, ORDER_UNSADDLE } from "../../shared/net/protocol.ts";
+import { CMD_CLOSE, CMD_DROP, CMD_MOVE, CMD_STRUCT, CMD_ORDER, CMD_SADDLE, CMD_SPEND, CMD_USE, MOVE_AUTO, RESULT_NOT_YOURS, RESULT_OK, ORDER_UNSADDLE } from "../../shared/net/protocol.ts";
 import { emptyAirSupport } from "../../shared/sim/air-support.ts";
 import { FLAG_BLUEPRINT, GEAR_SLOTS, HOTBAR_SLOTS, Inventory } from "../../shared/sim/items.ts";
 import { barebackRegistry } from "../fixtures/bareback.ts";
@@ -100,7 +100,7 @@ function tekBox(name: string) {
 }
 
 test("a generator opens beside the bag and takes one real Element before starting", () => {
-  const { session, sent, own, kind, element, slots, build, button, click } = tekBox("tek_generator");
+  const { ui, session, sent, own, kind, element, slots, build, button, click } = tekBox("tek_generator");
   session.station = { kind, ref: 23, out: 0, jobs: [], lanes: [] };
   const f = build();
   expect([f.panelPage?.id, f.sidePage?.id]).toEqual(["bag", "station-inventory"]);
@@ -120,6 +120,9 @@ test("a generator opens beside the bag and takes one real Element before startin
   build();
   expect(button("Turn on")!.interactive).toBe(true);
   click("Turn on");
+  click("Turn on");
+  expect(sent).toHaveLength(2);
+  ui.screen<InventoryScreen>("inventory").answer(2, RESULT_OK, session.serverTick);
   expect(sent[1]!.op).toBe(CMD_STRUCT);
   const r = new BitReader(sent[1]!.bytes);
   expect([r.u32(), r.u8()]).toEqual([23, STRUCT_LIGHT]);
@@ -134,16 +137,23 @@ test("a generator opens beside the bag and takes one real Element before startin
 });
 
 test("shield storage opens controls for its own piece even at reference zero", () => {
-  const { session, sent, build, button, click } = tekBox("tek_shield_on");
+  const { ui, session, sent, build, button, click } = tekBox("tek_shield_on");
+  ui.inputDevice = 2;
   session.open!.deviceRef = 0;
-  build(4 / 3);
-  expect(button("Shield controls")!.interactive).toBe(true);
+  build(390 / 844);
+  const controls = button("Shield controls")!;
+  expect(controls.interactive).toBe(true);
+  expect(controls.h * ui.frame.unit).toBeGreaterThanOrEqual(44);
+  expect(controls.x + controls.w).toBeLessThanOrEqual(ui.frame.width - ui.frame.right);
   expect(button("My bag")!.interactive).toBe(true);
   click("Shield controls");
   expect(sent.map(s => s.op)).toEqual([CMD_STRUCT]);
   const r = new BitReader(sent[0]!.bytes);
   expect([r.u32(), r.u8(), r.u8(), r.svarint(), r.string(32)]).toEqual([0, STRUCT_DEVICE, 0, 0, ""]);
   expect(r.overflow).toBe(false);
+  ui.screen<InventoryScreen>("inventory").answer(1, RESULT_NOT_YOURS, session.serverTick);
+  build(390 / 844);
+  expect(button("That is not your tribe's")).toBeDefined();
   session.open = { name: "Tek shield", kind: 0, inventory: new Inventory(4), takeOnly: false };
   build();
   expect(button("Shield controls")).toBeUndefined();

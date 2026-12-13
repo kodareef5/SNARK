@@ -100,10 +100,14 @@ export class InventoryPages {
   /** The bag's search and sort, which are the pack's (survivor-pack.ts). */
   bag: { filter: string; sort: number } = { filter: "", sort: SORT_SLOT };
   private visit: object | null = null;
+  controlSeq = 0;
+  controlError = "";
 
   bind(source: object | null): void {
     if (this.visit === source) return;
     this.visit = source;
+    this.controlSeq = 0;
+    this.controlError = "";
     this.side = BOX_OPEN;
     this.details = true;
     this.empty = this.gear = false;
@@ -218,22 +222,20 @@ export class InventoryPages {
     };
     if (generator || shield) {
       const stock = source.inventory.total(reg.index.get("core:element")!);
-      if (generator) {
-        const lit = !!reg.burning[s.station!.kind], remaining = s.station!.out - s.serverTick;
-        const state = lit ? (remaining > 0 ? "On · " + clockWords(remaining / TICK_RATE) + " left" : "On") : stock ? "Off · Ready" : "Off · Needs Element";
-        label(left, cy, inner, state);
-        cy += 26 * u;
-        if (lit) {
-          label(left, cy, inner, "Stopping wastes the current Element.", true);
-          cy += 26 * u;
-        }
-      } else {
-        label(left, cy, inner, "Shield fuel · " + stock + " Element stored");
+      const lit = generator && !!reg.burning[s.station!.kind];
+      const remaining = lit ? s.station!.out - s.serverTick : 0;
+      const state = shield ? "Shield fuel · " + stock + " Element stored"
+        : lit ? (remaining > 0 ? "On · " + clockWords(remaining / TICK_RATE) + " left" : "On")
+        : stock ? "Off · Ready" : "Off · Needs Element";
+      label(left, cy, inner, state);
+      cy += 26 * u;
+      if (lit || this.controlError) {
+        label(left, cy, inner, this.controlError || "Stopping wastes the current Element.", true);
         cy += 26 * u;
       }
-      pair(LOAD_ELEMENT, "Load 1 Element", generator ? GENERATOR_SWITCH : SHIELD_CONTROLS,
-        generator ? (reg.burning[s.station!.kind] ? "Turn off" : "Turn on") : "Shield controls",
-        elementSlot(s, reg) >= 0, shield || !!reg.burning[s.station!.kind] || stock > 0);
+      pair(LOAD_ELEMENT, "Load 1 Element", shield ? SHIELD_CONTROLS : GENERATOR_SWITCH,
+        shield ? "Shield controls" : lit ? "Turn off" : "Turn on",
+        elementSlot(s, reg) >= 0, !this.controlSeq && (shield || lit || stock > 0));
     }
     if (vehicle && this.details && this.side === BOX_OPEN) {
       if (board) label(left, cy, inner, board);

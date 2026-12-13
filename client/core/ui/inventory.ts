@@ -12,6 +12,7 @@ import { hotbarCell, hotbarLeft, hotbarTop } from "../hud/layout.ts";
 // A click picks a stack up or puts it down, a middle click picks up half, and a right click eats, uses or puts on.
 
 import { CARD, EquipmentCard } from "./equipment-card.ts";
+import { STRUCT_REASONS } from "./structure-base.ts";
 import { lightStation, STATION_WORK_BANDS, StationWork } from "./station-work.ts";
 import { KEY_WRECK_HEADER, KEY_WRECK_STACK, WreckCard, wreckSlot } from "./wreck-card.ts";
 import { ContainerVisit } from "./container-visit.ts";
@@ -354,7 +355,7 @@ export class InventoryScreen implements Screen {
     if (kind === 0 && button === 0 && box && !this.card.depth) {
       if (key === SHIELD_CONTROLS && box.deviceRef !== undefined) {
         const ref = box.deviceRef;
-        c.session.command(CMD_STRUCT, w => writeDeviceAct(w, ref, 0, 0, ""));
+        if (!this.scope.controlSeq) this.scope.controlSeq = c.session.command(CMD_STRUCT, w => writeDeviceAct(w, ref, 0, 0, ""));
         return true;
       }
       if (key === LOAD_ELEMENT && c.registry && (box.deviceRef !== undefined || generatorOpen(c.session, c.registry))) {
@@ -364,7 +365,10 @@ export class InventoryScreen implements Screen {
       }
       if (key === GENERATOR_SWITCH && c.registry && c.session.station && generatorOpen(c.session, c.registry)) {
         const { kind, ref } = c.session.station;
-        if (c.registry.burning[kind] || box.inventory.total(c.registry.index.get("core:element")!)) lightStation(c.session, ref);
+        // Two toggles before the first reply would waste a whole Element.
+        if (!this.scope.controlSeq && (c.registry.burning[kind] || box.inventory.total(c.registry.index.get("core:element")!))) {
+          this.scope.controlSeq = lightStation(c.session, ref);
+        }
         return true;
       }
       if (key === SOURCE || key === BAG || key === DETAILS || key === GEAR) {
@@ -650,6 +654,10 @@ export class InventoryScreen implements Screen {
 
   /** The server's answer to a command of this session's, for whichever of the screen's asks it was. */
   answer(seq: number, code: number, tick: number): void {
+    if (seq && seq === this.scope.controlSeq) {
+      this.scope.controlSeq = 0;
+      this.scope.controlError = code === RESULT_OK ? "" : STRUCT_REASONS[code] ?? "Controls unavailable";
+    }
     this.serviceResult(seq, code);
     this.taking.result(seq, code, tick);
   }

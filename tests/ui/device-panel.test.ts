@@ -247,6 +247,47 @@ test("a device's tap word is its use word, and a box's is use", () => {
   expect(useWord(reg, reg.index.get("core:wall_wood")!)).toBe("");
 });
 
+test("a survivor can start the generator and adjust a shield through storage", () => {
+  const { h, ada, at } = camp({ screen: true, items: { piece_tek_shield: 1, piece_tek_generator: 1, element: 3 }, host: { modules: [tekshield] } });
+  try {
+    const gen = setDown(h, ada, "core:piece_tek_generator", -3, 0);
+    const ref = setDown(h, ada, "core:piece_tek_shield", 0, 3);
+    const view = screen(h, ada), frame = view.app.ui.frame;
+    const press = (text: string) => {
+      const button = frame.nodes.slice(0, frame.count).find(n => n.interactive && n.text === text);
+      expect(button, text).toBeDefined();
+      view.app.pointer(0, button!.key, 0, 0, 0);
+      view.app.pointer(1, button!.key, 0, 0, 0);
+      h.run(300);
+    };
+    look(h, ada, { x: at.x - 3, y: at.y + 0.75, z: at.z });
+    tap(h, view, "KeyE");
+    h.run(300);
+    expect(ada.station?.ref).toBe(gen);
+    press("Load 1 Element");
+    press("Turn on");
+    expect(ada.station?.kind).toBe(h.reg.index.get("core:tek_generator_lit"));
+    tap(h, view, "Escape");
+    h.run(300);
+    look(h, ada, { x: at.x, y: at.y + 0.75, z: at.z + 3 });
+    tap(h, view, "KeyE");
+    h.run(300);
+    expect(ada.open?.deviceRef).toBe(ref);
+    press("Load 1 Element");
+    expect(ada.inventory!.total(h.reg.index.get("core:element")!)).toBe(1);
+    press("Shield controls");
+    const device = view.app.ui.screen<DevicePanel>("device");
+    expect(ada.open).toBeNull();
+    expect(device.panel?.ref).toBe(ref);
+    const radius = () => device.panel!.rows.find(row => row.type === ROW_NUMBER)!;
+    const before = radius();
+    press("+");
+    expect(radius().value).toBe(before.value + before.step);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
 test("a powered Tek shield opens storage on tap and controls on hold", () => {
   const { h, ada, at } = camp({ screen: true, items: { piece_tek_shield: 1, piece_tek_generator: 1 }, host: { modules: [tekshield] } });
   try {
