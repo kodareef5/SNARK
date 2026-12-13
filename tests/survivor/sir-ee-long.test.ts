@@ -6,13 +6,16 @@ import { COMP_CAST, castTag } from "../../server/cast/mark.ts";
 import { EE } from "../../server/ee/ee.ts";
 import { JOB_WORK } from "../../server/ee/jobs.ts";
 import { LINES, SAY_JOB_YOURS, lineOf, tally } from "../../server/ee/lines.ts";
+import { Lead } from "../../server/led.ts";
+import { DOOR_THROUGH, LedDoors } from "../../server/led-doors.ts";
 import { EE_END_STOPPED } from "../../shared/net/protocol.ts";
 import { BTN_PRIMARY } from "../../shared/sim/character.ts";
 import { ACT_SWING } from "../../shared/sim/weapon.ts";
 import { V_FOOD, V_HEALTH, V_WATER } from "../../shared/sim/vitals.ts";
+import { ground } from "../fixtures/led-suit.ts";
 import { listener } from "../fixtures/module.ts";
 import type { Harness } from "../fixtures/net.ts";
-import { boxOf, homeBox, said, told, woods } from "../fixtures/wood-run.ts";
+import { boxOf, homeBox, kindAt, said, told, woods } from "../fixtures/wood-run.ts";
 import { camp, count, creature, id, look, pilot, pond, pos, press, put, record, survivor, tame, until, yard } from "../kit/kit.ts";
 
 const ways = (occasion: number, word = ""): string[] => LINES[occasion]!.map((_, at) => lineOf(occasion, at, word));
@@ -339,4 +342,96 @@ test("A sealed fuel supply rules out a wildlife trip for dinner", () => {
   h.run(1400);
   expect([h.host.care.busy(h.client(ada)!), boxOf(h, box).wood]).toEqual([false, 2]);
   h.host.shutdown();
+});
+
+function upperDoor(yaw = 0) {
+  const { h, ada, at, me } = camp({ place: ground([]), host: { wild: false } });
+  const { ents, structs } = h.world, c = h.client(ada)!, e = c.ent;
+  const l = new Lead(c, e, ents.gen[e]!);
+  const x = at.x, z = at.z, y = at.y + 3;
+  const add = (name: string, distance: number, height: number, turn = yaw) => {
+    const k = id(name);
+    return structs.add(k, x + (yaw ? distance : 0), height, z + (yaw ? 0 : distance), turn, me.team, h.reg.maxHp[k]!);
+  };
+  const slab = (d: number) => add("ceiling_wood", d, y - h.reg.halfY[id("ceiling_wood")]!);
+  slab(0);
+  add("doorframe_wood", 1.5, y + 1.5);
+  const shut = id("door_wood"), door = add("door_wood", 1.5, y + h.reg.halfY[shut]!);
+  ents.setPosition(e, x, y, z);
+  l.gx = x + (yaw ? 5 : 0);
+  l.gy = y;
+  l.gz = z + (yaw ? 0 : 5);
+  let crossed = false;
+  const doors = new LedDoors(h.world, h.host.build, {
+    walk: lead => { crossed ||= lead.door?.step === DOOR_THROUGH; return ""; },
+    look: () => {},
+    use: (_, ref, kind, done) => { structs.swap(ref, h.reg.opens[kind]!); done(); },
+    done: () => {},
+    left: () => {},
+  });
+  return { h, l, door, shut, doors, slab, crossed: () => crossed,
+    stairs: () => add("stairs_wood", 3, y - 1.5, yaw + 32768) };
+}
+
+test("A door three metres above empty ground needs a landing on both sides", () => {
+  const { h, l, doors, door, shut, slab } = upperDoor(16384);
+  try {
+    expect(doors.begin(l)).toBe(false);
+    expect(l.doorUses.size).toBe(0);
+    expect(kindAt(h, door)).toBe(shut);
+    slab(3);
+    expect(doors.begin(l)).toBe(true);
+    expect(l.door?.ref).toBe(door);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("A descending flight of stairs supports an upstairs doorway", () => {
+  const { h, l, doors, stairs, crossed } = upperDoor();
+  try {
+    stairs();
+    expect(doors.begin(l)).toBe(true);
+    doors.arrived(l);
+    doors.turn(l, l.door!.wake);
+    expect(crossed()).toBe(true);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("If a landing disappears during opening he shuts the door from inside", () => {
+  const { h, l, doors, door, shut, slab, crossed } = upperDoor();
+  try {
+    const outside = slab(3);
+    expect(doors.begin(l)).toBe(true);
+    doors.arrived(l);
+    expect(kindAt(h, door)).not.toBe(shut);
+    h.world.structs.remove(outside);
+    doors.turn(l, l.door!.wake);
+    expect(crossed()).toBe(false);
+    expect(kindAt(h, door)).toBe(shut);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("A floor hit keeps the passage open but its removal stops the crossing", () => {
+  const { h, l, doors, door, shut, slab } = upperDoor();
+  try {
+    const outside = slab(3);
+    expect(doors.begin(l)).toBe(true);
+    doors.arrived(l);
+    const tick = l.door!.wake;
+    doors.turn(l, tick);
+    h.world.structs.damage(outside, 1);
+    doors.turn(l, tick + 1);
+    expect(l.door?.step).toBe(DOOR_THROUGH);
+    h.world.structs.remove(outside);
+    doors.turn(l, tick + 2);
+    expect(l.door?.step).not.toBe(DOOR_THROUGH);
+    expect(kindAt(h, door)).toBe(shut);
+  } finally {
+    h.host.shutdown();
+  }
 });
