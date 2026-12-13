@@ -148,16 +148,19 @@ test("a lost bed leaves the saved load with the dog without collecting twice", (
   const { h, records, dog, owner, bed, run, rescue, make, reload } = yard();
   const { items, death } = h.host, home = bed(), wood = h.reg.index.get("core:wood")!;
   items.mint(owner, wood, 13);
-  death.die(owner, 5); run(.4);
+  death.die(owner, 5);
+  const cache = [...records.byPid.values()].find(r => r.deathKit?.owner === owner.pid)!;
+  expect(items.inv(cache).total(wood)).toBe(13);
+  run(.4);
   expect(rescue.status(dog)).toContain("Carrying");
-  const cache = [...records.byPid.values()].find(r => r.name === "Ada's cache")!;
   const fresh = reload(dog), restored = make();
   restored.resume();
   h.world.structs.remove(home.at, 1, h.world.tick);
   run(.4, restored);
   expect(restored.status(fresh)).toContain("bed is gone");
   expect(items.inv(fresh).total(wood)).toBe(13);
-  expect(items.inv(cache).used()).toBe(0);
+  expect(records.byPid.has(cache.pid)).toBe(false);
+  expect(owner.markers.some(m => m.kit)).toBe(false);
   expect(restored.cancel(fresh)).toBe(true);
   run(.4, restored);
   expect(items.audit()).toEqual([]);
@@ -207,7 +210,9 @@ test("a server restart finishes the same kit run while its owner is offline", ()
     expect(items.inv(dog).total(wood)).toBe(8);
     const caches = [...records.byPid.values()].filter(r => r.kind === h.reg.index.get("core:cache"));
     expect(items.inv(caches.find(r => r.name === "Sam's cache")!).total(flint)).toBe(4);
-    expect(items.inv(caches.find(r => r.name === "Ada's cache")!).total(wood)).toBe(0);
+    expect(caches.some(r => r.deathKit?.owner === owner.pid)).toBe(false);
+    expect(owner.markers.some(m => m.kit)).toBe(false);
+    expect(other.markers.some(m => m.kit)).toBe(true);
     expect(items.inv(dog).total(flint)).toBe(0);
     h.host.shutdown();
     h = new Harness({}, 1, 30, opts);
@@ -217,6 +222,7 @@ test("a server restart finishes the same kit run while its owner is offline", ()
     for (let i = 0; i < 120; i++) h.server.tick();
     expect(h.host.pitbull.rescue.status(again)).toContain("at home");
     expect(h.host.items.inv(again).total(wood)).toBe(8);
+    expect([...h.host.records.byPid.values()].some(r => r.deathKit?.owner === owner.pid)).toBe(false);
     expect(h.host.items.audit()).toEqual([]);
   } finally {
     h.host.shutdown();
