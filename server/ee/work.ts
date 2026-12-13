@@ -615,6 +615,8 @@ export class Work {
 
   private retry(c: Client, r: Run, why: string, depleted = false): boolean {
     if (why.includes("not yours") || why.includes("locked")) return false;
+    // The walker searched and found no way: waiting longer does not open one. One short wait, then other work.
+    if (!depleted && r.attempts >= 1 && /found no way/.test(why)) return false;
     if (!depleted && ++r.attempts > 4) return false;
     const seconds = depleted ? 60 : 2 ** r.attempts;
     r.phase = "ready";
@@ -811,12 +813,18 @@ export class Work {
         }
       }
       if (r.phase === "trip") {
+        // Prey in sight ends a leg of his search where he stands: the hunt is his next job.
+        if (a.auto === "scout" && this.pilot.sights(c, r.st, a)) {
+          led.halt(c);
+          this.complete(c, r, a.label);
+          continue;
+        }
         const left = this.ctx.led.progress(c);
         if (left !== null && (a.landmark || left >= 100 || tick - r.last >= 5 * TICK_RATE)) {
           const distance = left < 1000 ? Math.round(left) + " m" : (left / 1000).toFixed(1) + " km";
           this.ctx.ee.doing(c, a.label + " · " + distance);
         }
-        r.wake = tick + 2 * TICK_RATE;
+        r.wake = tick + (a.auto === "scout" ? TICK_RATE / 2 : 2 * TICK_RATE);
       }
       if (r.phase !== "ready") continue;
       r.wake = tick + Math.ceil(TICK_RATE / 4);
@@ -888,6 +896,11 @@ export class Work {
         return;
       }
       this.run(c, r.st, "ready");
+      if (a.auto === "scout" && this.pilot.canCollect(r.st, a)) {
+        // A leg of his search that failed is replaced by the next heading at once.
+        this.running.get(c)!.wake = this.ctx.world.tick + 1;
+        return;
+      }
       r.st.note = why;
       this.running.get(c)!.wake = this.ctx.world.tick + TICK_RATE;
       ee.doing(c, why);
@@ -1584,7 +1597,7 @@ export class Work {
       const name = this.ctx.world.reg.ids[step.item]?.replace(/^core:/, "");
       if (a.auto && ee.care?.supply?.(c, step.item)) return "";
       if (name && this.ctx.jobs.supply(name)) return this.gather(c, r, a, name, step.amount, true, step.keep);
-      this.pilot.shortage(r.st, a, step.item, this.bag(c, step.item) + step.amount);
+      this.pilot.shortage(r.st, a, step.item, step.amount);
       return step.words;
     }
     if (step.kind === "gather") return this.gather(c, r, a, step.material, step.amount, true, step.keep);
