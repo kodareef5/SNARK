@@ -154,7 +154,7 @@ test("A blow from an unseen attacker sends him away from where it came", () => {
   }
 });
 
-test("With a threat on his work he gathers on the far side of it, and not with a heavy pack", () => {
+test("With a threat on his work he gathers on the far side of it, or only goes there when laden", () => {
   const { h, ada, me, c, st } = woods();
   try {
     const mind = h.host.ee.work!.mind;
@@ -170,7 +170,32 @@ test("With a threat on his work he gathers on the far side of it, and not with a
     expect(act.x).toBeLessThan(at.x - 15);
     expect(mind.danger.unsafe(c, at.x, at.z, act.x, act.z)).toBe(false);
     h.host.items.mint(me, id("stone"), 2000);
-    expect(mind.away(c, st)).toBeUndefined();
+    const clear = mind.away(c, st)!;
+    expect(clear).toMatchObject({ auto: "away", mode: "trip" });
+    expect(clear.x).toBeLessThan(at.x - 15);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("With no job open he gathers further out, a new way each time, and rests after one fails", () => {
+  const { h, ada, c, st } = woods();
+  try {
+    const mind = h.host.ee.work!.mind;
+    h.host.tune.read("AwayMetres=30\n");
+    h.say(ada, "ee wood");
+    h.run(500);
+    st.active = true;
+    const first = mind.away(c, st, true)!, second = mind.away(c, st, true)!;
+    expect(first).toMatchObject({ auto: "away", mode: "pack", label: "Gathering further out" });
+    expect(Math.hypot(first.x - second.x, first.z - second.z)).toBeGreaterThan(10);
+    mind.rest(c);
+    expect(mind.away(c, st, true)).toBeUndefined();
+    // Stopped, so the wait does not fill his pack.
+    h.say(ada, "ee stop");
+    until(h, () => false, 21);
+    st.active = true;
+    expect(mind.away(c, st, true)).toBeDefined();
   } finally {
     h.host.shutdown();
   }

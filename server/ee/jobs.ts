@@ -116,6 +116,8 @@ const SEARCH_RADIUS = 2 * CHUNK_SIZE;
 const JOB_WATCH = -1;
 /** The share of what the survivor carries at which he goes home: the heavy mark is 0.85 (server/survival.ts). */
 export const LOAD_SHARE = 0.8;
+/** The share of his limit a gather beside his own crafting stops at, what his hands are making counted in. */
+const CRAFT_SHARE = 0.7;
 /** Stacks moved into the box in a tick, at the most. */
 export const MOVES_A_TICK = 4;
 /** An unload takes one second, including a pause before and after the moves. */
@@ -173,7 +175,7 @@ export interface GatherOptions {
   node?: number;
   bag?: boolean;
   starter?: boolean;
-  crafting?: { item: number; count: number };
+  crafting?: { item: number; count: number; range?: number };
   homeOnly?: boolean;
   /** Automatic stocking accepts the full harvest when the last hit exceeds the target. */
   bulk?: boolean;
@@ -751,7 +753,7 @@ export class Jobs implements EeJobs {
     for (let attempt = 0; ; attempt++) {
       if (attempt >= 8) return;
       const choice = sweep && findInSweep(this.ctx, job, JOB_KINDS, k => this.best(job.rec, k) >= 0, skip);
-      const range = job.options.crafting ? 12 : radius + Math.hypot(x - job.x, z - job.z);
+      const range = job.options.crafting ? job.options.crafting.range ?? 12 : radius + Math.hypot(x - job.x, z - job.z);
       if (target !== undefined && skip(target)) {
         if (danger) return this.guard(job);
         return this.stop(job, SAY_BLOCKED, "he could not reach the tree or rock blocking the base");
@@ -1329,6 +1331,8 @@ export class Jobs implements EeJobs {
     const after = kg + (next ? kilograms(items.table, next) : 0);
     if (job.options.bag) {
       if (job.options.sweep) return after >= LOAD_SHARE * limit;
+      // Beside his own crafting he stays light enough to run back with what his hands make.
+      if (job.options.crafting) return after >= CRAFT_SHARE * limit;
       if (after < limit) return false;
       // A starter can lack ingredients before there is anywhere to unload.
       if (job.st.active && !job.st.home && !job.options.starter) return true;

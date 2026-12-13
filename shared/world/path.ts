@@ -142,6 +142,8 @@ export class PathFinder {
   near = 0;
   level = NaN;
   span = 0;
+  /** Led only. How far over `level` a search may end: a floor that far up is the same storey. */
+  over = 0;
   /** The last way found: `count` points in metres, the first where it began. */
   readonly x: number[] = [];
   readonly z: number[] = [];
@@ -300,7 +302,7 @@ export class PathFinder {
         this.end = c;
         break;
       }
-      if (near2 > 0 && !(Math.abs(this.high![c]! - this.level) > this.span)) {
+      if (near2 > 0 && !(this.level - this.high![c]! > this.span || this.high![c]! - this.level > this.over)) {
         const dx = this.pointX(c) - this.toX, dz = this.pointZ(c) - this.toZ;
         if (dx * dx + dz * dz <= near2) {
           this.end = c;

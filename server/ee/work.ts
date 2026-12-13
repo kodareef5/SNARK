@@ -769,7 +769,8 @@ export class Work {
           this.outing(c, r, trip);
           continue;
         }
-        const choice = recovery ?? collect ?? this.pilot.next(c, r.st);
+        // With no job open he gathers somewhere new, and asks again when that pack is home.
+        const choice = recovery ?? collect ?? this.pilot.next(c, r.st) ?? this.mind.away(c, r.st, true);
         if (collect === r.st.cooking) delete r.st.cooking;
         else if (collect) r.st.aside = r.st.aside!.filter(job => job !== collect);
         if (choice === "waiting") {
@@ -829,7 +830,7 @@ export class Work {
         const { craft, words, wake } = r.hand;
         delete r.hand;
         if (wake > tick && this.ctx.records.byPid.get(c.pid)?.jobs[0]?.item === craft.item) {
-          if (this.duringCraft(c, r, a, craft, words)) {
+          if (this.duringCraft(c, r, a, craft, words, wake)) {
             if (r.st.job && craft.approach) r.hand = { words, wake, craft: { ...craft, ingredient: undefined } };
             continue;
           }
@@ -882,6 +883,7 @@ export class Work {
       this.activity.end(c, why);
       this.pilot.finish(c, r.st, a, why);
       // Danger on his work: he gathers clear of it and does not stand to wait it out.
+      if (a.auto === "away") this.mind.rest(c);
       const away = /unsafe/.test(why) && a.auto !== "away" ? this.mind.away(c, r.st) : undefined;
       if (away) {
         r.st.queue.unshift(away);
@@ -1120,6 +1122,8 @@ export class Work {
     if (next.kind === "need") {
       const step = this.production.prepare(c, task, next.bill);
       if (step.kind === "wait" && step.craft?.item === next.item) step.craft.approach = next.approach;
+      // While his hands make one kind of piece he gathers for the rest of the house.
+      if (step.kind === "wait" && step.craft && !step.craft.ingredient) step.craft.ingredient = this.production.ahead(c, next.bill);
       return this.act(c, r, a, step);
     }
     this.production.interrupt(c, task);
@@ -1515,14 +1519,16 @@ export class Work {
     r.last = r.wake = wake;
   }
 
-  private duringCraft(c: Client, r: Run, a: Assignment, craft: HandCraft, words: string): boolean {
+  private duringCraft(c: Client, r: Run, a: Assignment, craft: HandCraft, words: string, wake: number): boolean {
     const { jobs, led, ee, world } = this.ctx, { ingredient, approach } = craft;
     if (ingredient && permission(r.st, "gather")) {
-      const kind = jobs.supply(ingredient.material);
-      if (kind) {
+      const kind = jobs.supply(ingredient.material), me = this.ctx.records.byPid.get(c.pid);
+      if (kind && me) {
         r.phase = "job";
+        // A long queue lets him go further for it: out and back within the time his hands need.
+        const range = Math.max(12, Math.min(this.tune.CraftRoamMetres, 1.5 * (wake - world.tick) / TICK_RATE));
         const why = jobs.begin(c, kind, a.x, a.z, {
-          amount: ingredient.amount, bag: true, crafting: craft, hands: true,
+          amount: ingredient.amount, bag: true, crafting: { ...craft, range }, hands: jobs.best(me, kind) < 0,
           onGain: () => this.progress(c, r),
           onDone: () => {
             if (this.running.get(c) !== r || r.phase !== "job") return;

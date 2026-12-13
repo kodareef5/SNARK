@@ -23,6 +23,30 @@ export function floor(h: Harness, team: number, x: number, z: number, n: number,
   for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) add(h, "foundation_wood", x + 3 * (i - (n - 1) / 2), y, z + 3 * (j - (n - 1) / 2), 0, team);
 }
 
+/** A slope up to the south edge of a floor `n` foundations square with its middle at (x, z), `top` metres up: a roof piece, 3 m wide, at the edge's west end. */
+export function slope(h: Harness, team: number, x: number, z: number, n: number, top: number): void {
+  const half = h.reg.halfY[id("roof_wood")]!;
+  add(h, "roof_wood", x - 1.5 * (n - 1), h.world.hf.heightAt(x, z) + top - half, z - 1.5 * n - 1.5, 0, team);
+}
+
+/**
+ * A house of two floors with no walls round the lower one, its south-west cell's middle at `at`: 6 m by 9 m, a flight of
+ * stairs up its west side rising north, and walls all round the upper floor. `on` is a place on the upper floor far from
+ * the stairs' head, `top` that floor's height, `foot` where the flight comes down.
+ */
+export function upstairs(h: Harness, team: number, at: Spot): { on: Spot; top: number; foot: Spot } {
+  const ground = h.world.hf.heightAt(at.x, at.z), low = ground + 2 * h.reg.halfY[id("foundation_wood")]!, top = low + 2 * h.reg.halfY[id("stairs_wood")]!;
+  for (let i = 0; i < 2; i++) for (let j = 0; j < 3; j++) {
+    add(h, "foundation_wood", at.x + 3 * i, low - h.reg.halfY[id("foundation_wood")]!, at.z + 3 * j, 0, team);
+    // The stairwell and the cell the flight comes down in are open above.
+    if (i === 1 || j === 2) add(h, "ceiling_wood", at.x + 3 * i, top - h.reg.halfY[id("ceiling_wood")]!, at.z + 3 * j, 0, team);
+  }
+  add(h, "stairs_wood", at.x, (low + top) / 2, at.z + 3, 0, team);
+  for (const i of [0, 1]) for (const z of [at.z - 1.5, at.z + 7.5]) add(h, "wall_wood", at.x + 3 * i, top + 1.5, z, 0, team);
+  for (const j of [0, 1, 2]) for (const x of [at.x - 1.5, at.x + 4.5]) add(h, "wall_wood", x, top + 1.5, at.z + 3 * j, 16384, team);
+  return { on: { x: at.x + 3, z: at.z }, top, foot: { x: at.x, z: at.z + 0.95 } };
+}
+
 /** Leads `s` beside a floor 6 m square and `top` metres up with no slope, onto its middle, and off again: both trips. */
 export function upAndDown(h: Harness, s: ClientSession, team: number, mid: Spot, top: number): { up: Walked; down: Walked; high: number; low: number } {
   const ents = h.world.ents, e = h.ent(s), ground = h.world.hf.heightAt(mid.x, mid.z);
