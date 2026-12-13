@@ -18,6 +18,13 @@ A test reads every folder here and fails if anything in one is refused, unknown 
 effect (`tests/server/round5.test.ts`). Every setting is in the
 [settings reference](../planning/reference/settings.md), which `bun run settings` writes.
 
+## Sir. EE's numbers
+
+`SirEE.ini` in a config folder holds Sir. EE's numbers: when he eats and drinks, how far he runs
+from danger, where he builds, and a score for any of his jobs. A running server reads it again
+within a second of a save and logs each line it refuses. `dev/SirEE.ini` lists every number at
+its built-in value; a server without the file uses those.
+
 ## Tek power and shields
 
 These defaults go in `GameUserSettings.ini`. The Tek Generator supplies electricity. A shield

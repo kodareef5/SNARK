@@ -270,6 +270,26 @@ test("a named home supplies a shortage and a stranger's station stays untouched"
   expect(items.audit()).toEqual([]);
 });
 
+test("for a packful he gathers what the box lacks before he takes, and keeps the whole load", () => {
+  const { me, make, next, station, items } = workshop();
+  const box = station("storage_box"), flint = id("flint"), task = make("hatchet", 4);
+  me.engrams.push(id("engram-hatchet"));
+  items.mint(box, flint, 2);
+  task.home = box.pid;
+  const gathered = new Map<string, number>();
+  let step = next(task);
+  for (; step.kind === "gather"; step = next(task)) {
+    const load = step.keep.find(n => n.item === flint)!.count;
+    // He goes out for the load less what the box holds. A full pack then has nothing of it to store as spare.
+    if (step.material === "flint") expect(step.amount).toBe(load - 2);
+    gathered.set(step.material, step.amount);
+    items.mint(me, id(step.material), step.amount);
+  }
+  // Back with the load he crafts. The box keeps its flint until the pack runs out.
+  expect([gathered.has("flint"), step.kind, items.inv(box).total(flint)]).toEqual([true, "wait", 2]);
+  expect(items.audit()).toEqual([]);
+});
+
 function commitPlan({ h, ada, at }: ReturnType<typeof workshop>, width = 2, depth = 1, floors = 0) {
   const book = pieceBook(h.reg);
   const bp = makeBlueprint("Pad", "ada", "", house(h.reg, width, depth, floors, floors ? WOOD : THATCH));
