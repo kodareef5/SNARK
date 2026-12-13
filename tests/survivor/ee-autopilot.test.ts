@@ -7,6 +7,7 @@ import { TICK_RATE } from "../../shared/coords.ts";
 import { EE_DEFAULTS } from "../../shared/net/ee.ts";
 import { homeBox, woods } from "../fixtures/wood-run.ts";
 import { camp, creature, id, pos, until } from "../kit/kit.ts";
+import { pond } from "../kit/places.ts";
 
 function loaded() {
   const { h, ada, me } = camp({ items: { pick: 1, hatchet: 1, stone: 250 } });
@@ -95,12 +96,12 @@ test("Repeated starts still throttle a job without locking out a later retry", (
   expect(log.start("empty", 4000, 1, true)).toBe(false);
 });
 
-/** Ada with her tools and a home box, and a first house that is short of `lack` hide. Legs are 25 m, 50 m and 75 m. */
-function short(o: { grove?: boolean; lack?: number } = {}) {
+/** Ada with her tools and a home box, and a first house that is short of `lack` hide, or of `item`. Legs are 25 m, 50 m and 75 m. */
+function short(o: { grove?: boolean; pond?: boolean; lack?: number; item?: string } = {}) {
   const items = { pick: 1, hatchet: 1 };
-  const made = o.grove ? woods({ items }) : camp({ items });
-  const { h, ada, me } = made, at = pos(h, ada);
-  const box = "box" in made ? made.box : homeBox(h, ada, { x: at.x, z: at.z + 4 }).box;
+  const grove = o.grove ? woods({ items }) : undefined;
+  const { h, ada, me } = grove ?? camp({ items, ...(o.pond && { place: pond() }) }), at = pos(h, ada);
+  const box = grove?.box ?? homeBox(h, ada, { x: at.x, z: at.z + 4 }).box;
   h.host.tune.read("ScoutMetres=25\nScoutFarMetres=75\n");
   const c = h.client(ada)!, st = me.own(EE), work = h.host.ee.work!, { pilot } = work;
   const job = () => {
@@ -109,7 +110,7 @@ function short(o: { grove?: boolean; lack?: number } = {}) {
   };
   const stage = job()!;
   expect(stage.auto).toBe("wood");
-  pilot.shortage(st, stage, id("hide"), o.lack ?? 20);
+  pilot.shortage(st, stage, id(o.item ?? "hide"), o.lack ?? 20);
   pilot.finish(c, st, stage, "Looking for 20 more hide");
   /** Metres from home to where a trip ends, and its heading in eighths of a turn. */
   const far = (a: { x: number; z: number }) => Math.round(Math.hypot(a.x - st.homeX, a.z - st.homeZ));
@@ -188,6 +189,22 @@ test("A heading he cannot walk is passed over, and a round ends at the farthest 
   }
   expect(far).toEqual([100, 200, 250]);
   expect([resting(s, t, 1000), s.leg, s.rest]).toEqual([true, 0, 241_000]);
+});
+
+test("Short of chitin he walks to a shore he has not looked along", () => {
+  const { h, c, st, pilot, job } = short({ pond: true, item: "chitin" });
+  try {
+    const { hf } = h.world;
+    const first = job()!;
+    expect(first).toMatchObject({ auto: "scout", mode: "trip", label: "Shore for chitin" });
+    expect(hf.waterAt(first.x, first.z)).toBeGreaterThan(hf.heightAt(first.x, first.z));
+    pilot.finish(c, st, first);
+    const second = job()!;
+    expect(second.label).toBe("Shore for chitin");
+    expect(Math.hypot(second.x - first.x, second.z - first.z)).toBeGreaterThanOrEqual(25);
+  } finally {
+    h.host.shutdown();
+  }
 });
 
 test("He looks at once, replaces a blocked leg, and hunts prey that comes in sight", () => {
