@@ -911,8 +911,17 @@ export class Homestead {
       site.retries = wing.retries;
       return step;
     }
-    const shelf = this.shelf(frame, this.room(site, 2), true);
-    if (!shelf) return;
+    const room = this.room(site, 2), shelf = this.shelf(frame, room, true);
+    if (!shelf) {
+      // The starter can fill up before he learns wood. The house upgrades this floor in place.
+      if (!extend || !site.corner || site.tier !== "wood") return;
+      const { structs, reg } = this.ctx.world;
+      const floor = room.find(p => p.storage && structs.refAt(frame.gid, p.k0, p.k1) < 0);
+      if (!floor) return;
+      const missing = [{ ...floor, kind: reg.index.get("core:foundation_thatch")! }];
+      if (!this.space(frame, missing)) return;
+      return this.place(c, site, { frame, depth: 2, missing, shelf: null }, reg.index.get("core:storage_box")!);
+    }
     const pos = this.pose(frame, shelf);
     const step = this.storage(c, { x: pos.x / U, z: pos.z / U });
     if (step.kind === "box") site.boxes.push(step.pid);

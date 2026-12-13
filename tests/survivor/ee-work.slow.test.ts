@@ -371,7 +371,9 @@ test("a loaded starter walks outside an enemy claim and stores the stone", () =>
   const box = h.host.records.byPid.get(st.home)!;
   expect(box.team).toBe(me.team);
   expect(Math.hypot(box.x - at.x - 3, box.z - at.z)).toBeGreaterThan(50);
-  expect(boxOf(h, box).stone).toBeGreaterThan(0);
+  // Learning to build raises his carry limit before the first deposit.
+  expect(until(h, () => !!box.inv?.total(id("stone")), 180)).toBe(true);
+  expect(boxOf(h, box).stone).toBe(201);
   expect(st.active && st.leading).toBe(true);
   expect(h.host.items.audit()).toEqual([]);
   h.host.shutdown();
@@ -412,9 +414,9 @@ test("at normal rates autopilot grows past full boxes and exits both stone doors
   expect(until(h, () => st.boxes.some(pid => h.host.records.byPid.get(pid)?.kind === id("storage_large")), 3300)).toBe(true);
   expect(st.site?.finished).toBe("wood");
   expect(st.boxes).toContain(starter);
-  expect(until(h, () => !!st.failures?.length, 11500)).toBe(true);
+  // He can run out of rock and try again before the metal upgrade needs hide.
+  expect(until(h, () => !!st.failures?.some(f => f.key === "metal" && f.why.includes("hide")), 11500)).toBe(true);
   expect(st.site?.finished).toBe("stone");
-  expect(st.failures![0]!.why).toContain("hide");
   expect(h.host.progression.level(me)).toBeLessThan(45);
   expect(st.active && st.leading).toBe(true);
   expect(h.host.items.audit()).toEqual([]);
@@ -472,7 +474,11 @@ test("a fresh survivor builds storage and a wood room at normal XP and yields", 
   const starter = st.home, frame = st.site!.fr;
   expect(st.site!.parts).toHaveLength(1);
   expect(h.host.progression.level(me)).toBeLessThan(11);
-  expect(until(h, () => !st.leading, 3600)).toBe(true);
+  expect(until(h, () => st.site!.parts!.length > 1, 1600)).toBe(true);
+  const second = st.site!.parts![1]!;
+  expect(h.host.records.byPid.get(second)?.kind).toBe(id("foundation_thatch"));
+  expect(until(h, () => !st.leading, 2000)).toBe(true);
+  expect(h.host.records.byPid.get(second)?.kind).toBe(id("foundation_wood"));
   expect(st.queue).toEqual([]);
   expect(st.site).toMatchObject({ fr: frame, depth: 2, finished: "wood" });
   expect(st.site!.boxes).toContain(starter);
