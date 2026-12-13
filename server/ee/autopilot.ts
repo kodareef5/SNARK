@@ -8,11 +8,12 @@ import type { Client } from "../game.ts";
 import type { EntityRecord } from "../records.ts";
 import type { Advice } from "./advice.ts";
 import type { EeState } from "./ee.ts";
+import { forget, found, landLeg, legOver, looked, newSearch, resting, spent, type Search } from "./mind/search.ts";
 import type { Tune } from "./mind/tune.ts";
 import { SITE_RADIUS, type Jobs, type JobsContext } from "./jobs.ts";
 import { freshBatch, spareSlot } from "./production.ts";
 import { vesselBatch } from "./provisions.ts";
-import { shore, type Source } from "./senses.ts";
+import { shore } from "./senses.ts";
 import type { Assignment } from "./work.ts";
 
 type Context = Pick<JobsContext, "world" | "records" | "items" | "ee"> & { jobs: Jobs; advice?: Advice; tune: Tune };
@@ -25,6 +26,9 @@ interface Candidate {
 }
 
 const NAMES = { wood: "Wood 3×3", stone: "Stone 5×5", metal: "Metal 6×6", vault: "Vault room", compound: "Perimeter", outpost: "Gated outpost" };
+
+/** What only wildlife gives. */
+const WILD = ["hide", "chitin", "oil", "silica_pearls"];
 
 const WORKSHOP = [
   ["piece_turret_auto", 2], ["round_advanced_rifle", 200], ["piece_foundation_metal", 12],
@@ -65,7 +69,9 @@ export class Autopilot {
   private readonly initial = new WeakMap<Assignment, number>();
   /** Those whose last harvest found no room in the pack. */
   private readonly heavy = new WeakSet<EeState>();
-  private readonly needs = new WeakMap<EeState, { key: string; item: number; count: number; scout: number; turn: number; shores: Source[] }>();
+  /** What a stage is short of: `lack` more than home and pack held, which makes `count` at the first look after. */
+  private readonly needs = new WeakMap<EeState, { key: string; item: number; lack: number; count?: number }>();
+  private readonly searches = new WeakMap<EeState, Search>();
 
   constructor(ctx: Context) {
     this.ctx = ctx;
@@ -93,11 +99,50 @@ export class Autopilot {
     return !this.memory(st).barred(job?.auto ?? "meals", this.time());
   }
 
-  shortage(st: EeState, a: Assignment, item: number, count: number): void {
-    if (!a.auto || a.mode !== "settle") return;
-    const last = this.needs.get(st);
-    if (last?.key === a.auto && last.item === item) last.count = count;
-    else this.needs.set(st, { key: a.auto, item, count, scout: 0, turn: 0, shores: [] });
+  /** The stage `a` needs `lack` more of an item than home and pack hold. */
+  shortage(st: EeState, a: Assignment, item: number, lack: number): void {
+    if (a.auto && a.mode === "settle") this.needs.set(st, { key: a.auto, item, lack });
+  }
+
+  private search(st: EeState): Search {
+    let s = this.searches.get(st);
+    if (!s) this.searches.set(st, s = newSearch());
+    return s;
+  }
+
+  /** Whether prey that gives `name` is in sight and a hunt for it may start. */
+  private prey(c: Client, st: EeState, name: string): boolean {
+    return !this.memory(st).barred("hunt-" + name, this.time()) &&
+      !!this.ctx.ee.care?.canSupply?.(c, this.ctx.world.reg.index.get("core:" + name) ?? 0);
+  }
+
+  /** Whether the prey that the leg `a` of his search looks for has come in sight. */
+  sights(c: Client, st: EeState, a: Assignment): boolean {
+    return !!a.item && this.prey(c, st, a.item.slice(5));
+  }
+
+  /** The next leg of his search for `name`: over land for hide, along the shore for the rest, or over land with no shore left. */
+  private leg(c: Client, st: EeState, me: EntityRecord, home: { x: number; z: number }, name: string): Assignment | undefined {
+    const { world, tune } = this.ctx, { hf, claims, ents } = world, s = this.search(st), far = tune.ScoutFarMetres;
+    const unsafe = (x: number, z: number) => !this.ctx.ee.safeTrip(c, x, z, false) ||
+      claims.enemyNear(me.team, x, z, ENEMY_FOUNDATION, ENEMY_PILLAR);
+    const off = (x: number, z: number) => Math.hypot(x - home.x, z - home.z);
+    // The nearest shore to him that he has not looked along, no farther from home than his farthest leg.
+    const here = { x: ents.x[c.ent]!, z: ents.z[c.ent]! };
+    const coast = name !== "hide" && shore(world, c.ent, here, [], (x, z) => off(x, z) > far || looked(s, tune, x, z) || unsafe(x, z),
+      undefined, far + off(here.x, here.z));
+    if (coast) return { x: coast.x, z: coast.z, mode: "trip", reach: 2, fly: false, item: "core:" + name, label: "Shore for " + name };
+    if (name !== "hide") forget(s);
+    const deep = (x: number, z: number) => hf.waterAt(x, z) > hf.heightAt(x, z) + 0.5;
+    const to = landLeg(s, tune, home, (x, z) => {
+      if (x < 2 || z < 2 || x >= hf.sizeX - 2 || z >= hf.sizeZ - 2) return false;
+      const y = hf.heightAt(x, z), d = off(x, z);
+      if (hf.waterTop(x, y, z) >= y || unsafe(x, z) || !placeFree(world, x, y, z, .6, 2)) return false;
+      // He does not swim to look: the straight way out from home is no deeper than a wade.
+      for (let m = 12; m < d; m += 12) if (deep(home.x + (x - home.x) * m / d, home.z + (z - home.z) * m / d)) return false;
+      return true;
+    });
+    return to && { ...to, mode: "trip", reach: 5, fly: false, item: "core:" + name, label: "Scout for " + name };
   }
 
   clearApprovals(st: EeState): void {
@@ -145,6 +190,12 @@ export class Autopilot {
     const memory = this.memory(st), key = a.auto!;
     const me = this.ctx.records.byPid.get(c.pid);
     if (!me) return;
+    if (key === "scout") {
+      const { hf } = this.ctx.world, y = hf.heightAt(a.x, a.z), s = this.search(st);
+      legOver(s, !reason, hf.waterTop(a.x, y, a.z) > y ? a : undefined);
+      // A leg that failed gives its place to the next heading. Only a failure on every heading is a strike.
+      if (reason && !spent(s)) return;
+    }
     const after = reason || a.mode === "trip" ? 0 : this.left(c, st, a, me);
     const before = this.initial.get(a) ?? (after === 0 ? 1 : after);
     // A harvest his pack had no room for: he unloads before he gathers again, whatever the pack weighs.
@@ -203,6 +254,7 @@ export class Autopilot {
     const home = st.home || st.anchored ? { x: st.homeX, z: st.homeZ } : st.site ?? here;
     const pos = { x: home.x, z: home.z };
     const options: Candidate[] = [], retries: Candidate[] = [];
+    let idle: (() => Assignment | undefined) | undefined;
     const eligible = (key: string) => !memory.barred(key, now) || memory.retryWeight(key, now) > 0;
     const add = (key: string, score: number, when: string, action: Assignment, remaining?: number) => {
       // The job set aside at a station comes back when it is due, not as a new job.
@@ -229,7 +281,8 @@ export class Autopilot {
     const site = st.site, homeBuilder = this.ctx.ee.work!.production.homestead;
     const supply = (id: number) => boxes.reduce((n, b) => n + items.inv(b).total(id), bag.total(id));
     const need = this.needs.get(st);
-    const supplied = need && need.key === next && supply(need.item) >= need.count;
+    if (need) need.count ??= supply(need.item) + need.lack;
+    const supplied = need && need.key === next && supply(need.item) >= need.count!;
     if (need && (need.key !== next || supplied)) {
       if (need.key === next) memory.gain(need.key);
       this.needs.delete(st);
@@ -310,49 +363,32 @@ export class Autopilot {
         });
       }
       if (p.hunt && !options.some(o => o.score > 80)) {
-        const wanted = shortage && reg.ids[shortage.item]?.slice(5);
-        if (shortage && wanted && ["hide", "chitin", "oil", "silica_pearls"].includes(wanted) &&
-            p.build && p.expand && room(wanted) && memory.barred(shortage.key, now)) {
-          if (!memory.barred("hunt-" + wanted, now) && this.ctx.ee.care?.canSupply?.(c, shortage.item)) {
-            add("hunt-" + wanted, 89, "Unblock construction", {
-              ...pos, mode: "empty", item: reg.ids[shortage.item]!, label: "Hunting for " + wanted,
-            }, 0);
-          } else if (now >= shortage.scout && !missing.length && !memory.barred("scout", now)) {
-            const { hf, claims } = world;
-            const unsafe = (x: number, z: number) => !this.ctx.ee.safeTrip(c, x, z, false) ||
-              claims.enemyNear(me.team, x, z, ENEMY_FOUNDATION, ENEMY_PILLAR);
-            // Search suitable habitat. Only sight can identify prey.
-            const coast = wanted !== "hide" && shore(world, c.ent, pos, [], (x, z) =>
-              shortage.shores.some(p => Math.hypot(p.x - x, p.z - z) < 60) || unsafe(x, z), undefined, 180);
-            shortage.scout = now + 90_000;
-            if (coast) {
-              add("scout", 83, "Search the shallows", {
-                x: coast.x, z: coast.z, mode: "trip", reach: 2, fly: false, label: "Shore for " + wanted,
-              });
-              shortage.shores.push(coast);
-              if (shortage.shores.length > 5) shortage.shores.shift();
-            } else if (wanted !== "hide") shortage.shores.shift();
-            else for (let i = 0; i < 8; i++) {
-              const a = (shortage.turn + i) * Math.PI / 4;
-              const x = pos.x + 48 * Math.cos(a), z = pos.z + 48 * Math.sin(a);
-              if (x < 2 || z < 2 || x >= hf.sizeX - 2 || z >= hf.sizeZ - 2) continue;
-              const y = hf.heightAt(x, z);
-              if (hf.waterTop(x, y, z) >= y || unsafe(x, z) || !placeFree(world, x, y, z, .6, 2)) continue;
-              add("scout", 83, "Look for workshop supplies", { x, z, mode: "trip", reach: 5, fly: false, label: "Scout for " + wanted });
-              shortage.turn = (shortage.turn + i + 3) % 8;
-              break;
-            }
-          }
-        }
+        const sighted = (name: string, score: number, when: string): boolean => {
+          if (!this.prey(c, st, name)) return false;
+          add("hunt-" + name, score, when, { ...pos, mode: "empty", item: "core:" + name, label: "Hunting for " + name }, 0);
+          return true;
+        };
+        const wanted = shortage && WILD.find(name => id(name) === shortage.item);
+        // What he looks for: the stage's shortage first, then a reserve under its mark.
+        let look = wanted && p.build && p.expand && room(wanted) ? wanted : undefined;
+        const short = !!look;
+        let seen = !!look && sighted(look, 89, "Unblock construction");
         const building = project === "metal" || site?.finished === "metal";
         const needs = { hide: building ? 110 : 40, meat: !st.cooking && meals < 6 && p.process && p.food === "auto" ? 6 - meals : 0, chitin: building ? 400 : 20 };
         for (const [name, target] of Object.entries(needs)) {
-          if (have(name) >= target || !room(name) || memory.barred("hunt-" + name, now) ||
-              !this.ctx.ee.care?.canSupply?.(c, id(name))) continue;
-          add("hunt-" + name, 82, "Gather missing supplies from nearby wildlife", {
-            ...pos, mode: "empty", item: reg.ids[id(name)]!, label: "Hunting for " + name,
-          }, 0);
-          break;
+          if (seen) break;
+          if (have(name) >= target || !room(name)) continue;
+          if (name !== "meat") look ??= name;
+          seen = sighted(name, 82, "Gather missing supplies from nearby wildlife");
+        }
+        const search = this.search(st);
+        if (seen) found(search);
+        else if (look && !missing.length && !memory.barred("scout", now)) {
+          // No prey in sight: he ranges out to look. Only sight can identify prey.
+          const item = look, leg = () => this.leg(c, st, me, pos, item);
+          const trip = !resting(search, this.ctx.tune, now) && short ? leg() : undefined;
+          if (trip) add("scout", 83, "Look for what the build is short of", trip);
+          else idle = leg;
         }
       }
       const crystal = jobs.supply("crystal")!;
@@ -446,6 +482,9 @@ export class Autopilot {
       nearby.push(...reserve.nearby);
       low.push(...reserve.low);
     }
+    // With no other work he looks for prey, though the search rests.
+    const leg = !options.length && !retries.length ? idle?.() : undefined;
+    if (leg) add("scout", 2, "Look for prey while nothing else is to do", leg);
     if (!options.length && (st.anchored || st.home) && Math.hypot(pos.x - here.x, pos.z - here.z) > 8) {
       add("home", 1, "Return home when finished", { ...pos, mode: "trip", fly: true, reach: 5, label: "Home" });
     }
@@ -477,7 +516,7 @@ export class Autopilot {
       has_tools: !missing.length, base: st.site?.finished ? [st.site.finished] : [],
       stores_low: low, next_base_step: project ?? null, shortages, nearby,
       ...(top.score < 40 && { reserve: true, waiting_for: shortage &&
-        ["hide", "chitin", "oil", "silica_pearls"].find(k => reg.index.get("core:" + k) === shortage.item) }),
+        WILD.find(k => reg.index.get("core:" + k) === shortage.item) }),
     }) : undefined;
     const suggested = moment && advice?.pick(c, me.pid, moment, "goal", best);
     if (suggested === null) return "thinking";
