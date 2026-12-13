@@ -278,13 +278,16 @@ function journalled(h: Harness, db: string): string[] {
 
 test("settings and setting show a secret key masked, whatever its name", () => {
   const { h, ada } = heardWorld();
-  expect(h.say(ada, "setting CastModelKey")[0]).toBe("CastModelKey=(none)  (default; may be changed while the server runs)");
-  expect(h.host.setSetting("CastModelKey", KEY)).toBe("");
-  expect(h.say(ada, "setting CastModelKey")[0]).toBe("CastModelKey=****  (console; may be changed while the server runs)");
-  expect(h.say(ada, "settings")).toContain("CastModelKey=****  (console)");
+  for (const name of ["CastModelKey", "SirEEModelKey"]) {
+    expect(h.say(ada, `setting ${name}`)[0]).toBe(`${name}=(none)  (default; may be changed while the server runs)`);
+    expect(h.host.setSetting(name, KEY)).toBe("");
+    expect(h.say(ada, `setting ${name}`)[0]).toBe(`${name}=****  (console; may be changed while the server runs)`);
+    expect(h.say(ada, "settings")).toContain(`${name}=****  (console)`);
+    const { report, rules } = loadConfig({ live: `${name}=${KEY}\n` }, ["-UseDynamicConfig"]);
+    expect(rules.text(name)).toBe(KEY);
+    expect(formatReport(report, rules)).toContain(`  applied   ${name}=****  (DynamicConfig.ini:1)`);
+  }
   h.host.shutdown();
-  const { report, rules } = loadConfig({ live: `CastModelKey=${KEY}\n` }, ["-UseDynamicConfig"]);
-  expect(formatReport(report, rules)).toContain("  applied   CastModelKey=****  (DynamicConfig.ini:1)");
 });
 
 test("setting a secret key leaves it out of the act, the events and the notice to everyone", () => {

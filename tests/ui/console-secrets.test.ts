@@ -167,9 +167,16 @@ test("a secret setting's value typed at the console is masked and not remembered
   expect(typed("setting TamingSpeedMultiplier 2").lines).toEqual(["> setting TamingSpeedMultiplier 2"]);
 });
 
+test("the console sends Sir. EE's key once and keeps it out of history", () => {
+  const line = "cheat setting SirEEModelKey example-key";
+  expect(typed(line)).toEqual({ sent: [line], lines: ["> cheat setting SirEEModelKey ****"], history: [], up: "" });
+  expect(maskSecret("/setting sireemodelkey example-key")).toBe("/setting sireemodelkey ****");
+});
+
 test("every setting the server keeps secret is masked on the client", () => {
   const secret = CATALOG.filter((r) => r.secret).map((r) => r.name.toLowerCase());
   expect(secret).toContain("castmodelkey");
+  expect(secret).toContain("sireemodelkey");
   for (const name of secret) expect(SECRET_SETTINGS).toContain(name);
 });
 
