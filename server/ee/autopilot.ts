@@ -67,6 +67,8 @@ export class Autopilot {
   private readonly history = new WeakMap<EeState, Progress>();
   private readonly ctx: Context;
   private readonly initial = new WeakMap<Assignment, number>();
+  /** Those whose last harvest found no room in the pack. */
+  private readonly heavy = new WeakSet<EeState>();
   /** What a stage is short of: `lack` more than home and pack held, which makes `count` at the first look after. */
   private readonly needs = new WeakMap<EeState, { key: string; item: number; lack: number; count?: number }>();
   private readonly searches = new WeakMap<EeState, Search>();
@@ -196,6 +198,9 @@ export class Autopilot {
     }
     const after = reason || a.mode === "trip" ? 0 : this.left(c, st, a, me);
     const before = this.initial.get(a) ?? (after === 0 ? 1 : after);
+    // A harvest his pack had no room for: he unloads before he gathers again, whatever the pack weighs.
+    if (a.mode === "empty") this.heavy.delete(st);
+    else if (reason && /carry weight|pack slots/.test(reason)) this.heavy.add(st);
     if (reason) memory.strike(key, this.time(), reason);
     else if (memory.settle(key, this.time(), before, after, "No measurable gain") && this.ctx.advice) this.ctx.advice.totals.progress++;
     if (reason || memory.barred(key, this.time())) {
@@ -267,7 +272,8 @@ export class Autopilot {
     const boxes = p.stock || p.tools && p.stores ? jobs.stores.list(c, home) : [];
     const bag = items.inv(me), limit = me.carryWeight?.[1] ?? Infinity;
     const load = bag.weight(items.table) / limit;
-    const loaded = load >= .85 || !bag.item.subarray(0, bag.bag).includes(0);
+    if (load < .3) this.heavy.delete(st);
+    const loaded = load >= .85 || !bag.item.subarray(0, bag.bag).includes(0) || this.heavy.has(st);
     if (priority({ danger: false, critical: false, overloaded: loaded, needs: false, working: true }) === "unload" && boxes.length) {
       add("empty", 100, "Free room before gathering", { ...pos, mode: "empty", label: "Unloading supplies" });
     }
