@@ -45,10 +45,17 @@ export const DOOR_LOOK_TICKS = 4 * TICK_RATE;
 /** A walk that moves under this many metres in a second stands. */
 const STAND_METRES = 0.3;
 /**
- * The stall ladder: ticks a walker has stood against something since it last came nearer, at which it jumps what is
- * ahead, steps aside, looks for another way, and gives the trip up.
+ * The stall ladder: ticks since a walker first stood against something, at which it jumps onto or over what is ahead
+ * if a jump clears it, jumps or flies or looks for a way, steps aside, looks for another way, and gives the trip up.
+ * It is the same stop while it stands within STALL_ROUND metres of where it first stood, and has stood there in the
+ * last STALL_LAPSE ticks.
  */
-export const STALL_JUMP = TICK_RATE, STALL_ASIDE = 2 * TICK_RATE, STALL_PLAN = 3 * TICK_RATE, STALL_END = 6 * TICK_RATE;
+export const STALL_LEAP = 4, STALL_JUMP = TICK_RATE, STALL_ASIDE = 2 * TICK_RATE, STALL_PLAN = 3 * TICK_RATE, STALL_END = 6 * TICK_RATE;
+const STALL_ROUND = 2, STALL_LAPSE = 2 * TICK_RATE;
+/** Walks one body begins in a tick: a trip, its door, a way found again. More is a leg that ends where it begins. */
+const WALKS_A_TICK = 6;
+/** The rungs from the last, and the one for a body stopped on a leg of a door's passage. */
+const RUNGS = [STALL_END, STALL_PLAN, STALL_ASIDE, STALL_JUMP, STALL_LEAP], RUNG_DOOR = -1;
 /** A walker that goes under this share of its walking pace in a tick stands. */
 const STAND_SHARE = 0.3;
 /** Stopped on a leg of a door's passage this long, the passage is told: its legs are a few steps each. */
@@ -162,8 +169,16 @@ export class Lead {
   /** Doors that would not open on this trip, and cells the walker was stopped at. */
   readonly closed = new Set<number>();
   readonly avoid: number[] = [];
-  /** Ticks stood against something since it last came nearer, and the tick of its last jump. */
+  /** Ticks since it first stood against something at one place, the tick it last stood there, the place, and the tick of its last jump. */
   stood = 0;
+  stoodLast = 0;
+  stoodX = 0;
+  stoodZ = 0;
+  /** The rung of the ladder its last step came to, taken before the next step: a STALL_ rung, RUNG_DOOR, or 0. */
+  rung = 0;
+  /** Walks begun in the tick `walkTick`. */
+  walks = 0;
+  walkTick = -1;
   jumpedAt = -TICK_RATE;
   /** A jump over what stands ahead: the tick it is pressed and the way it faces. */
   hopAt = -TICK_RATE;
@@ -424,10 +439,11 @@ export class Led implements CourseOwner {
     if (!l) return "it is not led";
     this.halt(c);
     l.fault = null;
+    l.walks = 0;
     this.faults.delete(c);
     l.closed.clear();
     l.avoid.length = 0;
-    l.stood = 0;
+    l.stood = l.rung = 0;
     l.gx = x;
     l.gy = y;
     l.gz = z;
@@ -540,10 +556,15 @@ export class Led implements CourseOwner {
     return this.ctx.rides ? knownPads(this.ctx.rides, c) : [];
   }
 
+  /** A lead that leads no body, kept for each session to ask what a trip would choose. */
+  private readonly asked = new WeakMap<Client, Lead>();
+
   safeByPad(c: Client, x: number, z: number, within = Infinity): boolean {
     const { rides, world } = this.ctx;
     if (!rides || c.ent < 0 || !rides.free(c)) return false;
-    const l = new Lead(c, c.ent, world.ents.gen[c.ent]!);
+    // It is asked many times a second. A lead is a hundred fields and a dozen lists to make.
+    let l = this.asked.get(c);
+    if (!l || l.e !== c.ent || l.gen !== world.ents.gen[c.ent]) this.asked.set(c, (l = new Lead(c, c.ent, world.ents.gen[c.ent]!)));
     l.gx = x;
     l.gz = z;
     const via = choosePads(rides, l, Infinity, false, true);
@@ -666,6 +687,10 @@ export class Led implements CourseOwner {
         l.ownPitch = pitch;
         l.ownAt = T;
       }
+      if (l.rung !== 0) {
+        this.climb(l);
+        if (c.led === null) continue;
+      }
       // Closing the door may end the trip.
       if (l.door) {
         this.doors!.turn(l, T);
@@ -740,7 +765,7 @@ export class Led implements CourseOwner {
     l.wayDoor = -1;
     l.source?.stop(l);
     l.source = null;
-    l.stood = 0;
+    l.stood = l.rung = 0;
     if (this.doors?.enter(l, ref)) return;
     l.closed.add(ref);
     this.follow(l);
@@ -780,7 +805,6 @@ export class Led implements CourseOwner {
     }
     if (d <= l.best - STALL_METRES) {
       l.retries = 0;
-      l.stood = 0;
       l.best = d;
       l.bestAt = tick;
       return;
@@ -790,8 +814,9 @@ export class Led implements CourseOwner {
       if (still >= DOOR_LOOK_TICKS) this.doors!.stuck(l);
       return;
     }
-    // Down from what the search did not know, its way is found.
-    if (l.wayBlind && !l.sideStep && (ents.flags[e]! & F_GROUNDED) !== 0) return this.resume(l);
+    // Down from what the search did not know, its way is found. Still on it, a plan would be the same straight line,
+    // and a course given from this look is looked at again in the same tick (Courses.step): that never ended.
+    if (l.wayBlind && !l.sideStep && (ents.flags[e]! & F_GROUNDED) !== 0 && this.ways.knows(l.c, e, l.tx, l.walkMode === WALK_END ? l.gy : NaN, l.tz)) return this.resume(l);
     if (l.route?.hop && !l.suit && stands && ents.mode[e] === MODE_SWIM && still >= DOOR_LOOK_TICKS) {
       if (l.route.retry(world, l)) return this.follow(l);
     }
@@ -839,18 +864,44 @@ export class Led implements CourseOwner {
    * the next thing. A wait it chose (a door opening, a rest for the suit) is not counted: it presses no key then.
    */
   private stall(l: Lead, dx: number, dz: number, pace: number): void {
-    const { ents } = this.ctx.world, e = l.e;
+    const { ents } = this.ctx.world, e = l.e, x = ents.x[e]!, z = ents.z[e]!;
     if (l.keys.moveZ === 0 || dx * dx + dz * dz >= STAND_SHARE * STAND_SHARE * pace * pace || ents.mode[e] === MODE_SWIM) return;
-    l.stood++;
+    // Stopped somewhere else, or after walking freely a while, it is counted afresh. A jump, a step aside and back, and
+    // being pushed about are the same stop.
+    const tick = this.ctx.world.tick, was = l.stood === 0 || Math.hypot(x - l.stoodX, z - l.stoodZ) > STALL_ROUND || tick - l.stoodLast > STALL_LAPSE ? 0 : l.stood;
+    if (was === 0) {
+      l.stoodX = x;
+      l.stoodZ = z;
+    }
+    l.stood = was === 0 ? 1 : was + tick - l.stoodLast;
+    l.stoodLast = tick;
     if (l.door) {
       if (l.stood < DOOR_STALL) return;
       l.stood = 0;
-      return this.doors!.stuck(l);
+      l.rung = RUNG_DOOR;
+      return;
     }
-    if (l.stood === STALL_JUMP) this.hop(l);
-    else if (l.stood === STALL_ASIDE) this.unstick(l.c);
-    else if (l.stood === STALL_PLAN) this.around(l);
-    else if (l.stood >= STALL_END) this.stopped(l);
+    for (const rung of RUNGS) {
+      if (was < rung && l.stood >= rung) {
+        l.rung = rung;
+        return;
+      }
+    }
+  }
+
+  /** Takes the rung the last step came to. It may end the trip and the lead, so it is not done inside the body's step. */
+  private climb(l: Lead): void {
+    const rung = l.rung;
+    l.rung = 0;
+    if (rung === RUNG_DOOR) {
+      if (l.door) this.doors!.stuck(l);
+    } else if (l.door || l.source !== this.walk) return;
+    else if (rung === STALL_END) this.stopped(l);
+    else if (rung === STALL_PLAN) this.around(l);
+    else if (rung === STALL_ASIDE) this.unstick(l.c);
+    else if (rung === STALL_JUMP) this.hop(l);
+    // A step too high to walk up and low enough to jump is not in the way's points: the search walks a rise of 0.6 m.
+    else if (rung === STALL_LEAP) this.leap(l);
   }
 
   /**
@@ -1044,7 +1095,7 @@ export class Led implements CourseOwner {
   private passed(l: Lead): void {
     const after = l.after;
     l.after = AFTER_NONE;
-    l.stood = 0;
+    l.stood = l.rung = 0;
     if (after === AFTER_STAND) {
       this.stand(l);
       l.state = LED_IDLE;
@@ -1056,7 +1107,7 @@ export class Led implements CourseOwner {
 
   /** The trip goes on from where the body stands, by a way found now: after a door, a pad, a ride or a leg of a long way. */
   private follow(l: Lead): void {
-    l.stood = 0;
+    l.stood = l.rung = 0;
     const why = this.setOff(l);
     if (why !== "") this.tripEnd(l, false, why, false);
   }
@@ -1102,6 +1153,10 @@ export class Led implements CourseOwner {
   private walkTo(l: Lead, x: number, z: number, reach: number, mode = WALK_ON, via?: readonly number[], known = false): string {
     const world = this.ctx.world, ents = world.ents, e = l.e, ways = this.ways;
     let tx = x, tz = z, radius = reach, n = 0, door = -1, short = false, blind = false;
+    // A leg whose end sets it walking again in the same tick could go on for ever. An order from outside counts afresh.
+    if (l.walkTick !== world.tick) l.walks = 0;
+    l.walkTick = world.tick;
+    if (++l.walks > WALKS_A_TICK) return NO_WAY;
     if (mode !== WALK_STRAIGHT) {
       const found = ways.plan(l.c, e, x, mode === WALK_END ? l.gy : NaN, z, reach, l.closed, l.avoid);
       if (found !== WAY_FOUND && (mode === WALK_END || known)) {

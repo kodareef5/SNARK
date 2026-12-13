@@ -19,13 +19,25 @@ function add(h: Harness, kind: string, x: number, y: number, z: number, yaw: num
 
 /** A floor of foundations `n` by `n` with its middle at (x, z) and its top `top` metres over the ground. */
 export function floor(h: Harness, team: number, x: number, z: number, n: number, top: number): void {
-  const half = h.reg.halfY[id("foundation_wood")]!;
-  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) add(h, "foundation_wood", x + 3 * (i - (n - 1) / 2), top - half, z + 3 * (j - (n - 1) / 2), 0, team);
+  const y = h.world.hf.heightAt(x, z) + top - h.reg.halfY[id("foundation_wood")]!;
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) add(h, "foundation_wood", x + 3 * (i - (n - 1) / 2), y, z + 3 * (j - (n - 1) / 2), 0, team);
+}
+
+/** Leads `s` beside a floor 6 m square and `top` metres up with no slope, onto its middle, and off again: both trips. */
+export function upAndDown(h: Harness, s: ClientSession, team: number, mid: Spot, top: number): { up: Walked; down: Walked; high: number; low: number } {
+  const ents = h.world.ents, e = h.ent(s), ground = h.world.hf.heightAt(mid.x, mid.z);
+  floor(h, team, mid.x, mid.z, 2, top);
+  ents.setPosition(e, mid.x, ground, mid.z - 4.5);
+  h.run(300);
+  const up = walk(h, s, { x: mid.x, y: ground + top, z: mid.z }, { fly: false, reach: 1 }), high = ents.y[e]! - ground;
+  const down = walk(h, s, { x: mid.x, z: mid.z - 6 }, { fly: false, reach: 1 });
+  return { up, down, high, low: ents.y[e]! - ground };
 }
 
 /** A wall `wide` metres long across the way north through (x, z), its top `top` metres up. */
 export function across(h: Harness, x: number, z: number, wide: number, top = 3): void {
-  for (let o = -wide / 2 + 1.5; o < wide / 2; o += 3) add(h, "wall", x + o, top - 1.5, z, 0, 0);
+  const y = h.world.hf.heightAt(x, z) + top - 1.5;
+  for (let o = -wide / 2 + 1.5; o < wide / 2; o += 3) add(h, "wall", x + o, y, z, 0, 0);
 }
 
 /**

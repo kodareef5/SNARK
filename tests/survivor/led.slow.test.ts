@@ -5,6 +5,8 @@
 import { expect, test } from "bun:test";
 import type { ClientSession } from "../../client/core/session.ts";
 import type { Client } from "../../server/game.ts";
+import { STALL_END } from "../../server/led.ts";
+import { TICK_RATE } from "../../shared/coords.ts";
 import { EE_DEFAULTS } from "../../shared/net/ee.ts";
 import { EE_END_ARRIVED, TEXT_NOTICE } from "../../shared/net/protocol.ts";
 import { JET_CAPACITY, MODE_SWIM } from "../../shared/sim/character.ts";
@@ -13,9 +15,10 @@ import { F_GROUNDED } from "../../shared/sim/entities.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { flatMap } from "../fixtures/map.ts";
 import { ground, shutIn, suitedCamp, wall, walledIn, walls } from "../fixtures/led-suit.ts";
+import { across, floor, upAndDown, walk, yard as gapYard } from "../fixtures/led-ways.ts";
 import { PIECE, pad, padCamp, stand } from "../fixtures/teleport.ts";
 import type { Harness } from "../fixtures/net.ts";
-import { camp, id, pond, pos, put, record, ride, tame, until, vehicle, type Place } from "../kit/kit.ts";
+import { camp, id, pond, pos, put, record, ride, survivor, tame, until, vehicle, type Place } from "../kit/kit.ts";
 
 interface Refusal {
   name: string;
@@ -104,6 +107,78 @@ test("a led survivor walled in after it set off is told there is no way a second
     expect(ada.log.at(-1)!.text.startsWith("Sir. EE: ") && ada.log.at(-1)!.text.includes("I found no way there")).toBe(true);
     expect(h.host.led.fault(c)).toEqual({ code: "unreachable", x: at.x, z: at.z + 20 });
     expect(Math.abs(pos(h, ada).z - at.z)).toBeLessThan(3);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("A stranger standing in the only gap ends the trip six seconds on, stalled where he stands", () => {
+  const { h, ada, me, at } = camp({ host: { wild: false } });
+  try {
+    const c = h.client(ada)!, home = { x: at.x, z: at.z + 14 };
+    gapYard(h, me.team, home, 1.2);
+    // The search for a way does not see bodies, and a body of another tribe is not walked through.
+    survivor(h, "bob", { at: { x: home.x + 0.5, z: home.z - 6 } });
+    const went = walk(h, ada, home, { fly: false, reach: 1 });
+    expect([went.refused, went.arrived, went.fault?.code]).toEqual(["", false, "stalled"]);
+    expect(went.why).toStartWith("he was stopped at ");
+    // He was stopped outside the gap, where the fault says.
+    const p = pos(h, ada);
+    expect(Math.hypot(went.fault!.x - p.x, went.fault!.z - p.z)).toBeLessThan(1.5);
+    expect(p.z).toBeLessThan(home.z - 6);
+    const stood = went.seconds - went.stopped;
+    expect([stood > STALL_END / TICK_RATE - 0.5, stood < STALL_END / TICK_RATE + 0.5]).toEqual([true, true]);
+    expect(h.host.led.reachable(c, home.x, NaN, home.z, 1)).toBe(true);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("In the cuirass a 2 m wall put up across his way costs him under three seconds", () => {
+  const { h, ada, at } = suitedCamp({});
+  try {
+    const to = { x: at.x, z: at.z + 20 }, o = { run: true, fly: true };
+    const clear = walk(h, ada, to, o);
+    put(h, ada, at);
+    h.run(500);
+    const went = walk(h, ada, to, { ...o, after: [10, () => across(h, at.x, at.z + 8, 12, 2)] });
+    expect([clear.arrived, clear.flew, went.refused, went.arrived, went.flew]).toEqual([true, false, "", true, true]);
+    expect(went.stopped).toBeGreaterThan(0);
+    expect(went.seconds - clear.seconds).toBeLessThan(3);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("He jumps onto a floor up to a metre over the ground with no slope, and walks off it", () => {
+  for (const top of [0.75, 1]) {
+    const { h, ada, me, at } = camp({ host: { wild: false } });
+    try {
+      const { up, down, high, low } = upAndDown(h, ada, me.team, { x: at.x, z: at.z + 8 }, top);
+      expect([top, up.refused, up.arrived, down.refused, down.arrived]).toEqual([top, "", true, "", true]);
+      expect([Math.abs(high - top) < 0.05, Math.abs(low) < 0.05]).toEqual([true, true]);
+      // He jumps as he comes to the edge: 3.5 m and no second stood there.
+      expect(Math.max(up.seconds, down.seconds)).toBeLessThan(2);
+    } finally {
+      h.host.shutdown();
+    }
+  }
+});
+
+test("A wall put up on a floor a metre over the ground is gone round on that floor", () => {
+  const { h, ada, me, at } = camp({ host: { wild: false } });
+  try {
+    // A floor 12 m square, and he on it. The wall leaves 4.5 m of floor at each end.
+    const mid = { x: at.x, z: at.z + 14 }, top = h.world.hf.heightAt(mid.x, mid.z) + 1;
+    floor(h, me.team, mid.x, mid.z, 4, 1);
+    h.world.ents.setPosition(h.ent(ada), mid.x, top, mid.z - 4.5);
+    h.run(300);
+    const raise = (): void => void h.world.structs.add(id("wall"), mid.x, top + 1.5, mid.z, 0, 0, 1000);
+    const went = walk(h, ada, { x: mid.x, y: top, z: mid.z + 4.5 }, { fly: false, reach: 1, after: [5, raise] });
+    expect([went.refused, went.arrived]).toEqual(["", true]);
+    expect(went.stopped).toBeGreaterThan(0);
+    expect(went.moved - went.stopped).toBeLessThan(1.5);
+    expect(Math.abs(h.world.ents.y[h.ent(ada)]! - top)).toBeLessThan(0.1);
   } finally {
     h.host.shutdown();
   }

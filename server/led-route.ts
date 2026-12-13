@@ -196,6 +196,12 @@ const OUT_DX = [1, 0, -1, 0, 1, -1, -1, 1], OUT_DZ = [0, 1, 0, -1, 1, 1, -1, -1]
 /** Answers to `reachable` kept, and the ticks one holds while nothing is built or swung near. */
 const KEPT = 8, KEPT_TICKS = 2 * TICK_RATE;
 
+/**
+ * Refusals kept, and the ticks one holds while the body stays in its cell and nothing near is built, swung, felled or
+ * mined. A refusal can cost two whole searches, and what asked is likely to ask again within seconds.
+ */
+const REFUSED = 16, REFUSED_TICKS = 10 * TICK_RATE;
+
 export const WAY_NONE = 0, WAY_FOUND = 1, WAY_BARRED = 2;
 
 /**
@@ -329,6 +335,22 @@ interface Kept {
   yes: boolean;
 }
 
+interface Refused {
+  c: Client;
+  x: number;
+  y: number;
+  z: number;
+  reach: number;
+  cell: number;
+  /** The tallest ledge the body jumped then, and whether it walked the floors over walkable ground. */
+  jump: number;
+  up: boolean;
+  stamp: number;
+  tick: number;
+  code: number;
+  fault: TripFault;
+}
+
 /** Ways on foot for led bodies: one search, asked before a trip sets out and again as it goes. */
 export class LedWays {
   /** The last way found: `count` points with the height stood at each, the first where the body is. */
@@ -361,6 +383,8 @@ export class LedWays {
   private readonly found = new Found(64);
   private readonly kept: Kept[] = [];
   private keptNext = 0;
+  private readonly refused: Refused[] = [];
+  private refusedNext = 0;
   /** The last search ended in a few cells round its start. */
   private nook = false;
   /** The steps out of a nook: each place's state (0 untried, 1 stood at, 2 no standing), the place before it, and its height. */
@@ -404,8 +428,7 @@ export class LedWays {
    * `avoid` (x, z pairs) are kept off.
    */
   plan(c: Client, e: number, gx: number, gy: number, gz: number, reach: number, closed?: ReadonlySet<number>, avoid?: readonly number[]): number {
-    const { ents, reg } = this.world, p = reg.tamedMove[ents.kind[e]!]!;
-    const x = ents.x[e]!, z = ents.z[e]!;
+    const { ents } = this.world, x = ents.x[e]!, z = ents.z[e]!;
     this.plans++;
     for (const s of [this.mine, this.any]) {
       s.finder.forget();
@@ -415,17 +438,43 @@ export class LedWays {
     this.doors.length = this.doorAt.length = 0;
     this.partial = this.blind = false;
     this.aim(c, e, gx, gy, gz, closed);
-    const mine = this.mine, far = Math.hypot(gx - x, gz - z);
-    if (far <= reach) return this.straight(e, x, z);
+    if (Math.hypot(gx - x, gz - z) <= reach) return this.straight(e, x, z);
     // Standing on a roof or a rock the search takes for a wall, it walks straight and is planned for again once down.
-    if (mine.floors.at(x, z, p.radius) !== GROUND_FREE || Math.abs(mine.floors.y - ents.y[e]!) > OFF_LEVEL) {
+    if (this.lost(e)) {
       this.blind = true;
       return this.straight(e, gx, gz);
     }
+    // A refusal is remembered only for the world as it is: a door or a cell closed for one trip is that trip's own.
+    const plain = !closed?.size && !avoid?.length, world = this.world, floors = this.mine.floors;
+    const cell = Math.floor(x) * 65536 + Math.floor(z);
+    const stamp = plain ? shapeStamp(world, Math.min(x, gx) - 16, Math.min(z, gz) - 16, Math.max(x, gx) + 16, Math.max(z, gz) + 16) : 0;
+    for (const k of plain ? this.refused : []) {
+      if (k.c !== c || k.x !== gx || k.z !== gz || !Object.is(k.y, gy) || k.reach !== reach || k.cell !== cell || k.jump !== floors.jump || k.up !== floors.up) continue;
+      if (k.stamp !== stamp || world.tick - k.tick > REFUSED_TICKS || world.tick < k.tick) continue;
+      this.fault = { ...k.fault };
+      return k.code;
+    }
     const near = Math.max(0.5, reach - INSIDE);
-    const found = this.from(e, x, z, gx, gy, gz, near);
+    let found = this.from(e, x, z, gx, gy, gz, near);
     // It is never refused for where it stands: from a nook the way begins with its own steps out.
-    return found === WAY_NONE && this.nook ? this.out(e, gx, gy, gz, near) : found;
+    if (found === WAY_NONE && this.nook) found = this.out(e, gx, gy, gz, near);
+    if (plain && found !== WAY_FOUND) {
+      this.refused[this.refusedNext] = { c, x: gx, y: gy, z: gz, reach, cell, jump: floors.jump, up: floors.up, stamp, tick: world.tick, code: found, fault: { ...this.fault } };
+      this.refusedNext = (this.refusedNext + 1) % REFUSED;
+    }
+    return found;
+  }
+
+  /** After `aim`: whether the body stands where the search does not know, on a roof or a rock or high over the floor it would walk. */
+  private lost(e: number): boolean {
+    const { ents, reg } = this.world, floors = this.mine.floors;
+    return floors.at(ents.x[e]!, ents.z[e]!, reg.tamedMove[ents.kind[e]!]!.radius) !== GROUND_FREE || Math.abs(floors.y - ents.y[e]!) > OFF_LEVEL;
+  }
+
+  /** Whether a plan for `c`'s body `e` to a place would search from where it stands, and not give the straight line of a `blind` way. */
+  knows(c: Client, e: number, gx: number, gy: number, gz: number): boolean {
+    this.aim(c, e, gx, gy, gz, undefined);
+    return !this.lost(e);
   }
 
   /** `plan` from (x, z): where the body stands, or the end of its steps out of a nook. */
@@ -538,7 +587,11 @@ export class LedWays {
     f.near = 0;
     f.level = NaN;
     f.budget = POCKET_CELLS;
-    if (!f.begin(gx, gz, x, z)) return false;
+    // It begins in the cell a way there would end in, which may be a gap in a thicket out of the place's sight.
+    f.unseen = true;
+    const begun = f.begin(gx, gz, x, z);
+    f.unseen = false;
+    if (!begun) return false;
     f.run(POCKET_CELLS);
     this.cells += f.expanded;
     return !f.ended && f.expanded < POCKET_CELLS;
