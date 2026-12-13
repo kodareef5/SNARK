@@ -175,10 +175,11 @@ test("Touch storage leaves the load in the pack when walls seal the box", () => 
     expect(h.say(ada, "ee wood here")[0]).toStartWith("Sir. EE is chopping wood for you here");
     expect(until(h, () => !h.host.led.has(c), 120)).toBe(true);
     h.run(300);
-    expect([st.jobWhy, st.trips, count(h, ada, "wood") > 0]).toEqual(["he found no way there", 0, true]);
-    expect(ways(SAY_BLOCKED, "I found no way there").map((line) => `${line} Nothing stored.`)).toContain(said(ada).at(-1)!);
-    expect(h.say(ada, "ee")[0]).toStartWith("Sir. EE stopped 0 seconds ago: he found no way there. Nothing stored.");
-    expect(Math.hypot(pos(h, ada).x - box.x, pos(h, ada).z - box.z)).toBeLessThan(4);
+    const { x, z } = pos(h, ada), where = `was stopped at ${Math.round(x)}, ${Math.round(z)}`;
+    expect([st.jobWhy, st.trips, count(h, ada, "wood") > 0, boxOf(h, box)]).toEqual([`he ${where}`, 0, true, {}]);
+    expect(ways(SAY_BLOCKED, `I ${where}`).map((line) => `${line} Nothing stored.`)).toContain(said(ada).at(-1)!);
+    expect(h.say(ada, "ee")[0]).toStartWith(`Sir. EE stopped 0 seconds ago: he ${where}. Nothing stored.`);
+    expect(Math.hypot(x - box.x, z - box.z)).toBeLessThan(4);
   } finally {
     h.host.shutdown();
   }
@@ -200,13 +201,16 @@ test("A punch interrupts the harvest until it is safe to return", () => {
   h.say(ada, "ee wood here");
   expect(until(h, () => h.host.jobs.of(c)?.step === JOB_WORK)).toBe(true);
   h.run(1200);
+  const order = st.queue[0];
   const bob = survivor(h, "bob", { at: { x: pos(h, ada).x, z: pos(h, ada).z + 1.2 } });
   look(h, bob, h.ent(ada));
   press(h, bob, BTN_PRIMARY, 8);
-  expect(until(h, () => h.host.care.busy(c), 3)).toBe(true);
-  expect([h.host.jobs.of(c), st.doing]).toEqual([null, "Taking you clear: you were attacked"]);
+  expect(until(h, () => st.queue[0]?.auto === "flee", 3)).toBe(true);
+  expect(h.host.jobs.of(c)).toBeNull();
+  expect(st.queue[1]).toBe(order);
   put(h, bob, { x: 200, z: 200 });
   expect(until(h, () => h.host.jobs.of(c)?.step === JOB_WORK, 80)).toBe(true);
+  expect(st.queue[0]).toBe(order);
   h.host.shutdown();
 });
 
