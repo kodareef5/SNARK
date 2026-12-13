@@ -47,6 +47,39 @@ export interface HomeSite {
   standalone?: boolean;
   adopted?: boolean;
   retries?: number;
+  /** The ground around was looked over before the first piece went down. */
+  surveyed?: boolean;
+}
+
+/** Where a search for ground began, how far it has come, the best place so far, and the places that failed him. */
+export interface Survey {
+  x: number;
+  z: number;
+  index: number;
+  best?: Ground;
+  target?: Ground;
+  skip: { x: number; z: number }[];
+}
+
+export interface Ground {
+  x: number;
+  y: number;
+  z: number;
+  grade: number;
+}
+
+/** Ground for the whole ladder, house and yard, with nothing to clear first. */
+const WHOLE = 5;
+/** Metres between the places a survey tries, and the rings of them it tries. */
+const SURVEY_GAP = 14, SURVEY_RINGS = 10;
+// The place he stands, then rings around it, nearest first.
+const surveyed: [number, number][] = [[0, 0]];
+for (let ring = 1; ring <= SURVEY_RINGS; ring++) {
+  const n = Math.round(2 * Math.PI * ring);
+  for (let k = 0; k < n; k++) {
+    const a = (k + ring / 2) / n * Math.PI * 2;
+    surveyed.push([Math.sin(a) * ring * SURVEY_GAP, Math.cos(a) * ring * SURVEY_GAP]);
+  }
 }
 
 export function validSite(value: unknown): value is HomeSite {
@@ -72,6 +105,7 @@ export function validSite(value: unknown): value is HomeSite {
     && (site.porch === undefined || site.porch === true && !!site.fr && !!site.progressive)
     && (site.standalone === undefined || site.standalone === true && !!site.fr && !!site.starter && !!site.progressive)
     && (site.adopted === undefined || typeof site.adopted === "boolean")
+    && (site.surveyed === undefined || typeof site.surveyed === "boolean")
     && (site.retries === undefined || (Number.isInteger(site.retries) && site.retries >= 0 && site.retries <= 2));
 }
 
@@ -97,7 +131,8 @@ interface Piece {
   upgrade?: number;
 }
 
-type Plot = Frame & { lift?: number; porch?: boolean; standalone?: boolean };
+/** `grade` is how much of the ladder fits: 1 the wood house, 2 the stone, 3 the metal, 4 its yard too, 5 with nothing to clear. */
+type Plot = Frame & { lift?: number; porch?: boolean; standalone?: boolean; grade?: number };
 
 interface HomePlan {
   frame: Plot;
@@ -346,6 +381,7 @@ export class Homestead {
     const entry = site.progressive ? this.cell(site.tier, { cell: [1, 0], form: "foundation", level: 0 }) : pieces[0]!;
     const starter = site.progressive && site.starter ? [this.cell("thatch", { cell: [0, 0], form: "foundation", level: 0 })] : undefined;
     let fallback: Plot | null = null, single: Plot | null = null;
+    const stone = site.progressive ? this.design("stone") : undefined;
     for (const distance of [4, 7, 10]) for (const side of [0, -5, 5]) for (let i = 0; i < 4; i++) {
       const dx = [0, 1, 0, -1][i]!, dz = [1, 0, -1, 0][i]!;
       const x = site.x + distance * dx + side * dz, z = site.z + distance * dz - side * dx;
@@ -377,35 +413,43 @@ export class Homestead {
           const fx = ax - dx * d, fz = az - dz * d;
           return placeFree(this.ctx.world, fx, ground(fx, fz) + .05, fz, .55, 2);
         })) continue;
-        if (!this.space(frame, pieces, site.progressive ? {} : undefined)) continue;
+        const clear: { obstacle?: Obstacle } = {};
+        if (!this.space(frame, pieces, site.progressive ? clear : undefined)) continue;
         if (porch && porchParts && !this.space(frame, porchParts)) continue;
         frame.lift = lift;
         if (porch) frame.porch = true;
-        if (this.space(frame, addition) && (!site.progressive || this.space(frame, this.design("metal", true)))) return frame;
-        fallback ??= frame;
+        const later = this.space(frame, addition);
+        frame.grade = !later ? stone && this.space(frame, stone) ? 2 : 1
+          : site.progressive && !this.space(frame, this.design("metal", true)) ? 3 : clear.obstacle ? 4 : WHOLE;
+        if (frame.grade === WHOLE) return frame;
+        if (frame.grade > (fallback?.grade ?? 0)) fallback = frame;
         break;
       }
     }
     return fallback ?? single;
   }
 
-  // Test at most one new neighbourhood per work turn. A claim can cover the entire local search.
-  scout(c: Client, site: HomeSite, start: { x: number; z: number; index: number }) {
+  /**
+   * Looks a few places a turn for ground that takes the whole ladder, nearest first. undefined while it looks,
+   * then the best ground found, or null where nothing can be built.
+   */
+  survey(c: Client, site: HomeSite, s: Survey): Ground | null | undefined {
     const { world, records } = this.ctx, { hf, claims } = world;
     const me = records.byPid.get(c.pid);
     if (!me || c.ent < 0) return null;
-    const rings = [18, 34, ENEMY_FOUNDATION + 5, ENEMY_FOUNDATION + 19, ENEMY_FOUNDATION + 36];
-    for (let n = 0; n < 8; n++) {
-      const i = start.index++, radius = rings[Math.floor(i / 16)];
-      if (!radius) return null;
-      const angle = (i % 16 * 5) * Math.PI / 8;
-      const x = start.x + Math.sin(angle) * radius, z = start.z + Math.cos(angle) * radius;
-      if (x < 3 || z < 3 || x > hf.sizeX - 3 || z > hf.sizeZ - 3) continue;
+    for (let tests = 0, looks = 0; tests < 3 && looks < 24; looks++) {
+      const at = surveyed[s.index++];
+      if (!at) return s.best ?? null;
+      const x = s.x + at[0], z = s.z + at[1];
+      if (x < 16 || z < 16 || x > hf.sizeX - 16 || z > hf.sizeZ - 16) continue;
+      if (s.skip.some(p => Math.hypot(p.x - x, p.z - z) < SURVEY_GAP)) continue;
       if (claims.enemyNear(me.team, x, z, ENEMY_FOUNDATION, ENEMY_PILLAR)) continue;
       const y = hf.heightAt(x, z);
       if (hf.waterTop(x, y, z) >= y || !placeFree(world, x, y, z, .6, 2)) continue;
-      if (this.plot({ ...site, x, z }, me.team)) return { x, y, z };
-      return;
+      tests++;
+      const grade = this.plot({ ...site, x, z }, me.team)?.grade ?? 0;
+      if (grade > (s.best?.grade ?? 0)) s.best = { x, y, z, grade };
+      if (grade === WHOLE) return s.best;
     }
   }
 

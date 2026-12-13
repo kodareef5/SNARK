@@ -29,6 +29,8 @@ export interface MindContext extends SideContext, DangerContext {
 
 /** He sets out for water or food below these shares, with none of it carried. */
 const SEEK_WATER = 0.4, SEEK_FOOD = 0.35;
+/** A walk of FAR_WATER metres or more to water starts this much sooner. Past WATER_NEAR metres he builds his home by the water. */
+const SEEK_FAR = 0.3, FAR_WATER = 1200, WATER_NEAR = 150;
 /** Metres he goes for water on a player's own order, and at the most. */
 const ORDER_RANGE = 250, WATER_RANGE = 8000;
 const TURN = Math.ceil(TICK_RATE / 4);
@@ -124,6 +126,13 @@ export class Mind {
     return this.thirst(f, h) ?? this.hunger(f, h);
   }
 
+  /** Where he looks for a home: around him, or around the nearest water when that is a long walk. undefined while the land is read. */
+  homeland(x: number, z: number): Spot | undefined {
+    const water = this.land.water(x, z, WATER_RANGE);
+    if (water === undefined) return;
+    return water && Math.hypot(water.x - x, water.z - z) > WATER_NEAR ? water : { x, z };
+  }
+
   private flee(f: Facts, h: Head): Assignment {
     const to = this.danger.refuge(f.c, f.st, h.threat!, h.turn++);
     this.ctx.ee.alarm(f.c, "Danger close. Getting clear");
@@ -132,11 +141,14 @@ export class Mind {
 
   private thirst(f: Facts, h: Head): Assignment | undefined {
     const { world, items, ee } = this.ctx, mode = f.policy.water;
-    if (mode === "off" || f.depth > 0 || f.water > (f.auto && mode === "auto" ? SEEK_WATER : CRITICAL)) return;
+    const free = f.auto && mode === "auto";
+    // A long walk to water starts sooner.
+    if (mode === "off" || f.depth > 0 || f.water > (free ? SEEK_WATER + SEEK_FAR : CRITICAL)) return;
     if (f.policy.inventory && vessels(world, items.inv(f.me)).wet) return;
     const spot = this.land.water(f.x, f.z, f.auto ? WATER_RANGE : ORDER_RANGE,
       (x, z) => this.barred(h, "water@" + cell(x, z), f.tick) || !ee.safeTrip(f.c, x, z));
     if (!spot) return;
+    if (free && f.water > SEEK_WATER + Math.min(SEEK_FAR, Math.hypot(spot.x - f.x, spot.z - f.z) / FAR_WATER * SEEK_FAR)) return;
     return { auto: "drink", mode: "trip", x: spot.x, y: world.hf.heightAt(spot.x, spot.z), z: spot.z, reach: 1.5, fly: true, label: "Water" };
   }
 

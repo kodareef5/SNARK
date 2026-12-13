@@ -22,7 +22,7 @@ import type { Progression } from "../progression.ts";
 import { EE, EE_SENT, EE_TOLD, type EeState } from "./ee.ts";
 import { BAG_FULL, JOB_KINDS, type GatherOptions, type JobKind, type Jobs, type JobsContext, type Relay } from "./jobs.ts";
 import { starterGrove, sweepResources, type Sweep } from "./foraging.ts";
-import type { HomeSite } from "./homestead.ts";
+import type { HomeSite, Survey } from "./homestead.ts";
 import { STORAGE_NEAR } from "./storage.ts";
 import { nextMove } from "./organize.ts";
 import { SAY_OFF_TO } from "./lines.ts";
@@ -88,7 +88,7 @@ interface Run {
   distance?: number;
   moved?: { x: number; z: number; tick: number };
   checkSite?: number;
-  search?: { x: number; z: number; index: number; target?: { x: number; z: number } };
+  search?: Survey;
   grove?: ReturnType<typeof starterGrove>;
   destination?: { x: number; z: number };
   depleted?: { kind: JobKind; scans: number };
@@ -987,40 +987,56 @@ export class Work {
     this.ctx.ee.touch(c);
   }
 
-  private findSite(c: Client, r: Run, site: HomeSite): string {
-    const { ee, led, world } = this.ctx, { ents } = world;
-    r.search ??= { x: ents.x[c.ent]!, z: ents.z[c.ent]!, index: 0 };
-    const search = r.search;
-    const target = this.production.homestead.scout(c, site, search);
-    if (target === null) return "No clear home site nearby";
-    ee.doing(c, "Looking for unclaimed ground");
-    if (!target || !ee.safeTrip(c, target.x, target.z, false)) return "";
-    const distance = Math.hypot(target.x - ents.x[c.ent]!, target.z - ents.z[c.ent]!);
-    ee.doing(c, "To a clear home site · " + Math.round(distance) + " m");
-    r.phase = "walk";
-    search.target = target;
-    const why = led.go(c, target.x, target.y, target.z, { reach: 2, run: true, fly: false });
-    if (why) {
-      delete search.target;
-      r.phase = "ready";
+  /** Before the first piece he looks for ground that takes the whole ladder, and walks there. Nothing once settled. */
+  private findSite(c: Client, r: Run, a: Assignment, task: ProductionTask, site: HomeSite): string | undefined {
+    const { ee, led, world } = this.ctx, { ents } = world, x = ents.x[c.ent]!, z = ents.z[c.ent]!;
+    if (!r.search) {
+      const from = this.mind.homeland(x, z);
+      ee.doing(c, "Looking for ground to build on");
+      if (!from) return "";
+      r.search = { ...from, index: 0, skip: [] };
     }
+    const s = r.search;
+    if (s.target) {
+      if (Math.hypot(x - s.target.x, z - s.target.z) <= 3) {
+        site.x = a.x = s.target.x;
+        site.z = a.z = s.target.z;
+        site.surveyed = true;
+        task.anchor = { x: site.x, z: site.z };
+        delete r.search;
+        this.progress(c, r);
+        return;
+      }
+      // The walk ended short of it. He looks for other ground.
+      s.skip.push(s.target);
+      delete s.target;
+      delete s.best;
+      s.index = 0;
+    }
+    const found = this.production.homestead.survey(c, site, s);
+    if (found === null) {
+      site.surveyed = true;
+      delete r.search;
+      return;
+    }
+    ee.doing(c, "Looking for ground to build on");
+    if (!found) return "";
+    s.target = found;
+    const distance = Math.hypot(found.x - x, found.z - z);
+    if (distance <= 3) return "";
+    if (!ee.safeTrip(c, found.x, found.z, false)) return "";
+    ee.doing(c, "To clear ground for the house · " + Math.round(distance) + " m");
+    r.phase = "walk";
+    if (led.go(c, found.x, found.y, found.z, { reach: 2, run: true, fly: false })) r.phase = "ready";
     return "";
   }
 
   private house(c: Client, r: Run, a: Assignment, task: ProductionTask): string {
     const { st } = r, site = st.site;
     if (!site) return "Choose a home site to continue";
-    if (r.search) {
-      const { target } = r.search, { ents } = this.ctx.world;
-      if (!target || Math.hypot(ents.x[c.ent]! - target.x, ents.z[c.ent]! - target.z) > 3) {
-        delete r.search.target;
-        return this.findSite(c, r, site);
-      }
-      site.x = a.x = target.x;
-      site.z = a.z = target.z;
-      task.anchor = { x: site.x, z: site.z };
-      delete r.search;
-      this.progress(c, r);
+    if (a.auto && site.progressive && site.starter && !site.surveyed && !site.fr && !st.home && !st.anchored && !site.boxes.length) {
+      const looking = this.findSite(c, r, a, task, site);
+      if (looking !== undefined) return looking;
     }
     task.home = st.home;
     task.stores = site.boxes;
@@ -1060,10 +1076,7 @@ export class Work {
       if (more) return this.act(c, r, a, more);
       this.production.interrupt(c, task);
     }
-    const next = home.next(c, site, false, box);
-    if ("noPlot" in next && a.auto && site.progressive && site.starter && !site.fr &&
-        !st.home && !st.anchored && !site.boxes.length) return this.findSite(c, r, site);
-    return this.place(c, r, a, task, next);
+    return this.place(c, r, a, task, home.next(c, site, false, box));
   }
 
   private place(c: Client, r: Run, a: Assignment, task: ProductionTask, next: ReturnType<Production["homestead"]["next"]>): string {

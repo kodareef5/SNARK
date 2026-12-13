@@ -557,6 +557,12 @@ export class Production {
     return this.make(c, me, task, item, path, n);
   }
 
+  /** What he must go out for comes first. What a box holds is taken last, so he leaves with an empty pack. */
+  private afield(c: Client, task: ProductionTask, needs: Supplies): Supplies {
+    const boxed = (item: number) => this.supplies(c, task, item).length ? 1 : 0;
+    return [...needs].sort((a, b) => boxed(a.item) - boxed(b.item));
+  }
+
   private fuelLeft(on: EntityRecord): number {
     const { world, items } = this.ctx, { reg } = world;
     const fuel = reg.stationFuel[on.kind] ?? reg.fuelTicks, inv = items.inv(on);
@@ -690,7 +696,7 @@ export class Production {
       const loads = Math.max(1, Math.min(units, kg > 0 ? Math.floor(free / kg) : units,
         ...needs.map(n => Math.floor((bag.total(n.item) + bag.room(n.item, 0, items.table)) / n.count))));
       // Gather a packful, then use the normal single craft so a pause cannot spend the rest.
-      if (loads > 1) for (const n of needs) {
+      if (loads > 1) for (const n of this.afield(c, task, needs)) {
         const have = bag.total(n.item) + (on === me ? 0 : inv.total(n.item));
         const missing = n.count * loads - have;
         if (missing <= 0 || !gather.has(reg.ids[n.item]!)) continue;
@@ -724,7 +730,7 @@ export class Production {
       if (lack > available) return blocked(`I need ${lack - available} more ${progression.made(n.item)} in my pack or home box`);
     }
     path.push(item);
-    for (const n of needs) {
+    for (const n of this.afield(c, task, needs)) {
       const missing = n.count - inv.total(n.item);
       if (missing <= 0) continue;
       if (on !== me && bag.total(n.item)) return this.transfer(c, me, task, on, n.item, missing, false);
