@@ -175,7 +175,9 @@ export class Production {
       : (task.made ?? 0) >= task.amount ? this.completed(task)
       : this.make(c, me, task, task.item, [], task.amount - (task.made ?? 0));
     if (result.kind !== "wait") this.interrupt(c, task);
-    result.progress = task.made ?? 0;
+    // Units of his own queue count as each comes out.
+    const queue = result.kind === "wait" && task.pending?.pid === me.pid ? task.pending : undefined;
+    result.progress = (task.made ?? 0) + (queue ? Math.max(0, Math.min(queue.count, this.ctx.items.inv(me).total(queue.item) - queue.before)) : 0);
     return result;
   }
 
@@ -690,7 +692,12 @@ export class Production {
     if (task.autopilot && craft && on !== me && bulk.has(reg.ids[item]!) && bp < 0) {
       const weight = needs.reduce((kg, n) => kg + items.table.weight[n.item]! * n.count, 0);
       const pack = (me.carryWeight?.[1] ?? 100) * .7;
-      runs = Math.max(1, Math.min(fired ? 10 : 25, Math.ceil(short / (craft.count ?? 1)), Math.floor(pack / weight)));
+      // A forge smelts all the ore there is, and when that is too little he mines a packful, not the few an order
+      // asked for: the ingots left over are the next order's.
+      const asked = Math.ceil(short / (craft.count ?? 1)), most = fired ? this.ctx.tune.SmeltRuns : asked;
+      const held = Math.min(...needs.map(n => Math.floor((bag.total(n.item) + inv.total(n.item) +
+        this.supplies(c, task, n.item).reduce((total, box) => total + box.inv!.total(n.item), 0)) / n.count)));
+      runs = Math.max(1, Math.min(25, held >= asked ? Math.max(asked, Math.min(most, held)) : most, Math.floor(pack / weight)));
       for (const n of needs) n.count *= runs;
     }
     const ready = on === me && bp < 0 && needs.every(n => bag.total(n.item) >= n.count);
@@ -714,6 +721,14 @@ export class Production {
           return { kind: "gather", material: gather.get(name)!, amount: missing - boxed, keep: load, words: `Gathering ${missing - boxed} more ${progression.made(n.item)}` };
         }
       }
+    }
+    // By hand he queues every unit the pack has the parts for, and places them all after: not one piece at a time.
+    if (craft && !fired && ready && short > (craft.count ?? 1)) {
+      const carry = (me.carryWeight?.[1] ?? Infinity) * .9 - bag.weight(items.table);
+      const gain = items.table.weight[item]! * (craft.count ?? 1) - needs.reduce((kg, n) => kg + items.table.weight[n.item]! * n.count, 0);
+      runs = Math.max(1, Math.min(Math.ceil(short / (craft.count ?? 1)), this.ctx.tune.HandBatch, gain > 0 ? Math.floor(carry / gain) : Infinity,
+        ...needs.map(n => Math.floor(bag.total(n.item) / n.count))));
+      for (const n of needs) n.count *= runs;
     }
     const ticks = runs * (craft ? Math.max(1, Math.round(craft.seconds * TICK_RATE)) : reg.cookTicks[raw]!);
     const power = fired || !!reg.powered[on.kind];
@@ -761,7 +776,7 @@ export class Production {
     if (lit && this.act(c, on.at, STRUCT_LIGHT) !== RESULT_OK) return blocked(`I couldn't light the station for ${name}`);
     if (!fired) {
       const result = bp >= 0 ? progression.craftBlueprint(me, on, bp, 1)
-        : on === me ? progression.craft(me, item, 1) : progression.craftAt(me, on, item, runs);
+        : on === me ? progression.craft(me, item, runs) : progression.craftAt(me, on, item, runs);
       if (result !== RESULT_OK) {
         if (lit && !on.jobs.length && on.fire) this.act(c, on.at, STRUCT_LIGHT);
         return blocked(`The ${name} recipe was refused`);
@@ -772,8 +787,10 @@ export class Production {
     if (charcoal) task.pending.charcoal = charcoal;
     if (cook && lit && task.autopilot && !inv.total(reg.spoilsInto[raw]!)) task.pending.spoiled = 0;
     delete task.fire;
-    const wake = on.jobs[0]?.doneAt ?? world.tick + ticks;
-    if (on !== me || bp >= 0 || fired || wake - world.tick < TICK_RATE) return wait(`Making ${name}`, wake);
+    // His own queue is waited for whole: its units come one after another.
+    const wake = on === me && runs > 1 ? world.tick + ticks : on.jobs[0]?.doneAt ?? world.tick + ticks;
+    const making = runs > 1 && on === me ? `Making ${count} ${name}` : `Making ${name}`;
+    if (on !== me || bp >= 0 || fired || wake - world.tick < TICK_RATE) return wait(making, wake);
     const hand: HandCraft = { item, count };
     if (short > count) {
       for (const n of needs) {
@@ -790,7 +807,7 @@ export class Production {
         break;
       }
     }
-    return { kind: "wait", words: `Making ${name}`, wake, craft: hand };
+    return { kind: "wait", words: making, wake, craft: hand };
   }
 
   // Stage one stack without moving, reserving the slot and weight of the pending output.
@@ -831,7 +848,9 @@ export class Production {
       if (!working && !pending.fired) return blocked(`The ${name} job ended without its output`);
       if ((pending.fired || world.reg.powered[on.kind]) && !on.fire) return blocked(`The station went out making ${name}`);
       if (world.tick > pending.until) return blocked(`Check fuel, ingredients and space for ${name}`);
-      return wait(`Making ${name}`, on.jobs[0]?.doneAt ?? (task.autopilot && pending.fired ? pending.until - 15 * TICK_RATE : undefined));
+      // His own queue of several is due when its last unit is.
+      const last = on === me && pending.total > 1 ? Math.max(on.jobs[0]?.doneAt ?? 0, pending.until - 15 * TICK_RATE) : on.jobs[0]?.doneAt;
+      return wait(`Making ${name}`, last ?? (task.autopilot && pending.fired ? pending.until - 15 * TICK_RATE : undefined));
     }
     if (on !== me) {
       const action = this.open(c, me, task, on);

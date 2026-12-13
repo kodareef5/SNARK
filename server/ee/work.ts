@@ -86,7 +86,7 @@ interface Run {
   wake: number;
   last: number;
   attempts: number;
-  assembling?: { words: string; next: number; trip?: number };
+  assembling?: { words: string; next: number };
   hand?: { words: string; craft: HandCraft; wake: number };
   distance?: number;
   moved?: { x: number; z: number; tick: number };
@@ -733,19 +733,11 @@ export class Work {
         continue;
       }
       if (tick < r.wake) {
-        if (r.assembling?.trip && tick >= r.assembling.trip && r.phase === "ready" && !this.ctx.ee.care?.busy(c)) {
-          this.forgeTrip(c, r, r.assembling);
-        }
         if (r.assembling && tick >= r.assembling.next && r.phase === "ready" && !this.ctx.ee.care?.busy(c)) {
           this.ctx.ee.doing(c, r.assembling.words + " · " + Math.ceil((r.wake - tick) / TICK_RATE) + "s");
           r.assembling.next += TICK_RATE;
         }
         continue;
-      }
-      if (r.assembling && r.phase === "job" && r.st.job?.options.returnAt) {
-        if (tick < r.wake + 10 * TICK_RATE) continue;
-        this.ctx.jobs.drop(c, "Returning to the forge");
-        r.phase = "ready";
       }
       delete r.assembling;
       if (this.ctx.ee.care?.busy(c)) continue;
@@ -763,9 +755,13 @@ export class Work {
       if (r.st.active && r.phase === "ready" && this.ctx.led.riding(c)) continue;
       if (!a) {
         const recovery = this.recovery.next(c, r.st);
-        const cooking = r.st.cooking, batch = cooking?.task?.pending;
-        const collect = !recovery && batch && cooking && this.pilot.canCollect(r.st) && permitted(cooking, r.st.policy ?? EE_DEFAULTS) &&
-          (tick >= batch.until - 15 * TICK_RATE || !this.ctx.records.byPid.get(batch.pid)?.fire) ? cooking : undefined;
+        // A job set aside is due when its time is up, the fire is out, or the station has nothing left to make.
+        const due = (job: Assignment | undefined): boolean => {
+          const batch = (job?.house ?? job?.task)?.pending, station = batch && this.ctx.records.byPid.get(batch.pid);
+          return !!job && this.pilot.canCollect(r.st, job) && permitted(job, r.st.policy ?? EE_DEFAULTS) &&
+            (!batch || tick >= batch.until - 15 * TICK_RATE || (batch.fired ? !station?.fire : !station?.jobs.length));
+        };
+        const collect = recovery ? undefined : [r.st.cooking, ...r.st.aside ?? []].find(due);
         const trip = !recovery && !collect && this.trips.automatic(c, r.st);
         if (trip) {
           this.activity.begin(c, "drops");
@@ -774,7 +770,8 @@ export class Work {
           continue;
         }
         const choice = recovery ?? collect ?? this.pilot.next(c, r.st);
-        if (collect) delete r.st.cooking;
+        if (collect === r.st.cooking) delete r.st.cooking;
+        else if (collect) r.st.aside = r.st.aside!.filter(job => job !== collect);
         if (choice === "waiting") {
           r.wake = tick + Math.ceil(TICK_RATE / 8);
           continue;
@@ -878,6 +875,16 @@ export class Work {
       if (a.auto === "recover") this.recovery.abandon(r.st);
       this.activity.end(c, why);
       this.pilot.finish(c, r.st, a, why);
+      // Danger on his work: he gathers clear of it and does not stand to wait it out.
+      const away = /unsafe/.test(why) && a.auto !== "away" ? this.mind.away(c, r.st) : undefined;
+      if (away) {
+        r.st.queue.unshift(away);
+        this.run(c, r.st, "ready");
+        this.activity.begin(c, "away");
+        this.running.get(c)!.wake = this.ctx.world.tick + 1;
+        ee.doing(c, away.label);
+        return;
+      }
       this.run(c, r.st, "ready");
       r.st.note = why;
       this.running.get(c)!.wake = this.ctx.world.tick + TICK_RATE;
@@ -1494,36 +1501,7 @@ export class Work {
   private countdown(c: Client, r: Run, words: string, wake: number): void {
     this.ctx.ee.doing(c, words + " · " + Math.ceil((wake - this.ctx.world.tick) / TICK_RATE) + "s");
     r.assembling = { words, next: this.ctx.world.tick + TICK_RATE };
-    const order = r.st.queue[0], pending = (order?.house ?? order?.task)?.pending;
-    if (order?.auto && (order.mode === "settle" || order.auto === "workshop-ingot") &&
-        pending?.fired && this.ctx.world.reg.ids[pending.item] === "core:ingot") {
-      r.assembling.trip = this.ctx.world.tick + 1;
-    }
     r.last = r.wake = wake;
-  }
-
-  private forgeTrip(c: Client, r: Run, timer: NonNullable<Run["assembling"]>): void {
-    const { world, jobs } = this.ctx, order = r.st.queue[0], task = order?.house ?? order?.task;
-    delete timer.trip;
-    if (!task?.pending || r.st.job || r.wake - world.tick < 45 * TICK_RATE) return;
-    const trip = this.pilot.duringSmelt(c, r.st);
-    if (trip === "thinking") {
-      timer.trip = world.tick + Math.ceil(TICK_RATE / 10);
-      return;
-    }
-    if (!trip) return;
-    this.production.interrupt(c, task);
-    r.phase = "job";
-    const why = jobs.begin(c, jobs.kind(trip.material!)!, trip.x, trip.z, {
-      amount: 1000, bulk: true, homeOnly: true, returnAt: r.wake - 25 * TICK_RATE,
-      onDone: reason => {
-        if (this.running.get(c) !== r || r.phase !== "job") return;
-        r.phase = "ready";
-        this.pilot.finish(c, r.st, trip, reason);
-        if (!reason && !r.st.note) timer.trip = world.tick + TICK_RATE;
-      },
-    });
-    if (why) r.phase = "ready";
   }
 
   private duringCraft(c: Client, r: Run, a: Assignment, craft: HandCraft, words: string): boolean {
@@ -1611,9 +1589,14 @@ export class Work {
       }
       if (step.taken) this.progress(c, r);
       if (step.wake && step.wake > r.wake) {
-        if (a.auto === "meals" && a.task?.pending?.fired && !r.st.cooking) {
-          this.production.interrupt(c, a.task);
-          r.st.cooking = r.st.queue.shift();
+        // A station works without him. He sets the job aside, does other work, and comes back when it is due.
+        const station = (a.house ?? a.task)?.pending;
+        if (r.st.active && a.auto && station && station.pid !== c.pid &&
+            (a.auto === "meals" ? station.fired && !r.st.cooking : step.wake - this.ctx.world.tick >= this.tune.LeaveCraftSeconds * TICK_RATE)) {
+          for (const task of [a.task, a.house]) if (task) this.production.interrupt(c, task);
+          const aside = r.st.queue.shift()!;
+          if (a.auto === "meals") r.st.cooking = aside;
+          else (r.st.aside ??= []).push(aside);
           this.activity.end(c, "", "cooking");
           this.run(c, r.st, "ready");
           records.dirty.add(c.pid);

@@ -25,6 +25,13 @@ const NUMBERS = {
   StatWeight: [0.5, 0, 1], StatHealth: [0.3, 0, 1], StatStamina: [0.2, 0, 1],
   // Metres he runs from a threat, the open ground a heading needs, and how far a box may be to shelter behind.
   FleeMetres: [60, 10, 500], FleeRoomMetres: [15, 1, 100], RefugeMetres: [150, 0, 1000],
+  // Metres he goes from a threat that sits on his work, to gather clear of it.
+  AwayMetres: [120, 30, 1000],
+  // The most units he queues by hand at once, and the most runs of ore one smelt is loaded with.
+  HandBatch: [20, 1, 100],
+  SmeltRuns: [25, 1, 25],
+  // A station's craft of this many seconds or more is left to run while he does other work.
+  LeaveCraftSeconds: [20, 5, 600],
   // Seconds between his calls to the tribe.
   CallSeconds: [30, 0, 86400],
   // With water farther than this he builds his home beside the water.

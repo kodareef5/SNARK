@@ -41,7 +41,9 @@ test("a hand order gathers the shortage and counts only completed new units", ()
   give("thatch", 13);
   expect(next(task)).toMatchObject({ kind: "wait", progress: 0 });
   expect(next(task).kind).toBe("wait");
+  // Both picks are in his hands' queue at once.
   expect(me.jobs).toHaveLength(1);
+  expect(me.jobs[0]!.left).toBe(2);
   h.run(2200);
   expect(next(task)).toMatchObject({ kind: "wait", progress: 1 });
   expect(next(task).kind).toBe("wait");
@@ -483,6 +485,32 @@ test("The fullest matching stack wins over a nearer box and foreign storage", ()
   expect(boxes()).toEqual([close.pid, far.pid]);
   expect(items.audit()).toEqual([]);
   h.host.shutdown();
+});
+
+test("the forge smelts all the ore he holds, and a shortage is mined by the packful", () => {
+  const { me, next, give, make, station, items } = workshop();
+  station("forge");
+  const task = make("ingot", 1);
+  task.autopilot = true;
+  give("wood", 20);
+  // One ingot is asked for and he holds the ore for five.
+  give("ore", 10);
+  for (let i = 0; i < 4 && !task.pending; i++) expect(next(task).kind).toBe("wait");
+  expect(task.pending?.count).toBe(5);
+  expect(items.inv(me).total(id("ore"))).toBe(0);
+  expect(items.audit()).toEqual([]);
+});
+
+test("with too little ore for an order he mines far more than it lacks", () => {
+  const { next, give, make, station } = workshop();
+  station("forge");
+  const task = make("ingot", 2);
+  task.autopilot = true;
+  give("wood", 20);
+  give("ore", 1);
+  // He loads the fuel and the ore he has, then goes for ore.
+  const step = [next(task), next(task), next(task)].find(s => s.kind === "gather");
+  expect((step as { amount: number } | undefined)?.amount).toBeGreaterThan(10);
 });
 
 test("an automatic forge run pays for the whole batch and leaves old ingots", () => {

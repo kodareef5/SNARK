@@ -60,6 +60,8 @@ export interface EeState {
   manual?: Assignment[];
   paused?: Assignment;
   cooking?: Assignment;
+  /** Jobs set aside while a station works on them, each taken up again when it is due. */
+  aside?: Assignment[];
   stage?: string;
   failures?: { key: string; why: string; tick: number }[];
   anchored?: boolean;
@@ -142,9 +144,12 @@ saved({
     const task = a && a.auto !== "recover" && (st.active ? inProgress(st, a) : a);
     w.bool(!!task);
     if (task) w.string(JSON.stringify(remap(task, to.toSaved)));
-    if (st.resumeAfterUpdate || policy.drops || st.cooking) w.u8(st.resumeAfterUpdate ? 1 : 0);
-    if (policy.drops || st.cooking) w.u8(policy.drops ? 1 : 0);
-    if (st.cooking) w.string(JSON.stringify(remap(st.cooking, to.toSaved)));
+    const aside = !!st.aside?.length;
+    if (st.resumeAfterUpdate || policy.drops || st.cooking || aside) w.u8(st.resumeAfterUpdate ? 1 : 0);
+    if (policy.drops || st.cooking || aside) w.u8(policy.drops ? 1 : 0);
+    // An empty text stands for no cooking batch when jobs set aside follow it.
+    if (st.cooking || aside) w.string(st.cooking ? JSON.stringify(remap(st.cooking, to.toSaved)) : "");
+    if (aside) w.string(JSON.stringify(st.aside!.map(job => remap(job, to.toSaved))));
   },
   read(rec, r, from) {
     const st = rec.own(EE), policy = readPolicy(r, true);
@@ -174,10 +179,17 @@ saved({
     if (r.remainingBits >= 8) policy.drops = r.u8() === 1;
     if (r.remainingBits >= 8) {
       try {
-        const a: unknown = JSON.parse(r.string(32768));
-        if (validOrder(a) && a.mode === "stock" && a.auto === "meals" && a.item === "core:meat_cooked" && a.task?.pending?.fired) {
-          st.cooking = remap(a, from.toRuntime);
-        } else from.refused = true;
+        const text = r.string(32768), a: unknown = text ? JSON.parse(text) : undefined;
+        if (text) {
+          if (validOrder(a) && a.mode === "stock" && a.auto === "meals" && a.item === "core:meat_cooked" && a.task?.pending?.fired) {
+            st.cooking = remap(a, from.toRuntime);
+          } else from.refused = true;
+        }
+        if (r.remainingBits >= 8) {
+          const list: unknown = JSON.parse(r.string(131072));
+          if (Array.isArray(list) && list.every(job => validOrder(job) && !!job.auto)) st.aside = list.map(job => remap(job as Assignment, from.toRuntime));
+          else from.refused = true;
+        }
       } catch {
         from.refused = true;
       }

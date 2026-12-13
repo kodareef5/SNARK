@@ -6,7 +6,7 @@ import { tuneOf, tuneText } from "../../server/ee/mind/tune.ts";
 import { vesselBatch } from "../../server/ee/provisions.ts";
 import { V_FOOD, V_WATER } from "../../shared/sim/vitals.ts";
 import type { Harness } from "../fixtures/net.ts";
-import { homeBox } from "../fixtures/wood-run.ts";
+import { homeBox, woods } from "../fixtures/wood-run.ts";
 import { camp, count, creature, id, pond, pos, record, until, type CampOptions } from "../kit/kit.ts";
 
 /** The share of a vital a survivor has, and that share set. */
@@ -149,6 +149,28 @@ test("A blow from an unseen attacker sends him away from where it came", () => {
     h.host.combat.onHarm.emit(me, 2, null, at.x - 5, at.z);
     expect(until(h, () => head() === "flee", 1)).toBe(true);
     expect(st.queue[0]!.x).toBeGreaterThan(at.x);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("With a threat on his work he gathers on the far side of it, and not with a heavy pack", () => {
+  const { h, ada, me, c, st } = woods();
+  try {
+    const mind = h.host.ee.work!.mind;
+    h.host.tune.read("AwayMetres=30\n");
+    h.say(ada, "ee wood");
+    h.run(500);
+    st.active = true;
+    // Something hit him from the east.
+    const at = pos(h, ada);
+    h.host.combat.onHarm.emit(me, 2, null, at.x + 20, at.z);
+    const act = mind.away(c, st)!;
+    expect(act).toMatchObject({ auto: "away", mode: "pack" });
+    expect(act.x).toBeLessThan(at.x - 15);
+    expect(mind.danger.unsafe(c, at.x, at.z, act.x, act.z)).toBe(false);
+    h.host.items.mint(me, id("stone"), 2000);
+    expect(mind.away(c, st)).toBeUndefined();
   } finally {
     h.host.shutdown();
   }

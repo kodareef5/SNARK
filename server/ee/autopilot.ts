@@ -87,8 +87,8 @@ export class Autopilot {
     this.memory(st).gain(key);
   }
 
-  canCollect(st: EeState): boolean {
-    return !this.memory(st).barred("meals", this.time());
+  canCollect(st: EeState, job?: Assignment): boolean {
+    return !this.memory(st).barred(job?.auto ?? "meals", this.time());
   }
 
   shortage(st: EeState, a: Assignment, item: number, count: number): void {
@@ -189,29 +189,6 @@ export class Autopilot {
     return { options, nearby, low, shortages };
   }
 
-  duringSmelt(c: Client, st: EeState): Assignment | "thinking" | undefined {
-    const { jobs, records, advice } = this.ctx, me = records.byPid.get(c.pid), p = st.policy ?? EE_DEFAULTS;
-    if (!me || !st.active || !st.home || st.carrier || !p.stock || !p.gather || !p.inventory || !p.stores || !p.process) return;
-    const pos = { x: st.homeX, z: st.homeZ };
-    if (!jobs.stores.free(c, pos, 8)) return;
-    const { options, nearby, low, shortages } = this.reserves(st, me, pos, jobs.stores.list(c, pos), true, true);
-    const key = chooseGoal(options);
-    if (!key) return;
-    const best = options.find(o => o.key === key)!;
-    const ranked = options.filter(o => o.score >= best.score - 2);
-    const moment = ranked.length > 1 && advice ? goalMoment(ranked, {
-      has_tools: ["wood", "stone"].every(k => jobs.best(me, jobs.kind(k)!) >= 0),
-      base: st.site?.finished ? [st.site.finished] : [], stores_low: low,
-      next_base_step: "metal", shortages, nearby, reserve: true, waiting_for: "ingots",
-    }) : undefined;
-    const pick = moment && advice?.pick(c, me.pid, moment, "goal", key);
-    if (pick === null) return "thinking";
-    const selected = ranked.find(o => o.key === pick) ?? best;
-    selected.action.auto = selected.key;
-    this.initial.set(selected.action, selected.remaining);
-    return selected.action;
-  }
-
   next(c: Client, st: EeState): Assignment | "thinking" | undefined {
     const { world, jobs, records, advice, items } = this.ctx, { ents, reg } = world;
     const me = records.byPid.get(c.pid);
@@ -223,7 +200,8 @@ export class Autopilot {
     const options: Candidate[] = [], retries: Candidate[] = [];
     const eligible = (key: string) => !memory.barred(key, now) || memory.retryWeight(key, now) > 0;
     const add = (key: string, score: number, when: string, action: Assignment, remaining?: number) => {
-      if (!permitted({ ...action, auto: key }, p) || st.proposal?.order.auto === key) return;
+      // The job set aside at a station comes back when it is due, not as a new job.
+      if (!permitted({ ...action, auto: key }, p) || st.proposal?.order.auto === key || st.cooking?.auto === key || st.aside?.some(job => job.auto === key)) return;
       const weight = memory.barred(key, now) ? memory.retryWeight(key, now) : 1;
       if (!weight) return;
       const candidate = { key, score: this.ctx.tune.score(key, score) * weight, when, action, remaining: remaining ?? this.left(c, st, action, me) };
