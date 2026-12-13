@@ -1,5 +1,5 @@
 // Each turn reads the frame again in case someone built or removed a piece.
-import { baseLayout, compoundLayout, vaultLayout, type BasePiece } from "../../shared/autopilot/base.ts";
+import { baseLayout, compoundLayout, outpostLayout, vaultLayout, type BasePiece } from "../../shared/autopilot/base.ts";
 import { STRUCT_UNITS as U, YAW_UNITS } from "../../shared/coords.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { writeJoin, writeNew, writeRest } from "../../shared/net/place.ts";
@@ -28,10 +28,11 @@ type Tier = keyof typeof tierOf;
 export interface HomeSite {
   tier: Tier;
   progressive?: boolean;
-  project?: "vault" | "compound";
+  project?: "vault" | "compound" | "outpost";
   vault?: number;
   campfire?: number;
   compound?: boolean;
+  outpost?: boolean;
   finished?: Tier;
   starter?: boolean;
   corner?: boolean;
@@ -51,10 +52,14 @@ export function validSite(value: unknown): value is HomeSite {
   const site = value as HomeSite;
   return typeof site.tier === "string" && Object.hasOwn(tierOf, site.tier) && Number.isFinite(site.x) && Number.isFinite(site.z)
     && (site.progressive === undefined || typeof site.progressive === "boolean")
-    && (site.project === undefined || !!site.progressive && site.tier === "metal" && (site.project === "vault" || site.project === "compound"))
+    && (site.project === undefined || !!site.progressive && (site.project === "outpost"
+      ? !!site.fr && !site.starter && site.tier !== "wood" && site.finished === site.tier
+      : site.tier === "metal" && (site.project === "vault" || site.project === "compound")))
     && (site.vault === undefined || !!site.fr && Number.isSafeInteger(site.vault) && site.vault > 0)
     && (site.campfire === undefined || !!site.fr && Number.isSafeInteger(site.campfire) && site.campfire > 0)
     && (site.compound === undefined || typeof site.compound === "boolean")
+    && (site.outpost === undefined || site.outpost === false || site.outpost === true && !!site.fr && !!site.progressive
+      && (site.finished === "stone" || site.finished === "metal"))
     && (site.finished === undefined || typeof site.finished === "string" && Object.hasOwn(tierOf, site.finished))
     && (site.starter === undefined || typeof site.starter === "boolean")
     && (site.corner === undefined || typeof site.corner === "boolean")
@@ -213,7 +218,7 @@ export class Homestead {
     return p;
   }
 
-  private space(frame: Frame, pieces: Piece[]): boolean {
+  private space(frame: Frame, pieces: Piece[], outpost = false): boolean {
     const { world, build } = this.ctx, { hf, structs, reg, claims } = world;
     const site = { structs, tables: reg, heightAt: (x: number, z: number) => hf.heightAt(x, z) };
     for (const p of pieces) {
@@ -221,10 +226,11 @@ export class Homestead {
       const { x: ux, y: uy, z: uz, yaw } = this.verdict.pose;
       const x = ux / U, y = uy / U, z = uz / U;
       if (x <= 2 || z <= 2 || x >= hf.sizeX - 2 || z >= hf.sizeZ - 2 || clearFault(world, p.kind, x, y, z, yaw) || build.keepClear.ask(x, z)) return false;
-      if (this.book.name[p.kind] !== "foundation") continue;
+      const foundation = this.book.name[p.kind] === "foundation";
+      if (!foundation && !outpost) continue;
       const floor = frame.oy / U;
       if (hf.waterTop(x, floor, z) >= floor || claims.enemyNear(frame.team, x, z, ENEMY_FOUNDATION, ENEMY_PILLAR)) return false;
-      if (!placeFree(world, x, floor, z, 1.35, 2.5)) return false;
+      if (foundation && !placeFree(world, x, floor, z, 1.35, 2.5)) return false;
     }
     return true;
   }
@@ -503,12 +509,24 @@ export class Homestead {
     const frame = site.fr ? structs.frames.get(site.fr) : this.plot(site, team);
     if (!frame) return site.fr ? "My house is gone" : NO_PLOT;
     if (frame.team !== team || frame.carrier) return "I need a house of ours on solid ground";
-    if (site.project && site.finished !== "metal") return "Finish the metal house first";
+    const outpost = site.project === "outpost";
+    if (outpost && (!site.fr || site.starter || site.tier === "wood" || site.finished !== site.tier)) return "Finish a stone house first";
+    if (site.project && !outpost && site.finished !== "metal") return "Finish the metal house first";
     const house = this.design(site.tier), corner = house[0]!;
     const pieces = site.starter ? [{ ...corner, kind: reg.index.get("core:foundation_thatch")! }]
       : site.project === "compound" ? [...house, ...this.design("metal", true)] : house;
     const missing = frame.gid === GID_UNMADE ? pieces : this.missing(frame, pieces, site.parts);
     if (!missing) return "A changed piece occupies the next part of the base";
+    if (outpost) {
+      if (missing.length) return "Repair the house before extending the road";
+      const ref = structs.refAt(frame.gid, corner.k0, corner.k1);
+      if (!site.parts?.includes(fixtures.find(ref)?.pid ?? 0) || !build.keeps(c, ref)) return "I need my own starter floor to extend this house";
+      let yard = this.designs.get("outpost");
+      if (!yard) this.designs.set("outpost", yard = outpostLayout().map(p => this.cell("stone", p)));
+      const extension = this.missing(frame, yard, site.parts);
+      if (!extension || !this.space(frame, extension, true)) return "Clear the ground in front of the house for the outpost";
+      missing.push(...extension);
+    }
     const present = (pid: number | undefined, kind: number) => {
       const r = pid && records.byPid.get(pid);
       return !!r && r.at >= 0 && (r.kind === kind || reg.stationBase[r.kind] === kind) && fixtures.find(r.at) === r
@@ -740,6 +758,7 @@ export class Homestead {
     if (!missing.length && plan.existingBox) {
       if (plan.campfire) return this.station(c, site, plan.campfire);
       if (site.project === "compound") site.compound = true;
+      if (site.project === "outpost") site.outpost = true;
       if (!site.starter) site.finished = site.tier;
       delete site.starter;
       const name = site.project ?? `${depth}×${depth} ${site.tier} home`;
@@ -807,6 +826,7 @@ export class Homestead {
     }
     if (site.starter) return { kind: "wait", words: "Building the starter floor" };
     if (site.progressive && kind === reg.index.get("core:foundation_thatch")) return { kind: "wait", words: "Adding floor space for storage" };
+    if (site.project === "outpost") return { kind: "wait", words: "Building the gated outpost" };
     if (site.progressive) return { kind: "wait", words: site.project === "compound" ? "Building the compound" : `Building the ${depth}×${depth} ${site.tier} home` };
     return { kind: "wait", words: `Building the 2×${depth} ${site.tier} house` };
   }

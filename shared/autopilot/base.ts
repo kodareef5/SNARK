@@ -83,3 +83,24 @@ export function compoundLayout(): BasePiece[] {
   for (const form of ["gateway", "gate"]) out.push({ form, cell: [1, 3], side: "s", level: 0 });
   return out;
 }
+
+/** A gated yard on the house grid, south of the compound's two-wide entrance. */
+export function outpostLayout(): BasePiece[] {
+  const out: BasePiece[] = [];
+  const pave = (x: number, z: number) => out.push({ form: "foundation", cell: [x, z], level: 0 });
+  // One strip carries the snaps out to the yard. Close the yard from the road side.
+  for (let z = 2; z <= 6; z++) pave(0, z);
+  pave(1, 6);
+  const edge = (x: number, z: number, side: Side) => out.push({ form: "fence_foundation", cell: [x, z], side, level: 0 });
+  edge(-1, 7, "n");
+  for (let z = 7; z <= 9; z++) edge(-1, z, "w");
+  for (let x = -1; x <= 2; x++) edge(x, 9, "s");
+  for (let z = 9; z >= 7; z--) edge(2, z, "e");
+  edge(2, 7, "n");
+  const ring = out.filter(p => p.form === "fence_foundation");
+  for (const p of ring) out.push({ ...p, form: "wall" });
+  out.push({ form: "gateway", cell: [1, 6], side: "s", level: 0 });
+  for (let z = 5; z >= 2; z--) pave(1, z);
+  out.push({ form: "gate", cell: [1, 6], side: "s", level: 0 });
+  return out;
+}
