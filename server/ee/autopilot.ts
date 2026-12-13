@@ -2,12 +2,12 @@
 import { PAR, nextStage, chooseGoal, goalMoment, priority, Progress, resolveGoal } from "../../shared/autopilot/index.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { EE_DEFAULTS, type EePolicy } from "../../shared/net/ee.ts";
-import { FLAG_BLUEPRINT } from "../../shared/sim/items.ts";
 import type { Client } from "../game.ts";
 import type { EntityRecord } from "../records.ts";
 import type { Advice } from "./advice.ts";
 import type { EeState } from "./ee.ts";
 import type { Jobs, JobsContext } from "./jobs.ts";
+import { spareSlot } from "./production.ts";
 import type { Assignment } from "./work.ts";
 
 type Context = Pick<JobsContext, "world" | "records" | "items" | "ee"> & { jobs: Jobs; advice?: Advice };
@@ -131,12 +131,11 @@ export class Autopilot {
     const home = st.home || st.anchored ? { x: st.homeX, z: st.homeZ } : st.site ?? here;
     const pos = { x: home.x, z: home.z };
     const options: Candidate[] = [];
-    const add = (key: string, score: number, when: string, action: Assignment) => {
+    const add = (key: string, score: number, when: string, action: Assignment, remaining?: number) => {
       if (!permitted(action, p) || memory.barred(key, now) || st.proposal?.order.auto === key) return;
-      const remaining = this.left(c, st, action, me);
-      options.push({ key, score, when, action, remaining });
+      options.push({ key, score, when, action, remaining: remaining ?? this.left(c, st, action, me) });
     };
-    const boxes = jobs.stores.list(c, home);
+    const boxes = p.stock || p.tools && p.stores ? jobs.stores.list(c, home) : [];
     const loaded = items.inv(me).weight(items.table) >= .85 * (me.carryWeight?.[1] ?? Infinity);
     if (priority({ danger: false, critical: false, overloaded: loaded, needs: false, working: true }) === "unload" && boxes.length) {
       add("empty", 100, "Free room before gathering", { ...pos, mode: "empty", label: "Unloading supplies" });
@@ -153,12 +152,7 @@ export class Autopilot {
       if (jobs.best(me, jobs.kind(kind)!) >= 0) continue;
       missing.push(name);
       const item = reg.index.get("core:" + name)!;
-      const spare = p.stores && p.tools && boxes.find(b => {
-        const inv = b.inv;
-        if (!inv) return false;
-        const slot = inv.item.findIndex((id, i) => id === item && !(inv.flags[i]! & FLAG_BLUEPRINT));
-        return slot >= 0 && inv.dur[slot]! > 0;
-      });
+      const spare = p.stores && p.tools && boxes.find(b => b.inv && spareSlot(b.inv, item) >= 0);
       if (spare) {
         add(name, name === "pick" ? 94 : 93, "Take a spare gathering tool from home", {
           ...pos, mode: "make", target: spare.pid, amount: 1, item: reg.ids[item]!, label: "Collecting a " + name,
@@ -188,10 +182,11 @@ export class Autopilot {
         if (held >= target) continue;
         low.push(material);
         if (jobs.depleted(c, kind, pos.x, pos.z)) continue;
+        const goal = stocking ? Math.min(target, held + 60) : target - held;
         add("stock-" + material, 40 - held / target, "Restock " + material + " when building is blocked", {
           ...pos, mode: stocking ? "stock" : "pack", item: reg.ids[id]!, material, label: "Collecting " + material,
-          amount: stocking ? Math.min(target, held + 60) : target - held,
-        });
+          amount: goal,
+        }, stocking ? goal - held : -held);
       }
     }
     if (!options.length && (st.anchored || st.home) && Math.hypot(pos.x - here.x, pos.z - here.z) > 8) {

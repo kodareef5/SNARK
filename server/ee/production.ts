@@ -22,6 +22,7 @@ import type { EntityRecord, Records } from "../records.ts";
 import type { ServerWorld } from "../world.ts";
 import { repairPrice, repairSlot } from "../own.ts";
 import { EE } from "./ee.ts";
+import { permission } from "./settings.ts";
 import { Learning } from "./learning.ts";
 import type { Stores } from "./storage.ts";
 import { Homestead } from "./homestead.ts";
@@ -106,6 +107,10 @@ function slotOf(inv: Inventory, item: number, blueprint = false, prior?: Record<
   return -1;
 }
 
+export function spareSlot(inv: Inventory, item: number): number {
+  return inv.item.findIndex((id, i) => id === item && !(inv.flags[i]! & FLAG_BLUEPRINT) && inv.dur[i]! > 0);
+}
+
 export class Production {
   readonly homestead: Homestead;
   readonly learning: Learning;
@@ -162,9 +167,11 @@ export class Production {
     const inv = items.inv(me);
     const item = reg.index.get(kind.tool === "wood" ? "core:hatchet" : "core:pick") ?? 0;
     const task: ProductionTask = { mode: "make", amount: 1, item, plan: 0, home, stores, anchor: { x, z } };
+    const st = me.part(EE);
+    if (st && !permission(st, "stores")) task.noStores = true;
     const known = (id: number) => {
       const def = reg.defs[id];
-      return def?.type === "item" && !!def.craft && !this.learning.quote(me, [id], me.part(EE)?.engram).why;
+      return def?.type === "item" && !!def.craft && !this.learning.quote(me, [id], st?.engram).why;
     };
     const canSupply = (id: number, n: number) => {
       if (inv.total(id) + this.supplies(c, task, id).reduce((sum, b) => sum + b.inv!.total(id), 0) >= n) return true;
@@ -175,7 +182,8 @@ export class Production {
         inv.dur[i]! > 0 && (reg.defs[k] as ItemDef | null)?.tool?.on === "stone");
     };
     let power = 0, best: ProductionTask | undefined;
-    for (let slot = 0; slot < inv.cap; slot++) {
+    const mend = !st || permission(st, "mend");
+    for (let slot = 0; mend && slot < inv.cap; slot++) {
       const id = inv.item[slot]!, def = reg.defs[id];
       if (inv.dur[slot]! > 1 || def?.type !== "item" || def.tool?.on !== kind.tool || def.tool.power <= power) continue;
       if (!repairPrice(this.ctx, inv, slot)?.every(n => canSupply(n.item, n.count))) continue;
@@ -249,7 +257,7 @@ export class Production {
     return items.inv(box).total(item);
   }
 
-  store(c: Client, task: ProductionTask, pid: number, item: number, amount: number, take = false): ProductionStep {
+  store(c: Client, task: ProductionTask, pid: number, item: number, amount: number, take: boolean | "tool" = false): ProductionStep {
     const { records } = this.ctx;
     const me = records.byPid.get(c.pid), box = this.ctx.stores.box(c, pid);
     if (!me || me.out || c.ent < 0 || c.state !== SESSION_ALIVE || !box) return blocked("I need access to that store");
@@ -452,13 +460,14 @@ export class Production {
     return containers.openOf(c) === box ? null : blocked("I lost access to the inventory");
   }
 
-  private transfer(c: Client, me: EntityRecord, task: ProductionTask, box: EntityRecord, item: number, n: number, take: boolean, prior?: Record<number, number>): ProductionStep {
+  private transfer(c: Client, me: EntityRecord, task: ProductionTask, box: EntityRecord, item: number, n: number, take: boolean | "tool", prior?: Record<number, number>): ProductionStep {
     const action = this.open(c, me, task, box);
     if (action) return action;
-    const inv = this.ctx.items.inv(take ? box : me), slot = slotOf(inv, item, false, prior);
+    const inv = this.ctx.items.inv(take ? box : me);
+    const slot = take === "tool" ? spareSlot(inv, item) : slotOf(inv, item, false, prior);
     if (slot < 0) return blocked("The supplies moved");
     const before = inv.count[slot]!, count = Math.min(n, before - (prior?.[slot] ?? 0));
-    const code = this.ctx.stores.isBox(box.kind) ? this.ctx.stores.move(c, box, slot, item, count, take)
+    const code = this.ctx.stores.isBox(box.kind) ? this.ctx.stores.move(c, box, slot, item, count, !!take)
       : this.ctx.move(c, take ? BOX_OPEN : BOX_SELF, slot, take ? BOX_SELF : BOX_OPEN, MOVE_AUTO, count, item);
     const name = this.ctx.progression.made(item);
     if (code === RESULT_FULL) return blocked(take ? "My pack is full" : "The station is full");
@@ -471,6 +480,8 @@ export class Production {
   lighten(c: Client, task: ProductionTask, keep: Supplies, inReach = false): ProductionStep | undefined {
     const { items, records, world, stores } = this.ctx, me = records.byPid.get(c.pid);
     if (!me) return;
+    const st = me.part(EE);
+    if (st && !permission(st, "stock")) return;
     const bag = items.inv(me), { table } = items;
     const spare = new Map<number, number>();
     for (let s = 0; s < bag.bag; s++) {

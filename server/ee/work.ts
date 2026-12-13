@@ -939,7 +939,7 @@ export class Work {
         this.complete(c, r, "Tool ready");
         return "";
       }
-      const step = production.store(c, task, a.target, item, 1, true);
+      const step = production.store(c, task, a.target, item, 1, "tool");
       return this.act(c, r, a, step);
     }
     const stock = a.mode === "stock" || a.mode === "keep";

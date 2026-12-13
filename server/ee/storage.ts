@@ -78,7 +78,8 @@ export class Stores {
       }
     };
     near(x, z);
-    if (st && (st.anchored || st.home) && (st.homeX !== x || st.homeZ !== z)) near(st.homeX, st.homeZ);
+    if (st && (st.anchored || st.home) && (st.homeX !== x || st.homeZ !== z) &&
+        (st.homeX !== anchor?.x || st.homeZ !== anchor?.z)) near(st.homeX, st.homeZ);
     if (anchor && (anchor.x !== x || anchor.z !== z)) near(anchor.x, anchor.z);
     if (boxes.size < 2) return [...boxes.values()];
     const rank = (box: EntityRecord) => {
