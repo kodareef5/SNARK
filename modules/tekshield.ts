@@ -23,9 +23,9 @@ const CLOCK_MOST = 3600;
 const TYPES = ["Shield", "Vacuum"];
 
 const SETTINGS: readonly SettingDecl[] = [
-  { name: "TekShieldHealth", kind: "number", default: 250000, min: 1, max: 1e9, doc: "Points a shield's pool soaks before it breaks.", public: true, live: true },
+  { name: "TekShieldHealth", kind: "number", default: 500000, min: 1, max: 1e9, doc: "Points a shield's pool soaks before it breaks.", public: true, live: true },
   { name: "TekShieldUnbreakable", kind: "bool", default: false, doc: "A shield's pool never runs out: it stops what it takes until its generator is switched off, loses power or is destroyed.", public: true, live: true },
-  { name: "TekShieldGeneratorHealth", kind: "number", default: 5000, min: 1, max: 1e9, doc: "A shield generator's own health. One standing keeps its share of it: at half health, it is at half the new value.", public: true, live: true },
+  { name: "TekShieldGeneratorHealth", kind: "number", default: 10000, min: 1, max: 1e9, doc: "Health of the emitter under the dome. A damaged emitter keeps its fraction of health when this changes.", public: true, live: true },
   { name: "TekShieldTakes", kind: "list", default: ["0", "0", "0", "1", "1", "1"], doc: "The share of each damage type its pool takes: melee, pierce, bullet, fire, explosive, energy. The others stop at the shell and take nothing.", public: true, live: true },
   { name: "ShieldRegenDelayInSeconds", kind: "number", default: 300, min: 0, max: 86400, doc: "Seconds after a blow before a shield's pool regrows.", live: true },
   { name: "TekShieldRegenPerSecond", kind: "number", default: 0, min: 0, max: 1e7, doc: "Points a shield's pool regrows a second. 0 is none, as ARK has it.", live: true },
@@ -33,14 +33,14 @@ const SETTINGS: readonly SettingDecl[] = [
   { name: "TekShieldBreaksGenerator", kind: "bool", default: false, doc: "A broken shield destroys its generator. With this off, the generator loses its element and keeps at most 10% of its maximum health.", live: true },
   { name: "ShieldPowerUpTimeInSeconds", kind: "number", default: 300, min: 0, max: 86400, doc: "Seconds a shield charges before it stands. Changes apply to the next charge.", public: true, live: true },
   { name: "TekShieldMinRadius", kind: "number", default: 6, min: 1.5, max: 100, doc: "Minimum radius in metres for new placements and panel choices. Raising it leaves smaller domes in place.", live: true },
-  { name: "TekShieldMaxRadius", kind: "number", default: 37.5, min: 1.5, max: 200, doc: "Maximum radius in metres. Lowering it shrinks larger domes at the configured resize speed.", public: true, live: true },
+  { name: "TekShieldMaxRadius", kind: "number", default: 42, min: 1.5, max: 200, doc: "Largest radius the tribe can choose, in metres. Set 75 for a dome 150 m across. Lowering it shrinks larger domes at the configured resize speed.", public: true, live: true },
   { name: "TekShieldResizeMetresPerSecond", kind: "number", default: 1, min: 0, max: 100, doc: "How fast a shield grows or shrinks to a new radius. 0 is at once.", live: true },
   { name: "TekShieldElementPerHourMin", kind: "number", default: 1, min: 0.01, max: 1000, doc: "Element an hour a shield of the smallest radius burns.", live: true },
   { name: "TekShieldElementPerHourMax", kind: "number", default: 10, min: 0.01, max: 1000, doc: "Element an hour a shield of the largest radius burns.", live: true },
   { name: "TekShieldRequiresPower", kind: "bool", default: true, doc: "A shield needs a lit Tek Generator in reach from its tribe or an ally.", public: true, live: true },
-  { name: "MinShieldPlacementDistanceInFoundations", kind: "number", default: 8, min: 0, max: 1000, doc: "Foundations between two shield generators.", live: true },
-  { name: "TekShieldsPerTribe", kind: "whole", default: 3, min: 0, max: 1000, doc: "Shield generators a tribe may have. 0 is none.", public: true, live: true },
-  { name: "MaxTekShields", kind: "whole", default: 64, min: 0, max: 128, doc: "Shield generators the map may have.", live: true },
+  { name: "MinShieldPlacementDistanceInFoundations", kind: "number", default: 10, min: 0, max: 1000, doc: "Minimum horizontal spacing between shield centres in foundations of 3 m. The domes must also clear each other.", live: true },
+  { name: "TekShieldsPerTribe", kind: "whole", default: 6, min: 0, max: 1000, doc: "Shield emitters each tribe may place, including idle ones. Set 0 to prevent new placements.", public: true, live: true },
+  { name: "MaxTekShields", kind: "whole", default: 64, min: 0, max: 128, doc: "Shield emitters allowed across all tribes on the map, including idle ones.", live: true },
   { name: "TekShieldTrapsEnemies", kind: "bool", default: false, doc: "A stranger inside a shield as it rises may not walk out either.", live: true },
   { name: "TekShieldEjectsOnLogin", kind: "bool", default: true, doc: "A stranger inside a closed shield moves outside on login or on leaving ghost mode. An open door admits guests.", live: true },
   { name: "TekShieldVacuum", kind: "bool", default: true, doc: "A shield may be set to Vacuum, which holds the water out: below the sea or a lake its inside is air. Off, every vacuum shield is a plain one.", public: true, live: true },
@@ -326,9 +326,10 @@ function tekShield(m: ModuleContext): void {
     if (!m.perms.has(by, "TekShield.place")) return e.refuse("You may not place a tek shield.");
     const most = num("TekShieldsPerTribe");
     if (team !== 0 && devices.count(team) >= most) return e.refuse(most === 0 ? "Tek shields are off on this server." : `A tribe may have ${most} tek shields.`);
-    if (devices.near(0, 0, Infinity).length >= num("MaxTekShields")) return e.refuse("The map holds as many tek shields as it may.");
+    const shields = devices.near(0, 0, Infinity);
+    if (shields.length >= num("MaxTekShields")) return e.refuse("The map holds as many tek shields as it may.");
     const apart = num("MinShieldPlacementDistanceInFoundations") * FOUNDATION;
-    if (devices.near(x, z, apart).length > 0) return e.refuse(`A tek shield must be ${apart} m from another.`);
+    if (shields.some(d => (d.x - x) ** 2 + (d.z - z) ** 2 < apart ** 2)) return e.refuse(`A Tek shield must be at least ${apart} m from another.`);
     if (m.fields.at(x, Number(e.data.y) + 1, z).some((f) => !m.world.mayBuildNear(team, f.owner) && !(team === 0 && f.owner === 0))) return e.refuse("Not inside another's field.");
     if (coversPad(x, Number(e.data.y), z, minR(), team)) return e.refuse(COVERS);
     // Its dome at the smallest would overlap one standing near.

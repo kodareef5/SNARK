@@ -564,6 +564,7 @@ new Sheet(SERVER_ROWS, "snark", "City")
   .f("WreckYieldMultiplier", 1, "What a street's wreck gives when salvaged. Higher is more. HarvestAmountMultiplier does not apply to a wreck.", live({ live: true, public: true, note: "Ours." }));
 
 new Sheet(SERVER_ROWS, "snark", "Tek")
+  .i("TekGeneratorHealth", 10000, "Health of the Tek Generator supplying power. A damaged generator keeps its fraction of health when this changes.", live({ live: true, public: true, min: 1, max: 1e9 }))
   .f("TekGeneratorRange", 60, "Metres a lit Tek Generator reaches along the ground. It powers devices belonging to its tribe or an ally.", live({ live: true, public: true, min: 1, max: 1000, note: "Ours, after ARK's generator. A device is told at once when a change brings it in or out of reach." }))
   .f("TekGeneratorElementHours", ELEMENT_HOURS, "Hours one Element burns in a Tek Generator. FuelConsumptionIntervalMultiplier multiplies it.", live({ live: true, public: true, min: 0.01, max: 720, note: "Ours, after ARK's 18 hours. The Element burning when it changes keeps the time it had left; the next takes the new time." }))
   .f("UplinkElementHours", UPLINK_HOURS, "Hours one Element burns in a Tek Uplink. FuelConsumptionIntervalMultiplier multiplies it.", live({ live: true, public: true, min: 0.01, max: 720, note: "Ours. The Element burning when it changes keeps the time it had left; the next takes the new time." }))

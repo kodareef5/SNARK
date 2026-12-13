@@ -238,8 +238,10 @@ export function tuningOf(rules: Rules, lists: Lists, reg: Registry): { tuning: T
     if (turn !== undefined) own.turn = turn === 0 ? TURN_AT_ONCE : (turn * Math.PI) / 180;
     if (Object.keys(own).length > 0) pieces[id] = own;
   }
-  const generator = changed("TekShieldGeneratorHealth");
-  if (generator !== undefined) for (const id of SHIELD_GENERATORS) pieces[id] = { hp: generator };
+  const emitter = changed("TekShieldGeneratorHealth");
+  if (emitter !== undefined) for (const id of SHIELD_GENERATORS) pieces[id] = { hp: emitter };
+  const generator = changed("TekGeneratorHealth");
+  if (generator !== undefined) pieces[TEK_GENERATOR] = pieces[`${TEK_GENERATOR}_lit`] = { hp: generator };
   const boltSpeed = changed("TekTurretBoltSpeed"), boltBlast = changed("TekTurretBlastRadius");
   if (boltSpeed !== undefined) (arms[TEK_BOLT] ??= {}).speed = boltSpeed;
   if (boltBlast !== undefined) (arms[TEK_BOLT] ??= {}).blast = boltBlast;
