@@ -13,7 +13,7 @@ import { fieldCast, fieldSees } from "../../client/core/render/field-line.ts";
 import { BLAST_STRENGTH, FieldSight, TOLD_NEAR } from "../../client/core/render/field-sight.ts";
 import { FieldShells, MOST_DRAWN, blinkOf, phaseOf } from "../../client/core/render/passes/fields.ts";
 import type { Frame } from "../../client/core/render/pass.ts";
-import { DRAW_FIELD, DRAW_FIRE, FIELDS_AT, FRAME, FRAME_FLOATS, MAX_DRAWS, SHORE_AT, type FramePacket } from "../../client/core/render/packet.ts";
+import { DETAIL, DETAIL_FLOATS, DETAIL_WYVERN, DRAW_FIELD, DRAW_FIRE, FIELDS_AT, FRAME, FRAME_FLOATS, MAX_DRAWS, SHORE_AT, type FramePacket } from "../../client/core/render/packet.ts";
 import { CHOICE, PROGRAM, drawProgram } from "../../client/core/render/programs.ts";
 import { FIELD_BAR_IN, FIELD_DRY, FIELD_HIDDEN, FIELD_STOP_IN } from "../../shared/sim/field-flags.ts";
 import { FIELD_CHARGING, FIELD_DOWN, FIELD_LEAD, FIELD_UP, FieldStanding, Fields, RULE_TEAM } from "../../shared/sim/fields.ts";
@@ -373,6 +373,60 @@ test("the meeting line glows on the shell's own ground ring, in the colour of it
   expect(fieldCast[1]).toBeGreaterThan(fieldCast[0]!);
   fieldSees(frame, false, 0, -1.7, 18);
   expect(Array.from(fieldCast)).toEqual([0, 0, 0]);
+});
+
+function sparks(p: FramePacket): number[] {
+  const rows: number[] = [];
+  for (let i = 0; i < p.detailCount; i++) {
+    const at = i * DETAIL_FLOATS;
+    if ((p.detailWords[at + DETAIL.misc]! >> 8 & 255) === DETAIL_WYVERN) rows.push(at);
+  }
+  return rows;
+}
+
+test("a charging shield fills its dial without drawing a wall or displacing water", () => {
+  const t = table();
+  const { view, sight } = scene(t, 5);
+  const i = t.add(X, view.cam.y - 1, Z, R, 7, RULE_TEAM, FIELD_DRY, 0, FIELD_CHARGING);
+  t.chargeTicks[i] = 300;
+  t.chargeUntil[i] = TICK + 150;
+  const p = frames(view, 2);
+  const rows = sparks(p);
+  expect(rows.length).toBe(4);
+  expect(p.detailWords[rows.at(-1)! + DETAIL.colourB]).toBe(128);
+  expect(shells(p)).toEqual([]);
+  expect(p.frame[DRY_COUNT]).toBe(0);
+  sight.tick += 156;
+  frames(view, 1);
+  expect(p.detailWords[sparks(p).at(-1)! + DETAIL.colourB]).toBe(255);
+  expect(shells(p)).toEqual([]);
+  t.setState(i, FIELD_UP, TICK + 150 - FIELD_LEAD);
+  frames(view, 1);
+  expect(shells(p)).toHaveLength(1);
+  expect(sparks(p)).toHaveLength(1);
+  sight.tick += 20;
+  expect(sparks(frames(view, 1))).toHaveLength(0);
+  view.scene.fieldsSeen = null;
+});
+
+test("a low tier charges one visible socket and never flashes on a new row", () => {
+  const t = table();
+  const { view, sight } = scene(t, 5, "lowpoly");
+  const i = t.add(X, view.cam.y - 1, Z, R, 7, RULE_TEAM, FIELD_DRY, 0, FIELD_CHARGING);
+  t.chargeTicks[i] = 300;
+  t.chargeUntil[i] = TICK + 20;
+  expect(sparks(frames(view, 2))).toHaveLength(2);
+  t.free(i);
+  const other = t.add(X, view.cam.y - 1, Z, R, 7, RULE_TEAM, FIELD_DRY, TICK + 20 - FIELD_LEAD);
+  sight.tick += 23;
+  expect(other).toBe(i);
+  expect(sparks(frames(view, 1))).toHaveLength(0);
+  t.setState(i, FIELD_CHARGING, TICK);
+  t.chargeTicks[i] = 300;
+  t.chargeUntil[i] = TICK + 100;
+  t.setFlags(i, FIELD_HIDDEN, TICK);
+  expect(sparks(frames(view, 1))).toHaveLength(0);
+  view.scene.fieldsSeen = null;
 });
 
 test("a shell rises and falls about the tick its change takes effect, and blinks when spent", () => {

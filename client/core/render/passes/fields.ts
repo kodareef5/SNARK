@@ -14,7 +14,8 @@ import type { Assets } from "../../assets/assets.ts";
 import { STRIKE_FLOATS, type FieldsSeen } from "../../fields-seen.ts";
 import { srgbToLinear } from "../color-space.ts";
 import { DRY_BREAKS, DRY_COUNT, DRY_INSIDE, DRY_LEVEL, DRY_LIGHT, DRY_SHELLS, DRY_SHOWN } from "../dry-path.ts";
-import { LOOK_RIM, LOOK_SHELL, PHASE_SECONDS, STRIKE_STEP, SHELL_DRY, SHELL_FRIENDLY, SHELL_INSIDE, SHELL_WHOLE, putShell, strikeLife } from "../field-shell.ts";
+import { FieldCharge } from "../field-charge.ts";
+import { LOOK_RIM, LOOK_SHELL, LOOK_TEK, PHASE_SECONDS, STRIKE_STEP, SHELL_DRY, SHELL_FRIENDLY, SHELL_INSIDE, SHELL_WHOLE, putShell, strikeLife } from "../field-shell.ts";
 import { DRAW_BLEND, DRAW_FIELD, DRAW_PLAIN, DRY_AT, DRY_LANES, DRY_MOST, FIELD_LANES, FIELDS_AT, TRANSIENT_BUFFER, type FramePacket } from "../packet.ts";
 import { skyShown } from "../surface.ts";
 import type { Frame } from "../pass.ts";
@@ -110,6 +111,7 @@ export class FieldShells implements FieldPass {
   private readonly water = new Float64Array(3);
   /** Draws kept for this frame's shells (Draws.hold). */
   private held = 0;
+  private readonly charge = new FieldCharge();
 
   constructor(assets: Assets) {
     this.mesh = assets.table.find("core:field_shell");
@@ -122,7 +124,9 @@ export class FieldShells implements FieldPass {
     this.n = 0;
     this.held = 0;
     const seen = this.seen, t = seen?.table;
-    if (!seen || !t || t.rows === 0) return;
+    if (!seen || !t) return;
+    this.charge.begin(t);
+    if (t.rows === 0) return;
     const tick = seen.tick, cam = f.cam, hf = f.world.hf;
     // Water pages replace the map when their squares change.
     if (this.shoreMap !== hf.water || this.sea !== hf.seaLevel) {
@@ -135,6 +139,7 @@ export class FieldShells implements FieldPass {
     for (let i = 0; i < FIELD_MOST; i++) {
       if (t.used[i] === 0) continue;
       const flags = t.flagsAt(i, tick), amount = (flags & FIELD_HIDDEN) === 0 ? phaseOf(t, i, tick) : -1;
+      if (!(flags & FIELD_HIDDEN) && t.look[i] === LOOK_TEK) this.charge.select(cam, t, i, tick);
       const dry = (flags & FIELD_DRY) !== 0 && t.stateAt(i, tick) === FIELD_UP;
       if (!dry && amount < 0) continue;
       const r = t.radiusAt(i, tick), x = t.x[i]!, y = t.y[i]!, z = t.z[i]!;
@@ -185,6 +190,7 @@ export class FieldShells implements FieldPass {
 
   draw(f: Frame): void {
     this.whole = this.rims = this.draws = 0;
+    if (this.seen?.table) this.charge.draw(f, this.seen);
     f.put.release(this.held);
     this.held = 0;
     const seen = this.seen, t = seen?.table;
