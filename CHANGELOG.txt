@@ -15,6 +15,21 @@ Flyers
 Grayzer
 - Summon a mining mount with a buildable deck and retractable driveway.
 - Load Element shards to harvest stone, wood and plants.
+- Land on the bare chassis. Fit ten metal foundations to build or lower the driveway.
+- Knock down trees, signs and small city houses. Larger buildings stop the mount.
+- Fixed movement corrections with the driveway down. Fitted Grayzers stay off teleporters.
+
+Tek
+- Added models for the generator, shield, Element and shards.
+- Tap E for storage. Hold E for controls. Shield controls also open from storage.
+- Added a generator hum, shield charge effects and a countdown.
+- Raised the default shield radius limit to 42 m. Added server settings for device health.
+- Show generator and turret range as a globe. Powered Dock Tek glass lights up.
+- Pull or split stored ammo between nearby tribe turrets.
+
+Controls
+- Escape exits build mode.
+- The debug bar's Audio tab lists recent sounds and previews individual takes.
 
 Performance
 - Prioritized nearby terrain during loading. Deferred audio startup.
