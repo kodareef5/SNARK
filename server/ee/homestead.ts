@@ -1,5 +1,5 @@
 // Each turn reads the frame again in case someone built or removed a piece.
-import { baseLayout, compoundLayout, outpostLayout, vaultLayout, type BasePiece } from "../../shared/autopilot/base.ts";
+import { baseLayout, compoundLayout, homeLayout, interiorPartition, outpostLayout, vaultLayout, type BasePiece, type HomePiece } from "../../shared/autopilot/base.ts";
 import { STRUCT_UNITS as U, YAW_UNITS } from "../../shared/coords.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { writeJoin, writeNew, writeRest } from "../../shared/net/place.ts";
@@ -84,6 +84,7 @@ type HomeStep = ProductionStep | { kind: "box"; pid: number; words: string }
 
 interface Piece {
   kind: number;
+  prior?: Piece[];
   k0: number;
   k1: number;
   storage: boolean;
@@ -153,8 +154,12 @@ export class Homestead {
   private design(tier: Tier, perimeter = false): Piece[] {
     const key = perimeter ? "compound" : tier, known = this.designs.get(key);
     if (known) return known;
-    const layout = perimeter ? compoundLayout() : baseLayout(tier);
-    const parts = layout.filter(p => p.form !== "thing").map(p => this.cell(tier, p));
+    const layout: HomePiece[] = perimeter ? compoundLayout() : homeLayout(tier);
+    const parts = layout.filter(p => p.form !== "thing").map(p => {
+      const part = this.cell(tier, p);
+      if (p.prior) part.prior = p.prior.map(old => this.cell(tier, old));
+      return part;
+    });
     this.designs.set(key, parts);
     return parts;
   }
@@ -196,6 +201,15 @@ export class Homestead {
     const { structs } = this.ctx.world;
     const out: Piece[] = [];
     for (const p of pieces) {
+      if (p.prior) {
+        const old = p.prior[0]!, at = structs.refAt(frame.gid, old.k0, old.k1);
+        if (at >= 0 && this.book.name[structs.chunks[at >>> 16]!.kind[at & 65535]!] === this.book.name[old.kind]) {
+          const before = this.missing(frame, p.prior, parts);
+          if (!before) return null;
+          out.push(...before);
+          continue;
+        }
+      }
       const ref = structs.refAt(frame.gid, p.k0, p.k1);
       if (ref < 0) {
         out.push(p);
@@ -212,6 +226,31 @@ export class Homestead {
       }
     }
     return out;
+  }
+
+  /** Only his original partitions inside a finished house, with door leaves ahead of their frames. */
+  surplus(c: Client, site: HomeSite): number[] {
+    const { world, records, fixtures } = this.ctx, { structs, reg } = world;
+    const tier = site.finished, frame = site.fr && structs.frames.get(site.fr), me = records.byPid.get(c.pid);
+    if (!me || !frame || frame.carrier || frame.mount || frame.team !== me.team || !site.progressive ||
+        !tier || tier === "wood" || site.tier !== tier || !site.parts?.length || site.starter) return [];
+    const owned = new Set(site.parts), house = this.design(tier), start = house[0]!;
+    const anchor = structs.refAt(frame.gid, start.k0, start.k1);
+    if (anchor < 0 || !owned.has(fixtures.find(anchor)?.pid ?? 0) || this.missing(frame, house, site.parts)?.length !== 0) return [];
+    const doors: number[] = [], walls: number[] = [];
+    for (const p of baseLayout(tier)) {
+      if (!interiorPartition(tier, p)) continue;
+      const cell = this.cell(tier, p), ref = structs.refAt(frame.gid, cell.k0, cell.k1);
+      if (ref < 0) continue;
+      const r = fixtures.find(ref), row = structs.chunks[ref >>> 16]!, slot = ref & 65535;
+      if (!r || !owned.has(r.pid) || r.at !== ref || records.byPid.get(r.pid) !== r || row.owner[slot] !== me.team ||
+          row.k0?.[slot] !== cell.k0 || row.k1?.[slot] !== cell.k1 || row.kind[slot] !== r.kind) continue;
+      const kind = this.book.copied[r.kind]!, form = this.book.name[kind];
+      if (form !== p.form && !(form === "wall" && p.form === "doorframe" && p.level)) continue;
+      if (!["wood", "stone", "metal"].some(t => reg.index.get("core:" + form + "_" + t) === kind)) continue;
+      (form === "door" ? doors : walls).push(r.pid);
+    }
+    return doors.concat(walls.reverse());
   }
 
   private pose(frame: Frame, piece: Piece) {

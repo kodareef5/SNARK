@@ -1,9 +1,11 @@
 import { expect, test } from "bun:test";
 import { EE } from "../../server/ee/ee.ts";
 import { Homestead, type HomeSite, validSite } from "../../server/ee/homestead.ts";
+import { baseLayout } from "../../shared/autopilot/base.ts";
 import { pieceBook } from "../../shared/world/plan.ts";
 import { Found } from "../../shared/world/structures.ts";
 import { WOOD_CHUNK, WOOD_SPAWN, wood } from "../fixtures/gather.ts";
+import { at as lattice, grid, METAL, raise, STONE } from "../fixtures/plans.ts";
 import { boxOf, woods, type Woods } from "../fixtures/wood-run.ts";
 import { camp, id, pos, restart, survivor, until } from "../kit/kit.ts";
 
@@ -426,11 +428,46 @@ function raiseCompound(earlyYard: boolean) {
     expect(site.fr).toBe(frame);
     for (const pid of early) expect(records.byPid.get(pid)?.kind).toBe(id("foundation_" + tier));
     expect(site.boxes).toEqual(stores);
-    const rows = site.parts!.filter(pid => !yardParts.has(pid)).map(pid => h.reg.ids[records.byPid.get(pid)!.kind]!);
+    const partitions = new Set(home.surplus(c, site));
+    const shell = site.parts!.filter(pid => !yardParts.has(pid) && !partitions.has(pid)).map(pid => records.byPid.get(pid)!);
+    const rows = shell.map(r => h.reg.ids[r.kind]!);
     const width = tier === "wood" ? 3 : tier === "stone" ? 5 : 6;
     expect(rows.filter(s => s === "core:foundation_" + tier)).toHaveLength(width * width);
-    expect(rows.filter(s => s === "core:ceiling_" + tier)).toHaveLength(width === 3 ? 9 : 2 * width * width - 1);
+    const flights = shell.filter(r => r.kind === id("stairs_" + tier));
+    expect(flights).toHaveLength(tier === "wood" ? 0 : tier === "stone" ? 1 : 2);
+    expect(rows.filter(s => s === "core:ceiling_" + tier)).toHaveLength(width === 3 ? 9 : 2 * width * width - flights.length);
     expect(rows.every(s => s.endsWith("_" + tier))).toBe(true);
+    expect(shell.some(r => r.y > at.y + 3 && r.kind === id("doorframe_" + tier))).toBe(false);
+    if (!earlyYard) {
+      const falling = new Uint32Array(1);
+      for (const pid of partitions) {
+        const ref = records.byPid.get(pid)!.at;
+        expect(h.host.build.support.wouldFall(ref, falling)).toBe(0);
+        expect(structs.remove(ref)).toBe(true);
+      }
+      h.run(1000);
+      expect(h.host.build.fallen).toBe(0);
+      expect(home.status(c, site).ready).toBe(true);
+      expect(home.surplus(c, site)).toEqual([]);
+      site.parts = site.parts!.filter(pid => !partitions.has(pid));
+    }
+    for (const stairs of flights) {
+      const visit = (dx: number, dz: number, rise: number) => {
+        const y = stairs.y + rise;
+        walk({ x: stairs.x + dx, y, z: stairs.z + dz, reach: .6 });
+        expect(pos(h, ada).y).toBeCloseTo(y, 2);
+      };
+      visit(0, -3, -1.5);
+      visit(0, 3, 1.5);
+      if (stairs.x > at.x) visit(-6, 3, 1.5);
+      else {
+        visit(6, 0, 1.5);
+        visit(12, 0, 1.5);
+        visit(6, 0, 1.5);
+      }
+      visit(0, 3, 1.5);
+      visit(0, -3, -1.5);
+    }
     if (tier === "stone" && earlyYard) {
       site.project = "outpost";
       expect(home.status(c, { ...site, parts: [] }).blocked).toContain("starter floor");
@@ -509,6 +546,49 @@ function raiseCompound(earlyYard: boolean) {
   expect(gate("gate_metal")).toBeDefined();
   expect(items.audit()).toEqual([]);
 }
+
+test("an older home keeps exterior doors and the floors it already has", () => {
+  for (const tier of ["stone", "metal"] as const) {
+    const { h, ada, at, me } = camp({ host: { startingCreatures: 0 } });
+    const { fixtures, records, build } = h.host, { structs } = h.world;
+    const home = new Homestead(h.host), c = h.client(ada)!;
+    const old = baseLayout(tier).filter(p => p.form !== "thing");
+    const pieces = old.map(({ form, side, level, cell: [x, z] }) => lattice(
+      h.reg, form, tier === "stone" ? STONE : METAL, grid(-x + Number(side === "w"), -z + Number(side === "n")),
+      4 * (level + Number(form === "ceiling")), side === "w" || side === "e" ? 3 : 0, Number(side === "w" || side === "s"),
+    ));
+    const { fr, refs } = raise(h, pieces, me.team, at.x, at.z + 8);
+    // The blueprint tier also includes Tek pieces. This house used standard metal.
+    if (tier === "metal") refs.forEach((ref, i) => build.swapKind(ref, id(old[i]!.form + "_metal")));
+    const parts = refs.map(ref => fixtures.ensure(ref).pid);
+    const site: HomeSite = { progressive: true, fr, tier, finished: tier, x: at.x, z: at.z, parts, boxes: [] };
+    const extra = home.surplus(c, site);
+    expect(extra.length).toBeGreaterThan(0);
+    expect(home.surplus(c, { ...site, parts: parts.slice(1) })).toEqual([]);
+    const bill = home.bill(c, site);
+    expect([...bill.keys()]).toEqual([id("piece_storage_box"), id("piece_campfire")]);
+    const falling = new Uint32Array(1);
+    for (const pid of extra) {
+      const rec = records.byPid.get(pid)!;
+      expect(["wall", "door", "doorframe"]).toContain(pieceBook(h.reg).name[rec.kind]!);
+      expect(build.support.wouldFall(rec.at, falling)).toBe(0);
+      expect(structs.remove(rec.at)).toBe(true);
+    }
+    h.run(1000);
+    expect(build.fallen).toBe(0);
+    expect(home.bill(c, site)).toEqual(bill);
+    expect(home.surplus(c, site)).toEqual([]);
+    // A player replaces an interior door and frame on the same lattice.
+    const i = parts.indexOf(extra[0]!);
+    expect(old[i]!.form).toBe("door");
+    const key = pieces[i]!, jamb = pieces[i - 1]!;
+    const put = (name: string, p: typeof key) => fixtures.ensure(structs.place(id(name + "_" + tier), fr, p.k0, p.k1, me.team, 1000));
+    const frame = put("doorframe", jamb), leaf = put("door", key);
+    expect(home.surplus(c, site)).toEqual([]);
+    expect(records.byPid.get(frame.pid)).toBe(frame);
+    expect(records.byPid.get(leaf.pid)).toBe(leaf);
+  }
+});
 
 test("Autopilot builds its workshop to finish a metal upgrade", () => {
   const { h, me, ada, at } = camp({
