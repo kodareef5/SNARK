@@ -19,7 +19,7 @@ import type { Flight } from "./flight.ts";
 import type { Client, LedKeys } from "./game.ts";
 import { DOOR_MOST, LedDoors, type DoorRights, type Passage } from "./led-doors.ts";
 import { chooseRide, flyerDelay, LedRide, type RideContext } from "./led-rides.ts";
-import { LedRoute, LedWays, LONG_FLIGHT, LONG_TRIP, WAY_BARRED, WAY_FOUND } from "./led-route.ts";
+import { LedRoute, LedWays, LONG_FLIGHT, LONG_TRIP, WAY_BARRED, WAY_FOUND, WAY_UNSAFE, type LedThreat } from "./led-route.ts";
 import { StairWalk, landings, type Stair } from "./led-stairs.ts";
 import { LedSuit, ROOF_OVER, SUIT_OUT, SUIT_REST, type SuitTrip } from "./led-suit.ts";
 import { choosePads, knownPads, type KnownPad, type LedTeleport } from "./led-teleports.ts";
@@ -88,6 +88,8 @@ const DOOR_REACH = 0.5;
 /** How a leg finds its way: to the trip's end (no way ends the trip), to a place on the way (no way known is walked straight), or straight. */
 const WALK_END = 0, WALK_ON = 1, WALK_STRAIGHT = 2;
 const NO_WAY = "he found no way there";
+/** Why a trip is refused or ended where the ways there are, and every one goes through a threat's range. */
+export const LED_UNSAFE = "he found no safe way there: a threat is on every way";
 /** A place given at the ground's height under a floor this far over it is taken as on the floor. */
 const HINT_SPAN = 3;
 const TAU = Math.PI * 2;
@@ -98,11 +100,11 @@ const HOP_SHARE = 0.85, HOP_DROP = 3;
 /** Metres between the places a jump's way is tried at. */
 const HOP_STEP = 0.3;
 
-/** Why a trip failed: no way on foot, a door on the only way that is not his to open, or stopped on the way. */
-export type TripFaultCode = "unreachable" | "barred" | "stalled";
+/** Why a trip failed: no way on foot, a door on the only way that is not his to open, stopped on the way, or a threat on every way. */
+export type TripFaultCode = "unreachable" | "barred" | "stalled" | "unsafe";
 export interface TripFault {
   code: TripFaultCode;
-  /** Where: the place for "unreachable", the door for "barred", where he stood for "stalled". */
+  /** Where: the place for "unreachable", the door for "barred", where he stood for "stalled", the threat for "unsafe". */
   x: number;
   z: number;
   /** The door's structure ref for "barred". */
@@ -320,6 +322,18 @@ export class Led implements CourseOwner {
   private readonly ways: LedWays;
   private readonly faults = new WeakMap<Client, TripFault>();
 
+  /**
+   * The threats a session's body knows of now, set by what leads it. Its ways on foot keep out of their ranges, it comes
+   * down from no flight in one, and a trip into one is refused. Null: none.
+   */
+  get threats(): ((c: Client) => readonly LedThreat[]) | null {
+    return this.ways.threats;
+  }
+  set threats(of: ((c: Client) => readonly LedThreat[]) | null) {
+    this.ways.threats = of;
+    if (this.suits) this.suits.threats = of;
+  }
+
   constructor(ctx: LedContext) {
     this.ctx = ctx;
     const { world, mind, courses } = ctx, ents = world.ents;
@@ -466,6 +480,11 @@ export class Led implements CourseOwner {
     l.gx = x;
     l.gy = y;
     l.gz = z;
+    const threat = this.ways.threatAt(c, x, z);
+    if (threat) {
+      this.faults.set(c, (l.fault = { code: "unsafe", x: threat.x, z: threat.z }));
+      return LED_UNSAFE;
+    }
     // A height given as the ground's, under a floor: he stands on the floor.
     const level = Number.isNaN(y) ? NaN : this.ways.level(c, l.e, x, y, z);
     if (level > y && level - y <= HINT_SPAN) l.gy = level;
@@ -721,6 +740,12 @@ export class Led implements CourseOwner {
         this.climb(l);
         if (c.led === null) continue;
       }
+      // Off what the search did not know, its way is found at once: the straight line it began may lead up its stairs.
+      // Still on it a plan would be that line again, and is not made.
+      if (l.wayBlind && l.source === this.walk && !l.sideStep && !l.door && this.known(l)) {
+        this.resume(l);
+        if (c.led === null) continue;
+      }
       // Closing the door may end the trip.
       if (l.door) {
         this.doors!.turn(l, T);
@@ -851,6 +876,8 @@ export class Led implements CourseOwner {
       l.bestAt += TICK_RATE;
       return;
     }
+    // A threat has come onto the way he walks: another is found from here, and with none the trip ends.
+    if (l.source === this.walk && !l.sideStep && !l.wayBlind && this.ways.threatened(l.c, e, l.wayX, l.wayZ, l.wayNext, l.wayN, l.wx, l.wz)) return this.resume(l, true);
     if (d <= l.best - STALL_METRES) {
       l.retries = 0;
       l.best = d;
@@ -862,13 +889,17 @@ export class Led implements CourseOwner {
       if (still >= DOOR_LOOK_TICKS) this.doors!.stuck(l);
       return;
     }
-    // Down from what the search did not know, its way is found. Still on it, a plan would be the same straight line,
-    // and a course given from this look is looked at again in the same tick (Courses.step): that never ended.
-    if (l.wayBlind && !l.sideStep && ((ents.flags[e]! & F_GROUNDED) !== 0 || ents.mode[e] === MODE_SWIM) && this.ways.knows(l.c, e, l.tx, l.walkMode === WALK_END ? l.gy : NaN, l.tz)) return this.resume(l);
     if (l.route?.hop && !l.suit && stands && ents.mode[e] === MODE_SWIM && still >= DOOR_LOOK_TICKS) {
       if (l.route.retry(world, l)) return this.follow(l);
     }
     if (still >= (l.urgent ? 4 * TICK_RATE : STALL_TICKS)) this.blocked(l, NO_WAY);
+  }
+
+  /** Whether the search knows where `l`'s body stands now, on its feet or afloat: a plan from there is no straight line. */
+  private known(l: Lead): boolean {
+    const { ents } = this.ctx.world, e = l.e;
+    if ((ents.flags[e]! & F_GROUNDED) === 0 && ents.mode[e] !== MODE_SWIM) return false;
+    return this.ways.knows(l.c, e, l.tx, l.walkMode === WALK_END ? l.gy : NaN, l.tz);
   }
 
   /** Metres left of the leg `l` walks: along its way, then to the leg's end. */
@@ -1240,6 +1271,11 @@ export class Led implements CourseOwner {
     if (++l.walks > WALKS_A_TICK) return NO_WAY;
     if (mode !== WALK_STRAIGHT) {
       const found = ways.plan(l.c, e, x, mode === WALK_END ? l.gy : NaN, z, reach, l.closed, l.avoid);
+      // With a threat on every way he does not walk the straight line, whatever the leg.
+      if (found === WAY_UNSAFE) {
+        l.fault = ways.fault;
+        return LED_UNSAFE;
+      }
       if (found !== WAY_FOUND && (mode === WALK_END || known)) {
         // A leg on the way that fails leaves the fault to say where he stood.
         if (mode === WALK_END) l.fault = ways.fault;

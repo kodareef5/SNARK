@@ -309,6 +309,46 @@ test("From the upper floor of a house he walks to its stairs, down them, and on 
   }
 });
 
+test("On a box at the foot of his stairs he steps off and goes round them, and does not climb them", () => {
+  const { h, ada, me, at } = camp({ host: { wild: false } });
+  try {
+    const house = upstairs(h, me.team, { x: at.x, z: at.z + 10 }), e = h.ent(ada), ents = h.world.ents;
+    // The search does not know a body on a box: his way begins as the straight line north, which is up the flight.
+    const box = id("storage_box"), low = h.world.hf.heightAt(house.foot.x, house.foot.z) + 2 * h.reg.halfY[id("foundation_wood")]!;
+    h.world.structs.add(box, house.foot.x, low + h.reg.halfY[box]!, house.foot.z - 0.2, 0, me.team, 1000);
+    ents.setPosition(e, house.foot.x, low + 2 * h.reg.halfY[box]! + 0.05, house.foot.z);
+    h.run(300);
+    const from = ents.y[e]!;
+    expect(from - low).toBeGreaterThan(0.5);
+    let high = from;
+    const went = walk(h, ada, { x: house.foot.x, z: house.foot.z + 14 }, { fly: false, reach: 1, limit: 30, each: () => void (high = Math.max(high, ents.y[e]!)) });
+    expect([went.refused, went.arrived, went.why, went.fault]).toEqual(["", true, "", null]);
+    // He once walked up to the upper floor, 3 m over the lower, and was stopped there.
+    expect(high - from).toBeLessThan(0.5);
+    // 3 m round the flight and 14 m on, at 4.5 m a second.
+    expect(went.seconds).toBeLessThan(6);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("Beside a floor too high to step onto, his way begins on the ground he stands on and goes round it", () => {
+  const { h, ada, me, at } = camp({ host: { wild: false } });
+  try {
+    // The floor's west edge is 0.2 m from the middle of the cell he stands in, and he is 0.45 m from it.
+    const edge = Math.floor(at.x - 20) + 0.7, mid = { x: edge + 3, z: at.z }, e = h.ent(ada), ents = h.world.ents;
+    floor(h, me.team, mid.x, mid.z, 2, 1.4);
+    ents.setPosition(e, edge - 0.45, h.world.hf.heightAt(edge - 0.45, mid.z), mid.z + 0.2);
+    h.run(300);
+    const went = walk(h, ada, { x: mid.x + 9, z: mid.z + 0.2 }, { fly: false, reach: 1, limit: 30 });
+    expect([went.refused, went.arrived, went.why, went.fault, went.stopped]).toEqual(["", true, "", null, -1]);
+    // 3.5 m to the floor's corner, 6 m along it and 7 m on, at 4.5 m a second.
+    expect(went.seconds).toBeLessThan(6);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
 test("A place given on a wall's line under a roof, or under his feet on a lifted floor, is on his storey", () => {
   const { h, ada, me, at } = camp({ host: { wild: false } });
   try {

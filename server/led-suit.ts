@@ -15,6 +15,8 @@ import { Found } from "../shared/world/structures.ts";
 import { openSky } from "./behavior.ts";
 import type { Flight } from "./flight.ts";
 import type { KeySource, Lead } from "./led.ts";
+import type { LedThreat } from "./led-route.ts";
+import type { Client } from "./game.ts";
 import { reachBarredTo } from "./place.ts";
 import type { ServerWorld } from "./world.ts";
 
@@ -73,6 +75,10 @@ export class SuitTrip {
 }
 
 export class LedSuit {
+  /** The threats a session's body knows of now, or null (server/led.ts): no flight comes down in their ranges. */
+  threats: ((c: Client) => readonly LedThreat[]) | null = null;
+  /** The ranges for the flight being planned. */
+  private ranges: readonly LedThreat[] = [];
   private readonly world: ServerWorld;
   private readonly flight: Flight;
   /** The suit pilot's keys for a led body, a tick after it chose them. */
@@ -144,6 +150,25 @@ export class LedSuit {
    * A `blocked` way is flown from 5 m, and one `down` off a roof however short.
    */
   plan(l: Lead, blocked = false, down = false): SuitTrip | null {
+    const { ents } = this.world, x = ents.x[l.e]!, z = ents.z[l.e]!;
+    this.ranges = this.threats?.(l.c) ?? [];
+    let t = this.flown(l, blocked, down);
+    // A hop is flown low: over a range only a flight of FLY_OVER or more goes.
+    if (t && this.ranges.length > 0 && Math.hypot(t.x - x, t.z - z) <= FLY_OVER) {
+      const n = Math.max(1, Math.ceil(Math.hypot(t.x - x, t.z - z)));
+      for (let k = 0; t && k <= n; k++) if (this.ranged(x + ((t.x - x) * k) / n, z + ((t.z - z) * k) / n, 0)) t = null;
+    }
+    this.ranges = [];
+    return t;
+  }
+
+  /** Whether (x, z) is in a range of the flight being planned, `pad` metres added to each. */
+  private ranged(x: number, z: number, pad: number): boolean {
+    for (const t of this.ranges) if (Math.hypot(x - t.x, z - t.z) < t.radius + pad) return true;
+    return false;
+  }
+
+  private flown(l: Lead, blocked: boolean, down: boolean): SuitTrip | null {
     const world = this.world, ents = world.ents, e = l.e, x = ents.x[e]!, z = ents.z[e]!;
     const hop = l.route?.hop, gx = hop?.x ?? l.gx, gz = hop?.z ?? l.gz;
     if (!(l.route ? this.equipped(e) : this.ready(e))) return null;
@@ -278,7 +303,7 @@ export class LedSuit {
       for (let k = 0; k < SPOKES; k++) {
         const a = toward + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * ((Math.PI * 2) / SPOKES);
         const px = x + Math.sin(a) * r, pz = z + Math.cos(a) * r, py = groundUnder(hf, px, pz, p.radius);
-        if (groundAt(this.world, p, px, pz) === GROUND_FREE && this.open(p, px, py, pz)) return { x: px, y: py, z: pz };
+        if (!this.ranged(px, pz, LAND_ROUND) && groundAt(this.world, p, px, pz) === GROUND_FREE && this.open(p, px, py, pz)) return { x: px, y: py, z: pz };
       }
     }
     return null;
@@ -331,7 +356,7 @@ export class LedSuit {
       feet = capsuleFree(world, x, ground + LIFT, z, p.radius, p.height) ? ground : this.floorAt(x, z, ground);
       if (feet - ground > ROOF_OVER) feet = NaN;
     }
-    const at = Number.isFinite(feet) && this.open(p, x, feet, z) ? { x, y: feet, z } : this.openGround(p, x, z, fx, fz, hop ? 16 : OUT_MOST);
+    const at = Number.isFinite(feet) && !this.ranged(x, z, LAND_ROUND) && this.open(p, x, feet, z) ? { x, y: feet, z } : this.openGround(p, x, z, fx, fz, hop ? 16 : OUT_MOST);
     if (!at) return false;
     t.x = at.x;
     t.y = at.y;
