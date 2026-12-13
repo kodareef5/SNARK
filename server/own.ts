@@ -17,6 +17,7 @@ import type { Client, GameServer } from "./game.ts";
 import type { Items } from "./items.ts";
 import type { EntityRecord, Records } from "./records.ts";
 import type { Progression } from "./progression.ts";
+import { rowOf } from "./settings/catalog.ts";
 import type { Rules } from "./settings/rules.ts";
 import { STAT_CRAFTING, STAT_MELEE, STAT_SPEED, statOf, type Survival } from "./survival.ts";
 import type { Subject } from "./taming.ts";
@@ -224,6 +225,8 @@ export function addOwnState(ctx: OwnContext): void {
       w.u8(orbOnly(rules.text("OrbScene")) + 1);
       w.u8(Math.round(Math.min(4, Math.max(0, rules.num("OrbBrightness"))) * ORB_GAIN_UNITS));
       for (const name of ["SplashSensitivity", "SplashStrength", "SplashMeshSize"]) w.u16(Math.round(Math.min(65, Math.max(0, rules.num(name))) * SPLASH_UNITS));
+      w.f32(rules.num("TekGeneratorRange"));
+      w.f32(rowOf("TurretRangeMultiplier") ? rules.num("TurretRangeMultiplier") : 1);
     },
   });
   // The voice token is sent once to each connection.

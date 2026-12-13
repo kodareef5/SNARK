@@ -5,6 +5,9 @@
 
 import { expect, test } from "bun:test";
 import { heapStats } from "bun:jsc";
+import { toggleRange } from "../../client/core/range-guide.ts";
+import type { ClientSession } from "../../client/core/session.ts";
+import { SESSION_ALIVE } from "../../shared/net/protocol.ts";
 import { tierOf } from "../../client/core/assets/tiers.ts";
 import { Camera } from "../../client/core/render/camera.ts";
 import { BONE_FLOATS, DRAW_BLEND, DRAW_EMISSIVE, DRAW_SKINNED, type FramePacket } from "../../client/core/render/packet.ts";
@@ -163,6 +166,34 @@ test("a head's gun points where its aim says, its barrel ending at the muzzle", 
   expect(m[(first) * BONE_FLOATS + 5]).toBeCloseTo(1, 6);
 });
 
+test("a lone generator keeps its guide after closing and clears it on removal", () => {
+  const { scene, world, cam, structs } = turretLine(AUTO, 0);
+  const k = reg.index.get("core:tek_generator")!, ref = structs.add(k, 512, .75, 510, 0, 7, reg.maxHp[k]!);
+  const s = {
+    registry: reg, world, generatorRange: 68, turretRangeMultiplier: 1.25, sessionState: SESSION_ALIVE,
+    tribe: { team: 7 }, station: { kind: k, ref }, open: { takeOnly: false },
+    shown: 0, ownHandle: 0, own: { x: 512, y: 1, z: 508 },
+  } as unknown as ClientSession;
+  const mounts = new BareMounts(reg, world, null, scene, s);
+  mounts.step(0);
+  const guide = mounts.late.passOf(scene, reg).range;
+  expect(guide.r).toBe(0);
+  toggleRange(s, ref);
+  s.open = s.station = null;
+  mounts.step(16);
+  expect(guide).toEqual({ x: 512, y: .75, z: 510, r: 68 });
+  expect(heads(scene.build(cam, null), sphere).draws).toBe(1);
+  scene.ghost.kind = AUTO;
+  mounts.step(32);
+  expect(guide.r).toBe(66.25);
+  scene.ghost.kind = 0;
+  mounts.step(48);
+  expect(guide.r).toBe(68);
+  structs.remove(ref);
+  mounts.step(64);
+  expect(guide.r).toBe(0);
+});
+
 test("the reach shown is one draw of light on a wire sphere, sized by its bone", () => {
   const { scene, pass, cam } = line(1);
   scene.assets.tier = tierOf("high");
@@ -172,6 +203,9 @@ test("the reach shown is one draw of light on a wire sphere, sized by its bone",
   for (let d = 0; d < p.drawCount; d++) if (p.drawMesh[d] === sphere) expect(p.drawFlags[d]! & (DRAW_BLEND | DRAW_EMISSIVE)).toBe(DRAW_BLEND | DRAW_EMISSIVE);
   // Lines, not a skin: the wire covers a few hundredths of its sphere.
   const lod = turretMeshes().find((m) => m.id === MOUNT_RANGE_MESH)!.lods[0]!, at = lod.positions, ix = lod.indices;
+  const heights = at.filter((_, i) => i % 3 === 1);
+  expect([Math.min(...heights), Math.max(...heights)]).toEqual([-1, 1]);
+  expect(heights.filter(y => y < -.5).length).toEqual(heights.filter(y => y > .5).length);
   let area = 0;
   for (let k = 0; k < ix.length; k += 3) {
     const [a, b, c] = [ix[k]! * 3, ix[k + 1]! * 3, ix[k + 2]! * 3];

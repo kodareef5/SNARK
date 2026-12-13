@@ -7,6 +7,7 @@ import { DEVICE_CLOSE, ROW_BUTTON, ROW_CHOICE, ROW_INPUT, ROW_LIST, ROW_NUMBER, 
 import { CMD_STRUCT, RESULT_OK } from "../../../shared/net/protocol.ts";
 import { DEVICE_TEXT_BYTES } from "../../../shared/world/upkeep.ts";
 import { PANEL_BANDS, takePanel } from "../device-panel-load.ts";
+import { rangeButton, toggleRange } from "../range-guide.ts";
 import { openMount } from "../mounts-told.ts";
 import type { ClientSession } from "../session.ts";
 import { K_BUTTON, K_INPUT, fitText, lineHeight, wrapText, type UiFrame, type UiNode } from "./nodes.ts";
@@ -18,6 +19,7 @@ import { fitBytes } from "./tame.ts";
 
 const BASE = PANEL_BANDS[0].from;
 export const KEY_DEVICE_PANEL = BASE, KEY_DEVICE_TITLE = BASE + 1, KEY_DEVICE_NOTICE = BASE + 2;
+export const KEY_DEVICE_RANGE = BASE + 3;
 export const KEY_DEVICE_BACK = BASE + 4, KEY_DEVICE_MORE = BASE + 5, KEY_DEVICE_PAGE = BASE + 6, KEY_DEVICE_MOUNT = BASE + 7;
 const MOUNT_STATES = ["Idle", "Warning", "Firing", "Empty"];
 
@@ -52,6 +54,7 @@ export class DevicePanel implements Screen {
   notice = "";
   /** The open turret's line (OWN_MOUNT), or "" for a device that is not one. */
   mount = "";
+  private guide = "";
   private session: ClientSession | null = null;
   private asked = 0;
   private readonly reader = new BitReader();
@@ -157,6 +160,10 @@ export class DevicePanel implements Screen {
     const s = c.session;
     if (!this.panel || !s) return false;
 
+    if (key === KEY_DEVICE_RANGE && this.guide) {
+      toggleRange(s, this.panel.ref);
+      return true;
+    }
     const hit = this.hits[key - KEY_DEVICE_ROWS];
     if (!hit || key < KEY_DEVICE_ROWS) return false;
     this.act(s, hit.row, hit.op, hit.item);
@@ -207,6 +214,7 @@ export class DevicePanel implements Screen {
   build(f: UiFrame, c: ScreenCtx): void {
     const own = c.session ? openMount(c.session) : null;
     this.mount = this.panel && own && own.ref === this.panel.ref ? mountLine(own) : "";
+    this.guide = this.mount && own && c.session ? rangeButton(c.session, own.ref, own.range) : "";
     if (!this.panel) return;
     const ref=this.panel.ref, chunk=c.session?.world?.structs?.chunks?.[Math.floor(ref/65536)];
     const kind=c.registry?.ids[chunk?.kind[ref & 65535] ?? 0] ?? "";
@@ -258,6 +266,10 @@ export class DevicePanel implements Screen {
       return KEY_DEVICE_ROWS+at;
     };
     let cy=body.y+pad;
+    if (this.guide) {
+      button(KEY_DEVICE_RANGE, x + pad, cy, inner, this.guide);
+      cy += rowH + gap;
+    }
     for(const line of lines){
       if(this.hits.length>=ROW_KEYS-4)break;
       this.line(f,p.rows[line.row]!,line,x+pad,cy,inner,rowH,gap,button,next);

@@ -2,6 +2,7 @@ import type { Registry } from "../../../shared/content/registry.ts";
 import { BOX_OPEN, BOX_SELF } from "../../../shared/net/protocol.ts";
 import { FLAG_BLUEPRINT, FLAG_ON, type Inventory } from "../../../shared/sim/items.ts";
 import type { ClientSession } from "../session.ts";
+import { rangeButton } from "../range-guide.ts";
 import { itemLabel, kilograms } from "./item-words.ts";
 import { K_INPUT, type UiFrame } from "./nodes.ts";
 import { finishPanel, panelBox, panelButton, panelField, panelWords } from "./panel-layout.ts";
@@ -45,6 +46,8 @@ export const BOX_SEARCH = STORE_KEYS + 15,
   BOX_SORT = STORE_KEYS + 17,
   GEAR = STORE_KEYS + 18;
 export const LOAD_ELEMENT = STORE_KEYS + 19, GENERATOR_SWITCH = STORE_KEYS + 20, SHIELD_CONTROLS = STORE_KEYS + 21;
+
+export const GENERATOR_RANGE = STORE_KEYS + 22;
 
 export function generatorOpen(s: ClientSession, reg: Registry): boolean {
   return !!s.station && reg.ids[reg.stationBase[s.station.kind]!] === "core:tek_generator";
@@ -236,6 +239,11 @@ export class InventoryPages {
       pair(LOAD_ELEMENT, "Load 1 Element", shield ? SHIELD_CONTROLS : GENERATOR_SWITCH,
         shield ? "Shield controls" : lit ? "Turn off" : "Turn on",
         elementSlot(s, reg) >= 0, !this.controlSeq && (shield || lit || stock > 0));
+    }
+    const guide = generator && !source.takeOnly && s.generatorRange > 0 && rangeButton(s, s.station!.ref);
+    if (guide) {
+      panelButton(f, GENERATOR_RANGE, left, cy, inner, 44 * u, guide, true);
+      cy += 49 * u;
     }
     if (vehicle && this.details && this.side === BOX_OPEN) {
       if (board) label(left, cy, inner, board);

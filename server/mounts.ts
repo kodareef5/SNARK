@@ -17,7 +17,7 @@ import type { StructureDef } from "../shared/content/defs.ts";
 import { handleIndex } from "../shared/ids.ts";
 import type { MountFacet } from "../shared/content/kinds/structures.ts";
 import { HUMAN } from "../shared/anim/human.ts";
-import { MOUNT_EMPTY, MOUNT_FIRING, MOUNT_HOLDING, MOUNT_IDLE, SHOT_UNITS, aimMount, lead, periodUnits, rateUnits, shotAt, shotTick } from "../shared/sim/mount.ts";
+import { MOUNT_RANGES, MOUNT_EMPTY, MOUNT_FIRING, MOUNT_HOLDING, MOUNT_IDLE, SHOT_UNITS, aimMount, lead, periodUnits, rateUnits, shotAt, shotTick } from "../shared/sim/mount.ts";
 import { MOUNT_ROWS, writeMountRow, writeMountsHead, writeOwnMount } from "../shared/net/mounts.ts";
 import { OWN_MOUNT, S_MOUNTS } from "../shared/net/protocol.ts";
 import { YAW_UNITS } from "../shared/coords.ts";
@@ -99,8 +99,6 @@ const EMPTY_RETRY = 30;
 const AIMED = 64;
 /** Metres a placement's rays look out for a field of fire. */
 const SEE_OUT = 4;
-/** Ranges as ARK's low, medium and high, in metres. */
-export const MOUNT_RANGES = [20, 53, 81] as const;
 const MODE_NAMES = Object.keys(TARGET_MODES) as TargetMode[];
 /** A rocket or grenade in the air outranks every body. */
 const CLASS_EXPLOSIVE = 16;
@@ -359,7 +357,7 @@ export class Mounts {
       write: (w, _c, rec) => {
         const s = this.byId.get(ctx.devices.openFor(rec.pid));
         if (s === undefined) return writeOwnMount(w, false);
-        writeOwnMount(w, true, this.ref[s]!, this.state[s]!, (this.flags[s]! & F_POWERED) !== 0 || !this.tuning.requirePower, (this.flags[s]! & F_LIMITED) !== 0, this.ammo[s]!, this.stored(s), (this.flags[s]! & F_ENABLED) !== 0);
+        writeOwnMount(w, true, this.ref[s]!, this.state[s]!, (this.flags[s]! & F_POWERED) !== 0 || !this.tuning.requirePower, (this.flags[s]! & F_LIMITED) !== 0, this.ammo[s]!, this.stored(s), (this.flags[s]! & F_ENABLED) !== 0, this.recs[s]!.own(MOUNT).range);
       },
     });
   }
@@ -673,7 +671,9 @@ export class Mounts {
     const s = this.byId.get(id);
     if (s === undefined) return;
     const rec = this.recs[s]!, m = rec.own(MOUNT);
+    const previous = m.range;
     this.write(m, { ...this.settingsOf(m), ...settings });
+    if (m.range !== previous) this.touchOwn(s);
     this.ctx.records.dirty.add(rec.pid);
     this.settle(s);
   }

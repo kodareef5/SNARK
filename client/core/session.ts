@@ -902,6 +902,8 @@ export class ClientSession {
   /** Oldest first. Falling.absorb empties it. */
   readonly rubble: Rubble[] = [];
   /** Server rules the client acts on. */
+  generatorRange = 0;
+  turretRangeMultiplier = 1;
   damageNumbers = true;
   globalChat = true;
   hitMarkers = true;
@@ -2671,7 +2673,10 @@ export class ClientSession {
       read(s, r) {
         const flags = r.u16(), only = r.u8() - 1, gain = r.u8() / ORB_GAIN_UNITS;
         const sensitivity = r.u16() / SPLASH_UNITS, strength = r.u16() / SPLASH_UNITS, meshSize = r.u16() / SPLASH_UNITS;
+        const generatorRange = r.f32(), turretRangeMultiplier = r.f32();
         if (r.overflow) return;
+        s.generatorRange = generatorRange;
+        s.turretRangeMultiplier = turretRangeMultiplier;
         s.damageNumbers = (flags & RULE_DAMAGE_NUMBERS) !== 0;
         s.globalChat = (flags & RULE_GLOBAL_CHAT) !== 0;
         s.hitMarkers = (flags & RULE_HIT_MARKERS) !== 0;

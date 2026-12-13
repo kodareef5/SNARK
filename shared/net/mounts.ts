@@ -54,9 +54,9 @@ export function readMountRow(r: BitReader): void {
 }
 
 /** The open mount as read: `open` false for none. */
-export const ownMount = { open: false, ref: 0, state: 0, powered: false, limited: false, magazine: 0, stored: 0, enabled: true };
+export const ownMount = { open: false, ref: 0, state: 0, powered: false, limited: false, magazine: 0, stored: 0, enabled: true, range: 1 };
 
-export function writeOwnMount(w: BitWriter, open: boolean, ref = 0, state = 0, powered = false, limited = false, magazine = 0, stored = 0, enabled = true): void {
+export function writeOwnMount(w: BitWriter, open: boolean, ref = 0, state = 0, powered = false, limited = false, magazine = 0, stored = 0, enabled = true, range = 1): void {
   w.bool(open);
   if (!open) return;
   w.u32(ref >>> 0);
@@ -66,6 +66,7 @@ export function writeOwnMount(w: BitWriter, open: boolean, ref = 0, state = 0, p
   w.u32(magazine >>> 0);
   w.varint(stored);
   w.bool(enabled);
+  w.bits(range, 2);
 }
 
 export function readOwnMount(r: BitReader): void {
@@ -78,4 +79,5 @@ export function readOwnMount(r: BitReader): void {
   ownMount.magazine = r.u32();
   ownMount.stored = r.varint();
   ownMount.enabled = r.bool();
+  ownMount.range = r.bits(2);
 }
