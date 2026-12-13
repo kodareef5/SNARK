@@ -72,11 +72,13 @@ test("a bank too steep to stand on is a wall to every walker from every side at 
         const p = wild(id);
         const apex = (p.jumpSpeed * p.jumpSpeed) / (2 * G);
         const foot = footOf(w, p);
+        // Start 3 m back, or farther if the capsule already overlaps the bank.
+        const start = Math.max(3, p.radius);
         // A flyer's jump is its take-off, so it is not jumped.
         for (const buttons of p.flies ? [0, BTN_SPRINT] : [0, BTN_SPRINT, BTN_SPRINT | BTN_JUMP]) {
-          // From 3 m short of the foot, straight up the bank and slantwise, for six seconds.
           for (const turn of [-60, -30, 0, 30, 60]) {
-            const b = bodyAt(w, p, 128 - aspect.ux * 3, 128 - aspect.uz * 3, aspect.deg + turn);
+            const b = bodyAt(w, p, 128 - aspect.ux * start, 128 - aspect.uz * start, aspect.deg + turn);
+            expect(b.y).toBe(0);
             let high = 0;
             for (let t = 0; t < 180; t++) {
               stepBody(w, b, 0, 127, b.yaw, 0, t % 20 === 0 ? buttons : buttons & ~BTN_JUMP, p, TICK_DT);

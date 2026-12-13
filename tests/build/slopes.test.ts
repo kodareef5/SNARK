@@ -26,6 +26,11 @@ const move = (id: string): MoveParams => reg.move[kind(id)]!;
 const WALKERS = reg.defs.flatMap((d) => (d?.type === "species" && !d.still && !d.aquatic ? [d.id] : []));
 const G = move("core:survivor").gravity;
 
+/** The rounded foot touches the slope this far uphill of the body centre. */
+function contactOffset(p: MoveParams, gradient: number): number {
+  return p.radius * gradient / Math.hypot(1, gradient);
+}
+
 /** Flat ground at y = 0. */
 function world(): TestWorld {
   const dims = { chunksX: 2, chunksZ: 2 };
@@ -152,7 +157,7 @@ test("ground creatures keep authored horizontal speed on actual ramp faces in bo
       const p = move(id);
       if (p.lowStance || p.flies) continue;
       for (const speed of SPEEDS) for (const deg of [0, 180]) {
-        const b = bodyAt(w, p, 64, 64, deg);
+        const b = bodyAt(w, p, 64, 64 - contactOffset(p, gradient), deg);
         const pace = p.walkSpeed * (speed.move / 127) * (speed.buttons & BTN_SPRINT ? p.sprintMul : 1);
         for (let tick = 0; tick < 3; tick++) stepBody(w, b, 0, 0, b.yaw, 0, 0, p, TICK_DT);
         // Start at steady speed, well inside the real face. Geometry supplies the vertical displacement: this does not
@@ -372,8 +377,9 @@ test("a body riding a long slab too steep to stand on down to its foot lands no 
     w.structs.add(k, 64, reg.halfY[k]!, 64, 0, 0, 1);
     // Set on the face near its top, and let go.
     const b = new Body();
-    [b.x, b.z] = [64, 64 + reg.halfZ[k]! - 1.5];
-    b.y = rest(w, p, b.x, b.z) + 0.01;
+    [b.x, b.z] = [64, 64 + reg.halfZ[k]! - 1.5 - contactOffset(p, Math.sqrt(3))];
+    b.y = rest(w, p, b.x, b.z, 2 * reg.halfY[k]! + 1) + 0.01;
+    expect(capsuleFree(w, b.x, b.y, b.z, p.radius, p.height)).toBe(true);
     const from = b.y;
     let land = 0;
     for (let t = 0; t < 300; t++) {
