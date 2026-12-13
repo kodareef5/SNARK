@@ -7,7 +7,7 @@ import { eeChart, eePlaces } from "../../../shared/world/ee-places.ts";
 import { eeNews } from "../hud/ee-late.ts";
 import { PIN_TINT, PIN_WORDS, type PinView } from "../pins.ts";
 import type { ClientSession } from "../session.ts";
-import { row, workMenu, type WorkPage, type Choice, type Section } from "./ee-work.ts";
+import { expeditions, row, workMenu, type WorkPage, type Choice, type Section } from "./ee-work.ts";
 import { EE_ROW_STOP, EeBase, KEY_EE_SCREEN } from "./ee-base.ts";
 import { K_PANEL, fitText, textWidth, wrapText, type UiFrame } from "./nodes.ts";
 import { finishPanel, panelBox, panelButton, panelField, panelWords } from "./panel-layout.ts";
@@ -27,7 +27,7 @@ export const EE_ROW_GATHER = 0, EE_ROW_MAKE = 1, EE_ROW_BUILD = 2, EE_ROW_STORE 
 export const EE_SAID_TICKS = 6 * TICK_RATE;
 const LABELS: Record<EeSwitch, string> = {
   inventory: "Use pack supplies", stores: "Use tribe stores", berries: "Forage for berries", hunt: "Hunt for food",
-  gather: "Gather resources", stock: "Stock storage", tools: "Make tools", mend: "Mend tools", process: "Process materials",
+  gather: "Gather resources", stock: "Stock storage", tools: "Make tools", mend: "Mend tools", process: "Process materials", drops: "Short drop hunts",
   build: "Build a home", expand: "Expand home", upgrade: "Upgrade materials", repair: "Repair home",
   suit: "Tek suit flight", car: "Tribe cars", ride: "Ground tames", fly: "Flying tames", teleport: "Use trusted pads",
 };
@@ -389,6 +389,9 @@ export class EeScreen extends EeBase {
       title: "Chat commands", lines: ["Chat shortcuts are optional.", "Choose a job below to try it."],
       choices: ["gather all", "gather wood 100", "store", "sort", "home"].map(text => row("/ee " + text, "Start", () => this.send(s, EE_OP_ORDER, true, text))),
     })));
+    choices.push(row("Expeditions…", "Patrol · Drops · Cars", () => {
+      expeditions(s, page => this.push(page), (text, stay) => this.send(s, EE_OP_ORDER, !stay, text));
+    }));
     this.push({ title: "Manual orders", lines: ["Choose a job or a destination.", "A new order pauses autopilot."], choices });
   }
 
@@ -411,7 +414,7 @@ export class EeScreen extends EeBase {
       row("Survival…", "Food · Water", () => this.permissions(s, "Survival",
         ["Set when to eat and drink.", "Choose where to get supplies."], ["inventory", "stores", "berries", "hunt"], true)),
       row("Gathering & supplies…", policy.stock ? "Tools · Stock" : "Stock off", () => this.permissions(s, "Gathering & supplies",
-        ["Choose the work Sir. EE can do.", "Manual orders are separate."], ["gather", "stock", "tools", "mend", "process"])),
+        ["Choose the work Sir. EE can do.", "Manual orders are separate."], ["gather", "stock", "tools", "mend", "process", "drops"])),
       row("Building…", policy.build ? pilot?.stage || "On" : "Off", () => this.permissions(s, "Building",
         ["Build a home and add storage.", "Choose what to do after the first home."], ["build", "expand", "upgrade", "repair"])),
       row("Travel…", modes.join(" · ") || (policy.teleport ? "Walk · Safe pads" : "Walk only"), () => this.permissions(s, "Travel",

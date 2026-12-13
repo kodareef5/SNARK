@@ -19,7 +19,7 @@ import { Ui } from "../../client/core/ui/ui.ts";
 import { compileContent } from "../../shared/content/registry.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
-import { EE_DEFAULTS, EE_JOB_NONE, EE_JOB_WOOD, EE_OP_ORDER, EE_OP_CALL, EE_OP_DISMISS, EE_OP_STOP, readEeNews, writeEeNews, type EeJob, type EeNews } from "../../shared/net/ee.ts";
+import { EE_DEFAULTS, EE_JOB_NONE, EE_JOB_WOOD, EE_OP_ORDER, EE_OP_CALL, EE_OP_DISMISS, EE_OP_STOP, readEeNews, readPolicy, writeEeNews, writePolicy, type EeJob, type EeNews } from "../../shared/net/ee.ts";
 import * as P from "../../shared/net/protocol.ts";
 import { emptyAirSupport } from "../../shared/sim/air-support.ts";
 import { HOTBAR_SLOTS } from "../../shared/sim/items.ts";
@@ -570,6 +570,90 @@ test("The phone lists obelisks by colour and offers two ways to travel", () => {
   p.click(KEY_EE_PLACE + 2);
   p.click(KEY_EE_PLACE + 1);
   expect(p.sent).toEqual([{ op: EE_OP_ORDER, request: "walk @red" }]);
+});
+
+test("A patrol visits selected pins in order and requires two current stops", () => {
+  const p = player();
+  p.session.pins.push(pin(11, 135, 100, "Home"), pin(13, 150, 110, "Beach"), pin(14, 101, 105, "Gate"));
+  p.open();
+  p.choose(6, 7, 1, 4, 1);
+  expect(p.sent).toHaveLength(0);
+  p.choose(2, 3, 2, 2);
+  expect(p.rows(KEY_EE_PLACE).slice(1)).toEqual(["Home · Stop 3", "Beach · Stop 2", "Gate · Stop 1"]);
+  p.session.pins[1]!.x++;
+  p.choose(1);
+  expect(p.sent).toHaveLength(0);
+  p.choose(3, 1);
+  expect(p.sent).toEqual([{ op: EE_OP_ORDER, request: "patrol 14 11" }]);
+});
+
+test("Patrol keeps selections across phone pages and stops at twelve pins", () => {
+  const p = player({ width: 390, height: 844 }, true);
+  for (let i = 1; i <= 13; i++) p.session.pins.push(pin(i, i, 100, "Stop " + i));
+  p.ee().show();
+  p.draw();
+  p.click(KEY_EE_ROW + EE_ROW_MANUAL);
+  p.click(KEY_EE_PLACE + 6);
+  p.click(KEY_EE_PLACE);
+  for (let i = 0; i < 3; i++) {
+    const n = p.rows(KEY_EE_PLACE).length;
+    for (let j = 1; j < n; j++) p.click(KEY_EE_PLACE + j);
+    if (!p.node(KEY_EE_BACK + 3)?.interactive) break;
+    p.click(KEY_EE_BACK + 3);
+  }
+  expect(p.rows(KEY_EE_PLACE).at(-1)).toContain("Route full");
+  p.click(KEY_EE_PLACE);
+  expect(p.sent.at(-1)?.request).toBe("patrol 1 2 3 4 5 6 7 8 9 10 11 12");
+});
+
+test("Drop hunts offer flight and require room in home storage", () => {
+  const p = player();
+  p.open();
+  p.choose(6, 7, 2);
+  expect(p.said()).toContain("15 minutes");
+  expect(p.rows(KEY_EE_PLACE)).toContain("Home storage · Needs free space");
+  p.choose(2);
+  expect(p.sent.at(-1)?.request).toBe("auto fly on");
+  p.answer(P.RESULT_OK);
+  p.tell(1, "", "", null, null, undefined, { ...pilot, policy: { ...EE_DEFAULTS, fly: true } });
+  expect(p.rows(KEY_EE_PLACE)[1]).toContain("Prefer your flyer");
+  p.choose(1);
+  expect(p.sent.at(-1)?.request).toBe("hunt drops");
+});
+
+test("Checking cars for loot and collecting cars issue distinct manual orders", () => {
+  const p = player();
+  p.open();
+  p.choose(6, 7, 3, 1);
+  expect(p.sent.at(-1)?.request).toBe("check cars");
+  p.answer(P.RESULT_OK);
+  p.open();
+  p.choose(6, 7, 4);
+  expect(p.said()).toContain("tribe vehicles");
+  p.choose(1);
+  expect(p.sent.at(-1)?.request).toBe("collect cars");
+  p.answer(P.RESULT_OK);
+  p.tell(3, "", "", null, null, { queue: ["Gather"], note: "", carrier: "" });
+  p.open();
+  p.choose(8, 1);
+  expect(p.rows(KEY_EE_PLACE).some(r => r.includes("Expeditions"))).toBe(false);
+});
+
+test("The drop switch reaches the menu and leaves saved pad counts in place", () => {
+  const p = player();
+  p.tell(1, "", "", null, null, undefined, pilot);
+  p.open();
+  p.choose(3, 6);
+  expect(p.sent.at(-1)?.request).toBe("auto drops off");
+  p.answer(P.RESULT_OK);
+  p.tell(1, "", "", null, null, undefined, { ...pilot, policy: { ...EE_DEFAULTS, drops: false } });
+  expect(p.rows(KEY_EE_PLACE).at(-1)).toBe("Short drop hunts · Off");
+  const w = new BitWriter(64);
+  writePolicy(w, EE_DEFAULTS, true);
+  w.varint(17);
+  const r = new BitReader(w.buf.slice(0, w.byteLength));
+  expect(readPolicy(r, true)).toEqual({ ...EE_DEFAULTS, drops: false });
+  expect(r.varint()).toBe(17);
 });
 
 test("Queue appends a landmark while a direct order starts now", () => {
