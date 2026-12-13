@@ -186,14 +186,12 @@ test("A loaded traveler gives the greaves time to recharge past half", () => {
   }
 });
 
-test("a trip with no way to its end is given up, and the player is told", () => {
+test("a trip with no way to its end is refused before it sets out, and the player is told", () => {
   const { h, ada, at } = camp({ place: room(), cheats: false });
-  h.say(ada, `ee go ${at.x} ${at.z + 20}`);
-  expect(led(h, ada)).toBe(true);
-  expect(until(h, () => !led(h, ada), 40)).toBe(true);
-  h.run(200);
-  expect(ways(SAY_BLOCKED, "I found no way there")).toContain(said(ada)!);
-  expect(pos(h, ada).z).toBeLessThan(at.z + 3);
+  expect(h.say(ada, `ee go ${at.x} ${at.z + 20}`)).toEqual(["Sir. EE cannot lead you: he found no way there"]);
+  expect(led(h, ada)).toBe(false);
+  h.run(1000);
+  expect(Math.hypot(pos(h, ada).x - at.x, pos(h, ada).z - at.z)).toBeLessThan(0.1);
 });
 
 test("A new movement on the first led tick takes over immediately", () => {
@@ -503,18 +501,16 @@ test("An escape flies across a short blocked route with permission", () => {
   }
 });
 
-test("A pinned escape hands back for a fresh route within six seconds", () => {
+test("An escape with no way out on foot is refused in the same call, for a fresh route", () => {
   const { h, ada } = suitedCamp({ place: walledIn(60, 6, 1) });
-  const c = h.client(ada)!, lead = h.host.led, results: boolean[] = [];
+  const c = h.client(ada)!, lead = h.host.led;
   try {
-    lead.onTrip.on((_, ok) => results.push(ok));
     expect(lead.take(c)).toBe("");
-    expect(lead.go(c, 128, 0, 85, { run: true, urgent: true, fly: false })).toBe("");
-    let aside = 0;
-    expect(until(h, () => ((aside = Math.max(aside, Math.abs(pos(h, ada).x - 128))), !lead.has(c)), 6)).toBe(true);
-    expect(aside).toBeGreaterThan(1);
-    expect(results).toEqual([false]);
-    expect(Math.abs(pos(h, ada).z - 60)).toBeLessThan(3);
+    expect(lead.go(c, 128, 0, 85, { run: true, urgent: true, fly: false })).toBe("he found no way there");
+    expect(lead.fault(c)).toEqual({ code: "unreachable", x: 128, z: 85 });
+    expect(lead.has(c)).toBe(true);
+    h.run(1000);
+    expect(Math.hypot(pos(h, ada).x - 128, pos(h, ada).z - 60)).toBeLessThan(0.1);
   } finally {
     h.host.shutdown();
   }

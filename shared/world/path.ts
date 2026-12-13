@@ -65,6 +65,8 @@ export const ROUTE_MARGIN = 18;
 const SIDE = 2 * PATH_REACH + 1;
 /** A start or a goal that cannot be stood on moves to a free cell at most this many metres off. */
 const NEAR = 3;
+/** The goal of a search that ends only within `near` of its place: no cell, and not beyond the grid (-1). */
+const NO_CELL = -2;
 const STRAIGHT = 10;
 const DIAGONAL = 14;
 /** Added for a cell beside one that is not free, so a way keeps off walls where it costs little. */
@@ -90,6 +92,25 @@ const NEAR_YES = 8;
 const CLOSED = 16;
 /** Water deep enough to swim, in a search that crosses it (`swim`). */
 const WET = 32;
+/** With a footing: a door that opens for the body stands in the cell. */
+const TOLL = 64;
+/** With a footing: metres over a stride that two heights may differ and still be walked between. */
+const LEVEL_SLACK = 0.1;
+
+/**
+ * How a led body's search reads the ground in place of groundAt (server/led-route.ts): it stands on floors built a little
+ * over the ground, swims, and passes doors that open for it. No other search has one.
+ */
+export interface Footing {
+  /** A GROUND_ value for a body of radius `r` at (x, z). Where free, `y`, `wet` and `toll` say how it stands there. */
+  at(x: number, z: number, r: number): number;
+  /** The height stood at, whether that is afloat, and whether a door that opens for the body stands in it. */
+  y: number;
+  wet: boolean;
+  toll: boolean;
+  /** The price of a step between two heights more than a stride apart, or -1 where the body cannot make it. */
+  leap(from: number, to: number): number;
+}
 
 export class PathFinder {
   readonly world: CollisionWorld;
@@ -109,6 +130,16 @@ export class PathFinder {
   swim = 0;
   /** A mover can leave hazardous ground out of this search. */
   avoids: ((x: number, z: number) => boolean) | undefined;
+  /** A led body's reading of the ground, or null: every creature's search. With it `swim` must be 1 or more. */
+  footing: Footing | null = null;
+  /**
+   * With a footing: the price of each door a way goes through; the metres from the goal at which a way may end; and the
+   * height it must then end within `span` of, NaN for any.
+   */
+  toll = 0;
+  near = 0;
+  level = NaN;
+  span = 0;
   /** The last way found: `count` points in metres, the first where it began. */
   readonly x: number[] = [];
   readonly z: number[] = [];
@@ -131,6 +162,9 @@ export class PathFinder {
   private readonly doors = new Found();
   private doorX = 0;
   private doorZ = 0;
+  /** With a footing, per cell: the height stood at; bit d where the step in direction d (0 to 3) is a leap, bit d + 4 where a door stands on it. */
+  private high: Float32Array | null = null;
+  private ledge: Uint8Array | null = null;
   // The search under way: its ends in metres, its start and goal cells (-1 for a goal beyond the grid) and the goal's
   // place on the grid, the cell it ended on (-1 until it has), and the cell reached nearest the goal.
   private fromX = 0;
@@ -163,6 +197,7 @@ export class PathFinder {
    */
   private ground(x: number, z: number, r = this.body.radius): number {
     if (this.avoids?.(x, z)) return GROUND_SOLID;
+    if (this.footing !== null) return this.footing.at(x, z, r);
     const g = groundAt(this.world, this.body, x, z, r);
     if (g !== GROUND_WATER || this.swim <= 0) return g;
     const b = this.body, y = Math.max(groundUnder(this.world.hf, x, z, r), this.world.hf.waterAt(x, z) - swimDepth(b));
@@ -203,6 +238,10 @@ export class PathFinder {
     this.oz = Math.floor(fromZ) - PATH_REACH;
     this.state.fill(0);
     this.edge.fill(0);
+    if (this.footing !== null) {
+      this.high ??= new Float32Array(SIDE * SIDE);
+      (this.ledge ??= new Uint8Array(SIDE * SIDE)).fill(0);
+    }
     const start = this.nearest(fromX, fromZ, true);
     this.start = start;
     if (start < 0) return false;
@@ -211,12 +250,15 @@ export class PathFinder {
     let goal = -1;
     if (gi >= 0 && gj >= 0 && gi < SIDE && gj < SIDE) {
       goal = this.nearest(toX, toZ, false);
-      if (goal < 0) {
+      // A led body's way may end anywhere within `near` of a goal nothing can stand by.
+      if (goal < 0 && this.footing !== null && this.near > NEAR) goal = NO_CELL;
+      else if (goal < 0) {
         this.start = -1;
         return false;
+      } else {
+        gi = goal % SIDE;
+        gj = (goal - gi) / SIDE;
       }
-      gi = goal % SIDE;
-      gj = (goal - gi) / SIDE;
     }
     this.goal = goal;
     this.gi = gi;
@@ -237,6 +279,8 @@ export class PathFinder {
     const from = this.from;
     const state = this.state;
     const { goal, gi, gj } = this;
+    const foot = this.footing;
+    const near2 = foot !== null ? this.near * this.near : 0;
     const stop = Math.min(this.budget, this.expanded + cells);
     while (this.end < 0 && this.open > 0 && this.expanded < stop) {
       const c = this.pop();
@@ -250,9 +294,16 @@ export class PathFinder {
         this.bestH = h;
         this.best = c;
       }
-      if (c === goal || (goal < 0 && (i === 0 || j === 0 || i === SIDE - 1 || j === SIDE - 1))) {
+      if (c === goal || (goal === -1 && (i === 0 || j === 0 || i === SIDE - 1 || j === SIDE - 1))) {
         this.end = c;
         break;
+      }
+      if (near2 > 0 && !(Math.abs(this.high![c]! - this.level) > this.span)) {
+        const dx = this.pointX(c) - this.toX, dz = this.pointZ(c) - this.toZ;
+        if (dx * dx + dz * dz <= near2) {
+          this.end = c;
+          break;
+        }
       }
       for (let d = 0; d < 8; d++) {
         const ni = i + DX[d]!;
@@ -262,6 +313,11 @@ export class PathFinder {
         if ((state[n]! & CLOSED) !== 0 || !this.free(n) || !this.passes(i, j, d)) continue;
         let step = ((d & 1) !== 0 ? DIAGONAL : STRAIGHT) + (this.beside(ni, nj) ? BESIDE : 0);
         if ((state[n]! & WET) !== 0) step = Math.round(step * this.swim);
+        if (foot !== null) {
+          const more = this.rise(c, n, d);
+          if (more < 0) continue;
+          step += more;
+        }
         const cost = g[c]! + step;
         if (cost >= g[n]!) continue;
         g[n] = cost;
@@ -272,12 +328,17 @@ export class PathFinder {
     return this.end >= 0 || this.open === 0 || this.expanded >= this.budget;
   }
 
+  /** After `run`: whether the search came to its goal. One that did not, with cells to spare, has been everywhere it can go. */
+  get ended(): boolean {
+    return this.end >= 0;
+  }
+
   /** After `run` has said the search is over: fills `x`, `z` and `count` and returns a PATH_ value, as `find` does. */
   finish(): number {
     const start = this.start;
     if (start < 0) return PATH_NONE;
     let end = this.end;
-    const status = end < 0 ? PATH_SHORT : this.goal < 0 ? PATH_LEG : PATH_FOUND;
+    const status = end < 0 ? PATH_SHORT : this.goal === -1 ? PATH_LEG : PATH_FOUND;
     if (end < 0) end = this.best;
     if (end === start && status !== PATH_FOUND) return PATH_NONE;
     this.cost = this.g[end]!;
@@ -329,6 +390,8 @@ export class PathFinder {
     const dx = bx - ax;
     const dz = bz - az;
     const n = Math.ceil(Math.sqrt(dx * dx + dz * dz) / SAMPLE);
+    const foot = this.footing;
+    if (foot !== null) return this.even(foot, ax, az, dx, dz, n, r);
     for (let k = 1; k <= n; k++) {
       const x = ax + (dx * k) / n;
       const z = az + (dz * k) / n;
@@ -338,6 +401,33 @@ export class PathFinder {
       if (this.avoided.size > 0 && this.avoided.has(Math.floor(x) * 65536 + Math.floor(z))) return false;
     }
     return true;
+  }
+
+  /** `sight` with a footing: each sample within a stride of the last, none across a shore, and none in a cell kept out. */
+  private even(foot: Footing, ax: number, az: number, dx: number, dz: number, n: number, r: number): boolean {
+    const stride = this.body.stepUp + LEVEL_SLACK;
+    // Where the line starts tells only its height: a body may start where the search would not stand it.
+    let last = this.ground(ax, az, r) === GROUND_FREE ? foot.y : NaN;
+    let wet = Number.isNaN(last) ? -1 : foot.wet ? 1 : 0;
+    for (let k = 1; k <= n; k++) {
+      const x = ax + (dx * k) / n;
+      const z = az + (dz * k) / n;
+      if (this.ground(x, z, r) !== GROUND_FREE || Math.abs(foot.y - last) > stride) return false;
+      if (wet >= 0 && wet !== (foot.wet ? 1 : 0)) return false;
+      last = foot.y;
+      wet = foot.wet ? 1 : 0;
+      if (this.avoided.size > 0 && this.avoided.has(Math.floor(x) * 65536 + Math.floor(z))) return false;
+    }
+    return true;
+  }
+
+  /** With a footing: what stepping from cell `c` to its neighbour `n` in direction `d` adds to the step, or -1 where it cannot be made. */
+  private rise(c: number, n: number, d: number): number {
+    const edge = this.ledge![d >= 4 ? n : c]!, bit = 1 << (d & 3);
+    const more = (this.state[c]! & TOLL) === 0 && ((this.state[n]! & TOLL) !== 0 || (edge & (bit << 4)) !== 0) ? this.toll : 0;
+    if ((edge & bit) === 0) return more;
+    const leap = this.footing!.leap(this.high![c]!, this.high![n]!);
+    return leap < 0 ? -1 : more + leap;
   }
 
   /** Drops every point a wider body can walk straight past. The farthest point in sight is looked for as if sight, once lost, stayed lost. */
@@ -376,15 +466,20 @@ export class PathFinder {
     this.offX[c] = this.offZ[c] = 0;
     const ground = this.ground(x + 0.5, z + 0.5);
     let ok = ground === GROUND_FREE;
-    const wet = ok && this.swim > 0 && groundAt(this.world, this.body, x + 0.5, z + 0.5) === GROUND_WATER;
+    const foot = this.footing;
+    let wet = ok && (foot !== null ? foot.wet : this.swim > 0 && groundAt(this.world, this.body, x + 0.5, z + 0.5) === GROUND_WATER);
     // Blocked beside a doorway, the cell's point moves onto the line through the doorway's middle.
     if (ground === GROUND_SOLID && this.doorways !== null && this.onDoor(x + 0.5, z + 0.5)) {
       this.offX[c] = this.doorX - x - 0.5;
       this.offZ[c] = this.doorZ - z - 0.5;
       ok = true;
+      if (foot !== null) wet = foot.wet;
     }
+    // The footing still tells of the last place tried, which is where the body stands in this cell.
+    const toll = ok && foot !== null && foot.toll;
+    if (ok && foot !== null) this.high![c] = foot.y;
     ok &&= !this.avoided.has(x * 65536 + z);
-    this.state[c] = s | KNOWN | (ok ? FREE : 0) | (wet ? WET : 0);
+    this.state[c] = s | KNOWN | (ok ? FREE : 0) | (wet ? WET : 0) | (toll ? TOLL : 0);
     return ok;
   }
 
@@ -453,9 +548,26 @@ export class PathFinder {
     const z = (this.pointZ(c) + this.pointZ(n)) / 2;
     const ground = this.ground(x, z);
     let ok = ground === GROUND_FREE || (ground === GROUND_SOLID && this.doorways !== null && this.onDoor(x, z));
+    const foot = this.footing;
+    const between = ok && foot !== null ? foot.y : 0;
+    if (ok && foot !== null && foot.toll) this.ledge![c] = this.ledge![c]! | (bit << 4);
     if (ok && (d & 1) !== 0) ok = this.free(c + DX[d]!) && this.free(c + DZ[d]! * SIDE);
+    if (ok && foot !== null) ok = this.steps(c, n, d, between);
     this.edge[c] = e | bit | (ok ? bit << 4 : 0);
     return ok;
+  }
+
+  /**
+   * With a footing: whether the heights let a body go between free cells `c` and `n`, where it stands at `between` half way.
+   * Within a stride each half it walks. Else it is a leap, marked for `rise` to price: only straight, with nothing standing
+   * up between the two and no gap.
+   */
+  private steps(c: number, n: number, d: number, between: number): boolean {
+    const high = this.high!, a = high[c]!, b = high[n]!, stride = this.body.stepUp + LEVEL_SLACK;
+    if (Math.abs(between - a) <= stride && Math.abs(b - between) <= stride) return true;
+    if ((d & 1) !== 0 || between > Math.max(a, b) + stride || between < Math.min(a, b) - stride) return false;
+    this.ledge![c] = this.ledge![c]! | (1 << d);
+    return true;
   }
 
   /**

@@ -20,7 +20,8 @@ import { JET_CAPACITY, MF_LADEN, MF_ROOTED } from "../../shared/sim/character.ts
 import { Inventory } from "../../shared/sim/items.ts";
 import { STRUCT_PICKUP } from "../../shared/world/upkeep.ts";
 import type { Harness } from "../fixtures/net.ts";
-import { camp, count, id, look, pilot, pos, put, record, restart, room, send, survivor, until } from "../kit/kit.ts";
+import { camp, count, id, look, pilot, pos, put, record, restart, send, survivor, until } from "../kit/kit.ts";
+import { shutIn } from "../fixtures/led-suit.ts";
 import { ballast, boxOf, grovePlace, homeBox, hut, kindAt, said, setBox, told, woods } from "../fixtures/wood-run.ts";
 
 /** Every way he may say `occasion` with `word` in its place. */
@@ -76,7 +77,7 @@ test("sent to a pin he says where to, leads and is out; arrived, he says so and 
 });
 
 test("he speaks once in twenty seconds, but a way blocked, the setting and a dismissal are never held back", () => {
-  const { h, ada, at } = camp({ place: room(), cheats: false });
+  const { h, ada, at } = camp({ cheats: false });
   const c = h.client(ada)!, to = `${at.x} ${at.z + 20}`;
   expect(h.say(ada, "ee call")).toHaveLength(1);
   // Setting off so soon after, he says nothing: the console's answer stands alone.
@@ -85,8 +86,9 @@ test("he speaks once in twenty seconds, but a way blocked, the setting and a dis
   expect(h.say(ada, "ee stop")).toEqual(["Sir. EE has stopped"]);
   expect([said(ada).length, h.host.led.has(c)]).toEqual([1, false]);
   h.say(ada, "ee cancel");
-  // A trip with no way to its end is given up. He has only just spoken then, and says it all the same, in his own words.
+  // A trip walled in after it set off is given up. He has only just spoken then, and says it all the same, in his own words.
   h.say(ada, `ee go ${to}`);
+  shutIn(h, pos(h, ada).x, pos(h, ada).z);
   const st = h.host.ee.state(c)!;
   expect(until(h, () => !h.host.led.has(c) || ((st.saidAt = h.world.tick), false), 40)).toBe(true);
   h.run(300);
