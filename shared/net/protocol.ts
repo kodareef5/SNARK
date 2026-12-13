@@ -1438,3 +1438,6 @@ export const CMD_EE = command();
 export const EVENT_BREATH = eventKind();
 /** Collector. Carrier slot, species, successful pulse, aperture and clipped contact in world space. */
 export const EVENT_COLLECT = eventKind();
+
+/** Upgrade a piece in place. Structure ref, expected kind and new kind as varints. */
+export const CMD_UPGRADE = command();

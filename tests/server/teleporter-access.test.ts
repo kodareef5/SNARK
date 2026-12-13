@@ -2,6 +2,7 @@
 // admin may require, and the staff strings.
 
 import { expect, test } from "bun:test";
+import { travelPolicy } from "../../server/ee/settings.ts";
 import { OPERATOR } from "../../server/acts.ts";
 import type { BitWriter } from "../../shared/net/codec.ts";
 import { CMD_STRUCT, RESULT_LOCKED, RESULT_OK } from "../../shared/net/protocol.ts";
@@ -9,7 +10,7 @@ import { STRUCT_LOCK, STRUCT_PIN, STRUCT_USE } from "../../shared/world/upkeep.t
 import { useDevice } from "../fixtures/device-kinds.ts";
 import { ACT_PUBLIC, ACT_RANK, destinations, goTo, name, pad, padCamp, panelOf, stand } from "../fixtures/teleport.ts";
 import type { Harness } from "../fixtures/net.ts";
-import { pos, record, send, survivor } from "../kit/kit.ts";
+import { pos, record, restart, send, survivor } from "../kit/kit.ts";
 
 const struct = (ref: number, action: number, more?: (w: BitWriter) => void) => (w: BitWriter) => (w.u32(ref), w.u8(action), more?.(w));
 const grant = (h: Harness, permission: string): void => void expect(h.host.changePermissions(OPERATOR, { op: "grant", group: "Default", permission })).toBe("");
@@ -135,4 +136,28 @@ test("staff strings: seeall lists every pad, useany sends to a private one, noco
   h.run(4500);
   expect(went(h)).toBe(2);
   expect(pos(h, bob).x).toBeLessThan(back.x - 50);
+});
+
+test("a survivor rates only listed pads and remembers safe stops after restart", () => {
+  const { h, ada, at, me } = padCamp({ save: true, tribe: "Reds" });
+  const ref = pad(h, ada, at);
+  name(h, ada, ref, "Home");
+  const pid = h.host.devices.at(ref)!.id;
+  expect(h.say(ada, "ee pad " + pid + " safe")[0]).toContain("refresh");
+  expect(h.say(ada, "ee pads")[0]).toContain("Home");
+  expect(h.say(ada, "ee pad " + pid + " avoid")[0]).toContain("avoid");
+  expect(travelPolicy(me).pads).toHaveLength(0);
+  expect(h.say(ada, "ee pad " + pid + " safe")[0]).toContain("safe");
+  expect(travelPolicy(me).pads[0]?.pid).toBe(pid);
+  const again = restart(h);
+  try {
+    const back = survivor(again, "ada", { cheats: false });
+    const survivorRec = record(again, back);
+    expect(travelPolicy(survivorRec).pads[0]).toMatchObject({ pid, team: survivorRec.team });
+    again.say(back, "ee pads");
+    expect(again.say(back, "ee pad " + pid + " clear")[0]).toContain("cleared");
+    expect(travelPolicy(survivorRec).pads).toHaveLength(0);
+  } finally {
+    again.host.shutdown();
+  }
 });

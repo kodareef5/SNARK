@@ -1,9 +1,14 @@
 import { expect, test } from "bun:test";
+import { EE } from "../../server/ee/ee.ts";
+import { Advice } from "../../server/ee/advice.ts";
+import { goalMoment } from "../../shared/autopilot/index.ts";
+import { writeMap } from "../../shared/world/mapfile.ts";
+import { flatMap } from "../fixtures/map.ts";
 import { validOrder } from "../../server/ee/saved-work.ts";
 import { EE_OP_ORDER } from "../../shared/net/ee.ts";
 import { CMD_EE, RESULT_DENIED, RESULT_INVALID, RESULT_OK } from "../../shared/net/protocol.ts";
 import { boxOf, grovePlace, told, woods } from "../fixtures/wood-run.ts";
-import { camp, count, id, pilot, restart, send, survivor, until } from "../kit/kit.ts";
+import { camp, count, id, pilot, pos, put, restart, rules, send, survivor, until } from "../kit/kit.ts";
 
 test("a counted delivery and the next job survive a manual pause", () => {
   const { h, ada, st, box, me } = woods({ off: 12 });
@@ -377,5 +382,191 @@ test("a gathering trip for a recipe can make room midway and resume", () => {
   expect(boxOf(h, box).stone).toBeGreaterThan(0);
   expect(count(h, ada, "pick")).toBe(1);
   expect(boxOf(h, box).stone! + count(h, ada, "stone")).toBe(193);
+  h.host.shutdown();
+});
+
+test("autopilot pauses on a fresh movement and leaves manual work alone", () => {
+  const { h, ada } = camp();
+  const c = h.client(ada)!;
+  h.say(ada, "ee queue make pick");
+  h.say(ada, "ee auto fly on");
+  h.say(ada, "ee auto");
+  h.run(300);
+  const st = h.host.ee.state(c)!;
+  expect(st.active).toBe(true);
+  expect(st.policy).toMatchObject({ fly: true, build: false, car: false });
+  expect(st.manual?.[0]?.mode).toBe("make");
+  pilot(h, ada).moveZ = 1;
+  h.run(300);
+  expect(st.active).toBe(false);
+  expect(st.queue[0]?.mode).toBe("make");
+  expect(h.host.led.has(c)).toBe(false);
+  h.host.shutdown();
+});
+
+test("autopilot respawns and recovers only its own pack through normal use", () => {
+  const { h, ada, me } = camp({ items: { stone: 10 } });
+  const c = h.client(ada)!;
+  h.say(ada, "ee auto tools off");
+  h.say(ada, "ee auto gather off");
+  h.say(ada, "ee auto");
+  const st = h.host.ee.state(c)!;
+  h.say(ada, "suicide");
+  expect(me.dead).toBe(true);
+  expect(st.active).toBe(true);
+  expect(until(h, () => !me.dead, 5)).toBe(true);
+  expect(until(h, () => me.inv?.total(id("stone")) === 10, 50)).toBe(true);
+  expect(st.active && st.leading).toBe(true);
+  expect(h.host.items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+test("a player who stops autopilot while dead keeps the spawn choice", () => {
+  const { h, ada, me } = camp();
+  h.say(ada, "ee auto");
+  h.say(ada, "suicide");
+  expect(h.say(ada, "ee stop")[0]).toContain("stopped");
+  h.run(2500);
+  expect(me.dead).toBe(true);
+  expect(h.host.ee.state(h.client(ada)!)?.active).toBe(false);
+  h.host.shutdown();
+});
+
+test("a second death skips a reachable pack and leaves autopilot running", () => {
+  const { h, ada, me } = camp({ items: { stone: 10 } });
+  h.say(ada, "ee auto tools off");
+  h.say(ada, "ee auto gather off");
+  h.say(ada, "ee auto");
+  const st = me.own(EE);
+  h.say(ada, "suicide");
+  expect(until(h, () => !me.dead && me.inv?.total(id("stone")) === 10, 30)).toBe(true);
+  h.say(ada, "suicide");
+  expect(me.dead).toBe(true);
+  expect(until(h, () => !me.dead, 5)).toBe(true);
+  h.run(4000);
+  expect(count(h, ada, "stone")).toBe(0);
+  expect(st.active && st.leading).toBe(true);
+  expect(h.host.items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+test("a lost pack sends the survivor from the nearest spawn to home", () => {
+  const home = { x: 80, z: 112 }, field = { x: 128, z: 128 };
+  const spawns = [{ name: "Home", ...home, yaw: 0 }, { name: "Near", ...field, yaw: 0 }];
+  const { h, ada, me } = camp({ place: { map: writeMap(flatMap(4, { spawns })), at: () => home }, items: { berry: 5 } });
+  h.say(ada, "ee home here");
+  put(h, ada, { x: 135, z: 130 });
+  h.say(ada, "ee auto");
+  h.say(ada, "suicide");
+  const cache = [...h.host.records.byPid.values()].find(r => r.kind === id("cache") && r.inv?.total(id("berry")))!;
+  h.host.death.remove(cache);
+  expect(until(h, () => !me.dead, 4)).toBe(true);
+  expect(Math.abs(pos(h, ada).x - field.x)).toBeLessThan(2);
+  expect(until(h, () => Math.hypot(pos(h, ada).x - home.x, pos(h, ada).z - home.z) < 5, 24)).toBe(true);
+  expect(me.own(EE).active).toBe(true);
+  expect(h.host.items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+test("a disabled build stays off after restarting and resuming autopilot", () => {
+  const { h, ada } = camp({ save: true });
+  h.say(ada, "ee auto build off");
+  h.say(ada, "ee auto water critical");
+  h.say(ada, "ee auto car on");
+  h.say(ada, "ee auto");
+  h.run(200);
+  const again = restart(h);
+  try {
+    const back = survivor(again, "ada", { cheats: false }), c = again.client(back)!;
+    const st = again.host.ee.state(c)!;
+    expect(st.policy).toMatchObject({ water: "critical", build: false, car: true });
+    expect(st.leading).toBe(false);
+    again.say(back, "ee auto");
+    again.run(500);
+    expect(told(back).pilot).toMatchObject({ active: true, policy: { build: false, car: true } });
+    expect(st.site).toBeUndefined();
+  } finally {
+    again.host.shutdown();
+  }
+});
+
+test("an unreachable tool is retried after the missing supplies arrive", () => {
+  const { h, ada, me } = camp();
+  const st = me.own(EE);
+  me.engrams.push(id("engram-pick"));
+  h.say(ada, "ee auto");
+  expect(until(h, () => !!st.failures?.some(f => f.key === "pick"), 10)).toBe(true);
+  expect(h.say(ada, "ee failures")[0]).toContain("pick");
+  expect(told(ada).pilot?.failures?.join(" ")).toContain("pick");
+  for (const [name, n] of Object.entries({ stone: 1, wood: 1, thatch: 10 })) h.host.items.mint(me, id(name), n);
+  h.run(5000);
+  expect(count(h, ada, "pick")).toBe(0);
+  expect(until(h, () => count(h, ada, "pick") === 1, 75)).toBe(true);
+  expect(st.active && st.leading).toBe(true);
+  h.host.shutdown();
+});
+
+test("optional advice is bounded, cached and restricted to enabled tasks", async () => {
+  const r = rules({ SirEEJev: true, SirEEPlayerCallsPerHour: 2, SirEECallsPerHour: 3 });
+  const owner = {}, advice = new Advice(r, m => ({
+    goal: { type: "choice", choice: "wood", probabilities: { wood: .9, stone: .1 }, confidence: m.key.includes("low") ? .1 : .95 },
+  }));
+  const moment = goalMoment([{ key: "wood", when: "wood is low" }, { key: "stone", when: "stone is low" }],
+    { has_tools: true, base: [], stores_low: [], next_base_step: null });
+  const pick = (key: string) => advice.pick(owner, 1, { ...moment, key }, "goal", "stone");
+  expect(pick("ok")).toBeNull();
+  await Bun.sleep(1);
+  expect(pick("ok")).toBe("wood");
+  expect(advice.totals.calls).toBe(1);
+  expect(pick("low")).toBeNull();
+  await Bun.sleep(1);
+  expect(pick("low")).toBeUndefined();
+  pick("later");
+  await Bun.sleep(1);
+  expect(advice.totals).toMatchObject({ calls: 2, refused: 1, disagreements: 1 });
+  const off = new Advice(rules({ SirEEJev: false }), () => { throw Error("Should be off"); });
+  expect(off.pick(owner, 1, moment, "goal", "stone")).toBeUndefined();
+  expect(off.totals.calls).toBe(0);
+});
+
+test("a survivor leaves an inaccessible cache and takes a spare tool at home", () => {
+  const { h, ada, box, me, st } = woods({ off: 14, items: { berry: 3 } });
+  h.host.containers.gate.on((_c, box) => box.kind === id("cache") ? "Sealed" : "");
+  h.host.items.mint(box, id("pick"), 1);
+  h.say(ada, "ee auto gather off");
+  h.say(ada, "ee auto");
+  h.run(200);
+  h.say(ada, "suicide");
+  expect(st.active).toBe(true);
+  expect(until(h, () => !me.dead && count(h, ada, "pick") === 1, 35)).toBe(true);
+  expect(count(h, ada, "berry")).toBe(0);
+  expect(box.inv?.total(id("pick"))).toBe(0);
+  expect(st.active && st.leading).toBe(true);
+  expect(h.host.items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+test("starting autopilot can unload a rooted survivor beside storage", () => {
+  const { h, ada, me, box, st } = woods({ off: 1.8 });
+  h.host.items.mint(me, id("stone"), 215);
+  h.run(500);
+  h.say(ada, "ee auto gather off");
+  expect(h.say(ada, "ee auto")[0]).toContain("started");
+  expect(st.active && st.leading).toBe(true);
+  expect(boxOf(h, box).stone).toBeGreaterThan(0);
+  expect(h.host.items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+test("a pending recipe leaves autopilot on and approval resumes the task", () => {
+  const { h, ada, me } = camp({ items: { wood: 3, flint: 2, thatch: 20, pick: 1 } });
+  h.say(ada, "addxp 450");
+  h.say(ada, "ee auto");
+  const st = me.own(EE);
+  expect(until(h, () => !!st.proposal, 5)).toBe(true);
+  expect(st.active && st.leading).toBe(true);
+  expect(h.say(ada, "ee approve")[0]).toContain("approved");
+  expect(until(h, () => count(h, ada, "hatchet") === 1, 15)).toBe(true);
+  expect(st.active).toBe(true);
   h.host.shutdown();
 });

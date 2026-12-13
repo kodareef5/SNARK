@@ -622,7 +622,7 @@ test("Travel shows current permissions and only the server can change them", () 
   const p = player();
   p.open();
   p.choose(5);
-  expect(p.rows(KEY_EE_PLACE)).toEqual(["Tek suit flight · On", "Tribe cars · Off", "Ground tames · Off", "Flying tames · Off"]);
+  expect(p.rows(KEY_EE_PLACE)).toEqual(["Tek suit flight · On", "Tribe cars · Off", "Ground tames · Off", "Flying tames · Off", "Use trusted pads · On", "Teleporters… · Mark safe or avoid"]);
   p.choose(4, 4);
   expect(p.sent).toEqual([{ op: EE_OP_ORDER, request: "auto fly on" }]);
   p.answer(P.RESULT_DENIED);
@@ -666,4 +666,26 @@ test("Recent failures show complete reasons without sending orders", () => {
   expect(p.rows(KEY_EE_PLACE).join(" ")).toBe("1. " + failures[0] + " 2. " + failures[1]);
   p.click(KEY_EE_PLACE);
   expect(p.sent).toHaveLength(0);
+});
+
+test("the teleporter list marks a specific destination after discovery", () => {
+  const p = player();
+  p.open();
+  p.choose(5, 6);
+  expect(p.sent.at(-1)?.request).toBe("pads 1");
+  p.answer(P.RESULT_OK);
+  const pad = { pid: 1099511627779, tribe: false, ready: true, here: false, name: "Harbour" };
+  p.tell(0, "", "", null, null, undefined, {
+    active: false, stage: "", policy: { ...EE_DEFAULTS }, directory: { page: 0, pages: 1, rows: [{ ...pad, mark: "unknown" }] },
+  });
+  expect(p.rows(KEY_EE_PLACE)[0]).toBe("Harbour · Public · Unrated");
+  p.choose(1, 1);
+  expect(p.sent.at(-1)?.request).toBe("pad 1099511627779 safe");
+  p.answer(P.RESULT_OK);
+  p.tell(0, "", "", null, null, undefined, {
+    active: false, stage: "", policy: { ...EE_DEFAULTS }, directory: { page: 0, pages: 1, rows: [{ ...pad, mark: "safe" }] },
+  });
+  expect(p.rows(KEY_EE_PLACE)[0]).toContain("Safe");
+  p.choose(1, 2);
+  expect(p.sent.at(-1)?.request).toBe("pad 1099511627779 avoid");
 });

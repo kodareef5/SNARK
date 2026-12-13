@@ -23,7 +23,8 @@ test("A led trip needs two safe pads, waits for the charge and walks on", () => 
     stand(h, ada, from);
     expect(led.safeByPad(c, 218, 128)).toBe(false);
     expect(h.say(ada, "ee pad safe")[0]).toContain("marked safe");
-    expect(led.safeByPad(c, 218, 128)).toBe(true);
+    expect(led.safeByPad(c, 218, 128, 1)).toBe(false);
+    expect(led.safeByPad(c, 218, 128, 30)).toBe(true);
     put(h, ada, { x: 38, z: 128 });
     const bob = survivor(h, "bob", { tribe: "Reds", at: { x: 39, z: 128 } });
     stand(h, bob, from, 5);

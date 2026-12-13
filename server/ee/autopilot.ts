@@ -1,0 +1,234 @@
+// A survivor keeps one commitment until it succeeds, becomes impossible or needs care.
+import { PAR, nextStage, chooseGoal, goalMoment, priority, Progress, resolveGoal } from "../../shared/autopilot/index.ts";
+import { TICK_RATE } from "../../shared/coords.ts";
+import { EE_DEFAULTS, type EePolicy } from "../../shared/net/ee.ts";
+import { FLAG_BLUEPRINT } from "../../shared/sim/items.ts";
+import type { Client } from "../game.ts";
+import type { EntityRecord } from "../records.ts";
+import type { Advice } from "./advice.ts";
+import type { EeState } from "./ee.ts";
+import type { Jobs, JobsContext } from "./jobs.ts";
+import type { Assignment } from "./work.ts";
+
+type Context = Pick<JobsContext, "world" | "records" | "items" | "ee"> & { jobs: Jobs; advice?: Advice };
+interface Candidate {
+  key: string;
+  when: string;
+  score: number;
+  action: Assignment;
+  remaining: number;
+}
+
+const NAMES = { wood: "Wood 3×3", stone: "Stone 5×5", metal: "Metal 6×6", vault: "Vault room", compound: "Perimeter" };
+
+export function permitted(a: Assignment, p: EePolicy): boolean {
+  switch (a.mode) {
+    case "settle": return p.build && (a.tier === "wood" || p.expand && (!!a.project || p.upgrade));
+    case "repair": return p.build && p.repair;
+    case "empty": return p.stock;
+    case "stock": return p.stock && p.gather;
+    case "pack": return p.gather;
+    case "make": return a.target ? p.tools && p.stores : a.task?.slot !== undefined ? p.mend : p.tools;
+    case "trip": return true;
+    default: return false;
+  }
+}
+
+function stage(st: EeState, policy: EePolicy) {
+  const s = st.site;
+  if (!policy.build || s && !s.progressive) return;
+  return nextStage(s?.finished, { ...policy, vault: !!s?.vault, compound: s?.compound });
+}
+
+export class Autopilot {
+  private readonly history = new WeakMap<EeState, Progress>();
+  private readonly ctx: Context;
+  private readonly initial = new WeakMap<Assignment, number>();
+
+  constructor(ctx: Context) {
+    this.ctx = ctx;
+  }
+
+  private time(): number {
+    return this.ctx.world.tick * 1000 / TICK_RATE;
+  }
+
+  private memory(st: EeState): Progress {
+    let log = this.history.get(st);
+    if (!log) this.history.set(st, log = new Progress());
+    return log;
+  }
+
+  cancel(st: EeState, a?: Assignment): void {
+    if (a?.auto) this.memory(st).cancel(a.auto);
+  }
+
+  retry(st: EeState, key: string): void {
+    this.memory(st).gain(key);
+  }
+
+  clearApprovals(st: EeState): void {
+    for (const f of st.failures ?? []) if (f.why.includes("engram")) this.retry(st, f.key);
+  }
+
+  log(st: EeState, key: string, why: string): void {
+    const log = st.failures ??= [];
+    log.unshift({ key, why, tick: this.ctx.world.tick });
+    if (log.length > 8) log.pop();
+  }
+
+  private damaged(st: EeState): number {
+    const { records, world } = this.ctx;
+    let damage = 0;
+    for (const pid of st.site?.parts ?? []) {
+      const ref = records.byPid.get(pid)?.at ?? -1;
+      if (ref < 0) continue;
+      const t = world.structs.chunks[ref >>> 16], i = ref & 65535;
+      if (t?.kind[i]) damage += Math.max(0, world.reg.maxHp[t.kind[i]!]! - t.hp[i]!);
+    }
+    return damage;
+  }
+
+  private left(c: Client, st: EeState, a: Assignment, me: EntityRecord): number {
+    const { world, items, jobs } = this.ctx;
+    if (a.mode === "settle") {
+      const site = st.site;
+      if (!site || site.finished !== a.tier || a.project && !site[a.project]) return 1;
+      const status = this.ctx.ee.work!.production.homestead.status(c, { ...site, project: a.project });
+      return status.ready ? 0 : status.missing || 1;
+    }
+    if (a.mode === "repair") return this.damaged(st);
+    if (a.mode === "trip") return Math.max(0, Math.hypot(world.ents.x[c.ent]! - a.x, world.ents.z[c.ent]! - a.z) - (a.reach ?? 1) - .5);
+    const bag = items.inv(me);
+    if (a.mode === "empty") return bag.weight(items.table);
+    if (a.mode === "make") return jobs.best(me, jobs.kind(a.item === "core:pick" ? "stone" : "wood")!) < 0 ? 1 : 0;
+    const id = world.reg.index.get(a.item!) ?? 0;
+    if (a.mode === "pack") return -bag.total(id);
+    return a.amount! - jobs.stores.list(c, a).reduce((n, box) => n + (box.inv?.total(id) ?? 0), 0);
+  }
+
+  finish(c: Client, st: EeState, a: Assignment, reason?: string): void {
+    const memory = this.memory(st), key = a.auto!;
+    const me = this.ctx.records.byPid.get(c.pid);
+    if (!me) return;
+    const after = reason || a.mode === "trip" ? 0 : this.left(c, st, a, me);
+    const before = this.initial.get(a) ?? (after === 0 ? 1 : after);
+    if (reason) memory.strike(key, this.time(), reason);
+    else if (memory.settle(key, this.time(), before, after, "No measurable gain") && this.ctx.advice) this.ctx.advice.totals.progress++;
+    if (reason || memory.barred(key, this.time())) {
+      st.note = reason || memory.failure(key)!;
+      this.log(st, key, st.note);
+    } else st.note = "";
+    this.ctx.ee.touch(c);
+  }
+
+  next(c: Client, st: EeState): Assignment | "thinking" | undefined {
+    const { world, jobs, records, advice, items } = this.ctx, { ents, reg } = world;
+    const me = records.byPid.get(c.pid);
+    if (!me || c.ent < 0) return;
+    const p = st.policy ?? EE_DEFAULTS, now = this.time(), memory = this.memory(st);
+    const here = { x: ents.x[c.ent]!, z: ents.z[c.ent]! };
+    const home = st.home || st.anchored ? { x: st.homeX, z: st.homeZ } : st.site ?? here;
+    const pos = { x: home.x, z: home.z };
+    const options: Candidate[] = [];
+    const add = (key: string, score: number, when: string, action: Assignment) => {
+      if (!permitted(action, p) || memory.barred(key, now) || st.proposal?.order.auto === key) return;
+      const remaining = this.left(c, st, action, me);
+      options.push({ key, score, when, action, remaining });
+    };
+    const boxes = jobs.stores.list(c, home);
+    const loaded = items.inv(me).weight(items.table) >= .85 * (me.carryWeight?.[1] ?? Infinity);
+    if (priority({ danger: false, critical: false, overloaded: loaded, needs: false, working: true }) === "unload" && boxes.length) {
+      add("empty", 100, "Free room before gathering", { ...pos, mode: "empty", label: "Unloading supplies" });
+    }
+    let next: keyof typeof NAMES | undefined = stage(st, p);
+    const site = st.site, homeBuilder = this.ctx.ee.work!.production.homestead;
+    if (p.build && site?.progressive && site.finished && p.repair && site.finished === site.tier) {
+      if (!homeBuilder.status(c, site).ready) next = site.project ?? site.tier;
+      else if (site.vault && !homeBuilder.status(c, { ...site, project: "vault" }).ready) next = "vault";
+    }
+    const missing: string[] = [];
+    const tools = [["pick", "stone"], ["hatchet", "wood"]] as const;
+    for (const [name, kind] of tools) {
+      if (jobs.best(me, jobs.kind(kind)!) >= 0) continue;
+      missing.push(name);
+      const item = reg.index.get("core:" + name)!;
+      const spare = p.stores && p.tools && boxes.find(b => {
+        const inv = b.inv;
+        if (!inv) return false;
+        const slot = inv.item.findIndex((id, i) => id === item && !(inv.flags[i]! & FLAG_BLUEPRINT));
+        return slot >= 0 && inv.dur[slot]! > 0;
+      });
+      if (spare) {
+        add(name, name === "pick" ? 94 : 93, "Take a spare gathering tool from home", {
+          ...pos, mode: "make", target: spare.pid, amount: 1, item: reg.ids[item]!, label: "Collecting a " + name,
+        });
+      } else if (p.mend || p.tools) {
+        const task = this.ctx.ee.work!.production.tool(c, jobs.kind(kind)!, st.home, st.boxes, pos.x, pos.z);
+        if (task) add(name, name === "pick" ? 92 : 91, "Restore a missing gathering tool", {
+          ...pos, mode: "make", task, amount: 1, item: reg.ids[task.item]!, label: (task.slot === undefined ? "Making a " : "Mending a ") + name,
+        });
+      }
+    }
+    if (p.build && p.repair && this.damaged(st)) add("repair", 90, "Repair the home before upgrading it", { ...pos, mode: "repair", label: "Repairing home" });
+    if (next) {
+      const project = next === "compound" || next === "vault" ? next : undefined;
+      const tier = next === "wood" || next === "stone" ? next : "metal";
+      add(next, st.home || st.site ? 80 : 95, "Make progress on the next home stage", {
+        ...pos, mode: "settle", label: NAMES[next], tier, project,
+      });
+    }
+    const low: string[] = [];
+    if (p.gather && !loaded) {
+      const stocking = p.stock && boxes.length > 0;
+      for (const [material, amount] of Object.entries(PAR)) {
+        const kind = jobs.kind(material)!, id = jobs.material(kind.id);
+        const held = stocking ? boxes.reduce((n, b) => n + (b.inv?.total(id) ?? 0), 0) : items.inv(me).total(id);
+        const target = stocking ? amount : Math.min(20, amount);
+        if (held >= target) continue;
+        low.push(material);
+        if (jobs.depleted(c, kind, pos.x, pos.z)) continue;
+        add("stock-" + material, 40 - held / target, "Restock " + material + " when building is blocked", {
+          ...pos, mode: stocking ? "stock" : "pack", item: reg.ids[id]!, material, label: "Collecting " + material,
+          amount: stocking ? Math.min(target, held + 60) : target - held,
+        });
+      }
+    }
+    if (!options.length && (st.anchored || st.home) && Math.hypot(pos.x - here.x, pos.z - here.z) > 8) {
+      add("home", 1, "Return home when finished", { ...pos, mode: "trip", fly: true, reach: 5, label: "Home" });
+    }
+    // Urgent actions and prerequisites never wait for a model.
+    const best = chooseGoal(options);
+    if (!best) return;
+    const top = options.find(o => o.key === best)!;
+    const ranked = options.filter(o => o === top || top.score <= 80 && o.score >= 35);
+    const moment = ranked.length > 1 && advice ? goalMoment(ranked, {
+      has_tools: !missing.length, base: st.site?.finished ? [st.site.finished] : [],
+      stores_low: low, next_base_step: next ?? null,
+    }) : undefined;
+    const suggested = moment && advice?.pick(c, me.pid, moment, "goal", best);
+    if (suggested === null) return "thinking";
+    const key = chooseGoal(ranked, suggested);
+    const candidate = ranked.find(o => o.key === key)!;
+    const plan = resolveGoal<string, Assignment>(candidate.key, {
+      key: k => k, label: k => k, met: () => false,
+      next: k => {
+        const option = options.find(o => o.key === k);
+        if (!option) return { kind: "stuck", why: "No available task" };
+        if (option.action.mode === "settle") {
+          const needs = ["empty", "repair", "pick", "hatchet"].filter(tool => options.some(o => o.key === tool));
+          if (needs.length) return { kind: "need", wants: needs };
+        }
+        if (k === "hatchet" && !option.action.target && options.some(o => o.key === "pick")) return { kind: "need", wants: ["pick"] };
+        return { kind: "step", step: option.action };
+      },
+    });
+    if (!plan.body) return;
+    const selected = options.find(o => o.action === plan.body)!;
+    if (!memory.start(selected.key, now, selected.remaining)) return;
+    this.initial.set(selected.action, selected.remaining);
+    selected.action.auto = selected.key;
+    st.stage = next ? NAMES[next] : st.site?.finished ? NAMES[st.site.finished] : "";
+    return selected.action;
+  }
+}

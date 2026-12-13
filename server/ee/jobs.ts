@@ -93,6 +93,11 @@ export const JOB_KINDS: readonly JobKind[] = [
   },
 ];
 
+const MINERALS: JobKind[] = ["obsidian", "crystal", "oil"].map(name => ({
+  ...ROCK, id: EE_JOB_STONE, name, doing: "Mining " + name, load: name, keeps: ["core:" + name],
+  none: "No reachable deposits of " + name,
+}));
+
 const ALL: JobKind = {
   id: EE_JOB_ALL, name: "all", tool: "", gathers: "fiber",
   keeps: [...new Set(JOB_KINDS.flatMap(kind => kind.keeps))],
@@ -307,6 +312,10 @@ export class Jobs implements EeJobs {
   /** The kind asked for by `name`, or null. */
   kind(name: string): JobKind | null {
     return name === "all" ? ALL : JOB_KINDS.find((k) => k.name === name) ?? null;
+  }
+
+  supply(name: string): JobKind | null {
+    return this.kind(name) ?? MINERALS.find(k => k.name === name) ?? null;
   }
 
   material(kind: number): number {
@@ -648,7 +657,7 @@ export class Jobs implements EeJobs {
   }
 
   private unsafe(job: Job, x: number, z: number): boolean {
-    return !!this.ctx.ee.care?.unsafe(job.c, x, z);
+    return !this.ctx.ee.safeTrip(job.c, x, z);
   }
 
   private guard(job: Job): void {
@@ -1038,7 +1047,7 @@ export class Jobs implements EeJobs {
       if (this.unsafe(job, box.x, box.z)) return this.guard(job);
       this.ctx.ee.speak(c, SAY_BAG_FULL);
       const y = box.y - world.reg.halfY[box.kind]!;
-      const refused = led.go(c, box.x, y, box.z, { run: true, reach: this.stores.reach(c, box), fly: !heavy });
+      const refused = led.go(c, box.x, y, box.z, { run: true, reach: this.stores.reach(c, box), fly: !heavy, pad: true });
       if (refused) this.reroute(job, SAY_BLOCKED, refused);
     } else {
       const e = records.entOf.get(box.pid)!, ents = world.ents;
@@ -1256,7 +1265,8 @@ export class Jobs implements EeJobs {
     const rec = job.rec, c = job.c, inv = this.ctx.items.inv(rec);
     let slot = this.best(rec, job.target);
     if (slot < 0) {
-      if ((job.options.sweep ? safeHands(rec) : byHand(job.kind, job.options)) && (rec.held < 0 || this.ctx.select(c, 255) === RESULT_OK)) return true;
+      const hands = job.options.sweep ? safeHands(rec) : byHand(job.kind, job.options) && (!this.ctx.ee.state(c)?.active || safeHands(rec));
+      if (hands && (rec.held < 0 || this.ctx.select(c, 255) === RESULT_OK)) return true;
       if (job.options.sweep) this.giveUp(job);
       else this.last(job, job.kind.sayNoTool, job.kind.noTool);
       return false;

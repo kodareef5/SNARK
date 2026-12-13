@@ -1,7 +1,7 @@
 // The server accepts or refuses each order before this screen leaves the field.
 
 import { TICK_RATE } from "../../../shared/coords.ts";
-import { EE_DEFAULTS, EE_OP_ORDER, EE_OP_CALL, EE_OP_DISMISS, EE_OP_STOP, type CareMode, type EeSwitch } from "../../../shared/net/ee.ts";
+import { EE_DEFAULTS, EE_OP_ORDER, EE_OP_CALL, EE_OP_DISMISS, EE_OP_STOP, type CareMode, type EePad, type EeSwitch } from "../../../shared/net/ee.ts";
 import { CMD_EE, EE_END_ARRIVED, RESULT_OK, TEXT_NOTICE } from "../../../shared/net/protocol.ts";
 import { eeChart, eePlaces } from "../../../shared/world/ee-places.ts";
 import { eeNews } from "../hud/ee-late.ts";
@@ -29,7 +29,7 @@ const LABELS: Record<EeSwitch, string> = {
   inventory: "Use pack supplies", stores: "Use tribe stores", berries: "Forage for berries", hunt: "Hunt for food",
   gather: "Gather resources", stock: "Stock storage", tools: "Make tools", mend: "Mend tools", process: "Process materials",
   build: "Build a home", expand: "Expand home", upgrade: "Upgrade materials", repair: "Repair home",
-  suit: "Tek suit flight", car: "Tribe cars", ride: "Ground tames", fly: "Flying tames",
+  suit: "Tek suit flight", car: "Tribe cars", ride: "Ground tames", fly: "Flying tames", teleport: "Use trusted pads",
 };
 const NEED: Record<CareMode, string> = { auto: "As needed", critical: "When critical", off: "Off" };
 const NO_WORDS = "Sir. EE cannot do that now";
@@ -297,7 +297,45 @@ export class EeScreen extends EeBase {
         get note() { return policy()[key] ? "On" : "Off"; },
       });
     }
+    if (keys.includes("teleport")) choices.push(row("Teleporters…", "Mark safe or avoid", () => this.pads(s)));
     this.push({ title, lines, choices });
+  }
+
+  private pads(s: ClientSession): void {
+    const send = (words: string) => this.send(s, EE_OP_ORDER, false, words);
+    const refresh = (page: number) => {
+      this.list = this.row = 0;
+      send("pads " + (page + 1));
+    };
+    const mark = (d: EePad) => {
+      const rate = (state: string) => {
+        send("pad " + d.pid + " " + state);
+        this.back();
+      };
+      this.push({
+        title: "Teleporter", lines: [d.name, (d.tribe ? "Tribe" : "Public") + " · " + (d.ready ? "Ready" : "Unavailable") + " · #" + d.pid],
+        choices: [
+          row("Mark safe", "Allow this pad", () => rate("safe")),
+          row("Avoid", "Exclude this pad", () => rate("avoid")),
+          row("Clear mark", "Leave unrated", () => rate("clear")),
+        ],
+      });
+    };
+    const options = () => {
+      const dir = eeNews(s.ee).pilot?.directory, rows: Choice[] = [];
+      if (!dir?.rows.length) rows.push(row(dir ? "No accessible pads" : "Checking pads…", "", () => {}, false));
+      for (const d of dir?.rows ?? []) {
+        const where = d.here ? "Here" : d.metres === undefined ? d.tribe ? "Tribe" : "Public" : metres(d.metres);
+        const note = d.mark === "safe" ? "Safe" : d.mark === "avoid" ? "Avoid" : "Unrated";
+        rows.push(row(d.name, where + " · " + note, () => mark(d)));
+      }
+      if (dir?.page) rows.push(row("Previous pads", "", () => refresh(dir.page - 1)));
+      if (dir && dir.page + 1 < dir.pages) rows.push(row("More pads", "", () => refresh(dir.page + 1)));
+      rows.push(row("Refresh", "Check access", () => refresh(dir?.page ?? 0)));
+      return rows;
+    };
+    this.push({ title: "Teleporters", lines: ["Mark both ends safe to allow travel.", "Sir. EE checks the route before use."], get choices() { return options(); } });
+    refresh(0);
   }
 
   private manual(c: ScreenCtx, s: ClientSession): void {
@@ -330,8 +368,8 @@ export class EeScreen extends EeBase {
         ["Choose the work Sir. EE can do.", "Manual orders are separate."], ["gather", "stock", "tools", "mend", "process"])),
       row("Building…", policy.build ? pilot?.stage || "On" : "Off", () => this.permissions(s, "Building",
         ["Enable home building to start.", "Choose what to do after the first home."], ["build", "expand", "upgrade", "repair"])),
-      row("Travel…", modes.join(" · ") || "Walk only", () => this.permissions(s, "Travel",
-        ["Choose transport for longer journeys.", "Only idle tribe rides are eligible."], ["suit", "car", "ride", "fly"])),
+      row("Travel…", modes.join(" · ") || (policy.teleport ? "Walk · Safe pads" : "Walk only"), () => this.permissions(s, "Travel",
+        ["Choose how to travel.", "Mark safe stops under Teleporters."], ["suit", "car", "ride", "fly", "teleport"])),
       row("Manual orders…", "Jobs · Destinations", () => this.manual(c, s)),
       row("Options…", "Home · Carrier · Engrams", () => this.options(c, s)),
     ];

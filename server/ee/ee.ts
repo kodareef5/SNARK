@@ -6,7 +6,7 @@
 import { CUE_EE_LEADS, CUE_EE_OUT } from "../../shared/anim/pose.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { fitBytes, type BitWriter } from "../../shared/net/codec.ts";
-import { EE_JOB_NONE, EE_QUEUE_MAX, writeEeNews } from "../../shared/net/ee.ts";
+import { EE_JOB_NONE, EE_LABEL_BYTES, EE_QUEUE_MAX, writeEeNews, writePolicy, readPolicy, EE_DEFAULTS, type EePolicy, type EePilot } from "../../shared/net/ee.ts";
 import { EE_DOING_BYTES, EE_END_ARRIVED, EE_END_OWN, EE_END_STOPPED, EE_WHY_BYTES, MAX_CHAT_CHARS, OWN_EE, TEXT_LOCAL } from "../../shared/net/protocol.ts";
 import { F_ALIVE } from "../../shared/sim/entities.ts";
 import type { Chat } from "../chat.ts";
@@ -23,6 +23,7 @@ import type { Assignment, Work } from "./work.ts";
 import type { Job, JobEnd } from "./jobs.ts";
 import { SAY_ARRIVED, SAY_BLOCKED, SAY_CALLED, SAY_DISMISSED, SAY_DOOR, SAY_OFF_TO, SAY_SETTING, SAY_YOURS, URGENT, inHisWords, lineOf, pick } from "./lines.ts";
 
+export const EE_PAD_MARKS = 64;
 export const EE_NAME = "Sir. EE";
 /** Metres from the survivor within which others see his line over him. The owner hears every line. */
 export const EE_RANGE = 30;
@@ -49,6 +50,15 @@ export interface EeState {
   boxes: number[];
   site?: HomeSite;
   queue: Assignment[];
+  policy?: EePolicy;
+  pads?: { pid: number; team: number; safe: boolean }[];
+  directory?: EePilot["directory"];
+  listed?: Map<number, number>;
+  active?: boolean;
+  manual?: Assignment[];
+  paused?: Assignment;
+  stage?: string;
+  failures?: { key: string; why: string; tick: number }[];
   anchored?: boolean;
   engram?: "ask" | "auto" | "never";
   proposal?: { order: Assignment; add: boolean; ids: number[]; words: string; resume: boolean };
@@ -104,6 +114,56 @@ function remap(a: Assignment, table: Uint16Array): Assignment {
   return { ...a, approved: undefined, y: a.y ?? undefined, task: a.task && convert(a.task), house: a.house && convert(a.house), tools: a.tools?.map(convert), cargo, relay };
 }
 
+function inProgress(st: EeState, a: Assignment): Assignment {
+  return st.job && (!st.job.options.bag || st.job.options.sweep) ? { ...a, cargo: [...pending(st.job)] } : a;
+}
+
+saved({
+  name: "ee_autopilot",
+  has(rec) {
+    const st = rec.part(EE);
+    return !!(st?.policy || st?.paused || st?.active || st?.pads?.length);
+  },
+  write(rec, w, to) {
+    const st = rec.part(EE)!;
+    writePolicy(w, st.policy ?? EE_DEFAULTS);
+    w.varint(st.pads?.length ?? 0);
+    for (const p of st.pads ?? []) {
+      w.uint53(p.pid);
+      w.uint53(p.team);
+      w.bool(p.safe);
+    }
+    const a = st.active ? st.queue[0] : st.paused;
+    const task = a && a.auto !== "recover" && (st.active ? inProgress(st, a) : a);
+    w.bool(!!task);
+    if (task) w.string(JSON.stringify(remap(task, to.toSaved)));
+  },
+  read(rec, r, from) {
+    const st = rec.own(EE), policy = readPolicy(r);
+    if (!policy) {
+      from.refused = true;
+      return;
+    }
+    st.policy = policy;
+    const count = r.varint();
+    if (count > EE_PAD_MARKS) {
+      from.refused = true;
+      return;
+    }
+    st.pads = Array.from({ length: count }, () => ({ pid: r.uint53(), team: r.uint53(), safe: r.bool() }));
+    st.rev = 1;
+    if (r.bool()) {
+      try {
+        const a: unknown = JSON.parse(r.string(32768));
+        if (validOrder(a) && a.auto) st.paused = remap(a, from.toRuntime);
+        else from.refused = true;
+      } catch {
+        from.refused = true;
+      }
+    }
+  },
+});
+
 saved({
   name: "sir_ee",
   has: (rec) => {
@@ -112,7 +172,8 @@ saved({
   },
   write(rec, w, to) {
     const st = rec.part(EE)!;
-    const work = st.queue.length > 0 || st.carrier !== 0;
+    const queue = st.manual ?? st.queue;
+    const work = queue.length > 0 || st.carrier !== 0;
     const policy = st.engram === "auto" ? SAVED_AUTO : st.engram === "never" ? SAVED_NEVER : 0;
     const home = st.home !== 0 || st.anchored;
     w.u8(policy | (st.anchored ? SAVED_ANCHOR : 0) | (st.site ? SAVED_SITE : 0) | (work ? SAVED_WORK : 0) | (st.out ? SAVED_OUT : 0) | (home ? SAVED_HOME : 0) | (st.jobKind !== EE_JOB_NONE ? SAVED_JOB : 0));
@@ -131,8 +192,8 @@ saved({
     }
     if (work) {
       w.uint53(st.carrier);
-      const orders = st.queue.map((a, i) => {
-        if (!i && st.job && (!st.job.options.bag || st.job.options.sweep)) a = { ...a, cargo: [...pending(st.job)] };
+      const orders = queue.map((a, i) => {
+        if (!i && !st.active) a = inProgress(st, a);
         return remap(a, to.toSaved);
       });
       w.string(JSON.stringify(orders));
@@ -195,7 +256,7 @@ saved({
     const st = rec.part(EE);
     if (!st) return;
     st.jobAt = moved(st.jobAt, delta);
-    for (const a of st.queue) {
+    for (const a of st.paused ? [...st.queue, st.paused] : st.queue) {
       for (const task of [a.task, a.house, ...a.tools ?? []]) {
         if (task?.pending) task.pending.until = moved(task.pending.until, delta);
       }
@@ -222,7 +283,9 @@ export interface EeCare {
   /** He leads `c` from now, or on a new order. */
   began(c: Client): void;
   busy(c: Client): boolean;
+  supply?(c: Client, item: number): boolean;
   unsafe(c: Client, x: number, z: number): boolean;
+  unsafeLeg(c: Client, x: number, z: number, tx: number, tz: number, escaping: boolean): boolean;
   guard(c: Client): void;
   /** A trip of `c`'s ended. Whether it was one he took it to safety by, whose lead then ends. */
   tripped(c: Client, arrived: boolean, why: string): boolean;
@@ -275,6 +338,10 @@ export class Ee {
     return this.ctx.records.byPid.get(c.pid)?.part(EE);
   }
 
+  safeTrip(c: Client, x: number, z: number, pads = true): boolean {
+    return !this.care?.unsafe(c, x, z) || pads && this.ctx.led.safeByPad(c, x, z);
+  }
+
   /** Brings him out beside `c`'s survivor. "" or why not, in words. */
   call(c: Client): string {
     const rec = this.ctx.records.byPid.get(c.pid);
@@ -290,6 +357,7 @@ export class Ee {
   dismiss(c: Client): string {
     const rec = this.ctx.records.byPid.get(c.pid), st = rec?.part(EE);
     if (!rec || !st?.out) return "Sir. EE is not with you";
+    this.work?.cancelWait(c);
     this.ctx.led.release(c, EE_SENT);
     this.say(c, st, SAY_DISMISSED);
     this.show(c, rec, st, false);
@@ -366,6 +434,7 @@ export class Ee {
 
   /** Ends a lead because its player said so. */
   stop(c: Client): void {
+    this.work?.cancelWait(c);
     this.ctx.led.release(c, EE_TOLD);
   }
 
@@ -494,7 +563,11 @@ export class Ee {
     w.string(told ? st.why : "");
     // From here, on a byte's edge, his page reads once its late code has come.
     const job = st.jobKind === EE_JOB_NONE ? null : { kind: st.jobKind, runs: st.job !== null, trips: st.trips, stored: st.stored, ago: Math.max(0, Math.floor((tick - st.jobAt) / TICK_RATE)), why: st.jobWhy };
-    writeEeNews(w, job, !st.home && !st.anchored ? null : { x: st.homeX, z: st.homeZ }, this.work?.news(st));
+    writeEeNews(w, job, !st.home && !st.anchored ? null : { x: st.homeX, z: st.homeZ }, this.work?.news(st), {
+      policy: st.policy ?? EE_DEFAULTS, active: !!st.active, stage: st.stage ?? "",
+      directory: st.directory,
+      failures: st.failures?.map(f => fitBytes(f.key + " · " + f.why, EE_LABEL_BYTES)),
+    });
   }
 }
 

@@ -392,13 +392,14 @@ export class Led implements CourseOwner {
     return this.ctx.rides ? knownPads(this.ctx.rides, c) : [];
   }
 
-  safeByPad(c: Client, x: number, z: number): boolean {
+  safeByPad(c: Client, x: number, z: number, within = Infinity): boolean {
     const { rides, world } = this.ctx;
     if (!rides || c.ent < 0 || !rides.free(c)) return false;
     const l = new Lead(c, c.ent, world.ents.gen[c.ent]!);
     l.gx = x;
     l.gz = z;
-    return !!choosePads(rides, l, Infinity, false, true);
+    const via = choosePads(rides, l, Infinity, false, true);
+    return !!via && via.seconds < within;
   }
 
   transport(c: Client): "walking" | "flying" | "driving" | "riding" | "teleporting" {

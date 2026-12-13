@@ -42,7 +42,7 @@ import { familyOf } from "../shared/sim/families.ts";
 import { Signal, Veto } from "./signal.ts";
 import { clearFault } from "./keep-clear.ts";
 import type { DeviceGone } from "./api/device.ts";
-import type { Devices } from "./devices.ts";
+import type { Devices, PadTrip } from "./devices.ts";
 import { DEVICE_CLOSE } from "../shared/net/panel.ts";
 import { ION_WAIT } from "./ion.ts";
 
@@ -751,6 +751,14 @@ export class Build {
     const arg = action === STRUCT_DEVICE ? r.svarint() : 0;
     const text = action === STRUCT_DEVICE ? r.string(DEVICE_TEXT_BYTES) : "";
     if (r.overflow) return RESULT_INVALID;
+    return this.action(c, ref, action, code, name, device, arg, text);
+  }
+
+  padTrip(c: Client, ref: number, trip: PadTrip): number {
+    return this.action(c, ref, STRUCT_DEVICE, NO_PIN, "", 0, 0, "", trip);
+  }
+
+  private action(c: Client, ref: number, action: number, code: number, name: string, device: number, arg: number, text: string, trip?: PadTrip): number {
     const { world, records, items, tribes, rules, fixtures } = this.ctx;
     const reg = world.reg;
     const structs = world.structs;
@@ -817,7 +825,8 @@ export class Build {
       if (reg.device[kind] == null || !this.devices) return RESULT_INVALID;
       if (!this.inSight(e, ref, x, y, z)) return RESULT_FAR;
       const shut = mine ? RESULT_OK : this.admits(c, rec, ref);
-      return shut === RESULT_OK ? this.devices.act(rec, ref, device, arg, text) : shut;
+      if (shut !== RESULT_OK) return shut;
+      return trip ? this.devices.depart(rec, ref, trip) : this.devices.act(rec, ref, device, arg, text);
     }
     if (action === STRUCT_NAME && reg.device[kind] != null && reg.isBed[kind] !== 1) {
       if (!mine || !this.devices) return mine ? RESULT_INVALID : RESULT_NOT_YOURS;
@@ -1149,10 +1158,16 @@ export class Build {
 
   // A paid tier change leaves the same shape, support, door swing and occupants in the same cells.
   upgrade(c: Client, pid: number, kind: number): number {
+    const ref = this.ctx.records.byPid.get(pid)?.at;
+    if (ref === undefined || ref < 0 || this.ctx.fixtures.find(ref)?.pid !== pid) return RESULT_INVALID;
+    return this.upgradeAt(c, ref, kind);
+  }
+
+  upgradeAt(c: Client, ref: number, kind: number): number {
     const { world, records, fixtures, items, tribes } = this.ctx, { structs, reg, ents } = world;
-    const rec = records.byPid.get(c.pid), ref = records.byPid.get(pid)?.at;
-    if (!rec || c.state !== SESSION_ALIVE || c.ent < 0 || rec.out) return RESULT_DENIED;
-    if (ref === undefined || ref < 0 || fixtures.find(ref)?.pid !== pid) return RESULT_INVALID;
+    const rec = records.byPid.get(c.pid);
+    if (!rec || c.state !== SESSION_ALIVE || c.ent < 0 || rec.out || c.drive >= 0) return RESULT_DENIED;
+    if (!kind || !reg.defs[kind] || !structs.chunks[ref >>> 16]?.kind[ref & 65535]) return RESULT_INVALID;
     const t = structs.chunks[ref >>> 16], s = ref & 65535, frame = structs.frames.get(structs.frameAt(ref));
     if (!t || !frame || frame.carrier || frame.team !== rec.team || !tribes.may(rec, t.owner[s]!)) return RESULT_NOT_YOURS;
     const book = pieceBook(reg), from = t.kind[s]!, form = book.name[from], tier = book.tier[kind]!;
@@ -1169,6 +1184,7 @@ export class Build {
     const item = reg.pieceItem[kind]!;
     if (!items.inv(rec).total(item)) return RESULT_SHORT;
     if (!this.spend(c)) return RESULT_RATE;
+    const pid = fixtures.ensure(ref).pid;
     if (!this.permitted(c, rec, kind, x, y, z, t.yaw[s]!, ref)) return RESULT_DENIED;
     if (fixtures.find(ref)?.pid !== pid || t.kind[s] !== from || t.hp[s] !== reg.maxHp[from] || t.owner[s] !== rec.team) return RESULT_INVALID;
     if (!items.burnOne(rec, item, -1)) return RESULT_SHORT;

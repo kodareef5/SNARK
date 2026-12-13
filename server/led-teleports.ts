@@ -79,13 +79,14 @@ export function choosePads(ctx: RideContext, l: Lead, direct: number, flying: bo
     pair = [a.p, b.p];
     best = via;
   }
-  return pair && new LedTeleport(ctx, l, pair[0], pair[1]);
+  return pair && new LedTeleport(ctx, l, pair[0], pair[1], best);
 }
 
 export class LedTeleport implements PadTrip {
   readonly from: number;
   readonly to: number;
   readonly goal: Spot;
+  readonly seconds: number;
   private readonly a: Pad;
   private readonly b: Pad;
   private readonly ctx: RideContext;
@@ -95,7 +96,8 @@ export class LedTeleport implements PadTrip {
   private readonly reach: number;
   private queued = -1;
 
-  constructor(ctx: RideContext, l: Lead, a: Pad, b: Pad) {
+  constructor(ctx: RideContext, l: Lead, a: Pad, b: Pad, seconds: number) {
+    this.seconds = seconds;
     this.ctx = ctx;
     this.l = l;
     this.a = a;

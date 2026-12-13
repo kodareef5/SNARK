@@ -4,8 +4,8 @@
 import { parseNumber } from "../../shared/console.ts";
 import { find } from "../../shared/content/find.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
-import type { BitReader } from "../../shared/net/codec.ts";
-import { EE_JOB_NONE, EE_OP_ORDER, EE_ORDER_BYTES, EE_OP_CALL, EE_OP_DISMISS, EE_OP_STOP } from "../../shared/net/ee.ts";
+import { fitBytes, type BitReader } from "../../shared/net/codec.ts";
+import { EE_LABEL_BYTES, EE_PAD_PAGE, EE_JOB_NONE, EE_OP_ORDER, EE_ORDER_BYTES, EE_OP_CALL, EE_OP_DISMISS, EE_OP_STOP } from "../../shared/net/ee.ts";
 import { CMD_EE, RESULT_DENIED, RESULT_INVALID, RESULT_OK, TEXT_NOTICE } from "../../shared/net/protocol.ts";
 import { eeChart, eePlaces } from "../../shared/world/ee-places.ts";
 import type { MapLandmark } from "../../shared/world/mapfile.ts";
@@ -15,7 +15,8 @@ import { LED_REACH, LED_STATES, type Led } from "../led.ts";
 import { PIN_REACH, lookPlace, type Pin, type Pins } from "../pins.ts";
 import type { Records } from "../records.ts";
 import type { ServerWorld } from "../world.ts";
-import { EE, type Ee } from "./ee.ts";
+import { changedPolicy } from "./settings.ts";
+import { EE, EE_PAD_MARKS, type Ee, type EeState } from "./ee.ts";
 import type { Jobs } from "./jobs.ts";
 import type { Plans } from "../plans.ts";
 import { describe, type Assignment, type Work } from "./work.ts";
@@ -76,6 +77,7 @@ export class Orders {
   status(c: Client): string {
     const { led, ee, world } = this.ctx, st = ee.state(c), s = led.state(c);
     const home = st?.anchored ? ` Home is at ${Math.round(st.homeX)}, ${Math.round(st.homeZ)}.` : st && st.home !== 0 ? ` His home box is at ${Math.round(st.homeX)}, ${Math.round(st.homeZ)}.` : "";
+    if (st?.active) return ["Autopilot", st.doing || st.note, st.stage].filter(Boolean).join(" · ") + home;
     if (st?.queue.length && st.queue[0]!.mode !== "trip" && (st.queue[0]!.mode !== "gather" || st.queue[0]!.amount || st.queue[0]!.material === "all")) {
       return `${st.leading ? st.doing : st.note}. ${st.queue.map(describe).join(" → ")}.${home}`;
     }
@@ -97,7 +99,7 @@ export class Orders {
   }
 
   stop(c: Client): Said {
-    if (!this.ctx.led.has(c)) return no("Sir. EE is not leading you");
+    if (!this.ctx.led.has(c) && !this.ctx.ee.state(c)?.active) return no("Sir. EE is not leading you");
     this.ctx.ee.stop(c);
     return yes("Sir. EE has stopped");
   }
@@ -120,6 +122,40 @@ export class Orders {
     return this.ctx.led.has(c) && c.inputs.has(c.newestInput) ? [c.inputs.yaw[k]!, c.inputs.pitch[k]!] : [c.heldYaw, c.heldPitch];
   }
 
+  private pads(c: Client, st: EeState, words: string[]): Said {
+    const { led, ee } = this.ctx;
+    const all = [...led.pads(c)].sort((a, b) => Number(b.here) - Number(a.here) || Number(b.tribe) - Number(a.tribe) ||
+      a.name.localeCompare(b.name) || a.pid - b.pid);
+    let page = 0, message = "";
+    if (words[0] === "pad") {
+      const mark = words.at(-1);
+      if (!["safe", "avoid", "clear"].includes(mark!) || words.length > 3) return no("Choose safe, avoid or clear");
+      const row = words.length === 2 ? all.find(d => d.here) : all.find(d => d.pid === Number(words[1]) && st.listed?.get(d.pid) === d.team);
+      if (!row) return no("Stand on an accessible pad or refresh the teleporter list");
+      const marks = st.pads?.filter(d => d.pid !== row.pid) ?? [];
+      if (mark !== "clear") {
+        if (marks.length >= EE_PAD_MARKS) return no("Clear an older teleporter mark first");
+        marks.push({ pid: row.pid, team: row.team, safe: mark === "safe" });
+      }
+      st.pads = marks;
+      page = Math.floor(all.indexOf(row) / EE_PAD_PAGE);
+      message = mark === "clear" ? "Teleporter mark cleared" : "Teleporter marked " + mark;
+    } else if (words[1]) {
+      if (!/^\d+$/.test(words[1])) return no("Choose a teleporter page");
+      page = Math.max(0, Number(words[1]) - 1);
+    }
+    const pages = Math.max(1, Math.ceil(all.length / EE_PAD_PAGE));
+    page = Math.min(page, pages - 1);
+    const slice = all.slice(page * EE_PAD_PAGE, (page + 1) * EE_PAD_PAGE);
+    st.listed = new Map(slice.map(d => [d.pid, d.team]));
+    st.directory = { page, pages, rows: slice.map(d => {
+      const mark = st.pads?.find(p => p.pid === d.pid && p.team === d.team);
+      return { ...d, name: fitBytes(d.name || "Teleporter", EE_LABEL_BYTES), mark: !mark ? "unknown" : mark.safe ? "safe" : "avoid" };
+    }) };
+    ee.touch(c);
+    return yes(message || st.directory.rows.map(d => d.name + " #" + d.pid + " · " + d.mark).join(" / ") || "No accessible teleporters");
+  }
+
   /** Both the menu and typed requests use this small grammar. No request runs a console command. */
   request(c: Client, input: string, menu = false): Said {
     const { work, ee, led, jobs, records, plans, world } = this.ctx, { reg, ents } = world;
@@ -129,10 +165,12 @@ export class Orders {
     const words = input.trim().toLowerCase().replace(/^(?:please |can you )/, "").replace(/[.?!]$/, "").split(/\s+/);
     const name = words.join(" ");
     if (!name || name === "status") return yes(this.status(c));
-    if (name === "help") return yes("Try ee gather all, ee gather 100 wood, ee store, ee sort, ee make 2 picks, ee build wood or ee home. Use ee then to queue, ee stop to pause and ee resume to continue.");
+    if (name === "help") return yes("Try ee auto, ee gather all, ee gather 100 wood, ee store, ee sort, ee make 2 picks, ee build wood or ee home. Use ee then to queue, ee stop to pause and ee resume to continue.");
+    if (name === "failures") return yes(st?.failures?.map(f => f.key + " · " + f.why + " (" + ago(world.tick - f.tick) + " ago)").join(" / ") || "No recent failures");
     if (name === "call") return this.call(c);
     if (name === "dismiss") return this.dismiss(c);
     if (name === "box") return this.box(c);
+    if (name === "auto off") return st?.active ? this.stop(c) : yes("Autopilot is paused");
     if (name === "stop" || name === "pause") return this.stop(c);
     if (name === "resume" || name === "continue") return answer(work.restart(c, menu), "Sir. EE resumed work");
     if (name === "unstick" || name === "retry") {
@@ -141,7 +179,8 @@ export class Orders {
       return led.unstick(c) || jobs.unstick(c) || work.retryNow(c) ? yes("Trying a different approach") : no("No safe detour right now");
     }
     if (name === "queue" || name === "list") {
-      return yes(st?.queue.length ? st.queue.map((a, i) => `${i + 1}. ${describe(a)}`).join(" · ") : "No work queued");
+      const queue = st?.manual ?? st?.queue;
+      return yes(queue?.length ? queue.map((a, i) => `${i + 1}. ${describe(a)}`).join(" · ") : "No work queued");
     }
     if (name === "cancel" || name === "skip" || /^cancel [1-8]$/.test(name)) {
       const at = name === "cancel" ? -1 : name === "skip" ? 0 : Number(words[1]) - 1;
@@ -150,10 +189,22 @@ export class Orders {
     if (c.ent < 0) return no(NO_BODY);
     const rec = records.byPid.get(c.pid);
     if (!rec) return no(NO_BODY);
+    if (words[0] === "pads" || words[0] === "pad") return this.pads(c, rec.own(EE), words);
+    if (name === "auto" || name === "auto on") return answer(work.automatic(c), "Autopilot started");
+    if (words[0] === "auto") {
+      const state = rec.own(EE);
+      const policy = words.length === 3 && changedPolicy(state, words[1]!, words[2]!);
+      if (!policy) return no("Choose a valid autopilot setting");
+      state.policy = policy;
+      if (state.proposal?.order.auto) delete state.proposal;
+      ee.touch(c);
+      if (state.active) work.reconsider(c);
+      return yes("Autopilot updated");
+    }
     if (name === "approve") return answer(work.approve(c), "Order approved");
     if (name === "home here" || name === "set home") {
       const state = rec.own(EE);
-      if (state.queue.some(a => a.house)) return no("Finish or cancel the house before moving home");
+      if (state.queue.some(a => a.house) || state.paused?.house || state.active) return no("Finish or cancel the house before moving home");
       state.home = 0;
       state.anchored = true;
       state.homeX = ents.x[c.ent]!;
@@ -169,6 +220,10 @@ export class Orders {
       const state = rec.own(EE);
       state.engram = policy;
       work.revoke(c);
+      if (state.active) {
+        work.pilot.clearApprovals(state);
+        work.reconsider(c);
+      }
       return yes("Engram spending set to " + policy);
     }
     if (name === "wipe") return no("This resets learned engrams and spent stats. Stop first, then use ee wipe confirm.");
@@ -218,7 +273,7 @@ export class Orders {
       const hint = "; a movement key or Space takes over";
       if (a.mode === "trip" && !a.landmark) {
         const where = a.label === "where you pointed" ? "where you look" : a.label;
-        return yes(`Sir. EE is ${led.flying(c) ? "flying" : "walking"} you to ${where}${hint}`);
+        return yes(`Sir. EE is ${led.transport(c)} you to ${where}${hint}`);
       }
       if (a.mode === "gather" && !a.amount && a.material !== "all") {
         return yes(`Sir. EE is ${lower(jobs.kind(a.material!)!.doing)} for you ${at === -1 ? "here" : "at the pin"}${hint}`);
