@@ -88,7 +88,7 @@ export class Autopilot {
   }
 
   canCollect(st: EeState): boolean {
-    return !this.memory(st).barred("meals", this.time());
+    return !this.memory(st).barred(st.cooking?.auto ?? "meals", this.time());
   }
 
   shortage(st: EeState, a: Assignment, item: number, count: number): void {
@@ -223,7 +223,8 @@ export class Autopilot {
     const options: Candidate[] = [], retries: Candidate[] = [];
     const eligible = (key: string) => !memory.barred(key, now) || memory.retryWeight(key, now) > 0;
     const add = (key: string, score: number, when: string, action: Assignment, remaining?: number) => {
-      if (!permitted({ ...action, auto: key }, p) || st.proposal?.order.auto === key) return;
+      // The job set aside at a station comes back when it is due, not as a new job.
+      if (!permitted({ ...action, auto: key }, p) || st.proposal?.order.auto === key || st.cooking?.auto === key) return;
       const weight = memory.barred(key, now) ? memory.retryWeight(key, now) : 1;
       if (!weight) return;
       const candidate = { key, score: this.ctx.tune.score(key, score) * weight, when, action, remaining: remaining ?? this.left(c, st, action, me) };

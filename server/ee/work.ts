@@ -763,9 +763,10 @@ export class Work {
       if (r.st.active && r.phase === "ready" && this.ctx.led.riding(c)) continue;
       if (!a) {
         const recovery = this.recovery.next(c, r.st);
-        const cooking = r.st.cooking, batch = cooking?.task?.pending;
+        const cooking = r.st.cooking, batch = (cooking?.house ?? cooking?.task)?.pending, station = batch && this.ctx.records.byPid.get(batch.pid);
+        // Due: its time is up, the fire is out, or the station has nothing left to make.
         const collect = !recovery && batch && cooking && this.pilot.canCollect(r.st) && permitted(cooking, r.st.policy ?? EE_DEFAULTS) &&
-          (tick >= batch.until - 15 * TICK_RATE || !this.ctx.records.byPid.get(batch.pid)?.fire) ? cooking : undefined;
+          (tick >= batch.until - 15 * TICK_RATE || (batch.fired ? !station?.fire : !station?.jobs.length)) ? cooking : undefined;
         const trip = !recovery && !collect && this.trips.automatic(c, r.st);
         if (trip) {
           this.activity.begin(c, "drops");
@@ -1621,8 +1622,11 @@ export class Work {
       }
       if (step.taken) this.progress(c, r);
       if (step.wake && step.wake > r.wake) {
-        if (a.auto === "meals" && a.task?.pending?.fired && !r.st.cooking) {
-          this.production.interrupt(c, a.task);
+        // A station works without him. He sets the job aside, does other work, and comes back when it is due.
+        const station = (a.house ?? a.task)?.pending;
+        if (r.st.active && a.auto && station && station.pid !== c.pid && !r.st.cooking &&
+            (a.auto === "meals" ? station.fired : step.wake - this.ctx.world.tick >= this.tune.LeaveCraftSeconds * TICK_RATE)) {
+          for (const task of [a.task, a.house]) if (task) this.production.interrupt(c, task);
           r.st.cooking = r.st.queue.shift();
           this.activity.end(c, "", "cooking");
           this.run(c, r.st, "ready");
