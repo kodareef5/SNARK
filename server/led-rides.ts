@@ -8,6 +8,9 @@ import { isSkateboard, isWheelVehicle } from "../shared/sim/vehicle.ts";
 import { vehicleWouldRun } from "../shared/sim/vehicle-presentation.ts";
 import { V_HEALTH } from "../shared/sim/vitals.ts";
 import type { Behavior } from "./behavior.ts";
+import type { Build } from "./build.ts";
+import type { Devices } from "./devices.ts";
+import type { Teleports } from "./teleport.ts";
 import type { CastHost } from "./cast/host.ts";
 import { castBeast } from "./cast/mark.ts";
 import type { travelPolicy } from "./ee/settings.ts";
@@ -34,6 +37,10 @@ export interface RideContext {
   cast: CastHost;
   flight: Flight;
   mind: Behavior;
+  devices: Devices;
+  build: Build;
+  teleports(): Teleports;
+  free(c: Client): boolean;
   policy(c: Client): Policy;
   team(rec: EntityRecord): number;
   available(c: Client, e: number): boolean;
@@ -99,8 +106,9 @@ export function chooseRide(ctx: RideContext, l: Lead, suit: boolean): LedRide | 
       const p = reg.tamedMove[rec.kind]!;
       const speed = mode === "car" ? 9 : (mode === "fly" ? p.flySpeed : p.walkSpeed * (1 + p.sprintMul) / 2) * ents.speedQ[e]! / 1000;
       const id = mode + ":" + rec.pid;
-      ways.push({ id, seconds: approach / walk + Math.hypot(l.gx - px, l.gz - pz) / speed + (mode === "fly" ? 5 : 3) });
-      rides.set(id, new LedRide(ctx, l.c, e, rec.pid, mode));
+      const seconds = approach / walk + Math.hypot(l.gx - px, l.gz - pz) / speed + (mode === "fly" ? 5 : 3);
+      ways.push({ id, seconds });
+      rides.set(id, new LedRide(ctx, l.c, e, rec.pid, mode, seconds));
     }
   }
   return rides.get(chooseTravel(ways) ?? "") ?? null;
@@ -111,6 +119,7 @@ export class LedRide {
   readonly gen: number;
   readonly pid: number;
   readonly mode: Mode;
+  readonly seconds: number;
   readonly door: number[];
   private readonly ctx: RideContext;
   private readonly c: Client;
@@ -124,12 +133,13 @@ export class LedRide {
   private attempts = 0;
   private land = false;
 
-  constructor(ctx: RideContext, c: Client, e: number, pid: number, mode: Mode) {
+  constructor(ctx: RideContext, c: Client, e: number, pid: number, mode: Mode, seconds: number) {
     this.ctx = ctx;
     this.c = c;
     this.e = e;
     this.pid = pid;
     this.mode = mode;
+    this.seconds = seconds;
     const { ents, reg } = ctx.world;
     this.gen = ents.gen[e]!;
     this.door = [ents.x[e]!, ents.y[e]!, ents.z[e]!];

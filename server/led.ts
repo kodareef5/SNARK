@@ -22,6 +22,7 @@ import { chooseRide, type LedRide, type RideContext } from "./led-rides.ts";
 import { LedRoute, LONG_FLIGHT, LONG_TRIP } from "./led-route.ts";
 import { StairWalk, landings, type Stair } from "./led-stairs.ts";
 import { LedSuit, SUIT_OUT, SUIT_REST, type SuitTrip } from "./led-suit.ts";
+import { choosePads, knownPads, type KnownPad, type LedTeleport } from "./led-teleports.ts";
 import { Signal } from "./signal.ts";
 import type { ServerWorld } from "./world.ts";
 
@@ -97,6 +98,10 @@ export class Lead {
   gz = 0;
   route: LedRoute | null = null;
   ride: LedRide | null = null;
+  pad: LedTeleport | null = null;
+  allowPad = false;
+  checkLeg = false;
+  readonly failedPads = new Set<string>();
   allowRide = false;
   readonly tried = new Set<number>();
   /** On foot: the trip's pace (a GOAL_), and the metres from its end that count as there. */
@@ -180,6 +185,8 @@ export interface TripOptions {
   reach?: number;
   /** True allows short suit flights. False keeps even a long journey on foot. */
   fly?: boolean;
+  /** A heavy delivery may still use pads even when it cannot fly. */
+  pad?: boolean;
 }
 
 export class Led implements CourseOwner {
@@ -329,6 +336,9 @@ export class Led implements CourseOwner {
     l.tryFlight = o.fly !== false && suit;
     l.fly = l.tryFlight && (!!o.fly || distance > LONG_TRIP);
     l.allowRide = o.fly !== false && !l.urgent;
+    l.allowPad = !l.urgent && (o.pad ?? o.fly !== false);
+    l.failedPads.clear();
+    l.checkLeg = false;
     if (!l.urgent) l.tried.clear();
     l.flew = "";
     if (l.ride) {
@@ -378,7 +388,21 @@ export class Led implements CourseOwner {
     return !!l?.suit || l?.ride?.mode === "fly";
   }
 
-  transport(c: Client): "walking" | "flying" | "driving" | "riding" {
+  pads(c: Client): readonly KnownPad[] {
+    return this.ctx.rides ? knownPads(this.ctx.rides, c) : [];
+  }
+
+  safeByPad(c: Client, x: number, z: number): boolean {
+    const { rides, world } = this.ctx;
+    if (!rides || c.ent < 0 || !rides.free(c)) return false;
+    const l = new Lead(c, c.ent, world.ents.gen[c.ent]!);
+    l.gx = x;
+    l.gz = z;
+    return !!choosePads(rides, l, Infinity, false, true);
+  }
+
+  transport(c: Client): "walking" | "flying" | "driving" | "riding" | "teleporting" {
+    if (this.byClient.get(c)?.pad) return "teleporting";
     const mode = this.byClient.get(c)?.ride?.mode;
     return mode === "car" ? "driving" : mode === "ride" ? "riding" : this.flying(c) ? "flying" : "walking";
   }
@@ -426,7 +450,9 @@ export class Led implements CourseOwner {
   halt(c: Client): void {
     const l = this.byClient.get(c);
     if (!l) return;
+    l.pad?.restore();
     l.route = null;
+    l.allowPad = false;
     l.allowRide = false;
     if (l.ride?.stage === "approach") l.ride = null;
     else l.ride?.redirect(true);
@@ -487,6 +513,10 @@ export class Led implements CourseOwner {
         this.doors!.turn(l, T);
         if (c.led === null) continue;
       }
+      if (l.pad && !l.door) {
+        this.checkPad(l, false);
+        if (!c.led) continue;
+      }
       if (l.ride && !l.door) {
         if (l.ride.stage === "approach" && l.ride.near()) this.board(l);
         if (l.ride && l.ride.stage !== "approach") {
@@ -537,6 +567,7 @@ export class Led implements CourseOwner {
     // Out from under the roof: into the air, or on foot where the suit is no longer ready.
     if (l.suit) return this.next(l);
     if (l.route?.hop) return this.follow(l);
+    if (l.pad) return this.checkPad(l, true);
     const y = this.ctx.world.ents.y[e]!;
     if (!l.atHeight(y)) this.tripEnd(l, false, y < l.gy ? "the place is above where he could walk" : "the place is below where he could walk");
     else this.tripEnd(l, true, "");
@@ -647,12 +678,58 @@ export class Led implements CourseOwner {
     this.follow(l);
   }
 
+  private checkPad(l: Lead, arrived: boolean): void {
+    const state = l.pad!.turn();
+    if (state === "walk" && !arrived) return;
+    if (state === "wait") return this.stand(l);
+    this.restorePad(l, state === "done");
+    this.follow(l);
+  }
+
+  private restorePad(l: Lead, went: boolean): void {
+    const p = l.pad!, { ents } = this.ctx.world;
+    this.stand(l);
+    if (!went) l.failedPads.add(p.from + "/" + p.to);
+    l.checkLeg = true;
+    l.allowPad = !went && l.failedPads.size < 3;
+    p.restore();
+    const d = Math.hypot(l.gx - ents.x[l.e]!, l.gz - ents.z[l.e]!);
+    l.route = d > (l.fly && this.suits?.ready(l.e) ? LONG_FLIGHT : LONG_TRIP) ? new LedRoute() : null;
+  }
+
+  /** A refused course may have a slower way around it. Failed pad approaches also have to release their goal. */
+  private setOff(l: Lead, blocked = ""): string {
+    const why = this.startLeg(l, blocked);
+    if (!why) return "";
+    if (l.pad) {
+      this.restorePad(l, false);
+      return this.setOff(l, blocked);
+    }
+    return !blocked && l.allowPad ? this.setOff(l, why) : why;
+  }
+
   /** Recheck available transport before each new leg. */
-  private setOff(l: Lead): string {
+  private startLeg(l: Lead, blocked: string): string {
     const { rides, world } = this.ctx, { ents } = world;
-    if (rides && l.tryFlight && !rides.policy(l.c).suit) l.fly = l.tryFlight = false;
-    if (rides && l.allowRide && (l.ride || Math.hypot(l.gx - ents.x[l.e]!, l.gz - ents.z[l.e]!) > LONG_TRIP)) {
-      l.ride ??= chooseRide(rides, l, l.fly && !!this.suits?.ready(l.e));
+    if (rides && (l.tryFlight || l.fly) && !rides.policy(l.c).suit) l.fly = l.tryFlight = false;
+    if (rides && !l.pad) {
+      const x = ents.x[l.e]!, z = ents.z[l.e]!, d = Math.hypot(l.gx - x, l.gz - z);
+      const suit = l.fly && !!this.suits?.ready(l.e);
+      if (!blocked && l.allowRide && d > LONG_TRIP) l.ride ??= chooseRide(rides, l, suit);
+      if (l.allowPad && d > l.reach) {
+        const direct = l.ride?.seconds ?? (suit ? 3 + d / 16 : d / world.reg.tamedMove[ents.kind[l.e]!]!.walkSpeed);
+        const flying = l.ride ? l.ride.mode === "fly" : suit;
+        l.pad = choosePads(rides, l, direct, flying, !!blocked);
+        if (l.pad) {
+          l.ride = null;
+          l.pad.approach();
+          l.route = Math.hypot(l.gx - x, l.gz - z) > LONG_TRIP ? new LedRoute() : null;
+        }
+      }
+      if (!l.pad && l.checkLeg && rides.unsafe(l.c, x, z, l.gx, l.gz, false)) {
+        l.ride = null;
+        return "the safe pad route is no longer available";
+      }
       if (l.ride) {
         const d = l.ride.door;
         if (!this.walkTo(l, d[0]!, d[2]!, REACH_LEAST)) {
@@ -663,6 +740,7 @@ export class Led implements CourseOwner {
         l.ride = null;
       }
     }
+    if (!l.pad && blocked) return blocked;
     if (l.route) {
       if (!l.route.plan(this.ctx.world, l, l.fly && !!this.suits?.equipped(l.e))) return "he found no way there";
       l.flew = "";
@@ -762,6 +840,10 @@ export class Led implements CourseOwner {
   }
 
   private tripEnd(l: Lead, arrived: boolean, why: string, retry = true): void {
+    if (l.pad) {
+      this.restorePad(l, false);
+      return this.follow(l);
+    }
     if (!arrived && l.ride?.stage === "approach") return this.afootAgain(l, true);
     if (retry && !arrived && l.tryFlight && !l.door && !l.suit && !l.flew && this.suits) {
       l.tryFlight = false;
@@ -769,6 +851,7 @@ export class Led implements CourseOwner {
       if (l.suit && !this.part(l)) return;
     }
     if (retry && !arrived && l.route?.retry(this.ctx.world, l)) return this.follow(l);
+    if (retry && !arrived && l.allowPad && !l.ride && !l.suit && !l.door && !this.setOff(l, why || "he found no way there")) return;
     l.route = null;
     if (!arrived && l.flew !== "") why = `${why}, after ${l.flew}`;
     this.stand(l);
@@ -784,6 +867,7 @@ export class Led implements CourseOwner {
     this.list.splice(i, 1);
     this.byClient.delete(c);
     this.byEnt.delete(e);
+    l.pad?.restore();
     l.ride?.stop();
     c.led = null;
     this.doors?.ended(l);

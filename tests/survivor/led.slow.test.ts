@@ -13,6 +13,7 @@ import { F_GROUNDED } from "../../shared/sim/entities.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { flatMap } from "../fixtures/map.ts";
 import { ground, suitedCamp, wall, walledIn, walls } from "../fixtures/led-suit.ts";
+import { PIECE, pad, padCamp, stand } from "../fixtures/teleport.ts";
 import type { Harness } from "../fixtures/net.ts";
 import { camp, id, pond, pos, put, record, ride, room, tame, until, vehicle, type Place } from "../kit/kit.ts";
 
@@ -379,6 +380,26 @@ test("An engine failure stops the car and the survivor continues on foot", () =>
     h.run(3000);
     expect(pos(h, ada).z).toBeGreaterThan(here + 5);
     expect(ada.log.some(l => l.channel === TEXT_NOTICE && l.text.includes("Sir. EE left"))).toBe(true);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("After a short walk fails, a slower pad detour can clear the wall", () => {
+  const { h, ada } = padCamp({
+    place: ground(wall(88, 128, 255, 2, 16384)), tribe: "Reds", items: { [PIECE]: 2 }, rules: { BubbleDuration: 16 },
+  });
+  try {
+    const from = pad(h, ada, { x: 64, z: 128 }), to = pad(h, ada, { x: 192, z: 128 });
+    stand(h, ada, to);
+    h.say(ada, "ee pad safe");
+    stand(h, ada, from);
+    h.say(ada, "ee pad safe");
+    expect(h.say(ada, "ee go 108 128")[0]).toContain("walking");
+    expect(until(h, () => !!h.host.teleports.moved, 70)).toBe(true);
+    expect(until(h, () => !h.host.led.has(h.client(ada)!), 35)).toBe(true);
+    expect(h.host.teleports.moved).toBe(1);
+    expect(pos(h, ada).x).toBeCloseTo(108, -1);
   } finally {
     h.host.shutdown();
   }

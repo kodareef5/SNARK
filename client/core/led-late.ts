@@ -5,6 +5,7 @@
 
 import { predictedStride } from "../../shared/anim/pose.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
+import { handleIndex } from "../../shared/ids.ts";
 import { TAU } from "../../shared/math/scalar.ts";
 import { JET_BOOST, MF_LED, glidePhase, suitCoasting } from "../../shared/sim/character.ts";
 import { LED_REST_PITCH } from "../../shared/sim/led.ts";
@@ -188,6 +189,8 @@ export class LedBody {
     if (led) {
       if (!this.led || switched) this.count = this.kept = 0;
       if (s.latestSnapshot !== this.kept) {
+        const cut = s.cuts.get(handleIndex(s.ownHandle));
+        if (cut && cut > this.kept && cut <= s.latestSnapshot) this.count = this.left = 0;
         this.kept = s.latestSnapshot;
         this.keep(s);
       }
