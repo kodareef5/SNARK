@@ -45,10 +45,12 @@ export const DOOR_LOOK_TICKS = 4 * TICK_RATE;
 /** A walk that moves under this many metres in a second stands. */
 const STAND_METRES = 0.3;
 /**
- * The stall ladder: ticks a walker has stood against something since it last came nearer, at which it jumps what is
- * ahead, steps aside, looks for another way, and gives the trip up.
+ * The stall ladder: ticks since a walker first stood against something, at which it jumps what is ahead, steps aside,
+ * looks for another way, and gives the trip up. It is the same stop while it stands within STALL_ROUND metres of where
+ * it first stood, and has stood there in the last STALL_LAPSE ticks.
  */
 export const STALL_JUMP = TICK_RATE, STALL_ASIDE = 2 * TICK_RATE, STALL_PLAN = 3 * TICK_RATE, STALL_END = 6 * TICK_RATE;
+const STALL_ROUND = 2, STALL_LAPSE = 2 * TICK_RATE;
 /** A walker that goes under this share of its walking pace in a tick stands. */
 const STAND_SHARE = 0.3;
 /** Stopped on a leg of a door's passage this long, the passage is told: its legs are a few steps each. */
@@ -162,8 +164,11 @@ export class Lead {
   /** Doors that would not open on this trip, and cells the walker was stopped at. */
   readonly closed = new Set<number>();
   readonly avoid: number[] = [];
-  /** Ticks stood against something since it last came nearer, and the tick of its last jump. */
+  /** Ticks since it first stood against something at one place, the tick it last stood there, the place, and the tick of its last jump. */
   stood = 0;
+  stoodLast = 0;
+  stoodX = 0;
+  stoodZ = 0;
   jumpedAt = -TICK_RATE;
   /** A jump over what stands ahead: the tick it is pressed and the way it faces. */
   hopAt = -TICK_RATE;
@@ -780,7 +785,6 @@ export class Led implements CourseOwner {
     }
     if (d <= l.best - STALL_METRES) {
       l.retries = 0;
-      l.stood = 0;
       l.best = d;
       l.bestAt = tick;
       return;
@@ -839,18 +843,27 @@ export class Led implements CourseOwner {
    * the next thing. A wait it chose (a door opening, a rest for the suit) is not counted: it presses no key then.
    */
   private stall(l: Lead, dx: number, dz: number, pace: number): void {
-    const { ents } = this.ctx.world, e = l.e;
+    const { ents } = this.ctx.world, e = l.e, x = ents.x[e]!, z = ents.z[e]!;
     if (l.keys.moveZ === 0 || dx * dx + dz * dz >= STAND_SHARE * STAND_SHARE * pace * pace || ents.mode[e] === MODE_SWIM) return;
-    l.stood++;
+    // Stopped somewhere else, or after walking freely a while, it is counted afresh. A jump, a step aside and back, and
+    // being pushed about are the same stop.
+    const tick = this.ctx.world.tick, was = l.stood === 0 || Math.hypot(x - l.stoodX, z - l.stoodZ) > STALL_ROUND || tick - l.stoodLast > STALL_LAPSE ? 0 : l.stood;
+    if (was === 0) {
+      l.stoodX = x;
+      l.stoodZ = z;
+    }
+    l.stood = was === 0 ? 1 : was + tick - l.stoodLast;
+    l.stoodLast = tick;
     if (l.door) {
       if (l.stood < DOOR_STALL) return;
       l.stood = 0;
       return this.doors!.stuck(l);
     }
-    if (l.stood === STALL_JUMP) this.hop(l);
-    else if (l.stood === STALL_ASIDE) this.unstick(l.c);
-    else if (l.stood === STALL_PLAN) this.around(l);
-    else if (l.stood >= STALL_END) this.stopped(l);
+    const reached = (rung: number): boolean => was < rung && l.stood >= rung;
+    if (reached(STALL_END)) this.stopped(l);
+    else if (reached(STALL_PLAN)) this.around(l);
+    else if (reached(STALL_ASIDE)) this.unstick(l.c);
+    else if (reached(STALL_JUMP)) this.hop(l);
   }
 
   /**

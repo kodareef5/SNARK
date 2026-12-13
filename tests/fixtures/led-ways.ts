@@ -25,7 +25,8 @@ export function floor(h: Harness, team: number, x: number, z: number, n: number,
 
 /** A wall `wide` metres long across the way north through (x, z), its top `top` metres up. */
 export function across(h: Harness, x: number, z: number, wide: number, top = 3): void {
-  for (let o = -wide / 2 + 1.5; o < wide / 2; o += 3) add(h, "wall", x + o, top - 1.5, z, 0, 0);
+  const y = h.world.hf.heightAt(x, z) + top - 1.5;
+  for (let o = -wide / 2 + 1.5; o < wide / 2; o += 3) add(h, "wall", x + o, y, z, 0, 0);
 }
 
 /**

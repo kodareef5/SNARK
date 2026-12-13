@@ -16,7 +16,7 @@ import { KEYS } from "../../shared/sound/cues.ts";
 import { F_GROUNDED } from "../../shared/sim/entities.ts";
 import { harvestRange, nodesOf } from "../fixtures/gather.ts";
 import { ground, suitedCamp, wall, walledIn } from "../fixtures/led-suit.ts";
-import { passage, walk } from "../fixtures/led-ways.ts";
+import { across, passage, walk } from "../fixtures/led-ways.ts";
 import { ballast, boxOf, homeBox } from "../fixtures/wood-run.ts";
 import type { Harness } from "../fixtures/net.ts";
 import { MIDDLE, camp, count, pilot, pos, put, record, room, screen, survivor, tame, until, vehicle, yard } from "../kit/kit.ts";
@@ -193,6 +193,21 @@ test("a trip with no way to its end is refused before it sets out, and the playe
   expect(led(h, ada)).toBe(false);
   h.run(1000);
   expect(Math.hypot(pos(h, ada).x - at.x, pos(h, ada).z - at.z)).toBeLessThan(0.1);
+});
+
+test("A wall put up across his way is gone round a second after he meets it", () => {
+  const { h, ada, at } = camp({ cheats: false, host: { wild: false } });
+  try {
+    // 12 m of wall 8 m on, set down a third of a second after he sets off.
+    const went = walk(h, ada, { x: at.x, z: at.z + 20 }, { fly: false, after: [10, () => across(h, at.x, at.z + 8, 12)] });
+    expect([went.refused, went.arrived]).toEqual(["", true]);
+    expect(went.stopped).toBeGreaterThan(0);
+    expect(went.moved - went.stopped).toBeLessThan(1.5);
+    // 20 m straight is 4.4 s at a walk; the wall's end is 6 m aside.
+    expect(went.seconds).toBeLessThan(10);
+  } finally {
+    h.host.shutdown();
+  }
 });
 
 test("A body in a passage too narrow for the search is walked out of it, and is refused if walled in", () => {
