@@ -1,9 +1,11 @@
-// Keep a drink with the survivor and a filled spare at home.
+// Fill a batch together, then trade a spent skin for a full spare at home.
+import { needStatus } from "../../shared/autopilot/index.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { EE_DEFAULTS } from "../../shared/net/ee.ts";
 import { RESULT_OK, SESSION_ALIVE } from "../../shared/net/protocol.ts";
 import { MODE_SWIM } from "../../shared/sim/character.ts";
 import { FLAG_BLUEPRINT, HOTBAR_SLOTS } from "../../shared/sim/items.ts";
+import { V_WATER } from "../../shared/sim/vitals.ts";
 import type { Client } from "../game.ts";
 import type { EntityRecord } from "../records.ts";
 import type { ServerWorld } from "../world.ts";
@@ -26,9 +28,11 @@ interface Vessel {
   slot: number;
   item: number;
   full: boolean;
+  empty: boolean;
   hot: boolean;
 }
 
+const BATCH = 3;
 const RETRY = 60 * TICK_RATE;
 const blocked = (words: string): ProductionStep => ({ kind: "blocked", words });
 const wait = (words: string): ProductionStep => ({ kind: "wait", words });
@@ -43,41 +47,55 @@ function vessels(world: ServerWorld, owner: EntityRecord): Vessel[] {
     if (!item || inv.flags[slot]! & FLAG_BLUEPRINT) continue;
     const def = world.reg.defs[item];
     if (def?.type !== "item" || !def.use?.holds) continue;
-    rows.push({ owner, slot, item, full: inv.dur[slot]! >= def.use.holds.water, hot: i >= inv.bag });
+    rows.push({ owner, slot, item, full: inv.dur[slot]! >= def.use.holds.water, empty: !inv.dur[slot], hot: i >= inv.bag });
   }
   return rows.sort((a, b) => Number(b.hot) - Number(a.hot) || world.reg.weight[a.item]! - world.reg.weight[b.item]!);
 }
 
 function collect(own: Vessel[], stored: Vessel[]): Vessel | undefined {
   if (!own.length) return stored.find(v => v.full) ?? stored[0];
-  if (own.length === 1 && !stored.some(v => v.full)) return stored[0];
+  if (own.length + stored.filter(v => v.full).length < BATCH && own.some(v => !v.full)) return stored.find(v => !v.full);
 }
 
 type Recipe = "core:waterskin" | "core:water_jar";
 
-/** Ordinary production handles the order. Do not start a hunt or a training run just for a spare. */
 export function vesselOrder(world: ServerWorld, me: EntityRecord, boxes: EntityRecord[], learning: Learning): Recipe | undefined {
+  return vesselBatch(world, me, boxes, learning)?.item;
+}
+
+/** Ordinary production handles the order. Do not start a hunt or a training run just for a spare. */
+export function vesselBatch(world: ServerWorld, me: EntityRecord, boxes: EntityRecord[], learning: Learning):
+    { item: Recipe; amount: number } | undefined {
   const { reg, hf } = world, stock = [me, ...boxes];
   if (hf.seaLevel === -Infinity && !hf.water) return;
-  if (!boxes.some(b => !b.inv || b.inv.used() < b.inv.bag)) return;
-  let count = 0;
-  for (const rec of stock) {
-    count += vessels(world, rec).length;
-    if (count >= 2) return;
-  }
-  const can = (name: Recipe): boolean => {
+  const free = boxes.reduce((n, b) => n + (b.inv ? b.inv.bag - b.inv.used() : 1), 0);
+  if (!free) return;
+  const held = vessels(world, me), all = held.concat(boxes.flatMap(b => vessels(world, b))), count = all.length;
+  const skin = reg.index.get("core:waterskin");
+  const target = all.some(v => v.item !== skin) || count >= 2 && all.some(v => v.full) ? 2 : BATCH;
+  const room = Math.min(target - count, free + 1 - held.length);
+  if (room <= 0) return;
+  const st = me.part(EE), policy = st?.engram ?? "auto";
+  const available = (name: Recipe): number => {
     const item = reg.index.get(name) ?? 0, def = reg.defs[item];
-    if (def?.type !== "item" || !def.craft || !def.craft.needs.every(n => {
+    if (def?.type !== "item" || !def.craft) return 0;
+    let amount = room;
+    for (const n of def.craft.needs) {
       const id = reg.index.get(n.item)!;
-      return stock.reduce((sum, rec) => sum + (rec.inv?.total(id) ?? 0), 0) >= n.count;
-    })) return false;
-    const policy = me.part(EE)?.engram ?? "auto";
+      const have = stock.reduce((sum, rec) => sum + (rec.inv?.total(id) ?? 0), 0);
+      const enough = Math.floor(have / n.count);
+      amount = Math.min(amount, enough);
+      // Leave a recipe's worth of materials for the first house before adding a second spare.
+      if (st?.site?.progressive && !st.site.finished && enough + count === BATCH) amount = Math.min(amount, enough - 1);
+    }
+    if (amount < 1) return 0;
     const quote = learning.quote(me, [item], policy);
-    return !quote.why && (!quote.ask || policy === "auto");
+    return !quote.why && (!quote.ask || policy === "auto") ? amount : 0;
   };
-  if (!count && can("core:waterskin")) return "core:waterskin";
-  if (can("core:water_jar")) return "core:water_jar";
-  if (count && can("core:waterskin")) return "core:waterskin";
+  if (count === 1 && available("core:water_jar")) return { item: "core:water_jar", amount: 1 };
+  const amount = available("core:waterskin");
+  if (amount) return { item: "core:waterskin", amount };
+  if (!count && available("core:water_jar")) return { item: "core:water_jar", amount: 1 };
 }
 
 function enabled(st: EeState): boolean {
@@ -88,6 +106,7 @@ function enabled(st: EeState): boolean {
 export class Provisions {
   private readonly ctx: ProvisionsContext;
   private readonly retry = new WeakMap<EeState, number>();
+  private readonly deferred = new WeakMap<EeState, number>();
 
   constructor(ctx: ProvisionsContext) {
     this.ctx = ctx;
@@ -105,10 +124,20 @@ export class Provisions {
     const boxes = stores.list(c, home).filter(box => Math.hypot(box.x - home.x, box.z - home.z) <= STORAGE_NEAR);
     if (!boxes.length) return;
     const held = vessels(world, me), stored = boxes.flatMap(box => vessels(world, box));
-    const reserve = stored.some(v => v.full);
+    const reserve = stored.filter(v => v.full).length;
+    const swap = held.length === 1 && held[0]!.empty && !held[0]!.hot && reserve > 0;
     const take = collect(held, stored);
-    const fill = held.some(v => !v.full) || take && !take.full;
-    if (!fill && !take && (reserve || !held.slice(1).some(v => !v.hot))) return;
+    const fill = !swap && (held.some(v => !v.full) || take && !take.full);
+    if (!swap && !fill && !take && (reserve >= BATCH - 1 || !held.slice(1).some(v => !v.hot))) return;
+    // Give the planner one chance per batch size to finish a short order before walking out.
+    const count = held.length + stored.length, vitals = me.vitals;
+    if (fill && !reserve && count < BATCH && this.deferred.get(st) !== count && (st.policy ?? EE_DEFAULTS).tools &&
+        vitals && !needStatus(vitals.at(V_WATER, tick) / vitals.max[V_WATER]!, "auto") &&
+        vesselBatch(world, me, boxes, ee.work!.production.learning)) {
+      this.deferred.set(st, count);
+      return;
+    }
+    this.deferred.delete(st);
     const tried: Source[] = [];
     const safe = (x: number, z: number) => ee.safeTrip(c, x, z, false);
     const wet = () => ents.mode[c.ent] !== MODE_SWIM && ents.y[c.ent]! < hf.waterTop(here().x, ents.y[c.ent]!, here().z);
@@ -138,15 +167,24 @@ export class Provisions {
       const live = boxes.filter(box => stores.box(c, box.pid) === box);
       if (!live.length) return blocked("I lost access to home storage");
       const stock = live.flatMap(box => vessels(world, box));
-      const ready = stock.some(v => v.full);
+      const ready = stock.filter(v => v.full).length;
+      if (swap) {
+        const spent = own.find(v => v.empty && !v.hot);
+        if (spent && own.some(v => v.full)) {
+          const box = live.find(b => items.inv(b).room(spent.item, 0, items.table));
+          if (!box) return blocked("No room to store the empty water container");
+          return transfer(spent, box, false);
+        }
+        if (!spent) return { kind: "done", words: "Collected a drink from home" };
+        if (!ready) return blocked("No filled spare left at home");
+      }
       if (collecting) {
-        const next = collect(own, stock);
+        const next = swap ? stock.find(v => v.full) : collect(own, stock);
         if (next) {
-          if (!bag.room(next.item, 0, items.table) ||
-              bag.weight(items.table) + items.table.weight[next.item]! > .9 * (me.carryWeight?.[1] ?? Infinity)) {
-            return blocked("No room for a water container");
-          }
-          return transfer(next, next.owner, true);
+          const fits = bag.room(next.item, 0, items.table) &&
+            bag.weight(items.table) + items.table.weight[next.item]! <= .9 * (me.carryWeight?.[1] ?? Infinity);
+          if (fits) return transfer(next, next.owner, true);
+          if (!own.length || swap) return blocked("No room for a water container");
         }
         collecting = false;
       }
@@ -167,7 +205,7 @@ export class Provisions {
         fetching = true;
         return { kind: "go", x: spot.x + dx / d, y: NaN, z: spot.z + dz / d, reach: 1, words: "Walking to shallow water" };
       }
-      const spare = !ready && own.slice(1).find(v => !v.hot);
+      const spare = ready < BATCH - 1 && own.slice(1).find(v => !v.hot);
       if (spare) {
         const box = live.find(b => items.inv(b).room(spare.item, 0, items.table));
         if (!box) return blocked("Home storage has no room for drinking water");

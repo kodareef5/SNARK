@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
 import { EE } from "../../server/ee/ee.ts";
-import { vesselOrder } from "../../server/ee/provisions.ts";
+import { vesselBatch, vesselOrder } from "../../server/ee/provisions.ts";
 import { EE_DEFAULTS } from "../../shared/net/ee.ts";
 import { FLAG_BLUEPRINT } from "../../shared/sim/items.ts";
+import { V_WATER } from "../../shared/sim/vitals.ts";
 import { homeBox } from "../fixtures/wood-run.ts";
 import { camp, id, pond, until } from "../kit/kit.ts";
 
@@ -24,6 +25,96 @@ function base(level = 30) {
 }
 
 const skin = id("waterskin"), jar = id("water_jar");
+
+test("The skin order fits existing stock and affordable hand recipes", () => {
+  const { h, me, box, st } = base();
+  try {
+    const { items, ee } = h.host;
+    const batch = () => vesselBatch(h.world, me, [box], ee.work!.production.learning);
+    items.mint(box, id("hide"), 12);
+    items.mint(me, id("fiber"), 24);
+    expect(batch()).toEqual({ item: "core:waterskin", amount: 2 });
+    items.mint(me, id("fiber"), 24);
+    expect(batch()).toEqual({ item: "core:waterskin", amount: 3 });
+    st.site = { tier: "wood", progressive: true, x: box.x, z: box.z, boxes: [box.pid] };
+    expect(batch()?.amount).toBe(2);
+    st.site.finished = "wood";
+    items.mint(box, skin, 1);
+    expect(batch()?.amount).toBe(2);
+    items.mint(me, skin, 2);
+    expect(batch()).toBeUndefined();
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("A thirsty survivor leaves with one skin even when more are affordable", () => {
+  const { h, c, me, box, st, service } = base();
+  try {
+    const { items, survival } = h.host;
+    items.mint(me, skin, 1);
+    items.mint(box, id("hide"), 8);
+    items.mint(me, id("fiber"), 24);
+    survival.add(me, V_WATER, -survival.value(me, V_WATER) + 5);
+    expect(service.next(c, st)).toBeDefined();
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("Autopilot fills three skins on one visit and banks both spares", () => {
+  const { h, ada, c, me, box, st, service } = base();
+  try {
+    st.active = false;
+    const { items } = h.host;
+    for (const [name, n] of [["pick", 1], ["hatchet", 1], ["fiber", 36], ["hide", 12]] as const) items.mint(me, id(name), n);
+    h.say(ada, "ee auto build off");
+    h.say(ada, "ee auto");
+    const bag = items.inv(me), shelf = items.inv(box), { ents, hf } = h.world;
+    let visits = 0, wet = false;
+    expect(until(h, () => {
+      const y = ents.y[c.ent]!, inside = y < hf.waterTop(ents.x[c.ent]!, y, ents.z[c.ent]!);
+      if (inside && !wet) visits++;
+      wet = inside;
+      return shelf.total(skin) === 2 && bag.total(skin) === 1;
+    }, 65)).toBe(true);
+    expect(visits).toBe(1);
+    expect(bag.dur[bag.item.indexOf(skin)]).toBe(100);
+    expect(shelf.dur[shelf.item.indexOf(skin)]).toBe(100);
+    expect(shelf.dur[shelf.item.lastIndexOf(skin)]).toBe(100);
+    expect(service.next(c, st)).toBeUndefined();
+    expect(items.audit()).toEqual([]);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("Spent skins trade for home spares until all need one shared refill", () => {
+  const { h, c, me, box, st, service, start } = base();
+  try {
+    const { items } = h.host, bag = items.inv(me), shelf = items.inv(box);
+    items.mint(me, skin, 1);
+    items.mint(box, skin, 2);
+    items.setDur(box, shelf.item.indexOf(skin), 100);
+    items.setDur(box, shelf.item.lastIndexOf(skin), 100);
+    const full = () => bag.total(skin) === 1 && bag.dur[bag.item.indexOf(skin)] === 100;
+    for (let n = 0; n < 2; n++) {
+      start();
+      expect(until(h, full, 5)).toBe(true);
+      expect(shelf.total(skin)).toBe(2);
+      expect(service.next(c, st)).toBeUndefined();
+      h.run(500);
+      items.setDur(me, bag.item.indexOf(skin), 0);
+    }
+    start();
+    expect(until(h, () => full() && shelf.total(skin) === 2, 18)).toBe(true);
+    expect(shelf.dur[shelf.item.indexOf(skin)]).toBe(100);
+    expect(shelf.dur[shelf.item.lastIndexOf(skin)]).toBe(100);
+    expect(items.audit()).toEqual([]);
+  } finally {
+    h.host.shutdown();
+  }
+});
 
 test("A skin comes first and a jar waits for materials and a level", () => {
   const { h, me, box, order } = base();
