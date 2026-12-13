@@ -48,6 +48,7 @@ import type { Client, GameServer } from './game.ts';
 import { Occupancy, type OccupancyAction, type OccupancyApproval, type OccupancyEffect, type OccupancyLanding } from './occupancy.ts';
 import type { EntityRecord, Records } from './records.ts';
 import { seatObstacleRadius, Seating, type Point } from './seating.ts';
+import { VEHICLE_ORIGIN } from './vehicle-service.ts';
 import { COMP_CAST } from './cast/mark.ts';
 import { RestingBeat } from './vehicle-rest.ts';
 import { damagePanel, savedPanels } from "./vehicle-panels.ts";
@@ -786,6 +787,13 @@ export class Urban {
     return !this.hasOccupants(e) && (a.flags[e]! & F_GROUNDED) !== 0 &&
       Math.hypot(a.vx[e]!, a.vy[e]!, a.vz[e]!) < .15 &&
       Math.hypot(a.vehicleYawRate[v]!, a.vehiclePitchRate[v]!, a.vehicleRollRate[v]!) < .12;
+  }
+
+  freeStreetCar(e: number): boolean {
+    const { records, world, game } = this.ctx, { ents } = world, car = records.byPid.get(ents.pid[e]!);
+    return !!car && !ents.team[e] && !car.team && !car.claim && !car.dead && !car.out && !car.stored &&
+      car.extra.has(VEHICLE_ORIGIN) && !car.extra.has(COMP_CAST) && this.parked(e) &&
+      !game.clients.some(c => c?.open === car.pid);
   }
 
   busy(e: number): boolean {
@@ -1978,8 +1986,12 @@ export class Urban {
       if (actorClient?.led) {
         const car = this.ctx.records.byPid.get(action.host);
         if (!car || !seat.driver || action.kind !== 'enter') return { ok: false, reason: 'not-yours' };
-        this.ctx.settleClaim(car);
-        if (!world.trust.sameTribe(ents.team[ae]!, car.team)) return { ok: false, reason: 'not-yours' };
+        if (actorClient.led.collect === action.host) {
+          if (actorClient.open || !this.freeStreetCar(host.entity)) return { ok: false, reason: 'not-yours' };
+        } else {
+          this.ctx.settleClaim(car);
+          if (!world.trust.sameTribe(ents.team[ae]!, car.team)) return { ok: false, reason: 'not-yours' };
+        }
       }
       const access = this.access(action.actor, action.host, action.victim);
       if (access !== RESULT_OK) return { ok: false, reason: access === RESULT_BUSY ? 'occupied' : 'not-yours' };

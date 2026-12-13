@@ -103,6 +103,8 @@ export interface LedKeys {
   buttons: number;
   /** A gathering order can only reach the selected resource. */
   gatherRef?: number;
+  /** Only a manual garage trip can take this unclaimed street car. */
+  collect?: number;
   /** Use only the intended piece in the state the lead saw it in. */
   use?: { ref: number; kind: number; done?: () => void };
 }

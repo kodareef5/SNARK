@@ -1,0 +1,176 @@
+import { expect, test } from "bun:test";
+import { COMP_CAST } from "../../server/cast/mark.ts";
+import { Cars, type CarTrip } from "../../server/ee/cars.ts";
+import { LOOT_TAG } from "../../server/loot.ts";
+import { ground } from "../fixtures/led-suit.ts";
+import { camp, id, until } from "../kit/kit.ts";
+
+function street(mode: CarTrip["mode"]) {
+  const made = camp({ place: ground([]), host: { wild: false } });
+  const { h, ada } = made, { host, world } = h, { led, records, jobs } = host;
+  const c = h.client(ada)!, cars = new Cars({ ...host, move: jobs["ctx"].move });
+  const t: CarTrip = { mode, x: 128, z: 125, until: world.tick + 3000 };
+  const car = host.spawnVehicle("core:compact", 128, 50, 0, 0, { origin: "test/street" });
+  const rec = records.byPid.get(world.ents.pid[car]!)!;
+  h.run(500);
+  expect(led.take(c)).toBe("");
+  const walk = () => {
+    const go = cars.step(c, t);
+    if (go.kind !== "go") throw new Error(go.words);
+    expect(led.go(c, go.x, go.y, go.z, { fly: false, run: true, reach: go.reach })).toBe("");
+    expect(until(h, () => !led.has(c), 6)).toBe(true);
+    expect(led.take(c)).toBe("");
+    return cars.step(c, t);
+  };
+  return { ...made, c, cars, t, car, rec, walk };
+}
+
+test("A car search rolls and takes supplies without claiming the car", () => {
+  const { h, me, c, rec, walk } = street("cars");
+  try {
+    const { items, urban } = h.host;
+    expect(items.mint(rec, id("fiber"), 5)).toBe(5);
+    expect(rec.extra.has(LOOT_TAG)).toBe(true);
+    expect(walk().kind).toBe("done");
+    expect(items.inv(me).total(id("fiber"))).toBeGreaterThanOrEqual(5);
+    expect(rec.extra.has(LOOT_TAG)).toBe(false);
+    expect(c.open).toBe(0);
+    expect(rec.team).toBe(0);
+    expect(rec.claim).toBeNull();
+    expect(urban.occupancy.pending(c.pid)).toBeFalsy();
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("A garage trip claims, drives and parks an unowned car by home", () => {
+  const { h, me, c, rec, walk, t, car, cars } = street("garage");
+  try {
+    expect(walk().kind).toBe("wait");
+    expect(until(h, () => c.drive === car, 4)).toBe(true);
+    expect(rec.team).toBe(me.team);
+    expect(until(h, () => !h.host.led.riding(c), 30)).toBe(true);
+    const { ents } = h.world;
+    expect(c.drive).toBe(-1);
+    expect(h.host.urban.parked(car)).toBe(true);
+    expect(Math.hypot(ents.x[car]! - t.x, ents.z[car]! - t.z)).toBeLessThan(20);
+    expect(cars.step(c, t).kind).toBe("done");
+    expect(t.parked).toBe(1);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("A driver checks ownership again while opening the door", () => {
+  const { h, c, me, rec, walk, car } = street("garage");
+  try {
+    expect(walk().kind).toBe("wait");
+    expect(h.host.urban.occupancy.pending(c.pid)?.host).toBe(rec.pid);
+    rec.team = me.team + 12;
+    h.world.ents.setTeam(car, rec.team);
+    h.run(2300);
+    expect(rec.team).toBe(me.team + 12);
+    expect(c.drive).toBe(-1);
+    expect(h.host.led.riding(c)).toBe(false);
+    expect(c.led?.collect).toBeUndefined();
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("Cancelling a garage trip at the door leaves the car unclaimed", () => {
+  const { h, c, rec, walk, t, cars } = street("garage");
+  try {
+    expect(walk().kind).toBe("wait");
+    expect(h.host.urban.occupancy.pending(c.pid)?.host).toBe(rec.pid);
+    cars.cancel(c, t);
+    h.run(2300);
+    expect(rec.team).toBe(0);
+    expect(c.drive).toBe(-1);
+    expect(c.led?.collect).toBeUndefined();
+    expect(h.host.urban.occupancy.pending(c.pid)).toBeFalsy();
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("A cancellation underway brakes before leaving the driver's seat", () => {
+  const { h, c, me, rec, walk, t, car, cars } = street("garage");
+  try {
+    expect(walk().kind).toBe("wait");
+    const { ents } = h.world;
+    expect(until(h, () => ents.z[car]! > 58, 5)).toBe(true);
+    cars.cancel(c, t);
+    expect(c.drive).toBe(car);
+    expect(until(h, () => !h.host.led.riding(c), 6)).toBe(true);
+    expect(c.drive).toBe(-1);
+    expect(rec.team).toBe(me.team);
+    expect(h.host.urban.parked(car)).toBe(true);
+    expect(ents.z[car]!).toBeLessThan(104);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("A garage trip passes over traffic, claims, owned and broken cars", () => {
+  const { h, me, rec, cars, t, c, car } = street("garage");
+  try {
+    const { ents } = h.world;
+    rec.extra.set(COMP_CAST, new Uint8Array(1));
+    expect(cars.step(c, t).kind).toBe("blocked");
+    rec.extra.delete(COMP_CAST);
+    rec.team = me.team;
+    ents.setTeam(car, me.team);
+    expect(cars.step(c, t).kind).toBe("blocked");
+    rec.team = 0;
+    ents.setTeam(car, 0);
+    rec.claim = { driven: 5, from: 1, taken: 3 };
+    expect(cars.step(c, t).kind).toBe("blocked");
+    rec.claim = null;
+    ents.vz[car] = 2;
+    expect(cars.step(c, t).kind).toBe("blocked");
+    ents.vz[car] = 0;
+    ents.fuel[ents.vrow[car]!] = 0;
+    expect(cars.step(c, t).kind).toBe("blocked");
+    expect(cars.step(c, { ...t, mode: "cars" }).kind).toBe("go");
+    expect(rec.extra.has(LOOT_TAG)).toBe(true);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("An empty hold sends the scavenger to another street car", () => {
+  const { h, c, rec, t, cars } = street("cars");
+  try {
+    rec.extra.delete(LOOT_TAG);
+    h.host.items.mint(rec, id("fiber"), 1);
+    const next = h.host.spawnVehicle("core:compact", 128, 70, 0, 0, { origin: "test/next" });
+    expect(cars.step(c, t).kind).toBe("go");
+    expect(t.target).toBe(rec.pid);
+    h.host.items.burnItem(rec, id("fiber"), 1);
+    expect(cars.step(c, t).kind).toBe("go");
+    expect(t.target).toBe(h.world.ents.pid[next]!);
+    expect(c.open).toBe(0);
+    expect(rec.team).toBe(0);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("The scavenger leaves excess weight in the hold and closes it", () => {
+  const { h, c, me, rec, walk } = street("cars");
+  try {
+    rec.extra.delete(LOOT_TAG);
+    const { items } = h.host, stone = id("stone"), bag = items.inv(me);
+    const limit = .9 * me.carryWeight![1], before = bag.total(stone);
+    const added = items.mint(rec, stone, Math.ceil(limit / items.table.weight[stone]!) + 20);
+    expect(walk().kind).toBe("done");
+    const kept = items.inv(rec).total(stone);
+    expect(kept).toBeGreaterThan(0);
+    expect(bag.total(stone) + kept).toBe(added + before);
+    expect(bag.weight(items.table)).toBeLessThanOrEqual(limit);
+    expect(c.open).toBe(0);
+  } finally {
+    h.host.shutdown();
+  }
+});
