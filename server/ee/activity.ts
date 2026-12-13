@@ -47,6 +47,9 @@ interface Session {
   x: number; y: number; z: number; version: number; hash: number; since: number; next: number;
   total: number; longest: number; quiet: number; report: number; muted: number;
   redirect?: number;
+  /** Whether the last sample was of a trip, a walk or a job, and the tick the first such sample was taken. */
+  moving?: boolean;
+  going?: number;
   sent: Map<string, number>;
 }
 
@@ -102,7 +105,8 @@ export class Activity {
   // A new assignment can still be stuck behind the very same wall.
   stalled(c: Client, tick: number): boolean {
     const s = this.pilots.get(c);
-    if (!s || tick - Math.max(s.since, s.redirect ?? 0) < 8 * TICK_RATE) return false;
+    // Time stood before the trip began is not a stall of the trip.
+    if (!s || tick - Math.max(s.since, s.redirect ?? 0, s.going ?? 0) < 8 * TICK_RATE) return false;
     s.redirect = tick;
     return true;
   }
@@ -115,6 +119,9 @@ export class Activity {
     const s = this.pilots.get(c);
     if (!s || tick < s.next || c.ent < 0) return;
     s.next = tick + TICK_RATE;
+    const moving = phase === "trip" || phase === "walk" || phase === "job";
+    if (moving && !s.moving) s.going = tick;
+    s.moving = moving;
     const { ents } = this.ctx.world, bag = this.ctx.records.byPid.get(c.pid)?.inv, version = bag?.version ?? 0;
     const hash = version === s.version ? s.hash : stackHash(bag);
     const x = ents.x[c.ent]!, y = ents.y[c.ent]!, z = ents.z[c.ent]!;
