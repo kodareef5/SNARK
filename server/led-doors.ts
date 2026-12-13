@@ -24,6 +24,12 @@ export const DOOR_TO = 0, DOOR_OPEN = 1, DOOR_THROUGH = 2, DOOR_SHUT = 3;
 /** Why a door he opened stands open: something stood in it, or his lead ended in the doorway. */
 export const LEFT_HELD = "something stands in it", LEFT_ENDED = "I was stopped in the doorway";
 
+/** Whether `kind` is a shut door: only full upright leaves swing across a doorway. */
+export function shutLeaf(reg: ServerWorld["reg"], kind: number): boolean {
+  const f = reg.forms.def[kind];
+  return !!f && f.layer === "leaf" && f.closes === "full" && f.plane === "upright" && reg.opens[kind] !== 0;
+}
+
 /** One door on a trip's way. */
 export class Passage {
   readonly ref: number;
@@ -186,7 +192,7 @@ export class LedDoors {
       const n = structs.query(cx - DOOR_ROUND, cz - DOOR_ROUND, cx + DOOR_ROUND, cz + DOOR_ROUND, found, by - UNDER, by + OVER);
       for (let i = 0; i < n; i++) {
         const ref = found.refs[i]!, t = structs.chunks[ref >>> 16]!, slot = ref & 0xffff;
-        if (!this.isShut(t.kind[slot]!) || t.y[slot]! < by - UNDER || t.y[slot]! > by + OVER) continue;
+        if (!shutLeaf(this.world.reg, t.kind[slot]!) || t.y[slot]! < by - UNDER || t.y[slot]! > by + OVER) continue;
         const x = t.x[slot]!, z = t.z[slot]!;
         if (Math.hypot(x - cx, z - cz) > DOOR_ROUND || (l.doorUses.get(ref) ?? 0) >= DOOR_MOST) continue;
         if (!this.rights.mayPass(l.c, ref)) {
@@ -242,12 +248,6 @@ export class LedDoors {
       }
     }
     return true;
-  }
-
-  /** Only full upright leaves swing across a doorway. */
-  private isShut(kind: number): boolean {
-    const reg = this.world.reg, f = reg.forms.def[kind];
-    return !!f && f.layer === "leaf" && f.closes === "full" && f.plane === "upright" && reg.opens[kind] !== 0;
   }
 
   /** The open leaf has moved around its hinge. */

@@ -19,7 +19,7 @@ import type { Flight } from "./flight.ts";
 import type { Client, LedKeys } from "./game.ts";
 import { LedDoors, type DoorRights, type Passage } from "./led-doors.ts";
 import { chooseRide, flyerDelay, LedRide, type RideContext } from "./led-rides.ts";
-import { LedRoute, LONG_FLIGHT, LONG_TRIP } from "./led-route.ts";
+import { LedRoute, LedWays, LONG_FLIGHT, LONG_TRIP, WAY_BARRED, WAY_FOUND } from "./led-route.ts";
 import { StairWalk, landings, type Stair } from "./led-stairs.ts";
 import { LedSuit, SUIT_OUT, SUIT_REST, type SuitTrip } from "./led-suit.ts";
 import { choosePads, knownPads, type KnownPad, type LedTeleport } from "./led-teleports.ts";
@@ -53,7 +53,21 @@ const SILENT_TICKS = 2 * TICK_RATE;
 /** The pitch a led body's camera rests at, in the input's units. */
 const REST_PITCH = Math.round((LED_REST_PITCH / (Math.PI / 2)) * PITCH_LIMIT);
 const BARRED = "a door on the way is not yours to open";
+const NO_WAY = "he found no way there";
+/** A place given at the ground's height under a floor this far over it is taken as on the floor. */
+const HINT_SPAN = 3;
 const TAU = Math.PI * 2;
+
+/** Why a trip failed: no way on foot, a door on the only way that is not his to open, or stopped on the way. */
+export type TripFaultCode = "unreachable" | "barred" | "stalled";
+export interface TripFault {
+  code: TripFaultCode;
+  /** Where: the place for "unreachable", the door for "barred", where he stood for "stalled". */
+  x: number;
+  z: number;
+  /** The door's structure ref for "barred". */
+  door?: number;
+}
 
 /** A stick returning to centre can still send a few units of its 127. */
 function moved(x: number, z: number): boolean {
@@ -102,6 +116,8 @@ export class Lead {
   gy = 0;
   gz = 0;
   route: LedRoute | null = null;
+  /** Why its last trip failed or was refused, null since a trip began. */
+  fault: TripFault | null = null;
   ride: LedRide | null = null;
   pad: LedTeleport | null = null;
   allowPad = false;
@@ -213,11 +229,15 @@ export class Led implements CourseOwner {
   private readonly suits: LedSuit | null;
   /** Ways through shut doors, where the host says which a player may swing. */
   private readonly doors: LedDoors | null;
+  /** The search every walk asks for its way. */
+  private readonly ways: LedWays;
+  private readonly faults = new WeakMap<Client, TripFault>();
 
   constructor(ctx: LedContext) {
     this.ctx = ctx;
     const { world, mind, courses } = ctx, ents = world.ents;
     this.suits = ctx.flight ? new LedSuit(world, ctx.flight) : null;
+    this.ways = new LedWays(world, ctx.doors ?? null, LED_HEIGHT);
     this.doors = ctx.doors
       ? new LedDoors(world, ctx.doors, {
           walk: (l, x, z) => this.walkTo(l, x, z, REACH_LEAST),
@@ -335,9 +355,14 @@ export class Led implements CourseOwner {
     const l = this.byClient.get(c);
     if (!l) return "it is not led";
     this.halt(c);
+    l.fault = null;
+    this.faults.delete(c);
     l.gx = x;
     l.gy = y;
     l.gz = z;
+    // A height given as the ground's, under a floor: he stands on the floor.
+    const level = Number.isNaN(y) ? NaN : this.ways.level(c, l.e, x, y, z);
+    if (level > y && level - y <= HINT_SPAN) l.gy = level;
     l.pace = o.run ? GOAL_RUN : GOAL_WALK;
     l.urgent = !!o.urgent;
     l.reach = Math.max(REACH_LEAST, o.reach ?? LED_REACH);
@@ -390,6 +415,19 @@ export class Led implements CourseOwner {
 
   mayPass(c: Client, ref: number): boolean {
     return this.ctx.doors?.mayPass(c, ref) ?? false;
+  }
+
+  /** The fault of `c`'s last trip that failed or was refused, or null. Cleared when a trip starts; kept when the lead ends. */
+  fault(c: Client): TripFault | null {
+    return this.faults.get(c) ?? null;
+  }
+
+  /**
+   * Whether a way exists for `c`'s body to within `reach` of the point (y NaN for any height), by the same search `go`
+   * uses. An answer is kept two seconds while the body stays in its cell and nothing is built or swung near.
+   */
+  reachable(c: Client, x: number, y: number, z: number, reach: number): boolean {
+    return c.ent >= 0 && this.ways.reachable(c, c.ent, x, y, z, Math.max(REACH_LEAST, reach));
   }
 
   /** Last sign of player input during a lead, or -1. */
@@ -834,12 +872,34 @@ export class Led implements CourseOwner {
       l.source = StairWalk.plan(world, l);
       if (l.source) return "";
     }
-    return hop ? this.walkTo(l, hop.x, hop.z, 3) : this.walkTo(l, l.gx, l.gz, l.reach);
+    if (hop) return this.walkTo(l, hop.x, hop.z, 3);
+    const why = this.walkTo(l, l.gx, l.gz, l.reach, true);
+    // No way on foot: over it in the suit, where one is ready.
+    if (why !== "" && l.fault && l.tryFlight && !l.flew && this.suits) {
+      l.tryFlight = false;
+      l.suit = this.suits.plan(l, true);
+      if (l.suit) {
+        l.fault = null;
+        this.faults.delete(l.c);
+        return this.part(l);
+      }
+    }
+    return why;
   }
 
-  /** The led body walks to within `reach` of (x, z). "" or why not. */
-  private walkTo(l: Lead, x: number, z: number, reach: number): string {
+  /**
+   * The led body walks to within `reach` of (x, z). "" or why not. With `end` it is the trip's own end: a way there is
+   * looked for first, and the fault says why there is none.
+   */
+  private walkTo(l: Lead, x: number, z: number, reach: number, end = false): string {
     const world = this.ctx.world, ents = world.ents, e = l.e;
+    if (end) {
+      const found = this.ways.plan(l.c, e, x, l.gy, z, reach);
+      if (found !== WAY_FOUND) {
+        this.faults.set(l.c, (l.fault = this.ways.fault));
+        return found === WAY_BARRED ? `${NO_WAY}: ${BARRED}` : NO_WAY;
+      }
+    }
     const why = this.ctx.courses.give(e, course([{ x, z, radius: reach, kind: 0, priority: 0, pull: 0 }]), this, l.pace);
     if (why !== "") return why;
     l.source = this.walk;
@@ -900,6 +960,7 @@ export class Led implements CourseOwner {
     if (retry && !arrived && l.allowPad && !l.ride && !l.suit && !l.door && !this.setOff(l, why || "he found no way there")) return;
     l.route = null;
     if (!arrived && l.flew !== "") why = `${why}, after ${l.flew}`;
+    if (!arrived) this.faults.set(l.c, (l.fault ??= { code: "stalled", x: this.ctx.world.ents.x[l.e]!, z: this.ctx.world.ents.z[l.e]! }));
     this.stand(l);
     l.state = arrived ? LED_ARRIVED : LED_BLOCKED;
     l.why = why;

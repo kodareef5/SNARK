@@ -12,10 +12,10 @@ import { V_TORPOR } from "../../shared/sim/vitals.ts";
 import { F_GROUNDED } from "../../shared/sim/entities.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { flatMap } from "../fixtures/map.ts";
-import { ground, suitedCamp, wall, walledIn, walls } from "../fixtures/led-suit.ts";
+import { ground, shutIn, suitedCamp, wall, walledIn, walls } from "../fixtures/led-suit.ts";
 import { PIECE, pad, padCamp, stand } from "../fixtures/teleport.ts";
 import type { Harness } from "../fixtures/net.ts";
-import { camp, id, pond, pos, put, record, ride, room, tame, until, vehicle, type Place } from "../kit/kit.ts";
+import { camp, id, pond, pos, put, record, ride, tame, until, vehicle, type Place } from "../kit/kit.ts";
 
 interface Refusal {
   name: string;
@@ -91,11 +91,12 @@ for (const r of REFUSALS) {
   });
 }
 
-test("a led survivor shut in a room climbs the stuck ladder and is given up", () => {
-  const { h, ada, at } = camp({ place: room(), cheats: false, rules: { DecidePolicy: "*=rule" } });
+test("a led survivor walled in after it set off climbs the stuck ladder and is given up", () => {
+  const { h, ada, at } = camp({ cheats: false, rules: { DecidePolicy: "*=rule" } });
   try {
     const c = h.client(ada)!, e = h.ent(ada), mind = h.host.creatures.mind;
     expect(h.say(ada, `ee go ${at.x} ${at.z + 20}`)[0]).toStartWith("Sir. EE is walking you");
+    shutIn(h, at.x, at.z);
     let rung = 0;
     expect(until(h, () => ((rung = Math.max(rung, mind.rung[e]!)), !h.host.led.has(c)), 45)).toBe(true);
     h.run(300);
@@ -171,13 +172,12 @@ test("a led trip with the suit's reserve spent is walked", () => {
   }
 });
 
-test("a failed short walk uses the suit to cross a fence unless told to walk", () => {
+test("a short walk with no way uses the suit to cross a fence unless told to walk", () => {
   for (const verb of ["go", "walk"]) {
     const { h, ada } = suitedCamp({ place: walledIn(88, 12, 1) });
     const c = h.client(ada)!;
     try {
       h.say(ada, "ee " + verb + " 128 88");
-      expect(h.host.led.flying(c)).toBe(false);
       let flew = false;
       const over = () => {
         if (h.host.led.flying(c)) flew = true;

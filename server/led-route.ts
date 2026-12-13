@@ -1,13 +1,18 @@
-// A long walk or flight follows a rough way across the map and picks just its next leg on the live ground.
+// A long walk or flight follows a rough way across the map and picks just its next leg on the live ground. Each leg on
+// foot is then searched cell by cell (LedWays): over floors built a little above the ground and through doors that open
+// for the body, so a trip with no way is refused before it sets out.
 import { TICK_RATE } from "../shared/coords.ts";
 import { GridSearch } from "../shared/driving/drive.ts";
-import { MF_LADEN, MF_NO_JUMP, swimDepth } from "../shared/sim/character.ts";
+import { MF_LADEN, MF_NO_JUMP, swimDepth, type MoveParams } from "../shared/sim/character.ts";
 import { F_GROUNDED } from "../shared/sim/entities.ts";
 import { SUIT_STEP_DEFAULT } from "../shared/sim/suit-params.ts";
-import { capsuleFree } from "../shared/world/collide.ts";
-import { GROUND_FREE, GROUND_WATER, groundAt } from "../shared/world/path.ts";
+import { SKIN, capsuleBox, capsuleFree, groundStands, groundUnder, nothingBuilt, stepOnto, type CollisionWorld } from "../shared/world/collide.ts";
+import { GROUND_FREE, GROUND_OFF, GROUND_SOLID, GROUND_STEEP, GROUND_WATER, PATH_FOUND, PATH_LEG, PATH_NONE, PATH_REACH, PATH_SHORT, PathFinder, groundAt, shapeStamp, type Footing } from "../shared/world/path.ts";
 import { HIT_STRUCTURE, castWorld } from "../shared/world/ray.ts";
-import type { Lead } from "./led.ts";
+import { Found, type StructureStore } from "../shared/world/structures.ts";
+import type { Client } from "./game.ts";
+import { shutLeaf, type DoorRights } from "./led-doors.ts";
+import type { Lead, TripFault } from "./led.ts";
 import type { ServerWorld } from "./world.ts";
 
 interface Point { x: number; z: number }
@@ -174,5 +179,436 @@ export class LedRoute {
       };
     }
     return true;
+  }
+}
+
+/** A floor built at most this far over the ground is walked. It is a piece at least FLOOR_HALF metres from its middle each way: no box, wall top or rail. */
+const LIFT = 2.5, FLOOR_HALF = 1;
+/** Metres under its feet a standing body is lowered to find what holds it. */
+const FOOT = 0.05;
+/** A walker swims where this share of its height is under water, as groundAt has it. */
+const SWIM_SHARE = 0.7;
+/** The share of a jump's rise a ledge may have to be jumped onto, and the deepest drop walked off. */
+const JUMP_SHARE = 0.85, DROP_MOST = 3;
+/** Prices as the search counts them, 10 a metre: a door swung, a jump up, a drop, and a swum metre for a walked one. */
+const DOOR_PRICE = 150, JUMP_PRICE = 40, DROP_PRICE = 10, SWIM_PRICE = 3;
+/** Cells a search may expand: for a way, and from a place back to show it is shut in. */
+const WAY_CELLS = 6000, POCKET_CELLS = 400;
+/** Cells for a search toward a place shut in, which only looks for somewhere within reach outside it: so many, and so many a metre. */
+const OUTSIDE_CELLS = 300, OUTSIDE_A_METRE = 6;
+/** A way ends this far inside the trip's reach. */
+const INSIDE = 0.4;
+/** Metres between the places tried along a way for doors. */
+const DOOR_SAMPLE = 0.25;
+/** A search that ran out is walked as far as it came where that is this much nearer. */
+const GAIN = 8;
+/** A body this far above or below where the search stands it is on something the search does not know. */
+const OFF_LEVEL = 1.5;
+/** Answers to `reachable` kept, and the ticks one holds while nothing is built or swung near. */
+const KEPT = 8, KEPT_TICKS = 2 * TICK_RATE;
+
+export const WAY_NONE = 0, WAY_FOUND = 1, WAY_BARRED = 2;
+
+/**
+ * Where a led body stands at each place: on the ground, afloat, or on a floor built within LIFT of the ground. Where it
+ * could stand both on a floor and under it, `up` chooses: a search has one level at each place.
+ */
+class Floors implements Footing {
+  y = 0;
+  wet = false;
+  toll = false;
+  body: MoveParams;
+  /** The tallest ledge it jumps onto now, 0 where it cannot jump. */
+  jump = 0;
+  up = false;
+  /** The search runs from the place back to the body: a step is priced as it is taken the other way. */
+  back = false;
+  /** The world as it is, and with the doors that open for the body left out. */
+  private readonly world: ServerWorld;
+  private readonly open: CollisionWorld;
+  private readonly found = new Found(32);
+
+  constructor(world: ServerWorld, open: CollisionWorld, body: MoveParams) {
+    this.world = world;
+    this.open = open;
+    this.body = body;
+  }
+
+  at(x: number, z: number, r: number): number {
+    const w = this.open, p = this.body, hf = w.hf, h = p.height;
+    this.toll = this.wet = false;
+    if (x < r || z < r || x > hf.sizeX - r || z > hf.sizeZ - r) return GROUND_OFF;
+    const ground = groundUnder(hf, x, z, r), stands = groundStands(p.slopeCos);
+    const afloat = hf.waterAt(x, z) - ground > swimDepth(p, SWIM_SHARE);
+    const y = afloat ? Math.max(ground, hf.waterAt(x, z) - swimDepth(p)) : ground;
+    if (nothingBuilt(this.world, x, z, r, y, y + p.stepUp + h + 2 * r)) {
+      if (!afloat && !stands) return GROUND_STEEP;
+      this.y = y;
+      this.wet = afloat;
+      return GROUND_FREE;
+    }
+    const step = p.stepUp, slices = Math.ceil(LIFT / step);
+    if (this.up) {
+      // From LIFT down: the first height it is free at with something a step under it is the floor.
+      let free = false;
+      for (let k = slices; k >= 0; k--) {
+        const low = y + k * step, here = capsuleFree(w, x, low, z, r, h);
+        if (free && !here) return this.settle(x, z, r, low, low + step, k > 0);
+        free = here;
+      }
+      if (!free) return GROUND_SOLID;
+      if (!afloat && !stands) return GROUND_STEEP;
+      this.wet = afloat;
+      return this.stand(x, y, z, r);
+    }
+    // From the ground up: the ground where there is room over it, else the first floor it is free on.
+    const here = capsuleFree(w, x, y, z, r, h);
+    if (here && !afloat && !stands) return GROUND_STEEP;
+    if (here && capsuleFree(w, x, y + step, z, r, h)) {
+      this.wet = afloat;
+      return this.stand(x, y, z, r);
+    }
+    for (let k = here ? 1 : 0; k <= slices; k++) {
+      const low = y + k * step;
+      if (capsuleFree(w, x, low + step, z, r, h)) return this.settle(x, z, r, low, low + step, k > 0);
+    }
+    return GROUND_SOLID;
+  }
+
+  /**
+   * Stands the body on what holds it between `low`, where it is not free, and `top`, where it is. `raised`, over a
+   * stride above the ground, only a floor holds it.
+   */
+  private settle(x: number, z: number, r: number, low: number, top: number, raised: boolean): number {
+    const h = this.body.height, on = stepOnto(this.open, x, z, low, top, r, h, this.body.slopeCos);
+    if (Number.isNaN(on)) return GROUND_SOLID;
+    if (raised) {
+      const { structs, reg } = this.world, found = this.found;
+      const n = structs.query(x - r, z - r, x + r, z + r, found, on - FOOT, on);
+      let floor = false;
+      for (let i = 0; i < n && !floor; i++) {
+        const ref = found.refs[i]!, kind = structs.chunks[ref >>> 16]!.kind[ref & 0xffff]!;
+        floor = reg.halfX[kind]! >= FLOOR_HALF && reg.halfZ[kind]! >= FLOOR_HALF && capsuleBox(structs, ref, x, on - FOOT, z, r, h, SKIN);
+      }
+      if (!floor) return GROUND_SOLID;
+    }
+    return this.stand(x, on, z, r);
+  }
+
+  leap(from: number, to: number): number {
+    if (this.back) [from, to] = [to, from];
+    return to > from ? (to - from <= this.jump ? JUMP_PRICE : -1) : from - to <= DROP_MOST ? DROP_PRICE : -1;
+  }
+
+  private stand(x: number, y: number, z: number, r: number): number {
+    this.y = y;
+    this.toll = this.open !== this.world && !capsuleFree(this.world, x, y, z, r, this.body.height);
+    return GROUND_FREE;
+  }
+}
+
+/** A world's pieces without the shut doors `pass` names. */
+function without(world: ServerWorld, pass: (ref: number) => boolean): CollisionWorld {
+  const structs: StructureStore = Object.create(world.structs);
+  structs.query = (x0, z0, x1, z1, found, y0, y1) => {
+    const n = world.structs.query(x0, z0, x1, z1, found, y0, y1);
+    let kept = 0;
+    for (let i = 0; i < n; i++) {
+      const ref = found.refs[i]!, kind = world.structs.chunks[ref >>> 16]!.kind[ref & 0xffff]!;
+      if (world.reg.opens[kind] !== 0 && shutLeaf(world.reg, kind) && pass(ref)) continue;
+      found.refs[kept++] = ref;
+    }
+    return kept;
+  };
+  return { hf: world.hf, structs, nodes: world.nodes };
+}
+
+interface Search {
+  readonly floors: Floors;
+  readonly finder: PathFinder;
+}
+
+interface Kept {
+  c: Client | null;
+  x: number;
+  y: number;
+  z: number;
+  reach: number;
+  cell: number;
+  stamp: number;
+  tick: number;
+  yes: boolean;
+}
+
+/** Ways on foot for led bodies: one search, asked before a trip sets out and again as it goes. */
+export class LedWays {
+  /** The last way found: `count` points with the height stood at each, the first where the body is. */
+  readonly x: number[] = [];
+  readonly y: number[] = [];
+  readonly z: number[] = [];
+  count = 0;
+  /** The shut doors on it that open for the body, in order: each one's ref, and the metres along the way to it. */
+  readonly doors: number[] = [];
+  readonly doorAt: number[] = [];
+  /** It ends short of the place: at the search's edge, or as near as a search that ran out came. */
+  partial = false;
+  /** The body stands on something the search does not know, and the way is the straight line. */
+  blind = false;
+  /** Why the last plan found no way. */
+  fault: TripFault = { code: "unreachable", x: 0, z: 0 };
+  /** Plans made and the cells their searches expanded, for measurement. */
+  plans = 0;
+  cells = 0;
+  private readonly world: ServerWorld;
+  private readonly rights: DoorRights | null;
+  private readonly mine: Search;
+  private readonly any: Search;
+  private who: Client | null = null;
+  private closed: ReadonlySet<number> | undefined;
+  private readonly yes = new Set<number>();
+  private readonly no = new Set<number>();
+  private readonly found = new Found(64);
+  private readonly kept: Kept[] = [];
+  private keptNext = 0;
+
+  /** A way to a place at a given height ends within `span` metres above or below it. */
+  constructor(world: ServerWorld, rights: DoorRights | null, span: number) {
+    this.world = world;
+    this.rights = rights;
+    const body = world.reg.tamedMove[world.reg.index.get("core:survivor")!]!;
+    this.mine = this.search(without(world, ref => this.passes(ref)), body, span);
+    this.any = this.search(without(world, () => true), body, span);
+  }
+
+  private search(open: CollisionWorld, body: MoveParams, span: number): Search {
+    const floors = new Floors(this.world, open, body), finder = new PathFinder(open, body);
+    finder.footing = floors;
+    finder.swim = SWIM_PRICE;
+    finder.toll = DOOR_PRICE;
+    finder.span = span;
+    return { floors, finder };
+  }
+
+  /** Whether the shut door at `ref` opens for the body planned for, and has not failed it on this trip. */
+  private passes(ref: number): boolean {
+    if (this.yes.has(ref)) return true;
+    if (this.no.has(ref)) return false;
+    const ok = this.who !== null && this.rights !== null && !this.closed?.has(ref) && this.rights.mayPass(this.who, ref);
+    (ok ? this.yes : this.no).add(ref);
+    return ok;
+  }
+
+  /** Later plans keep off the cell at (x, z), until `forget`. */
+  avoid(x: number, z: number): void {
+    this.mine.finder.avoid(x, z);
+    this.any.finder.avoid(x, z);
+  }
+
+  forget(): void {
+    this.mine.finder.forget();
+    this.any.finder.forget();
+  }
+
+  /**
+   * Finds the way on foot for `c`'s body `e` to within `reach` of a place (gy NaN for any height) into `x`, `y`, `z` and
+   * `doors`, and returns WAY_FOUND; or leaves why not in `fault` and returns WAY_NONE, or WAY_BARRED where the only way
+   * is through a door that does not open for it. The doors in `closed` count as walls.
+   */
+  plan(c: Client, e: number, gx: number, gy: number, gz: number, reach: number, closed?: ReadonlySet<number>): number {
+    const { ents, reg } = this.world, p = reg.tamedMove[ents.kind[e]!]!;
+    const x = ents.x[e]!, z = ents.z[e]!;
+    this.plans++;
+    this.count = 0;
+    this.doors.length = this.doorAt.length = 0;
+    this.partial = this.blind = false;
+    this.aim(c, e, gx, gy, gz, closed);
+    const mine = this.mine, far = Math.hypot(gx - x, gz - z);
+    if (far <= reach) return this.straight(e, x, z);
+    // Standing on a roof or a rock the search takes for a wall, it walks straight and is planned for again once down.
+    if (mine.floors.at(x, z, p.radius) !== GROUND_FREE || Math.abs(mine.floors.y - ents.y[e]!) > OFF_LEVEL) {
+      this.blind = true;
+      return this.straight(e, gx, gz);
+    }
+    const near = Math.max(0.5, reach - INSIDE);
+    const pocket = this.shutIn(mine, x, z, gx, gz);
+    const status = this.run(mine, x, z, gx, gz, near, gy, pocket ? Math.round(OUTSIDE_CELLS + OUTSIDE_A_METRE * far) : WAY_CELLS);
+    if (status === PATH_FOUND || status === PATH_LEG) return this.take(mine, e, status === PATH_LEG);
+    // With every door open: a way then is through one that is not the body's to open.
+    const any = this.any;
+    const through = this.shutIn(any, x, z, gx, gz) ? PATH_NONE : this.run(any, x, z, gx, gz, near, gy, WAY_CELLS);
+    const door = through === PATH_FOUND || through === PATH_LEG ? this.barring(any) : -1;
+    if (door >= 0) {
+      const t = this.world.structs.chunks[door >>> 16]!, slot = door & 0xffff;
+      this.fault = { code: "barred", x: t.x[slot]!, z: t.z[slot]!, door };
+      return WAY_BARRED;
+    }
+    // A search that ran out is walked as far as it came, and made again from there.
+    if (status === PATH_SHORT && !pocket && mine.finder.expanded >= WAY_CELLS) {
+      const f = mine.finder, last = f.count - 1;
+      if (last > 0 && Math.hypot(gx - f.x[last]!, gz - f.z[last]!) <= far - GAIN) return this.take(mine, e, true);
+    }
+    this.fault = { code: "unreachable", x: gx, z: gz };
+    return WAY_NONE;
+  }
+
+  /** Whether a search from the place back toward the body goes everywhere it can, in few cells, and does not come to it. */
+  private shutIn(s: Search, x: number, z: number, gx: number, gz: number): boolean {
+    const f = s.finder;
+    if (Math.abs(gx - x) > PATH_REACH - 4 || Math.abs(gz - z) > PATH_REACH - 4) return false;
+    s.floors.back = true;
+    f.near = 0;
+    f.level = NaN;
+    f.budget = POCKET_CELLS;
+    if (!f.begin(gx, gz, x, z)) return false;
+    f.run(POCKET_CELLS);
+    this.cells += f.expanded;
+    return !f.ended && f.expanded < POCKET_CELLS;
+  }
+
+  /**
+   * Whether `plan` finds a way, kept for a couple of seconds while the body stays in its cell and nothing is built or
+   * swung between it and the place. It leaves the last way found as it was.
+   */
+  reachable(c: Client, e: number, gx: number, gy: number, gz: number, reach: number): boolean {
+    const world = this.world, { ents } = world, x = ents.x[e]!, z = ents.z[e]!;
+    const cell = Math.floor(x) * 65536 + Math.floor(z);
+    const stamp = shapeStamp(world, Math.min(x, gx) - 16, Math.min(z, gz) - 16, Math.max(x, gx) + 16, Math.max(z, gz) + 16);
+    for (const k of this.kept) {
+      if (k.c === c && k.x === gx && k.z === gz && Object.is(k.y, gy) && k.reach === reach && k.cell === cell && k.stamp === stamp && world.tick - k.tick <= KEPT_TICKS && world.tick >= k.tick) return k.yes;
+    }
+    const was = { x: this.x.slice(0, this.count), y: this.y.slice(0, this.count), z: this.z.slice(0, this.count), doors: [...this.doors], doorAt: [...this.doorAt], partial: this.partial, blind: this.blind, fault: this.fault };
+    const yes = this.plan(c, e, gx, gy, gz, reach) === WAY_FOUND;
+    this.count = was.x.length;
+    for (let i = 0; i < this.count; i++) {
+      this.x[i] = was.x[i]!;
+      this.y[i] = was.y[i]!;
+      this.z[i] = was.z[i]!;
+    }
+    this.doors.splice(0, this.doors.length, ...was.doors);
+    this.doorAt.splice(0, this.doorAt.length, ...was.doorAt);
+    this.partial = was.partial;
+    this.blind = was.blind;
+    this.fault = was.fault;
+    this.kept[this.keptNext] = { c, x: gx, y: gy, z: gz, reach, cell, stamp, tick: world.tick, yes };
+    this.keptNext = (this.keptNext + 1) % KEPT;
+    return yes;
+  }
+
+  /** The height a way for `e` to a place would have it stand at there, or NaN where it cannot stand at the place itself. */
+  level(c: Client, e: number, gx: number, gy: number, gz: number): number {
+    this.aim(c, e, gx, gy, gz, undefined);
+    const floors = this.any.floors;
+    return floors.at(gx, gz, floors.body.radius) === GROUND_FREE ? floors.y : NaN;
+  }
+
+  /** Sets both searches for `c`'s body and a place: its moves, its jump, its doors, and which level it walks. */
+  private aim(c: Client, e: number, gx: number, gy: number, gz: number, closed: ReadonlySet<number> | undefined): void {
+    const { ents, reg } = this.world, p = reg.tamedMove[ents.kind[e]!]!;
+    this.who = c;
+    this.closed = closed;
+    this.yes.clear();
+    this.no.clear();
+    const jump = (ents.mflags[e]! & (MF_NO_JUMP | MF_LADEN)) !== 0 ? 0 : (JUMP_SHARE * p.jumpSpeed * p.jumpSpeed) / (2 * p.gravity);
+    const floors = this.any.floors;
+    floors.body = p;
+    // It walks the floors over walkable ground only where it is on one, or the place is.
+    const up = this.onFloor(floors, ents.x[e]!, ents.y[e]!, ents.z[e]!) || (!Number.isNaN(gy) && this.onFloor(floors, gx, gy, gz));
+    for (const s of [this.mine, this.any]) {
+      s.floors.body = s.finder.body = p;
+      s.floors.jump = jump;
+      s.floors.up = up;
+      s.finder.doorways = reg.doorway;
+    }
+  }
+
+  /** Whether a body at height `y` over (x, z) is on a built floor it could also stand under. */
+  private onFloor(floors: Floors, x: number, y: number, z: number): boolean {
+    const r = floors.body.radius;
+    floors.up = false;
+    if (floors.at(x, z, r) !== GROUND_FREE) return false;
+    const low = floors.y;
+    floors.up = true;
+    return floors.at(x, z, r) === GROUND_FREE && floors.y > low + floors.body.stepUp && Math.abs(y - floors.y) < Math.abs(y - low);
+  }
+
+  private run(s: Search, ax: number, az: number, bx: number, bz: number, near: number, level: number, cells: number): number {
+    const f = s.finder;
+    s.floors.back = false;
+    f.near = near;
+    f.level = level;
+    f.budget = cells;
+    const status = f.find(ax, az, bx, bz);
+    this.cells += f.expanded;
+    return status;
+  }
+
+  /** The way that is one straight line from the body to (x, z), or only where it stands. */
+  private straight(e: number, x: number, z: number): number {
+    const { ents } = this.world;
+    this.x[0] = ents.x[e]!;
+    this.y[0] = ents.y[e]!;
+    this.z[0] = ents.z[e]!;
+    this.count = 1;
+    if (x !== this.x[0] || z !== this.z[0]) {
+      this.x[1] = x;
+      this.y[1] = this.y[0];
+      this.z[1] = z;
+      this.count = 2;
+    }
+    return WAY_FOUND;
+  }
+
+  /** Keeps the way `s` found, with the height stood at each point and the doors along it. */
+  private take(s: Search, e: number, partial: boolean): number {
+    const f = s.finder, floors = s.floors, r = floors.body.radius, n = f.count;
+    for (let i = 0; i < n; i++) {
+      this.x[i] = f.x[i]!;
+      this.z[i] = f.z[i]!;
+      this.y[i] = i === 0 ? this.world.ents.y[e]! : floors.at(f.x[i]!, f.z[i]!, r) === GROUND_FREE ? floors.y : this.y[i - 1]!;
+    }
+    this.count = n;
+    this.partial = partial;
+    let along = 0;
+    for (let i = 1; i < n; i++) {
+      const ax = this.x[i - 1]!, az = this.z[i - 1]!, dx = this.x[i]! - ax, dz = this.z[i]! - az;
+      const length = Math.hypot(dx, dz), steps = Math.max(1, Math.ceil(length / DOOR_SAMPLE));
+      for (let k = 1; k <= steps; k++) {
+        const px = ax + (dx * k) / steps, pz = az + (dz * k) / steps;
+        if (floors.at(px, pz, r) !== GROUND_FREE || !floors.toll) continue;
+        const ref = this.leafAt(px, floors.y, pz, floors.body);
+        if (ref < 0 || this.doors.includes(ref)) continue;
+        this.doors.push(ref);
+        this.doorAt.push(along + (length * k) / steps);
+      }
+      along += length;
+    }
+    return WAY_FOUND;
+  }
+
+  /** The first door on the way `s` found that does not open for the body, or -1. */
+  private barring(s: Search): number {
+    const f = s.finder, floors = s.floors, r = floors.body.radius;
+    for (let i = 1; i < f.count; i++) {
+      const ax = f.x[i - 1]!, az = f.z[i - 1]!, dx = f.x[i]! - ax, dz = f.z[i]! - az;
+      const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / DOOR_SAMPLE));
+      for (let k = 1; k <= steps; k++) {
+        const px = ax + (dx * k) / steps, pz = az + (dz * k) / steps;
+        if (floors.at(px, pz, r) !== GROUND_FREE || !floors.toll) continue;
+        const ref = this.leafAt(px, floors.y, pz, floors.body);
+        if (ref >= 0 && !this.passes(ref)) return ref;
+      }
+    }
+    return -1;
+  }
+
+  /** The shut door a body standing at (x, y, z) is in, or -1. */
+  private leafAt(x: number, y: number, z: number, p: MoveParams): number {
+    const { structs, reg } = this.world, found = this.found, r = p.radius;
+    const n = structs.query(x - r, z - r, x + r, z + r, found, y, y + p.height);
+    for (let i = 0; i < n; i++) {
+      const ref = found.refs[i]!;
+      if (shutLeaf(reg, structs.chunks[ref >>> 16]!.kind[ref & 0xffff]!) && capsuleBox(structs, ref, x, y, z, r, p.height, SKIN)) return ref;
+    }
+    return -1;
   }
 }

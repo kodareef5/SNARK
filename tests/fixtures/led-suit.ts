@@ -22,6 +22,13 @@ export function walls(z: number, side: number, tall: number): MapStatic[] {
   return [...wall(128, z + side / 2, side, tall), ...wall(128, z - side / 2, side, tall), ...wall(128 - side / 2, z, side, tall, QUARTER), ...wall(128 + side / 2, z, side, tall, QUARTER)];
 }
 
+/** Builds four walls 6 m long round (x, z) in a running world, with no way through on foot. */
+export function shutIn(h: Harness, x: number, z: number): void {
+  const kind = h.reg.index.get("core:wall")!;
+  const all = [...wall(x, z + 3, 6, 1), ...wall(x, z - 3, 6, 1), ...wall(x - 3, z, 6, 1, QUARTER), ...wall(x + 3, z, 6, 1, QUARTER)];
+  for (const s of all) h.world.structs.add(kind, s.x, s.y, s.z, s.yaw, 0, 1000);
+}
+
 /** A hut 6 m square round (x, z), its roof at 3 m, with no wall on one side: "s" for the south, "e" for the east. */
 export function hut(x: number, z: number, door: "s" | "e"): MapStatic[] {
   const out = [...wall(x, z + 3, 6, 1), ...wall(x - 3, z, 6, 1, QUARTER), ...(door === "s" ? wall(x + 3, z, 6, 1, QUARTER) : wall(x, z - 3, 6, 1))];
