@@ -350,13 +350,13 @@ test("a starter grows into a gated metal base with a working vault", () => {
     if (Math.hypot(p.x - step.x, p.z - step.z) > step.reach + .5) throw new Error(`Stopped at ${p.x},${p.z} going to ${step.x},${step.z}`);
   };
   const stores: number[] = [];
-  const fillShelves = () => {
-    for (let turns = 0; turns < 20 && home.hasShelf(c, site); turns++) {
-      const step = home.extra(c, site)!;
+  const fillShelves = (extend = false) => {
+    for (let turns = 0; turns < 24 && home.hasShelf(c, site, extend); turns++) {
+      const step = home.extra(c, site, "auto", extend)!;
       if (step.kind === "blocked") throw new Error(step.words);
       if (step.kind === "go") walk(step);
       if (step.kind === "need") {
-        expect(step.item).toBe(id("piece_storage_large"));
+        expect([id("piece_storage_large"), id("piece_foundation_thatch")]).toContain(step.item);
         items.mint(me, step.item, 1);
       }
       if (step.kind === "box") {
@@ -371,10 +371,6 @@ test("a starter grows into a gated metal base with a working vault", () => {
   const finish = () => {
     const bill = home.bill(c, site);
     for (let i = 0; i < 650; i++) {
-      if (site.tier === "wood" && site.parts?.length === 9 && stores.length === 1) {
-        fillShelves();
-        expect(stores).toHaveLength(4);
-      }
       const step = home.next(c, site);
       if (step.kind === "blocked") throw new Error(`${step.words} on piece ${site.parts?.length} of ${site.project ?? site.tier}`);
       if (step.kind === "need") {
@@ -397,12 +393,17 @@ test("a starter grows into a gated metal base with a working vault", () => {
   stores.push(first);
   me.xp = h.host.progression.most(me);
   me.own(EE).engram = "auto";
+  fillShelves(true);
+  expect(stores).toHaveLength(4);
+  const early = [...site.parts!];
+  expect(early).toHaveLength(5);
   for (const tier of ["wood", "stone", "metal"] as const) {
     site.tier = tier;
     finish();
     expect(home.status(c, site)).toEqual({ ready: true, missing: 0 });
     expect(site.finished).toBe(tier);
     expect(site.fr).toBe(frame);
+    for (const pid of early) expect(records.byPid.get(pid)?.kind).toBe(id("foundation_" + tier));
     if (tier === "stone") {
       fillShelves();
       expect(stores).toHaveLength(8);

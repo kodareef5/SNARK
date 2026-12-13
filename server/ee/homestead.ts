@@ -105,8 +105,9 @@ const workshop = new Map([
 ]);
 
 // One box per floor. The offsets leave room for the fire, benches and their approaches.
+const woodShelves = [[0, -1, 0, 1], [2, -1, .55, -1], [2, -2, .55, -1]] as const;
 const shelves = [
-  [0, 0, 0, 0], [0, -1, 0, 1], [2, -1, .55, -1], [2, -2, .55, -1],
+  [0, 0, 0, 0], ...woodShelves,
   [-1, 1, .55, -.8], [-1, -3, .55, .8], [2, -3, 0, .8], [0, -3, 0, .8],
 ] as const;
 
@@ -584,7 +585,7 @@ export class Homestead {
     return large;
   }
 
-  private spareShelf(c: Client, site: HomeSite, kind: number) {
+  private spareShelf(c: Client, site: HomeSite, kind: number, extend: boolean): HomePlan | { x: number; y: number; z: number; aside: number } | undefined {
     const { records, world, build } = this.ctx, { structs, reg, hf, claims } = world;
     const frame = site.fr && structs.frames.get(site.fr), me = records.byPid.get(c.pid);
     if (!site.progressive || !frame || frame.carrier || !me || c.ent < 0 || frame.team !== me.team) return;
@@ -611,18 +612,41 @@ export class Homestead {
       }
       if (!occupied) return { x, y, z, aside: col >= 2 ? 1.8 : -1.8 };
     }
+    if (!extend || site.tier !== "wood" || site.finished || site.starter || !site.boxes.length) return;
+    const corner = this.design("wood")[0]!, ref = structs.refAt(frame.gid, corner.k0, corner.k1);
+    if (ref < 0 || !site.parts?.includes(this.ctx.fixtures.find(ref)?.pid ?? 0) || !build.keeps(c, ref)) return;
+    const floor = (col: number, row: number) => ({
+      ...this.cell("wood", { form: "foundation", cell: [col, row], level: 0 }),
+      kind: reg.index.get("core:foundation_thatch")!,
+    });
+    for (const [col, row, side, along] of woodShelves) {
+      const tile = floor(col, row);
+      if (structs.refAt(frame.gid, tile.k0, tile.k1) >= 0) continue;
+      const missing = [tile];
+      // The third box needs a connected floor across the future aisle.
+      if (col === 2 && row === -1) {
+        const aisle = floor(1, -1);
+        if (structs.refAt(frame.gid, aisle.k0, aisle.k1) < 0) missing.unshift(aisle);
+      }
+      if (!this.space(frame, missing)) return;
+      const p = this.pose(frame, tile);
+      const x = p.x / U + cos * side + sin * along, z = p.z / U - sin * side + cos * along;
+      if (clearFault(world, kind, x, y + reg.halfY[kind]!, z, frame.yaw) || build.keepClear.ask(x, z)) return;
+      return { frame, depth: 3, missing, shelf: null, box: kind };
+    }
   }
 
-  hasShelf(c: Client, site: HomeSite): boolean {
-    return !!site.progressive && !!site.fr && !!this.spareShelf(c, site, this.container(c));
+  hasShelf(c: Client, site: HomeSite, extend = false): boolean {
+    return !!site.progressive && !!site.fr && !!this.spareShelf(c, site, this.container(c), extend);
   }
 
-  extra(c: Client, site: HomeSite, policy?: EngramPolicy): HomeStep | undefined {
+  extra(c: Client, site: HomeSite, policy?: EngramPolicy, extend = false): HomeStep | undefined {
     const frame = site.fr && this.ctx.world.structs.frames.get(site.fr);
     if (!frame) return;
     if (site.progressive) {
-      const box = this.container(c, policy), spot = this.spareShelf(c, site, box);
+      const box = this.container(c, policy), spot = this.spareShelf(c, site, box, extend);
       if (!spot) return;
+      if ("missing" in spot) return this.place(c, site, spot, box);
       const step = this.storage(c, spot, box, spot.aside);
       if (step.kind === "box") site.boxes.push(step.pid);
       return step;
@@ -665,9 +689,7 @@ export class Homestead {
   }
 
   next(c: Client, site: HomeSite, prefetch = false, box = this.ctx.world.reg.index.get("core:storage_box")!): HomeStep {
-    const { records, world, items, progression, fixtures, build } = this.ctx;
-    const { reg, structs, ents, hf } = world;
-    const me = records.byPid.get(c.pid);
+    const me = this.ctx.records.byPid.get(c.pid);
     if (!me || c.ent < 0) return blocked("I need a survivor to build");
     if (!site.progressive && site.starter && !site.fr) {
       const spot = this.spareFloor(c, site, me.team, box);
@@ -683,6 +705,13 @@ export class Homestead {
     }
     const plan = this.plan(c, site, me.team, box);
     if (typeof plan === "string") return blocked(plan);
+    return this.place(c, site, plan, box, prefetch);
+  }
+
+  private place(c: Client, site: HomeSite, plan: HomePlan, box: number, prefetch = false): HomeStep {
+    const { records, world, items, progression, fixtures, build } = this.ctx;
+    const { reg, structs, ents, hf } = world;
+    const me = records.byPid.get(c.pid)!;
     const { frame, depth, missing, shelf } = plan, fresh = frame.gid === GID_UNMADE;
     if (!missing.length && plan.existingBox) {
       if (plan.campfire) return this.station(c, site, plan.campfire);
@@ -749,6 +778,7 @@ export class Homestead {
       site.parts.push(fixtures.ensure(build.last).pid);
     }
     if (site.starter) return { kind: "wait", words: "Building the starter floor" };
+    if (site.progressive && kind === reg.index.get("core:foundation_thatch")) return { kind: "wait", words: "Adding floor space for storage" };
     if (site.progressive) return { kind: "wait", words: site.project === "compound" ? "Building the compound" : `Building the ${depth}×${depth} ${site.tier} home` };
     return { kind: "wait", words: `Building the 2×${depth} ${site.tier} house` };
   }
