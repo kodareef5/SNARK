@@ -4,6 +4,7 @@ import { Homestead, validSite, type HomeSite } from "../../server/ee/homestead.t
 import { RESULT_DAMAGED, RESULT_DENIED, RESULT_FAR, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OK, RESULT_SHORT } from "../../shared/net/protocol.ts";
 import { pieceBook } from "../../shared/world/plan.ts";
 import { Found } from "../../shared/world/structures.ts";
+import { WOOD_CHUNK, WOOD_SPAWN, wood } from "../fixtures/gather.ts";
 import { listener } from "../fixtures/module.ts";
 import { house, raise } from "../fixtures/plans.ts";
 import { camp, id, put, survivor } from "../kit/kit.ts";
@@ -285,6 +286,29 @@ test("the first room reuses its starter box and prices the missing shell", () =>
   const bob = survivor(h, "bob", { at: { x: at.x + 3, z: at.z } });
   expect(home.status(h.client(bob)!, site).blocked).toContain("ours");
   expect(items.audit()).toEqual([]);
+});
+
+test("a tree regrowing on the next floor delays the upgrade until cleared", () => {
+  const map = wood([{ kind: "core:tree", x: 160, z: 164 }, { kind: "core:tree", x: 175, z: 157 }]);
+  const { h, ada, at, me } = camp({ place: { map, at: () => WOOD_SPAWN }, items: { hatchet: 1 } });
+  const c = h.client(ada)!, home = new Homestead(h.host), { items, jobs } = h.host, field = h.world.nodeField!;
+  field.set(WOOD_CHUNK, 0, false, true);
+  const site: HomeSite = { progressive: true, starter: true, tier: "wood", x: at.x, z: at.z, boxes: [] };
+  for (const [piece, count] of home.bill(c, site)) items.mint(me, piece, count);
+  expect(home.next(c, site).kind).toBe("wait");
+  expect(home.next(c, site).kind).toBe("box");
+  items.mint(me, id("piece_foundation_wood"), 2);
+  expect(home.next(c, site).kind).toBe("wait");
+  field.set(WOOD_CHUNK, 0, true);
+  const node = WOOD_CHUNK * 256;
+  expect(home.next(c, site)).toMatchObject({ kind: "gather", material: "wood", node });
+  expect(items.inv(me).total(id("piece_foundation_wood"))).toBe(1);
+  field.set(WOOD_CHUNK, 0, false);
+  expect(jobs.begin(c, jobs.kind("wood")!, at.x, at.z, { bag: true, amount: 1, node })).toBe("");
+  expect(jobs.of(c)).toBeNull();
+  expect(field.standing(WOOD_CHUNK, 1)).toBe(id("tree"));
+  expect(home.next(c, site).kind).toBe("wait");
+  expect(items.inv(me).total(id("piece_foundation_wood"))).toBe(0);
 });
 
 test("the starter chooses a box it can make before taking another load", () => {

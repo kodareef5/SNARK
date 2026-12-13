@@ -6,7 +6,7 @@ import { writeJoin, writeNew, writeRest } from "../../shared/net/place.ts";
 import { RESULT_BODY, RESULT_DAMAGED, RESULT_ENEMY_NEAR, RESULT_LIMIT, RESULT_OK, RESULT_RATE } from "../../shared/net/protocol.ts";
 import { EE } from "./ee.ts";
 import { Learning, type EngramPolicy } from "./learning.ts";
-import { groundUnder } from "../../shared/world/collide.ts";
+import { SKIN, capsuleBox, capsuleFree, groundUnder } from "../../shared/world/collide.ts";
 import { Frame, baseOrigin, poseOf } from "../../shared/world/lattice/frames.ts";
 import { M_MOST, key0, key1 } from "../../shared/world/lattice/module.ts";
 import { PLACE_REACH, makeVerdict, validateFree, validatePlan } from "../../shared/world/lattice/place.ts";
@@ -71,7 +71,13 @@ export function validSite(value: unknown): value is HomeSite {
     && (site.retries === undefined || (Number.isInteger(site.retries) && site.retries >= 0 && site.retries <= 2));
 }
 
+interface Obstacle {
+  node: number;
+  material: "wood" | "stone";
+}
+
 type HomeStep = ProductionStep | { kind: "box"; pid: number; words: string }
+  | { kind: "gather"; amount: 1; keep: []; words: string } & Obstacle
   | { kind: "blocked"; noPlot: true; words: string }
   | { kind: "need"; item: number; amount: number; bill: { item: number; count: number }[]; words: string;
       approach?: { x: number; y: number; z: number; reach: number } };
@@ -94,6 +100,7 @@ interface HomePlan {
   box?: number;
   existingBox?: number;
   campfire?: number;
+  obstacle?: Obstacle;
 }
 
 // Metres from the front aisle tile's centre. The window row stays free for shelves.
@@ -218,7 +225,30 @@ export class Homestead {
     return p;
   }
 
-  private space(frame: Frame, pieces: Piece[], outpost = false): boolean {
+  // A new floor needs walking room. A harvested stump below step height can stay.
+  private footing(x: number, y: number, z: number, clear?: { obstacle?: Obstacle }): boolean {
+    const { world } = this.ctx, { nodeField, reg, structs, hf } = world;
+    const r = 1.35, h = 2.5;
+    if (placeFree(world, x, y, z, r, h)) return true;
+    if (!clear || !nodeField || !capsuleFree({ structs, hf }, x, y, z, r, h) || world.unloaded?.meets(x, y, z, r, h)) return false;
+    const { store, forms } = nodeField, step = reg.move[reg.index.get("core:survivor")!]!.stepUp;
+    const n = store.query(x - r, z - r, x + r, z + r, this.near);
+    for (let i = 0; i < n; i++) {
+      const ref = this.near.refs[i]!;
+      if (!capsuleBox(store, ref, x, y, z, r, h, SKIN)) continue;
+      const chunk = ref >>> 16, slot = ref & 65535, row = store.chunks[chunk]!, form = row.kind[slot]!;
+      const rest = forms.depleted[form] ? form : forms.left[form]!;
+      if (rest && row.y[slot]! + store.top[rest]! > y + step) return false;
+      if (forms.depleted[form]) continue;
+      const def = reg.defs[nodeField.standing(chunk, slot)];
+      if (def?.type !== "node" || def.material !== "stone" && def.material !== "wood" ||
+          !def.yields.some(yielded => yielded.item === "core:" + def.material && yielded.max > 0)) return false;
+      clear.obstacle ??= { node: chunk * 256 + slot, material: def.material };
+    }
+    return true;
+  }
+
+  private space(frame: Frame, pieces: Piece[], clear?: { obstacle?: Obstacle }): boolean {
     const { world, build } = this.ctx, { hf, structs, reg, claims } = world;
     const site = { structs, tables: reg, heightAt: (x: number, z: number) => hf.heightAt(x, z) };
     for (const p of pieces) {
@@ -227,10 +257,10 @@ export class Homestead {
       const x = ux / U, y = uy / U, z = uz / U;
       if (x <= 2 || z <= 2 || x >= hf.sizeX - 2 || z >= hf.sizeZ - 2 || clearFault(world, p.kind, x, y, z, yaw) || build.keepClear.ask(x, z)) return false;
       const foundation = this.book.name[p.kind] === "foundation";
-      if (!foundation && !outpost) continue;
+      if (!foundation && !clear) continue;
       const floor = frame.oy / U;
       if (hf.waterTop(x, floor, z) >= floor || claims.enemyNear(frame.team, x, z, ENEMY_FOUNDATION, ENEMY_PILLAR)) return false;
-      if (foundation && !placeFree(world, x, floor, z, 1.35, 2.5)) return false;
+      if (foundation && !this.footing(x, floor, z, clear)) return false;
     }
     return true;
   }
@@ -517,6 +547,7 @@ export class Homestead {
       : site.project === "compound" ? [...house, ...this.design("metal", true)] : house;
     const missing = frame.gid === GID_UNMADE ? pieces : this.missing(frame, pieces, site.parts);
     if (!missing) return "A changed piece occupies the next part of the base";
+    const clear: { obstacle?: Obstacle } = {};
     if (outpost) {
       if (missing.length) return "Repair the house before extending the road";
       const ref = structs.refAt(frame.gid, corner.k0, corner.k1);
@@ -524,8 +555,10 @@ export class Homestead {
       let yard = this.designs.get("outpost");
       if (!yard) this.designs.set("outpost", yard = outpostLayout().map(p => this.cell("stone", p)));
       const extension = this.missing(frame, yard, site.parts);
-      if (!extension || !this.space(frame, extension, true)) return "Clear the ground in front of the house for the outpost";
+      if (!extension || !this.space(frame, extension, clear)) return "Clear the ground in front of the house for the outpost";
       missing.push(...extension);
+    } else if (site.fr && !site.starter && world.nodeField && missing[0] && !missing[0].upgrade && this.book.name[missing[0].kind] === "foundation") {
+      if (!this.space(frame, [missing[0]], clear)) return "I need clear ground for the next home floor";
     }
     const present = (pid: number | undefined, kind: number) => {
       const r = pid && records.byPid.get(pid);
@@ -545,7 +578,7 @@ export class Homestead {
       shelf = this.shelf(frame, [{ ...p, storage: true }], false, box);
       if (!shelf) return vault ? "Clear the vault space inside the first room" : "Clear space for the starter box";
     }
-    return { frame, depth: site.tier === "wood" ? 3 : site.tier === "stone" ? 5 : 6, missing, shelf, box, existingBox, campfire };
+    return { frame, depth: site.tier === "wood" ? 3 : site.tier === "stone" ? 5 : 6, missing, shelf, box, existingBox, campfire, obstacle: clear.obstacle };
   }
 
   private plan(c: Client, site: HomeSite, team: number, box?: number): HomePlan | string {
@@ -755,6 +788,7 @@ export class Homestead {
     const { reg, structs, ents, hf } = world;
     const me = records.byPid.get(c.pid)!;
     const { frame, depth, missing, shelf } = plan, fresh = frame.gid === GID_UNMADE;
+    if (plan.obstacle) return { kind: "gather", ...plan.obstacle, amount: 1, keep: [], words: "Clearing the next floor" };
     if (!missing.length && plan.existingBox) {
       if (plan.campfire) return this.station(c, site, plan.campfire);
       if (site.project === "compound") site.compound = true;
