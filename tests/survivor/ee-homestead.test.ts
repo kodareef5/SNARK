@@ -336,3 +336,44 @@ test("extra storage respects the owner and the one-box limit on a floor", () => 
   expect(items.audit()).toEqual([]);
   h.host.shutdown();
 });
+
+test("an early storage shortage can pay for a second thatch floor", () => {
+  const { h, ada, at, me } = camp({ host: { startingCreatures: 0 }, level: 4 });
+  const c = h.client(ada)!, home = new Homestead(h.host), { items, build, records } = h.host;
+  const site: HomeSite = { progressive: true, starter: true, tier: "wood", x: at.x, z: at.z, boxes: [] };
+  const floor = id("piece_foundation_thatch"), box = id("piece_storage_box");
+  items.mint(me, floor, 1);
+  items.mint(me, box, 1);
+  expect(home.next(c, site).kind).toBe("wait");
+  expect(home.next(c, site).kind).toBe("box");
+  const first = records.byPid.get(site.boxes[0]!)!;
+  expect(items.mint(first, id("wood"), 1500)).toBe(1500);
+  expect(home.hasShelf(c, site)).toBe(false);
+  expect(home.extra(c, site)).toBeUndefined();
+  let veto = "Reserved";
+  build.keepClear.on(() => veto);
+  expect(home.hasShelf(c, site, true)).toBe(false);
+  expect(home.extra(c, site, "auto", true)).toBeUndefined();
+  veto = "";
+  const bob = survivor(h, "bob", { at: { x: at.x - 3, z: at.z } });
+  expect(home.hasShelf(h.client(bob)!, site, true)).toBe(false);
+  expect(home.hasShelf(c, site, true)).toBe(true);
+  expect(home.extra(c, site, "auto", true)).toMatchObject({
+    kind: "need", item: floor, bill: [{ item: floor, count: 1 }, { item: box, count: 1 }],
+  });
+  expect(site.parts).toHaveLength(1);
+  items.mint(me, floor, 1);
+  expect(home.extra(c, site, "auto", true)).toMatchObject({ kind: "wait" });
+  expect(items.inv(me).total(floor)).toBe(0);
+  expect(site.parts).toHaveLength(2);
+  expect(home.hasShelf(c, site)).toBe(true);
+  expect(home.extra(c, site, "auto", true)).toMatchObject({ kind: "need", item: box });
+  items.mint(me, box, 1);
+  expect(home.extra(c, site, "auto", true)?.kind).toBe("box");
+  expect(site.boxes).toHaveLength(2);
+  expect(items.inv(first).total(id("wood"))).toBe(1500);
+  expect(home.hasShelf(c, site)).toBe(false);
+  expect(home.bill(c, site).get(id("piece_foundation_wood"))).toBe(9);
+  expect(items.audit()).toEqual([]);
+  h.host.shutdown();
+});
