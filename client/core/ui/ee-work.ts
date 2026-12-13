@@ -1,9 +1,11 @@
 // Keep the choices in one order until the player backs out of a page.
 import { engramQuote } from "../../../shared/content/learning.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
+import { EE_DEFAULTS, EE_ORDER_BYTES, EE_PATROL_MAX } from "../../../shared/net/ee.ts";
 import { filledAt } from "../../../shared/world/plan.ts";
 import { craftCounts } from "../craft-counts.ts";
 import { eeNews } from "../hud/ee-late.ts";
+import { PIN_TINT, type PinView } from "../pins.ts";
 import { plansOf } from "../plans.ts";
 import type { ClientSession } from "../session.ts";
 import { itemLabel } from "./item-words.ts";
@@ -38,6 +40,65 @@ const materials = [
 ] as const;
 
 export type Section = "gather" | "make" | "build" | "store";
+
+export function expeditions(s: ClientSession, open: (page: WorkPage) => void, send: (text: string, stay?: boolean) => void): void {
+  function patrol(): void {
+    const route: PinView[] = [];
+    const live = (p: PinView) => s.pins.some(q => p.id === q.id && p.x === q.x && p.z === q.z);
+    let order = "patrol";
+    const full = (p: PinView) => route.length >= EE_PATROL_MAX || order.length + 1 + String(p.id).length > EE_ORDER_BYTES;
+    const choices = s.pins.map(pin => ({ ...pin })).map(p => ({
+      ...row(p.label || "Pin " + p.id, "", () => {
+        const i = route.indexOf(p);
+        if (i >= 0) route.splice(i, 1);
+        else if (live(p) && !full(p)) route.push(p);
+        order = "patrol " + route.map(q => q.id).join(" ");
+      }, true, PIN_TINT[p.kind]),
+      get on() { return route.includes(p) || live(p) && !full(p); },
+      get note() {
+        const i = route.indexOf(p);
+        if (!live(p)) return i >= 0 ? "Changed · Deselect" : "Unavailable";
+        if (i >= 0) return "Stop " + (i + 1);
+        return full(p) ? "Route full" : Math.round(Math.hypot(s.own.x - p.x, s.own.z - p.z)) + " m";
+      },
+    }));
+    open({
+      title: "Patrol pins", choices,
+      lines: choices.length < 2 ? ["Place at least two pins on the map.", "Reopen Patrol pins to select them."] :
+        [`Choose 2–${EE_PATROL_MAX} pins. Tap again to remove.`, "Loop in that order until you take over."],
+      above: {
+        ...row("Start patrol", "", () => send(order)),
+        get on() { return route.length >= 2 && route.every(live); },
+        get note() { return route.every(live) ? route.length + " / " + EE_PATROL_MAX + " stops" : "Remove changed pins"; },
+      },
+    });
+  }
+
+  function loot(drops: boolean): void {
+    const fly = () => (eeNews(s.ee).pilot?.policy ?? EE_DEFAULTS).fly;
+    const choices = [row(drops ? "Start hunt" : "Check cars", "Unload on return", () => send(drops ? "hunt drops" : "check cars"))];
+    if (drops) choices.push({
+      ...row("Travel · Flying tames", "", () => send("auto fly " + (fly() ? "off" : "on"), true)),
+      get note() { return fly() ? "Prefer your flyer" : "Off"; },
+    });
+    choices.push(row("Home storage", "Needs free space", () => {}, false), row("Empty pack first", "Keep gear and hotbar", () => {}, false));
+    open({ title: drops ? "Hunt drops" : "Check cars", choices,
+      lines: [drops ? "Visit 1–3 safe drops in up to 15 minutes." : "Search parked cars for loot.", "Store supplies at home before leaving."] });
+  }
+
+  open({
+    title: "Expeditions", lines: ["Choose a manual trip.", "Take over at any time to stop."],
+    choices: [
+      row("Patrol pins…", "Repeat a route", patrol),
+      row("Hunt drops…", "Up to 15 min", () => loot(true)),
+      row("Check cars…", "Look for loot", () => loot(false)),
+      row("Collect cars…", "Park at home", () => open({
+        title: "Collect cars", lines: ["Bring available cars home to park.", "Leave tribe vehicles alone."],
+        choices: [row("Collect cars", "Drive home", () => send("collect cars"))],
+      })),
+    ],
+  });
+}
 
 export function workMenu(s: ClientSession, reg: Registry, section: Section, open: (page: WorkPage) => void, send: (text: string) => void, packup?: () => void): void {
   const show = (title: string, first: string, second: string, choices: Choice[]) => open({ title, lines: [first, second], choices });

@@ -12,6 +12,7 @@ import { EE_WHY_BYTES } from "./protocol.ts";
 
 export const EE_OP_CALL = 0, EE_OP_DISMISS = 1, EE_OP_STOP = 2, EE_OP_ORDER = 3;
 export const EE_ORDER_BYTES = 128, EE_QUEUE_MAX = 8, EE_LABEL_BYTES = 96;
+export const EE_PATROL_MAX = 12;
 
 /** A job's kind (server/ee/jobs.ts), in OWN_EE's four bits and in a save. */
 export const EE_JOB_NONE = 0, EE_JOB_WOOD = 1, EE_JOB_THATCH = 2, EE_JOB_STONE = 3, EE_JOB_FLINT = 4, EE_JOB_FIBER = 5, EE_JOB_BERRIES = 6, EE_JOB_METAL = 7, EE_JOB_ALL = 8;
@@ -138,16 +139,18 @@ export function readEeNews(r: BitReader, kind: number): EeNews | null {
 }
 
 export type CareMode = "off" | "critical" | "auto";
-export const EE_SWITCHES = [
+const SAVED_SWITCHES = [
   "inventory", "stores", "berries", "hunt", "gather", "stock", "tools", "mend", "process",
   "build", "expand", "upgrade", "repair", "suit", "car", "ride", "fly", "teleport",
 ] as const;
+
+export const EE_SWITCHES = [...SAVED_SWITCHES, "drops"] as const;
 
 export type EeSwitch = typeof EE_SWITCHES[number];
 export type EePolicy = Record<EeSwitch, boolean> & { food: CareMode; water: CareMode };
 export const EE_DEFAULTS: Readonly<EePolicy> = {
   food: "auto", water: "auto", inventory: true, stores: true, berries: true, hunt: false,
-  gather: true, stock: true, tools: true, mend: true, process: true,
+  gather: true, stock: true, tools: true, mend: true, process: true, drops: true,
   build: true, expand: true, upgrade: true, repair: true, suit: true, car: false, ride: false, fly: false, teleport: true,
 };
 
@@ -173,15 +176,16 @@ export interface EePilot {
 
 const CARE = ["off", "critical", "auto"] as const;
 
-export function writePolicy(w: BitWriter, p: EePolicy): void {
+// A save keeps new switches after the pads and paused task so old saves still line up.
+export function writePolicy(w: BitWriter, p: EePolicy, saved = false): void {
   for (const key of ["food", "water"] as const) w.bits(CARE.indexOf(p[key]), 2);
-  for (const key of EE_SWITCHES) w.bool(p[key]);
+  for (const key of saved ? SAVED_SWITCHES : EE_SWITCHES) w.bool(p[key]);
 }
 
-export function readPolicy(r: BitReader): EePolicy | null {
+export function readPolicy(r: BitReader, saved = false): EePolicy | null {
   const food = CARE[r.bits(2)], water = CARE[r.bits(2)];
   if (!food || !water) return null;
-  const p: EePolicy = { ...EE_DEFAULTS, food, water };
-  for (const key of EE_SWITCHES) p[key] = r.bool();
+  const p: EePolicy = { ...EE_DEFAULTS, food, water, drops: false };
+  for (const key of saved ? SAVED_SWITCHES : EE_SWITCHES) p[key] = r.bool();
   return r.overflow ? null : p;
 }
