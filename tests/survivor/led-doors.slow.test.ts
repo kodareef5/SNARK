@@ -132,13 +132,16 @@ test("Halted in a doorway he opened, he first shuts the door, then stands", () =
     const inside = { x: at.x, z: at.z + 12 }, own = hut(h, me.team, inside), c = h.client(ada)!, lead = h.host.led;
     expect(lead.take(c)).toBe("");
     expect(lead.go(c, inside.x, NaN, inside.z, { fly: false, reach: 1 })).toBe("");
-    for (let left = 300; left > 0 && kindAt(h, own.door) !== own.open; left--) h.run(1000 / 30);
-    expect(kindAt(h, own.door)).toBe(own.open);
+    // The door's plane is at the hut's south wall. He is halted in it, not as the door opens.
+    const plane = inside.z - 3;
+    for (let left = 300; left > 0 && Math.abs(pos(h, ada).z - plane) > 0.2; left--) h.run(1000 / 30);
+    expect([kindAt(h, own.door), Math.abs(pos(h, ada).z - plane) <= 0.2]).toEqual([own.open, true]);
     lead.halt(c);
     for (let left = 300; left > 0 && lead.passage(c); left--) h.run(1000 / 30);
     expect([lead.passage(c), kindAt(h, own.door)]).toEqual([null, own.shut]);
     expect(lead.has(c)).toBe(true);
     const still = pos(h, ada);
+    expect(Math.abs(still.z - plane)).toBeGreaterThan(0.6);
     h.run(1000);
     expect(Math.hypot(pos(h, ada).x - still.x, pos(h, ada).z - still.z)).toBeLessThan(0.05);
   } finally {

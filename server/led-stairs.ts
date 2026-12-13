@@ -34,7 +34,8 @@ function crosses(world: ServerWorld, e: number, from: Point, to: Point): boolean
   return true;
 }
 
-export function landings(world: ServerWorld, e: number, radius: number, up = true): Stair[] {
+/** The flights `e` could take from the floor it stands on, each with its far end. `seen`: only those it can walk straight to. */
+export function landings(world: ServerWorld, e: number, radius: number, up = true, seen = true): Stair[] {
   const { ents, structs, reg } = world, x = ents.x[e]!, y = ents.y[e]!, z = ents.z[e]!;
   if (ents.mflags[e]! & MF_LADEN) return [];
   const out: Stair[] = [], dir = up ? 1 : -1;
@@ -52,7 +53,7 @@ export function landings(world: ServerWorld, e: number, radius: number, up = tru
     const entry = { x: sx - dx * (run + dir * APRON), y: sy - rise, z: sz - dz * (run + dir * APRON) };
     const landing = { x: sx + dx * (run + dir * APRON), y: sy + rise, z: sz + dz * (run + dir * APRON), entry };
     if (Math.hypot(landing.x - x, landing.z - z) > radius) continue;
-    if (crosses(world, e, { x, y, z }, entry) && crosses(world, e, entry, landing)) out.push(landing);
+    if ((!seen || crosses(world, e, { x, y, z }, entry)) && crosses(world, e, entry, landing)) out.push(landing);
   }
   return out;
 }
