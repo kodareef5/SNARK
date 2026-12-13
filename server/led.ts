@@ -7,7 +7,7 @@
 import { chainedEmote } from "../shared/anim/emote.ts";
 import { TICK_DT, TICK_RATE } from "../shared/coords.ts";
 import { PITCH_LIMIT, SESSION_ALIVE } from "../shared/net/protocol.ts";
-import { BTN_JUMP, BTN_SPRINT, BTN_USE, JET_CAPACITY, MF_LADEN, MF_DOWN, MF_LED, MF_NO_JUMP, MF_OUT, MF_ROOTED, MODE_SWIM, STAMINA_UNITS, stanceEye, stepOut, type MoveParams } from "../shared/sim/character.ts";
+import { BTN_JUMP, BTN_SPRINT, BTN_USE, JET_CAPACITY, JET_CUIRASS, MF_LADEN, MF_DOWN, MF_LED, MF_NO_JUMP, MF_OUT, MF_ROOTED, MODE_SWIM, STAMINA_UNITS, stanceEye, stepOut, type MoveParams } from "../shared/sim/character.ts";
 import { F_ALIVE, F_GROUNDED } from "../shared/sim/entities.ts";
 import { LED_REST_PITCH } from "../shared/sim/led.ts";
 import { SUIT_STEP_DEFAULT } from "../shared/sim/suit-params.ts";
@@ -356,8 +356,8 @@ export class Led implements CourseOwner {
         if (ents.mode[e] === MODE_SWIM) {
           const p = world.reg.tamedMove[ents.kind[e]!]!, eye = ents.y[e]! + (p.swimEyeHeight ?? stanceEye(p, ents.stance[e]!));
           buttons = (buttons & ~BTN_SPRINT) | (eye < world.hf.waterTop(ents.x[e]!, eye, ents.z[e]!) ? BTN_JUMP : 0);
-        } else if (!(ents.flags[e]! & F_GROUNDED)) {
-          // In the air Sprint is the suit's boost and Jump its jet: off a bank or over a ledge he would fly on.
+        } else if ((!l.fly || (ents.jetGear[e]! & JET_CUIRASS) !== 0) && !(ents.flags[e]! & F_GROUNDED)) {
+          // In the suit's cuirass Sprint in the air is its boost and Jump its jet: off a bank or over a ledge he would fly on.
           buttons &= ~(BTN_JUMP | BTN_SPRINT);
         }
         const grounded = (ents.flags[e]! & F_GROUNDED) !== 0;
