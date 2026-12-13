@@ -1053,17 +1053,29 @@ test("a gatherer resumes the approach when the walker loses its route", () => {
   h.host.shutdown();
 });
 
-test("An autopilot gather with a threat on the way to every node ends at once", () => {
+test("A threat by his work does not stop it: he works round its range", () => {
   const { h, ada, me, st } = woods();
   try {
     h.say(ada, "ee auto");
     expect(until(h, () => /To the trees|Chopping/.test(st.doing), 5)).toBe(true);
     const at = pos(h, ada), a = st.queue[0]!, d = Math.hypot(a.x - at.x, a.z - at.z);
-    // A blow from the side his work is on. He remembers it for thirty seconds.
-    h.host.combat.onHarm.emit(me, 2, null, at.x + (a.x - at.x) / d * 12, at.z + (a.z - at.z) / d * 12);
-    expect(until(h, () => st.doing === "the route is unsafe", 28)).toBe(true);
-    // No wait for the way to clear: other work begins.
-    expect(until(h, () => !!st.queue[0] && st.queue[0].auto !== "flee", 2)).toBe(true);
+    // A blow from the side his work is on. He remembers it for thirty seconds; its range is 14 m.
+    const from = { x: at.x + (a.x - at.x) / d * 12, z: at.z + (a.z - at.z) / d * 12 };
+    h.host.combat.onHarm.emit(me, 2, null, from.x, from.z);
+    // Inside its range he runs first, then works.
+    expect(until(h, () => st.queue[0]?.auto === "flee", 2)).toBe(true);
+    expect(until(h, () => st.queue[0]?.auto !== "flee" && !!st.queue[0], 10)).toBe(true);
+    const wood = count(h, ada, "wood");
+    let nearest = Infinity, refused = false;
+    const look = (): boolean => {
+      nearest = Math.min(nearest, Math.hypot(pos(h, ada).x - from.x, pos(h, ada).z - from.z));
+      refused ||= st.doing === "the route is unsafe";
+      return false;
+    };
+    until(h, look, 15);
+    expect(refused).toBe(false);
+    expect(count(h, ada, "wood")).toBeGreaterThan(wood);
+    expect(nearest).toBeGreaterThan(13);
   } finally {
     h.host.shutdown();
   }

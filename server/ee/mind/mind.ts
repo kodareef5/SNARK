@@ -64,6 +64,7 @@ export class Mind {
     this.ctx = ctx;
     this.land = new Land(ctx.world);
     this.danger = new Danger(ctx);
+    ctx.led.threats = c => this.danger.ranges(c);
     ctx.harm.on((victim, points, _by, x, z) => {
       if (points <= 0) return;
       // A blow on what he rides is a blow on him.
