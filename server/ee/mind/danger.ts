@@ -1,6 +1,10 @@
 // Danger is what can hurt him now. He breaks contact and works elsewhere: he never stands and waits it out.
 
 import type { Behavior } from "../../behavior.ts";
+import { CHOOSE_TRAVEL } from "../../../shared/net/protocol.ts";
+import type { Beds } from "../../beds.ts";
+import type { Led } from "../../led.ts";
+import type { Records } from "../../records.ts";
 import type { Client } from "../../game.ts";
 import type { ServerWorld } from "../../world.ts";
 import type { EeState } from "../ee.ts";
@@ -11,6 +15,9 @@ import type { Tune } from "./tune.ts";
 
 export interface DangerContext {
   readonly world: ServerWorld;
+  readonly beds: Beds;
+  readonly led: Led;
+  readonly records: Records;
   readonly behavior: Behavior;
   readonly jobs: Jobs;
   readonly tune: Tune;
@@ -22,7 +29,6 @@ export interface Refuge extends Spot {
   y: number;
 }
 
-/** Metres he runs to get clear, the least room a heading must give, and how far a home box may be to run to. */
 /** Metres from the map's edge he runs to at the nearest. */
 const EDGE = 4;
 const TAU = Math.PI * 2;
@@ -84,6 +90,18 @@ export class Danger {
         const y = box.y - world.reg.halfY[box.kind]!, d = Math.hypot(box.x - x, box.z - z);
         if (d > 2 && d <= this.ctx.tune.RefugeMetres && away(box) && safe(box) && covered(world, from, box, y, box.at)) return { x: box.x, y, z: box.z };
       }
+      for (const landing of this.ctx.led.stairs(c, 24)) {
+        if (away(landing) && safe(landing.entry) && safe(landing)) return landing;
+      }
+      const me = this.ctx.records.byPid.get(c.pid);
+      let nearest: Refuge | undefined, best = this.ctx.tune.RefugeMetres;
+      if (me) for (const bed of this.ctx.beds.places(me, CHOOSE_TRAVEL)) {
+        const d = Math.hypot(bed.x - x, bed.z - z);
+        if (bed.ref < 0 || d < 2 || d > best || !away(bed) || !safe(bed) || this.inside(c, bed.x, bed.z)) continue;
+        nearest = bed;
+        best = d;
+      }
+      if (nearest) return nearest;
       const hidden = hidingPlace(world, watch, { x, z }, from, yaw);
       if (hidden) return { ...hidden, y: NaN };
     }

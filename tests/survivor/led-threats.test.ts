@@ -62,6 +62,23 @@ test("A range that fills the only gap refuses the trip in the same call, in word
   }
 });
 
+test("An escape may reach shelter inside a range only when it leads outward", () => {
+  const { h, ada, at } = camp({ host: { wild: false } });
+  try {
+    const behind = { x: at.x, z: at.z - 4, radius: 24 }, shelter = { x: at.x, z: at.z + 9 };
+    const escape = { fly: false, reach: 1, urgent: true };
+    h.host.led.threats = () => [behind];
+    expect(walk(h, ada, shelter, { ...escape, urgent: false }).refused).toBe(LED_UNSAFE);
+    expect(walk(h, ada, { x: at.x, z: at.z - 2 }, escape).refused).toBe(LED_UNSAFE);
+    h.host.led.threats = () => [behind, { ...shelter, radius: 4 }];
+    expect(walk(h, ada, shelter, escape).refused).toBe(LED_UNSAFE);
+    h.host.led.threats = () => [behind];
+    expect(walk(h, ada, shelter, escape).arrived).toBe(true);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
 test("Inside a range he leaves it by the side away from its middle, and goes round it", () => {
   const { h, ada, at } = camp({ host: { wild: false } });
   try {

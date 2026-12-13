@@ -477,7 +477,7 @@ export class LedWays {
    * is through a door that does not open for it. The doors in `closed` count as walls, and the cells at the points of
    * `avoid` (x, z pairs) are kept off.
    */
-  plan(c: Client, e: number, gx: number, gy: number, gz: number, reach: number, closed?: ReadonlySet<number>, avoid?: readonly number[]): number {
+  plan(c: Client, e: number, gx: number, gy: number, gz: number, reach: number, closed?: ReadonlySet<number>, avoid?: readonly number[], escaping = false): number {
     const { ents } = this.world, x = ents.x[e]!, z = ents.z[e]!;
     this.plans++;
     for (const s of [this.mine, this.any]) {
@@ -490,8 +490,7 @@ export class LedWays {
     this.aim(c, e, gx, gy, gz, closed);
     this.beware(c, e);
     this.fence();
-    // A place inside a range has no safe way, from however near.
-    const at = this.threatAt(c, gx, gz);
+    const at = this.threatAt(c, gx, gz, 0, escaping);
     if (at) return this.unsafe(at);
     if (Math.hypot(gx - x, gz - z) <= reach) return this.straight(e, x, z);
     // Standing on a roof or a rock the search takes for a wall, it walks straight and is planned for again once down.
@@ -570,8 +569,14 @@ export class LedWays {
   }
 
   /** The threat of `c`'s whose range (x, z) is in, `pad` metres added to it, or null. */
-  threatAt(c: Client, x: number, z: number, pad = 0): LedThreat | null {
-    for (const t of this.threats?.(c) ?? NO_THREATS) if (Math.hypot(x - t.x, z - t.z) < t.radius + pad) return t;
+  threatAt(c: Client, x: number, z: number, pad = 0, escaping = false): LedThreat | null {
+    for (const t of this.threats?.(c) ?? NO_THREATS) {
+      const d = Math.hypot(x - t.x, z - t.z);
+      if (d >= t.radius + pad) continue;
+      // Shelter inside a range is a way out only from closer still. The path must also stay on the outward side.
+      const { ents } = this.world;
+      if (!escaping || c.ent < 0 || d <= Math.hypot(ents.x[c.ent]! - t.x, ents.z[c.ent]! - t.z)) return t;
+    }
     return null;
   }
 

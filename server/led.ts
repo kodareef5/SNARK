@@ -480,7 +480,7 @@ export class Led implements CourseOwner {
     l.gx = x;
     l.gy = y;
     l.gz = z;
-    const threat = this.ways.threatAt(c, x, z);
+    const threat = this.ways.threatAt(c, x, z, 0, o.urgent);
     if (threat) {
       this.faults.set(c, (l.fault = { code: "unsafe", x: threat.x, z: threat.z }));
       return LED_UNSAFE;
@@ -1270,7 +1270,7 @@ export class Led implements CourseOwner {
     l.walkTick = world.tick;
     if (++l.walks > WALKS_A_TICK) return NO_WAY;
     if (mode !== WALK_STRAIGHT) {
-      const found = ways.plan(l.c, e, x, mode === WALK_END ? l.gy : NaN, z, reach, l.closed, l.avoid);
+      const found = ways.plan(l.c, e, x, mode === WALK_END ? l.gy : NaN, z, reach, l.closed, l.avoid, l.urgent);
       // With a threat on every way he does not walk the straight line, whatever the leg.
       if (found === WAY_UNSAFE) {
         l.fault = ways.fault;

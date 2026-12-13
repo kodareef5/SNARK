@@ -350,6 +350,7 @@ export class Work {
     this.ctx.jobs.drop(c, a.mode === "trip" ? "you sent him elsewhere" : "you gave him another order");
     led.halt(c);
     const previous = failed && st.queue.shift();
+    while (this.mind.owns(st.queue[0])) st.queue.shift();
     st.queue.unshift(a);
     if (a.mode !== "trip" && a.mode !== "gather" && a.mode !== "clear" && a.mode !== "pack") {
       this.start(c, st);
@@ -376,6 +377,7 @@ export class Work {
     st.queue.shift();
     if (previous) st.queue.push(previous);
     this.running.delete(c);
+    this.mind.ended(c);
     if (was && st.queue.length) this.start(c, st);
     else led.release(c, failure);
     return failure;
@@ -581,6 +583,7 @@ export class Work {
     r.outing?.cancel?.();
     this.leave(c, r.st);
     this.running.delete(c);
+    this.mind.ended(c);
     // An act of the mind's own does not outlive the lead: the mind names it again when the need is still there.
     if (this.mind.owns(r.st.queue[0]) && !r.st.active) {
       while (this.mind.owns(r.st.queue[0])) r.st.queue.shift();
@@ -1216,6 +1219,7 @@ export class Work {
 
   private advance(c: Client, r: Run, a: Assignment): string {
     const { led, ee, jobs, world } = this.ctx;
+    if (!r.st.active && a.mode === "gather" && !ee.safeTrip(c, a.x, a.z)) return this.unsafe(c, r);
     if (r.depleted) {
       if (!a.amount && a.mode === "gather" && r.st.queue.length > 1 && (!a.cargo?.length || !r.st.home) && !a.relay?.stacks.length) {
         delete r.depleted;
@@ -1290,6 +1294,10 @@ export class Work {
     }
     if (this.mind.owns(a)) {
       const turn = this.mind.dwell(c, r.st, a);
+      if (turn === "dry") {
+        led.release(c, "no drinking water nearby");
+        return "";
+      }
       if (turn === "stay" || turn === "done") {
         r.last = world.tick;
         if (turn === "done") this.complete(c, r, a.label);

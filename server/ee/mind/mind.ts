@@ -46,6 +46,7 @@ interface Head {
   turn: number;
   /** The tick of the last blow, and the tick before which he does not call his tribe again. */
   hitAt: number;
+  fledHit?: number;
   called: number;
   /** Targets that failed him, and the tick each may be tried again. */
   bars: Map<string, number>;
@@ -69,7 +70,7 @@ export class Mind {
       if (points <= 0) return;
       // A blow on what he rides is a blow on him.
       const c = this.tended.get(victim.pid) ?? [...this.tended.values()].find(r => ctx.world.ents.pid[carrier(ctx.world, r)] === victim.pid);
-      if (!c || c.closed || c.ent < 0) return;
+      if (!c || c.closed || c.ent < 0 || !ctx.led.has(c)) return;
       const { ents } = ctx.world, h = this.head(c);
       const known = x !== undefined && z !== undefined;
       h.threat = known ? { x, z } : { x: ents.x[c.ent]!, z: ents.z[c.ent]! };
@@ -78,6 +79,10 @@ export class Mind {
       // Only a blow with a source marks a place: where he stands is not the danger.
       if (known) this.danger.hit(c, h.threat);
     });
+  }
+
+  ended(c: Client): void {
+    if (this.tended.get(c.pid) === c) this.tended.delete(c.pid);
   }
 
   private head(c: Client): Head {
@@ -157,7 +162,7 @@ export class Mind {
     const top = st.queue[0];
     if (h.threat && tick - h.threatAt <= TICK_RATE) {
       // Run again only when the way he is on now leads back through it.
-      if (top?.auto !== "flee" || this.danger.unsafe(c, f.x, f.z, top.x, top.z, true)) return this.flee(f, h);
+      if (top?.auto !== "flee" || h.fledHit !== h.hitAt || this.danger.unsafe(c, f.x, f.z, top.x, top.z, true)) return this.flee(f, h);
       return;
     }
     if (ee.care?.busy(c) || this.owns(top)) return;
@@ -177,6 +182,8 @@ export class Mind {
   }
 
   private flee(f: Facts, h: Head): Assignment {
+    if (h.fledHit !== h.hitAt) h.turn = 0;
+    h.fledHit = h.hitAt;
     const to = this.danger.refuge(f.c, f.st, h.threat!, h.turn++), { ee } = this.ctx;
     ee.alarm(f.c, "Danger close. Getting clear");
     if (f.tick >= h.called) {
@@ -185,7 +192,7 @@ export class Mind {
       this.ctx.distress(f.c, hit ? "under attack" : "danger nearby");
       if (hit) ee.speak(f.c, SAY_HURT, "clear of it");
     }
-    return { auto: "flee", mode: "trip", x: to.x, z: to.z, ...(Number.isFinite(to.y) && { y: to.y }), reach: 1.5, fly: true, label: "Getting clear of danger" };
+    return { auto: "flee", mode: "trip", x: to.x, z: to.z, ...(Number.isFinite(to.y) && { y: to.y }), reach: to.y > f.y + 1 ? .6 : 1.5, fly: true, label: "Getting clear of danger" };
   }
 
   private thirst(f: Facts, h: Head): Assignment | undefined {
@@ -197,7 +204,13 @@ export class Mind {
     if (f.policy.inventory && vessels(world, items.inv(f.me)).wet) return;
     const spot = this.land.water(f.x, f.z, f.auto ? t.WaterRangeMetres : t.OrderRangeMetres,
       (x, z) => this.barred(h, "water@" + cell(x, z), f.tick) || !ee.safeTrip(f.c, x, z));
-    if (!spot) return;
+    if (!spot) {
+      // A manual route with no drinking water can at least bring him back to his marked stores.
+      if (spot === null && !f.auto && f.st.home && ee.safeTrip(f.c, f.st.homeX, f.st.homeZ)) {
+        return { auto: "drink", mode: "trip", target: f.st.home, x: f.st.homeX, z: f.st.homeZ, reach: 1.5, fly: true, label: "Home for water" };
+      }
+      return;
+    }
     if (free && f.water > t.SeekWaterBelow + Math.min(1, Math.hypot(spot.x - f.x, spot.z - f.z) / t.FarWaterMetres) * t.SeekWaterFar) return;
     return { auto: "drink", mode: "trip", x: spot.x, y: world.hf.heightAt(spot.x, spot.z), z: spot.z, reach: 1.5, fly: true, label: "Water" };
   }
@@ -211,7 +224,7 @@ export class Mind {
     const range = f.auto ? STORAGE_NEAR : t.OrderRangeMetres;
     if (f.policy.stores) for (const box of jobs.stores.list(c, home)) {
       if (!box.inv || Math.hypot(box.x - f.x, box.z - f.z) > Math.max(range, Math.hypot(home.x - f.x, home.z - f.z) + STORAGE_NEAR)) continue;
-      if (this.barred(h, "box@" + box.pid, f.tick) || !ee.safeTrip(c, box.x, box.z)) continue;
+      if (this.barred(h, "box@" + box.pid, f.tick) || Math.hypot(box.x - f.x, box.z - f.z) > 2.5 && !ee.safeTrip(c, box.x, box.z)) continue;
       for (const { slot, item, def } of carried(world, box.inv)) {
         if (!safeFood(def)) continue;
         const want = Math.max(1, Math.ceil((2 * t.EatTo - f.food) * foodRoom(f.me) / (def.eat!.food ?? 1)));
@@ -237,11 +250,15 @@ export class Mind {
     if (a.auto === "flee") {
       const h = this.head(c);
       // Out of its sight and reach the escape is over: he goes back to work at once, somewhere it is not.
+      const near = Math.hypot(a.x - f.x, a.z - f.z) <= (a.reach ?? 1) + .5 && (a.y === undefined || Math.abs(a.y - f.y) < .1);
       if (world.tick - h.threatAt > TICK_RATE) {
+        // An unseen blow gives just one sighting. Finish reaching cover before turning back.
+        if (!near && h.hitAt === h.threatAt && world.tick - h.hitAt < 15 * TICK_RATE) return "go";
         h.turn = 0;
         return "done";
       }
-      if (Math.hypot(a.x - f.x, a.z - f.z) <= (a.reach ?? 1) + 1) {
+      if (near) {
+        if (world.tick > h.threatAt + 2 * TURN) return "stay";
         const to = this.danger.refuge(c, st, h.threat!, h.turn++);
         a.x = to.x;
         a.z = to.z;
@@ -253,6 +270,7 @@ export class Mind {
     if (a.auto !== "drink") return "go";
     if (f.water >= this.ctx.tune.DrinkTo) return "done";
     if (f.depth > 0) return "stay";
+    if (a.target && Math.hypot(a.x - f.x, a.z - f.z) <= (a.reach ?? 1) + 1) return "dry";
     return Math.hypot(a.x - f.x, a.z - f.z) <= (a.reach ?? 1) + 1 ? "No water to stand in here" : "go";
   }
 

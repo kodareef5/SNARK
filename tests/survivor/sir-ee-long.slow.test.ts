@@ -62,7 +62,7 @@ test("A hunter already chasing the survivor loses her at home", () => {
   h.host.shutdown();
 });
 
-test("He waits inside a close hut until the trees are safe", () => {
+test("He eats inside the hut and keeps clear of the hunter while gathering", () => {
   const { h, ada, me, c, st, box } = woods({ off: 12 });
   const door = hut(h, me.team, box);
   h.say(ada, "ee wood");
@@ -72,7 +72,7 @@ test("He waits inside a close hut until the trees are safe", () => {
   expect(until(h, () => Math.hypot(pos(h, ada).x - box.x, pos(h, ada).z - box.z) < 2.5)).toBe(true);
   h.host.items.mint(box, id("meat_cooked"), 2);
   setShare(h, ada, V_FOOD, 0.05);
-  h.run(300000);
+  h.run(10000);
   expect(share(h, ada, V_FOOD)).toBeGreaterThan(0.3);
   expect(boxOf(h, box).meat_cooked ?? 0).toBe(0);
   expect(c.open).toBe(0);
@@ -80,6 +80,8 @@ test("He waits inside a close hut until the trees are safe", () => {
   expect([st.leading, kindAt(h, door.door)]).toEqual([true, door.shut]);
   expect(Math.hypot(p.x - box.x, p.z - box.z)).toBeLessThan(2.5);
   expect(h.host.care.unsafe(c, at.x, at.z)).toBe(true);
+  h.run(290000);
+  expect(st.leading).toBe(true);
   expect(h.host.survival.value(me, V_HEALTH)).toBe(100);
   h.host.discardCreature(raptor.rec);
   expect(until(h, () => st.trips > 0, 180)).toBe(true);
@@ -443,7 +445,7 @@ test("A loaded pilot drinks at a distant shore and brings the stone home", () =>
   const { box } = homeBox(h, ada, { x: at.x + 6, z: 44 });
   put(h, ada, { x: at.x, z: 44 });
   ballast(h, ada, 206 - me.carryWeight![0]);
-  const st = me.own(EE), c = h.client(ada)!;
+  const st = me.own(EE);
   setShare(h, ada, V_WATER, 0.24);
   h.say(ada, "ee auto build off");
   h.say(ada, "ee auto");
@@ -548,9 +550,9 @@ test("He climbs out of reach and returns to his route after a quiet spell", () =
   const c = h.client(ada)!;
   h.say(ada, `ee go ${at.x + 30} ${at.z}`);
   h.host.combat.onHarm.emit(me, 3, null, at.x, at.z - 6);
+  expect(until(h, () => h.host.ee.state(c)?.queue[0]?.auto === "flee", 1)).toBe(true);
   expect(until(h, () => pos(h, ada).y >= 3.96, 10)).toBe(true);
   expect(pos(h, ada).y).toBeCloseTo(4, 1);
-  expect(h.host.ee.state(c)?.queue[0]?.auto).toBe("flee");
   expect(until(h, () => pos(h, ada).y < 0.2, 10)).toBe(true);
   expect(Math.hypot(pos(h, ada).x - 124, pos(h, ada).z - 45)).toBeLessThan(1.5);
   expect(until(h, () => !h.host.led.has(c), 35)).toBe(true);
