@@ -559,11 +559,14 @@ export function applyTuning(defs: readonly Def[], t: Tuning): Def[] {
 /** The most ammunition a turret's shot may spend, and the turn that is as good as at once. */
 export const ROUNDS_MOST = 100, TURN_AT_ONCE = 100;
 
+/** A full inventory and its stored creature names each fit a 16 KiB owner message. */
+export const STORAGE_SLOTS_MAX = 512;
+
 /** A built piece as its tuning makes it: health, slots, and a turret's rate, spending and turn. */
 function tunedPiece(d: StructureDef, p: PieceTuning): StructureDef {
   const out: { -readonly [K in keyof StructureDef]: StructureDef[K] } = { ...d };
   if (isNumber(p.hp) && d.hp !== undefined) out.hp = within(p.hp, 1, 1e9);
-  if (isNumber(p.slots) && d.slots !== undefined) out.slots = whole(p.slots, 1, 300);
+  if (isNumber(p.slots) && d.slots !== undefined) out.slots = whole(p.slots, 1, d.class === "container" ? STORAGE_SLOTS_MAX : 300);
   if (d.mount && (isNumber(p.period) || isNumber(p.rounds) || isNumber(p.turn))) {
     out.mount = {
       ...d.mount,

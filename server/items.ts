@@ -134,8 +134,8 @@ export class Items {
    * Gives a bag with no equipment `bag` slots, or as many as reach its last filled slot if that is more, so nothing in it
    * is lost. Every filled slot counts as changed, so a client sees the whole of it. False where nothing changed.
    */
-  resize(rec: EntityRecord, bag: number): boolean {
-    const inv = this.inv(rec);
+  resize(rec: EntityRecord, bag: number, raw = false): boolean {
+    const inv = raw && rec.inv ? rec.inv : this.inv(rec);
     if (inv.cap !== inv.bag) return false;
     let high = 0;
     for (let s = 0; s < inv.cap; s++) if (inv.item[s] !== 0) high = s + 1;

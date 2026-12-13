@@ -46,6 +46,12 @@ export const TURRET_KINDS: readonly (readonly [id: string, rows: TurretRows])[] 
 const TEK_BOLT = "core:bolt_tek_turret";
 const SHIELD_GENERATORS = ["core:tek_shield", "core:tek_shield_on"];
 
+export const STORAGE_ROWS = {
+  "core:storage_box": "StorageBoxSlots",
+  "core:storage_large": "LargeStorageBoxSlots",
+  "core:vault": "VaultSlots",
+} as const;
+
 /** ConfigOverrideVehicle's fields and what each tunes. */
 const VEHICLE_FIELDS: readonly (readonly [field: string, what: keyof VehicleTuning])[] = [
   ["TopSpeed", "top"], ["ReverseSpeed", "reverse"], ["Power", "power"], ["Brake", "brake"], ["Steer", "steer"], ["SteerRate", "steerRate"],
@@ -220,12 +226,16 @@ export function tuningOf(rules: Rules, lists: Lists, reg: Registry): { tuning: T
   // The hand weapons' numbers, sent only where one differs from the content.
   const arms: Record<string, Record<string, number>> = {};
   for (const [name, item, what] of WEAPON_SETTINGS) if (rules.num(name) !== rowOf(name)!.def) (arms[item] ??= {})[what] = rules.num(name);
-  // The turrets' and shield generators' numbers, from their modules' rows where those modules are loaded.
+  // Structure overrides include the turret and shield settings when their modules are loaded.
   const pieces: Record<string, Record<string, number>> = {};
   const changed = (name: string): number | undefined => {
     const row = rowOf(name);
     return row && rules.num(name) !== row.def ? rules.num(name) : undefined;
   };
+  for (const [id, name] of Object.entries(STORAGE_ROWS)) {
+    const slots = changed(name);
+    if (slots !== undefined) pieces[id] = { slots };
+  }
   for (const [id, rows] of TURRET_KINDS) {
     const own: Record<string, number> = {};
     const damage = changed(rows.damage), rate = changed(rows.rate), rounds = changed(rows.rounds);
