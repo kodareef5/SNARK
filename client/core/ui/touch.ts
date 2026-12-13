@@ -7,7 +7,7 @@
 export { installMobileArt } from "./mobile-art.ts";
 
 import type { HudModel } from "../hud.ts";
-import { KEY_TOUCH_BUTTON, KEY_ZONE_LOOK, KEY_ZONE_MOVE, T_AIM, T_ATTACK, T_CANCEL, T_DOWN, T_FOLLOW, T_FOLLOW_ONE, T_HOLD, T_JUMP, T_LOWER, T_MELEE, T_MIC, T_MORE, T_ORBIT, T_PACK, T_PULSE, T_RAISE, T_RELOAD, T_ROLL, T_ROTATE, T_SHIFT, T_SIC, T_SNAP, T_STANCE, T_STAY, T_STAY_ONE, T_USE, T_VIEW, type TouchPlay } from "../touch.ts";
+import { KEY_TOUCH_BUTTON, KEY_ZONE_LOOK, KEY_ZONE_MOVE, T_AIM, T_ATTACK, T_CANCEL, T_DOWN, T_FOLLOW, T_FOLLOW_ONE, T_HOLD, T_JUMP, T_LOWER, T_MELEE, T_MIC, T_MORE, T_ORBIT, T_PACK, T_PULSE, T_RAISE, T_RELOAD, T_ROLL, T_ROTATE, T_SHIFT, T_SIC, T_SNAP, T_STANCE, T_STAY, T_STAY_ONE, T_USE, T_VIEW, T_VISOR, type TouchPlay } from "../touch.ts";
 import { usePrompt } from "./use-prompt.ts";
 import { K_HOLD, K_IMAGE, fitText, textWidth, type UiFrame, type UiNode } from "./nodes.ts";
 import { S_KEY, S_LABEL, S_PROMPT } from "./style.ts";
@@ -16,8 +16,8 @@ import { BODY, ICON, ICON_COLUMNS, ICON_Y, IMAGE_TOUCH, I_AIM, I_ANCHOR, I_ATTAC
 import * as touchDock from "./touch-dock.ts";
 export { touchDock };
 
-/** Keys of the layer's pictures, which are never pressed: four to a button, then the stick's. */
-const KEY_TOUCH_ART = 3300000;
+/** Each button reserves four pictures. The lit prompt needs six. */
+const KEY_TOUCH_ART = 3300000, KEY_TOUCH_PROMPT = KEY_TOUCH_ART + 800;
 /** The share of the canvas's width the move zone takes, from the left. */
 export const MOVE_SHARE = 0.5;
 const MARGIN = 12;
@@ -31,7 +31,7 @@ const GAP = 8;
  */
 const ARC = 88, OUTER = 156;
 /** The places on the arcs, by angle: three on the near one, four on the far one. Which button has which is the situation's. */
-const NEAR = [95, 140, 185] as const, FAR = [100, 125, 150, 175] as const;
+const NEAR = [95, 140, 185] as const, FAR = [100, 125, 153, 176] as const;
 /** From one place to the next along the foot of the cluster, where a canvas too short for the far arc's top puts its two highest. */
 const ALONG = SMALL + GAP;
 /** What the body is doing, which decides the cluster. */
@@ -223,10 +223,15 @@ export function touchControls(f: UiFrame, t: TouchPlay, m: HudModel, situation: 
   // Where the far arc's top would reach the minimap (a small phone on its side), its two highest places lie along
   // the cluster's foot instead, left of the lowest.
   const low = bottom - CLUSTER_H < mapFoot + GAP, last = FAR[FAR.length - 1]! * RADIANS;
+  // Upright the lower zoom buttons would cover the stick. Keep the row just above Jump.
+  const zoomRow = m.zooming && situation === "foot" && !driving && !t.more && f.height > f.width;
   // A button on the near arc (`place` 0 to 2) or the far one (3 to 6), `d` across. With `caption` it shows its label, not its glyph.
   const at = (b: number, place: number, d: number, icon: number, label: string, lit = false, caption = v?.board): void => {
     const far = place >= NEAR.length, angle = (far ? FAR[place - NEAR.length]! : NEAR[place]!) * RADIANS, out = far ? OUTER : ARC;
-    if (low && (place === 3 || place === 4)) shown |= button(f, t, b, ax + OUTER * Math.cos(last) - ALONG * (place - 2), ay - OUTER * Math.sin(last), d, P_ROUND, icon, label, lit, caption);
+    if (zoomRow && far) {
+      const x = right - BUTTON / 2 - (place - (auxiliary ? 3 : 4)) * (BUTTON + GAP);
+      shown |= button(f, t, b, x, bottom - CLUSTER_H + BUTTON / 2, d, P_ROUND, icon, label, lit, caption);
+    } else if (low && (place === 3 || place === 4)) shown |= button(f, t, b, ax + OUTER * Math.cos(last) - ALONG * (place - 2), ay - OUTER * Math.sin(last), d, P_ROUND, icon, label, lit, caption);
     else shown |= button(f, t, b, ax + out * Math.cos(angle), ay - out * Math.sin(angle), d, P_ROUND, icon, label, lit, caption);
   };
   const corner = (b: number, icon: number, label: string, caption = v?.board): void => { shown |= button(f, t, b, ax, ay, ATTACK, P_ROUND, icon, label, false, caption); };
@@ -290,9 +295,11 @@ export function touchControls(f: UiFrame, t: TouchPlay, m: HudModel, situation: 
     at(T_JUMP, 1, SMALL, I_JUMP, "Jump");
   } else if (m.playButton) {
     at(T_RELOAD, 0, BUTTON, I_ROTATE, m.playButton);
-  } else if (auxiliary) {
-    corner(T_ATTACK, I_ATTACK, sword?.[0] || says?.[0] || "Attack", sword !== null);
-    at(T_MORE, 3, SMALL, I_MORE, t.more ? "Back" : "More", t.more);
+  } else if (auxiliary || m.visorReady) {
+    if (auxiliary) {
+      corner(T_ATTACK, I_ATTACK, sword?.[0] || says?.[0] || "Attack", sword !== null);
+      at(T_MORE, 3, SMALL, I_MORE, t.more ? "Back" : "More", t.more);
+    }
     if (t.more) {
       // The second page: a blow by hand, the view and the orbit camera, and the whistles to every creature that hears.
       at(T_MELEE, 0, BUTTON, I_MELEE, "Melee");
@@ -310,7 +317,7 @@ export function touchControls(f: UiFrame, t: TouchPlay, m: HudModel, situation: 
       if (sword[1]) at(T_PULSE, 2, BUTTON, I_AIM, sword[1], false, true);
     } else {
       const flyer = situation === "flyer";
-      at(T_JUMP, 0, BUTTON, flyer ? I_WINGS : I_JUMP, flyer ? "Take off or land" : "Jump");
+      if (auxiliary) at(T_JUMP, 0, BUTTON, flyer ? I_WINGS : I_JUMP, flyer ? "Take off or land" : "Jump");
       // A flyer with moves has no roll: on the ground its buttons are its pounce and its second attack, in the air its brake.
       if (flyer && says) {
         if (says[2]) at(T_ROLL, 1, BUTTON, I_CROUCH, says[2]);
@@ -321,21 +328,25 @@ export function touchControls(f: UiFrame, t: TouchPlay, m: HudModel, situation: 
         at(T_ROLL, 1, BUTTON, I_UP, "Surge");
         if (m.sharkPulse) at(T_PULSE, 2, BUTTON, I_AIM, "Plasma pulse");
       } else {
-        at(T_STANCE, 1, BUTTON, I_CROUCH, "Stance");
-        // A held glass is raised as a weapon is aimed; with nothing to aim, the toggle holds a helmet's visor up (D1085).
+        if (auxiliary) at(T_STANCE, 1, BUTTON, I_CROUCH, "Stance");
         const armed = m.ammo !== "" || m.cone >= 0 || m.scope || m.holo || m.glassHeld;
-        t.aimButton = !armed && m.visorReady ? 1 : 2;
-        if (armed || m.visorReady || t.aiming) at(T_AIM, 2, BUTTON, I_AIM, t.aimButton === 1 ? "Visor" : "Aim", t.aiming);
-        // A raised sight that zooms takes the builder's raise and lower as its zoom (the arrow keys).
-        if (m.zooming) { at(T_RAISE, 3, SMALL, I_UP, "Zoom in"); at(T_LOWER, 4, SMALL, I_DOWN, "Zoom out"); }
-        if (m.ammo !== "") at(T_RELOAD, 6, SMALL, I_RELOAD, "Reload");
+        const helmet = m.visor || (!armed && m.visorReady);
+        t.aimButton = helmet ? 1 : 2;
+        if (helmet || (auxiliary && armed) || t.aiming) at(T_AIM, 2, BUTTON, I_AIM, helmet ? "Visor" : "Aim", t.aiming, helmet);
+        // More keeps its own place when a sight opens.
+        if (m.zooming && (auxiliary || m.visor)) {
+          at(T_RAISE, 4, BUTTON, I_UP, "Zoom in");
+          at(T_LOWER, 5, BUTTON, I_DOWN, "Zoom out");
+        }
+        if (m.visor) at(T_VISOR, 6, BUTTON, I_VIEW, "Mode", false, true);
+        else if (auxiliary && m.ammo !== "") at(T_RELOAD, 6, SMALL, I_RELOAD, "Reload");
       }
     }
 
   }
 
   const station = driving || (situation === "foot" && !sword && !t.more);
-  if (station && !(shown & (1 << T_RELOAD)) && touchDock.tunesRadio(m))
+  if (station && !m.visor && !(shown & (1 << T_RELOAD)) && touchDock.tunesRadio(m))
     at(T_RELOAD, 6, BUTTON, I_ROTATE, "Station", false, true);
 
   // What the world offers, as a pill by the thumb: the prompt without its key.
@@ -347,7 +358,7 @@ export function touchControls(f: UiFrame, t: TouchPlay, m: HudModel, situation: 
     const pack = m.prompt.includes("   F  pick up"), packWidth = pack ? SMALL + GAP : 0;
     const w = Math.max(96, Math.min((high ? right : beside) - left, Math.ceil(textWidth(offer, S_PROMPT)) + 44)), x = (high ? right : beside) - w - packWidth, y = high ? above : bottom - PILL;
     const promptX = x, promptY = y;
-    pill(f, KEY_TOUCH_ART + T_USE * 4, promptX, promptY, w, PILL, t.held(T_USE));
+    pill(f, KEY_TOUCH_PROMPT, promptX, promptY, w, PILL, t.held(T_USE));
     const n = f.add(KEY_TOUCH_BUTTON + T_USE, K_HOLD, promptX, promptY, w, PILL, S_PROMPT);
     n.text = fitText(offer, w - 16, S_PROMPT); n.label = offer; n.interactive = true;
     shown |= 1 << T_USE;
