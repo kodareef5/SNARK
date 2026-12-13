@@ -434,12 +434,23 @@ async function boot(): Promise<void> {
           e.preventDefault();
           e.returnValue = true;
         };
-        addEventListener("pointerup", e => {
-          if (!e.isTrusted || e.pointerType !== "touch" || !playing()) return;
+        const enter = (short: boolean) => {
+          if (!playing()) return;
           addEventListener("beforeunload", confirmExit);
-          // A browser can refuse a history entry. Its native leave prompt still applies.
-          try { step.enter(history); } catch {}
-        });
+          if (short) try { step.enter(history, location.hash); } catch {}
+        };
+        if ("ontouchend" in window) {
+          addEventListener("touchstart", e => {
+            if (e.isTrusted) step.begin(e.timeStamp, e.touches.length);
+          }, { capture: true, passive: true });
+          addEventListener("touchend", e => {
+            if (e.isTrusted) enter(step.released(e.timeStamp));
+          }, { capture: true, passive: true });
+        } else {
+          addEventListener("pointerup", e => {
+            if (e.isTrusted && e.pointerType === "touch") enter(true);
+          });
+        }
         addEventListener("popstate", e => {
           if (!step.moved(e.state)) return;
           removeEventListener("beforeunload", confirmExit);

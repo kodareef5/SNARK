@@ -24,12 +24,18 @@ import { BODY, ICON, ICON_COLUMNS, ICON_Y, I_PRONE, PART, PILL_BODY, PILL_CAP, P
 
 test("Touch play gets one Back step until the next tap, even after reload", () => {
   let added = 0;
-  const h = { state: null as string | null, pushState(value: string) { this.state = value; added++; } };
+  const h = { state: null as string | null, pushState(value: string, _: string, url: string) {
+    expect(url).toBe("#field");
+    this.state = value;
+    added++;
+  } };
   const step = new TouchBack(h.state);
-  step.enter(h);
-  step.enter(h);
+  step.enter(h, "#travel=arrival");
+  expect(added).toBe(0);
+  step.enter(h, "");
+  step.enter(h, "#field");
   const reload = new TouchBack(h.state);
-  reload.enter(h);
+  reload.enter(h, "#field");
   expect(added).toBe(1);
   const field = h.state;
   h.state = null;
@@ -37,9 +43,22 @@ test("Touch play gets one Back step until the next tap, even after reload", () =
   expect(reload.moved(null)).toBe(false);
   expect(reload.moved(field)).toBe(false);
   expect(reload.moved(null)).toBe(true);
-  reload.enter(h);
+  reload.enter(h, "");
   expect(added).toBe(2);
   expect(reload.moved("another page")).toBe(false);
+});
+
+test("A short single touch arms Back even after a long hold or two thumbs", () => {
+  const step = new TouchBack(null);
+  step.begin(100, 1);
+  expect(step.released(1400)).toBe(false);
+  step.begin(1500, 1);
+  step.begin(1520, 2);
+  expect(step.released(1550)).toBe(false);
+  expect(step.released(1570)).toBe(false);
+  step.begin(1600, 1);
+  expect(step.released(1680)).toBe(true);
+  expect(step.released(1681)).toBe(false);
 });
 
 test("Only live touch play asks before leaving, even across a restart", () => {
@@ -270,7 +289,7 @@ test("the stand-in sheet has every part in its cell, a hollow ring, and room for
   expect(ICON_COLUMNS * ICON).toBeLessThanOrEqual(TOUCH_WIDTH);
 });
 
-test("with no weapon to aim and a helmet's visor, the aim toggle holds the visor up, as the middle button; a glass held is aimed; a raised sight that zooms has zoom buttons, the arrows", async () => {
+test("Aim stays with the glass when a helmet has its own wheel button", async () => {
   const { touchControls } = await import("../../client/core/ui/touch.ts");
   const p = new TouchPlay(), f = new UiFrame(), m = new HudModel();
   p.tools = true;
@@ -283,12 +302,12 @@ test("with no weapon to aim and a helmet's visor, the aim toggle holds the visor
   };
   expect(shown().has(T_AIM)).toBe(false);
   m.visorReady = true;
-  expect(shown().get(T_AIM)).toBe("Visor");
-  const t = target();
-  for (let k = 0; k < 2; k++) { p.pointer(0, KEY_TOUCH_BUTTON + T_AIM, 0, 0, 1, 0, t, 1); p.pointer(1, KEY_TOUCH_BUTTON + T_AIM, 0, 0, 1, 0, t, 1); }
-  expect(t.log).toEqual(["m1+", "m1-"]);
+  expect(shown().has(T_AIM)).toBe(false);
   m.glassHeld = true;
   expect(shown().get(T_AIM)).toBe("Aim");
+  const t = target();
+  for (let k = 0; k < 2; k++) { p.pointer(0, KEY_TOUCH_BUTTON + T_AIM, 0, 0, 1, 0, t, 1); p.pointer(1, KEY_TOUCH_BUTTON + T_AIM, 0, 0, 1, 0, t, 1); }
+  expect(t.log).toEqual(["m2+", "m2-"]);
   m.zooming = true;
   const z = shown();
   expect([z.get(T_RAISE), z.get(T_LOWER)]).toEqual(["Zoom in", "Zoom out"]);
