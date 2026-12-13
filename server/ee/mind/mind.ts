@@ -16,6 +16,7 @@ import type { Assignment } from "../work.ts";
 import { Danger, type DangerContext } from "./danger.ts";
 import { carried, foodRoom, meals, read, vessels, type Facts } from "./facts.ts";
 import { Land, type Spot } from "./land.ts";
+import { permission } from "../settings.ts";
 import { sideActs, type SideContext } from "./side.ts";
 
 export interface MindContext extends SideContext, DangerContext {
@@ -87,6 +88,28 @@ export class Mind {
     if (until > tick) return true;
     h.bars.delete(key);
     return false;
+  }
+
+  /**
+   * Work clear of a threat that sits on his work: wood, thatch or stone near a place the threat does not reach,
+   * on the side away from it first. Nothing with a heavy pack: he has no room to gather.
+   */
+  away(c: Client, st: EeState): Assignment | undefined {
+    const { world, jobs, records, items, tune } = this.ctx, { ents, hf } = world;
+    const me = records.byPid.get(c.pid);
+    if (!me || c.ent < 0 || !st.active || !permission(st, "gather")) return;
+    if (items.inv(me).weight(items.table) > (me.carryWeight?.[1] ?? Infinity) * .7) return;
+    const x = ents.x[c.ent]!, z = ents.z[c.ent]!, from = this.head(c).threat;
+    const back = from ? Math.atan2(x - from.x, z - from.z) : 0;
+    for (const far of [tune.AwayMetres, tune.AwayMetres * 2]) for (const turn of [0, 1, -1, 2, -2, 3, -3, 4]) {
+      const a = back + turn * Math.PI / 4, px = x + Math.sin(a) * far, pz = z + Math.cos(a) * far;
+      if (px < 16 || pz < 16 || px > hf.sizeX - 16 || pz > hf.sizeZ - 16 || this.danger.unsafe(c, x, z, px, pz)) continue;
+      for (const material of ["wood", "thatch", "stone"]) {
+        const kind = jobs.supply(material), source = kind && jobs.source(kind, px, pz);
+        if (!source || source.distance > 40) continue;
+        return { auto: "away", mode: "pack", x: px, z: pz, material, item: "core:" + material, label: "Gathering clear of danger" };
+      }
+    }
   }
 
   /** Whether `a` is an act the mind added, which it alone ends. */

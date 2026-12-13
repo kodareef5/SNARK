@@ -878,6 +878,16 @@ export class Work {
       if (a.auto === "recover") this.recovery.abandon(r.st);
       this.activity.end(c, why);
       this.pilot.finish(c, r.st, a, why);
+      // Danger on his work: he gathers clear of it and does not stand to wait it out.
+      const away = /unsafe/.test(why) && a.auto !== "away" ? this.mind.away(c, r.st) : undefined;
+      if (away) {
+        r.st.queue.unshift(away);
+        this.run(c, r.st, "ready");
+        this.activity.begin(c, "away");
+        this.running.get(c)!.wake = this.ctx.world.tick + 1;
+        ee.doing(c, away.label);
+        return;
+      }
       this.run(c, r.st, "ready");
       r.st.note = why;
       this.running.get(c)!.wake = this.ctx.world.tick + TICK_RATE;
