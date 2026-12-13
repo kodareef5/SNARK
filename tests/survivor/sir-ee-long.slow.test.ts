@@ -219,7 +219,7 @@ function hungryAtCamp() {
   const c = h.client(ada)!, kind = id("campfire");
   const ref = h.world.structs.add(kind, at.x + 10, at.y + h.reg.halfY[kind]!, at.z, 0, me.team, 2000);
   const fire = h.host.fixtures.ensure(ref);
-  setShare(h, ada, V_FOOD, 0.23);
+  setShare(h, ada, V_FOOD, 0.05);
   h.say(ada, `ee go ${at.x} ${at.z + 35}`);
   expect(until(h, () => !!fire.fire, 10)).toBe(true);
   return { h, ada, c, fire, at };
@@ -239,7 +239,7 @@ test("He walks to the campfire to cook raw meat, eats it and resumes", () => {
   expect(Math.hypot(pos(h, ada).x - fire.x, pos(h, ada).z - fire.z)).toBeLessThan(3);
   expect(until(h, () => !h.host.led.has(c), 45)).toBe(true);
   expect(Math.hypot(pos(h, ada).x - at.x, pos(h, ada).z - at.z - 35)).toBeLessThan(2);
-  expect(share(h, ada, V_FOOD)).toBeGreaterThan(0.4);
+  expect(share(h, ada, V_FOOD)).toBeGreaterThan(0.2);
   expect([count(h, ada, "meat"), count(h, ada, "meat_cooked"), c.open, !!fire.fire]).toEqual([0, 0, 0, false]);
   expect(h.host.items.audit()).toEqual([]);
   h.host.shutdown();
@@ -646,6 +646,7 @@ test("At critical hunger he can gather without a tool and cook at the fire", () 
   const fire = h.host.fixtures.ensure(ref);
   creature(h, "dodo", { x: at.x + 5, z: at.z });
   h.say(ada, "ee auto gather off");
+  h.say(ada, "ee auto tools off");
   h.say(ada, "ee auto hunt on");
   setShare(h, ada, V_FOOD, 0.04);
   h.say(ada, "ee auto");

@@ -46,7 +46,8 @@ export function permitted(a: Assignment, p: EePolicy): boolean {
       return p.stock && (a.item === "core:meat_cooked" ? p.inventory && p.process && p.stores && p.food === "auto" : p.gather);
     case "pack": return p.gather;
     case "take": return p.stores && p.inventory;
-    case "make": return a.auto === "vessel" ? p.tools && p.stock && p.stores && p.inventory && p.water === "auto"
+    case "make": return a.auto === "pantry" ? p.inventory && p.process && p.food !== "off"
+      : a.auto === "vessel" ? p.tools && p.stock && p.stores && p.inventory && p.water === "auto"
       : a.target ? p.tools && p.stores : a.task?.slot !== undefined ? p.mend : p.tools;
     case "trip": return a.auto !== "scout" || p.build && p.hunt && p.stores && p.inventory && p.stock;
     default: return false;
