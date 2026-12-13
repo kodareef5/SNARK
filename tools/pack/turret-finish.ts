@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import type { PackMaterial } from "../../shared/pack/pack.ts";
+import { MATERIAL_INDICATOR, type PackMaterial } from "../../shared/pack/pack.ts";
 import type { Material } from "../art/materials.ts";
 import { asPicture, encodePng } from "./image.ts";
 import { DOCK } from "./turret-castings.ts";
@@ -72,6 +72,11 @@ export function turretSurface(lod: SourceLod, cellByColour: ReadonlyMap<number, 
 
 export function finishTurret(mesh: SourceMesh, prism = false): SourceMesh {
   return { ...mesh, flat: 1, lods: [turretSurface(mesh.lods[0]!, cellOf), ...mesh.lods.slice(1)], materials: [prism ? { ...material, id: PRISM_ID } : material], textures: prism ? prismTextures : turretTextures };
+}
+
+export function litPrism(mesh: SourceMesh): SourceMesh {
+  const light = { ...material, id: PRISM_ID + "_lit", emissive: 1.65, flags: MATERIAL_INDICATOR };
+  return { ...finishTurret(mesh, true), materials: [light] };
 }
 
 function noise(x: number, y: number, seed: number): number {

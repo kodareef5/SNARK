@@ -245,8 +245,10 @@ export class MountPass implements Pass {
       f.put.draw(mesh, level, TRANSIENT_BUFFER, first, made, 0, 0, 0, flags, passes);
       if (light >= 0) {
         const lightLevel = Math.min(level, table.error[light]!.length - 1);
-        f.assets.want(light, lightLevel, near);
-        if (p.drawCount > d) f.put.draw(light, lightLevel, TRANSIENT_BUFFER, first, made, 0, 0, 0, flags | DRAW_EMISSIVE, passes);
+        f.assets.wantTextured(light, lightLevel, near);
+        // Only flat optics need the signal program. The prism carries its glow in the material.
+        const glow = f.put.texturedAt(light, lightLevel, flags) ? 0 : DRAW_EMISSIVE;
+        if (p.drawCount > d) f.put.draw(light, lightLevel, TRANSIENT_BUFFER, first, made, 0, 0, 0, flags | glow, passes);
       }
       f.put.boxRows(d, p.drawCount, x0, y0, z0, x1, y1, z1);
       if (casts !== 0) f.casting.castBody(mesh, level, first, made, flags, casts, 0);

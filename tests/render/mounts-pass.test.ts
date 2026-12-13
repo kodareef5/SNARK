@@ -7,7 +7,7 @@ import { expect, test } from "bun:test";
 import { heapStats } from "bun:jsc";
 import { tierOf } from "../../client/core/assets/tiers.ts";
 import { Camera } from "../../client/core/render/camera.ts";
-import { BONE_FLOATS, DRAW_BLEND, DRAW_EMISSIVE, DRAW_SKINNED, type FramePacket } from "../../client/core/render/packet.ts";
+import { BONE_FLOATS, DRAW_BLEND, DRAW_EMISSIVE, DRAW_SKINNED, DRAW_TEXTURED, type FramePacket } from "../../client/core/render/packet.ts";
 import { MOUNT_RANGE_MESH as PASS_RANGE, MountPass, type HeadAim } from "../../client/core/render/passes/mounts.ts";
 import type { Scene } from "../../client/core/render/scene.ts";
 import { SOURCE_MOUNT, type ShotSource } from "../../client/core/emitters.ts";
@@ -99,6 +99,33 @@ test("switching a placed turret parks its head and extinguishes its optics", () 
     const on = scene.build(cam, null);
     expect([heads(on, head).instances, heads(on, parked).instances, heads(on, light).instances]).toEqual([2, 0, 2]);
   }
+});
+
+test("only online Dockyard Tek glass draws light before and after streaming", () => {
+  const kind = reg.index.get("core:turret_tek")!;
+  const { scene, structs, refs, cam } = turretLine(kind, 2);
+  scene.mountPass = new MountPass(reg, scene.assets);
+  scene.assets.tier = tierOf("high");
+  cam.z = 506;
+  cam.y = 1.45;
+  cam.update();
+  const lamp = corePack().meshIndex.get("core:turret_tek_light")!;
+  const parked = corePack().meshIndex.get("core:turret_tek_head_off")!;
+  const light = () => {
+    const p = scene.build(cam, null);
+    const draw = p.drawMesh.subarray(0, p.drawCount).indexOf(lamp);
+    expect(heads(p, lamp).instances).toBe(1);
+    expect(heads(p, parked).instances).toBe(1);
+    return p.drawFlags[draw]! & (DRAW_EMISSIVE | DRAW_TEXTURED);
+  };
+  structs.setMountOnline(refs[0]!, false);
+  scene.assets.textured = () => false;
+  expect(light()).toBe(DRAW_EMISSIVE);
+  const sections = scene.assets.table.sections;
+  scene.assets.textured = (mesh, level) => (sections[mesh]![level]?.length ?? 0) > 0;
+  expect(light()).toBe(DRAW_TEXTURED);
+  structs.setMountOnline(refs[1]!, false);
+  expect(heads(scene.build(cam, null), lamp).instances).toBe(0);
 });
 
 test("an idle head rises out of its parked pose and reverses smoothly", () => {

@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { TURRETS } from "../../content/items/turrets.ts";
 import { TURRET_MODELS } from "../../shared/content/turret-models.ts";
 import { collectionTurretMeshes } from "../../tools/pack/turret-collection.ts";
+import { MATERIAL_INDICATOR } from "../../shared/pack/pack.ts";
 import { REGION_BASE } from "../../shared/pack/palette.ts";
 import { DOCK } from "../../tools/pack/turret-castings.ts";
 import { turretMeshes } from "../../tools/pack/turrets.ts";
@@ -122,6 +123,24 @@ test("the parked lens closes and the rigid preview follows the parked head", () 
       );
       expect(hasPose).toBe(true);
     }
+  }
+});
+
+test("the Dockyard crystal lights broad facets and shares its glass texture", () => {
+  const active = meshes.get("core:turret_tek_light")!;
+  const head = meshes.get("core:turret_tek_head")!;
+  const parked = meshes.get("core:turret_tek_head_off")!;
+  const glass = active.materials![0]!;
+  expect(glass.emissive).toBeGreaterThan(1);
+  expect(glass.flags & MATERIAL_INDICATOR).toBeTruthy();
+  expect(active.textures).toEqual(head.textures);
+  expect(parked.materials![0]!.emissive).toBe(0);
+  expect(parked.textures).toEqual(meshes.get("core:turret_tek_base")!.textures);
+  for (const lod of active.lods) {
+    expect(lod.indices.length / 3).toBeLessThanOrEqual(12);
+    expect(lod.bones!.every(b => b === 1)).toBe(true);
+    expect(crosses(lod, 0.12, 0.24)).toBe(true);
+    expect(crosses(lod, 0.09, 0.32)).toBe(true);
   }
 });
 

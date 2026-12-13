@@ -2,7 +2,7 @@ import { TURRET_PARK } from "../../content/items/turrets.ts";
 import { defaultPalette, nearestColour } from "../../shared/pack/palette.ts";
 import { parkTurretHead, turretPreview } from "./turret-pose.ts";
 import { dockTekBase, dockTekHead } from "./turret-dock-tek.ts";
-import { finishTurret } from "./turret-finish.ts";
+import { finishTurret, litPrism } from "./turret-finish.ts";
 import { DOCK as C, Castings, panel, type Axis, type Point } from "./turret-castings.ts";
 import type { SourceLod, SourceMesh } from "./write.ts";
 
@@ -469,11 +469,12 @@ function family(h: Turret): SourceMesh[] {
   });
   const ready = levels.map((level) => headLod(h, level, false, false));
   const parked = levels.map((level) => headLod(h, level, true, false));
+  const light = { id: id + "_light", lods: levels.map((level) => headLod(h, level, false, true)) };
   return [
     finishTurret({ id: id + "_base", lods: feet }),
     finishTurret({ id: id + "_head", lods: ready }, h.family === "tek"),
-    finishTurret({ id: id + "_head_off", lods: parked }, h.family === "tek"),
-    { id: id + "_light", lods: levels.map((level) => headLod(h, level, false, true)) },
+    finishTurret({ id: id + "_head_off", lods: parked }),
+    h.family === "tek" ? litPrism(light) : light,
     { id: id + "/preview", lods: feet.map((foot, k) => turretPreview(foot, parked[k]!, h.height)) },
   ];
 }
