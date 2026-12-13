@@ -19,7 +19,7 @@ import { Ui } from "../../client/core/ui/ui.ts";
 import { compileContent } from "../../shared/content/registry.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
-import { EE_DEFAULTS, EE_JOB_NONE, EE_JOB_WOOD, EE_OP_ORDER, EE_OP_CALL, EE_OP_DISMISS, EE_OP_STOP, writeEeNews, type EeJob, type EeNews } from "../../shared/net/ee.ts";
+import { EE_DEFAULTS, EE_JOB_NONE, EE_JOB_WOOD, EE_OP_ORDER, EE_OP_CALL, EE_OP_DISMISS, EE_OP_STOP, readEeNews, writeEeNews, type EeJob, type EeNews } from "../../shared/net/ee.ts";
 import * as P from "../../shared/net/protocol.ts";
 import { emptyAirSupport } from "../../shared/sim/air-support.ts";
 import { HOTBAR_SLOTS } from "../../shared/sim/items.ts";
@@ -454,6 +454,100 @@ test("Build offers a first box and a single order through metal", () => {
   p.open();
   p.choose(6, 3, 5, 1);
   expect(p.sent.at(-1)?.request).toBe("build metal");
+});
+
+const pilot = { active: false, stage: "", policy: EE_DEFAULTS };
+const base = { token: 12345678901, count: 32, x: 1160.1, z: 5768.9 };
+
+test("Pack up waits for a fresh review and Enter defaults to Cancel", () => {
+  const p = player();
+  p.tell(1, "", "", null, null, undefined, { ...pilot, packup: base });
+  p.open();
+  p.choose(6, 3, 6);
+  expect(p.sent).toEqual([{ op: EE_OP_ORDER, request: "packup preview" }]);
+  p.answer(P.RESULT_OK);
+  expect(p.said()).toContain("Checking");
+  p.choose(3);
+  p.tell(1, "", "", null, null, undefined, { ...pilot, packup: { ...base, token: 12 } });
+  expect(p.says()).toEqual(["32 pieces · X 1160 · Z 5769", "Pick up or demolish for partial materials."]);
+  expect(p.rows(KEY_EE_PLACE)).toEqual(["Cancel · Keep this base", "Storage → pack · Stops if full", "Pack up now · Cannot undo"]);
+  p.key("Enter");
+  expect(p.node(KEY_EE_TITLE)?.text).toBe("Build");
+  expect(p.sent).toHaveLength(1);
+});
+
+test("A phone sends one pack-up order for the reviewed base", () => {
+  const p = player({ width: 360, height: 740 }, true);
+  p.ee().show();
+  p.draw();
+  p.click(KEY_EE_ROW + EE_ROW_MANUAL);
+  p.click(KEY_EE_PLACE + EE_ROW_BUILD);
+  p.click(KEY_EE_PLACE + 5);
+  p.tell(1, "", "", null, null, undefined, { ...pilot, packup: base });
+  expect(p.rows(KEY_EE_PLACE)).toHaveLength(1);
+  p.answer(P.RESULT_OK);
+  expect(p.says()[1]).toContain("partial materials");
+  const confirm = p.node(KEY_EE_PLACE + 2)!;
+  expect(confirm.label).toContain("Cannot undo");
+  expect(confirm.y + confirm.h).toBeLessThan(p.ui.frame.height);
+  p.click(KEY_EE_PLACE + 2);
+  p.click(KEY_EE_PLACE + 2);
+  expect(p.sent).toEqual([{ op: EE_OP_ORDER, request: "packup preview" }, { op: EE_OP_ORDER, request: "packup confirm " + base.token }]);
+  p.answer(P.RESULT_OK);
+  expect(p.ee().isOpen()).toBe(false);
+});
+
+test("A different base or an error withdraws confirmation", () => {
+  const p = player();
+  p.open();
+  p.choose(6, 3, 6);
+  p.answer(P.RESULT_OK);
+  p.tell(1, "", "", null, null, undefined, { ...pilot, packup: base });
+  p.tell(1, "", "", null, null, undefined, { ...pilot, packup: { ...base, token: 91, x: 200 } });
+  expect(p.said()).toContain("expired");
+  p.choose(3, 1, 6);
+  p.answer(P.RESULT_OK);
+  p.tell(1, "", "", null, null, undefined, { ...pilot, packup: { ...base, token: 92, count: 0, error: "Stand closer to a base." } });
+  expect(p.said()).toContain("Stand closer");
+  p.choose(3);
+  expect(p.sent.map(r => r.request)).toEqual(["packup preview", "packup preview"]);
+});
+
+test("Refusing a pack-up order consumes the confirmation", () => {
+  const p = player();
+  p.open();
+  p.choose(6, 3, 6);
+  p.answer(P.RESULT_OK);
+  p.tell(1, "", "", null, null, undefined, { ...pilot, packup: base });
+  p.key("ArrowDown");
+  p.key("Enter");
+  p.answer(P.RESULT_DENIED, "The base changed.");
+  expect(p.said()).toContain("The base changed");
+  p.choose(3);
+  expect(p.sent).toHaveLength(2);
+  expect(p.rows(KEY_EE_PLACE)).toEqual(["Back · Return to Build"]);
+});
+
+test("Queued build orders never offer to pack up a base", () => {
+  const p = player();
+  p.tell(3, "Gathering", "", null, null, { queue: ["Gather all"], carrier: "", note: "" });
+  p.open();
+  p.choose(8, 1, 3);
+  expect(p.node(KEY_EE_TITLE)?.text).toBe("Then · Build");
+  expect(p.rows(KEY_EE_PLACE).some(r => r.includes("Pack up"))).toBe(false);
+  p.choose(6);
+  expect(p.sent).toHaveLength(0);
+});
+
+test("A truncated or invalid preview cannot supply a pack-up token", () => {
+  const decode = (token: number, cut = 0) => {
+    const w = new BitWriter(64);
+    writeEeNews(w, null, null, undefined, { ...pilot, packup: { ...base, token } });
+    return readEeNews(new BitReader(w.buf.slice(0, w.byteLength - cut)), EE_JOB_NONE);
+  };
+  expect(decode(0)).toBeNull();
+  expect(decode(base.token, 1)).toBeNull();
+  expect(decode(base.token)?.pilot?.packup?.token).toBe(base.token);
 });
 
 test("The phone lists obelisks by colour and offers two ways to travel", () => {

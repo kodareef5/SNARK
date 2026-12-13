@@ -25,6 +25,7 @@ export interface WorkPage {
   below?: Choice;
   page?: number;
   row?: number;
+  refresh?(): void;
 }
 
 export function row(text: string, note: string, run: () => void, on = true, tint = -1): Choice {
@@ -38,7 +39,7 @@ const materials = [
 
 export type Section = "gather" | "make" | "build" | "store";
 
-export function workMenu(s: ClientSession, reg: Registry, section: Section, open: (page: WorkPage) => void, send: (text: string) => void): void {
+export function workMenu(s: ClientSession, reg: Registry, section: Section, open: (page: WorkPage) => void, send: (text: string) => void, packup?: () => void): void {
   const show = (title: string, first: string, second: string, choices: Choice[]) => open({ title, lines: [first, second], choices });
   const { work, home } = eeNews(s.ee);
   const label = (item: number) => itemLabel(reg, item).replaceAll("_", " ");
@@ -160,6 +161,7 @@ export function workMenu(s: ClientSession, reg: Registry, section: Section, open
         row("Extra storage", "Extend as boxes fill", () => {}, false),
       ]);
     }));
+    if (packup) choices.push(row("Pack up base…", "Review nearby base", packup));
     for (const { record, x, z, placed } of plansOf(s).plans.values()) {
       const distance = Math.round(Math.hypot(x[0]! - s.own.x, z[0]! - s.own.z));
       const name = "Plan " + record.id;

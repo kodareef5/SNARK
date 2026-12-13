@@ -82,6 +82,14 @@ export function writeEeNews(w: BitWriter, job: EeJob | null, home: { x: number; 
         w.varint(d.metres === undefined ? 0 : Math.round(d.metres) + 1);
       }
     }
+    const preview = pilot.packup;
+    if (preview) {
+      w.uint53(preview.token);
+      w.varint(preview.count);
+      w.f32(preview.x);
+      w.f32(preview.z);
+      w.string(preview.error ?? "");
+    }
   }
 }
 
@@ -119,6 +127,12 @@ export function readEeNews(r: BitReader, kind: number): EeNews | null {
       }
       news.pilot.directory = { page, pages, rows };
     }
+    // Without a pack-up preview, at most seven padding bits remain.
+    if (r.remainingBits >= 8) {
+      const token = r.uint53(), count = r.varint(), x = r.f32(), z = r.f32(), error = r.string(EE_WHY_BYTES);
+      if (!token || !Number.isFinite(x) || !Number.isFinite(z) || !!count === !!error) return null;
+      news.pilot.packup = { token, count, x, z, ...(error ? { error } : {}) };
+    }
   }
   return r.overflow ? null : news;
 }
@@ -149,6 +163,7 @@ export interface EePad {
 }
 
 export interface EePilot {
+  packup?: { token: number; count: number; x: number; z: number; error?: string };
   directory?: { page: number; pages: number; rows: EePad[] };
   active: boolean;
   policy: EePolicy;
