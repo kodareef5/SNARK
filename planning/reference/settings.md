@@ -5,7 +5,7 @@ edit it by hand: change the catalogue and run the tool.
 
 A server is configured as ARK's is ([how](round5-settings.md), and [what the
 values mean](round5-game-ini.md)). Every setting an ARK dedicated server reads
-is listed here, 908 of them: 580 take effect,
+is listed here, 912 of them: 584 take effect,
 139 wait for a feature that is not built yet, and 189 have no meaning in this
 engine. A setting that does not take effect is still read, checked and
 reported when the server starts.
@@ -212,6 +212,10 @@ the admin's settings page may change a setting without a restart.
 | `DecideLogMegabytes` | 64 | Megabytes of decision log a world may write in a day. *Ours.* | yes |
 | `SirEE` | True | Sir. EE may lead a survivor: the server walks it where its player asks, with the keys that player has, until a movement key takes it back. *Ours (planning/workstreams/sir-ee.md).* | yes |
 | `SirEEStorageReach` | 8 | Metres from the survivor that Sir. EE can move supplies through walls in tribe storage. Zero requires ordinary reach and a clear view. *Ours (planning/workstreams/sir-ee.md).* | yes |
+| `SirEEJev` | False | Allow OpenRouter Jev to choose between permitted autopilot tasks. | yes |
+| `SirEEModelKey` | none | OpenRouter key for autopilot. Defaults to OPENROUTER_API_KEY. | yes |
+| `SirEECallsPerHour` | 600 | Maximum autopilot requests per server per hour. | yes |
+| `SirEEPlayerCallsPerHour` | 60 | Maximum autopilot requests per survivor per hour. | yes |
 | `SirEEJobs` | True | Sir. EE may gather, store and make supplies for a survivor. Turning this off ends work and still allows trips. *Ours (planning/workstreams/sir-ee.md).* | yes |
 | `FlightReactionTicks` | 6 | Ticks before a body the server flies sees another move or come into view: its reaction time, at 30 ticks a second. 6 is 0.2 s. *Ours (planning/workstreams/flight.md). Fairness for flyers in a fight.* | yes |
 | `FlightTurnRate` | 720 | Degrees a second a flyer's view may turn at most, as a player's hand would; 0 is no limit. *Ours. It strafes freely, so this limits where it looks and aims, not where it goes.* | yes |

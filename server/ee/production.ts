@@ -58,6 +58,10 @@ export interface ProductionTask {
   item: number;
   amount: number;
   plan: number;
+  autopilot?: boolean;
+  noBuild?: boolean;
+  noProcess?: boolean;
+  noStores?: boolean;
   approved?: number[] | "menu";
   home?: number;
   stores?: number[];
@@ -79,6 +83,7 @@ export type ProductionStep = { words: string; progress?: number } & (
   { kind: "go"; x: number; y: number; z: number; reach: number }
   | { kind: "train"; level: number }
   | { kind: "gather"; material: string; amount: number; keep: Supplies }
+  | { kind: "supply"; item: number; amount: number; keep: Supplies }
   | { kind: "wait"; wake?: number; taken?: { item: number; count: number } } | { kind: "blocked"; approval?: number[] } | { kind: "done" }
 );
 
@@ -92,6 +97,7 @@ const wait = (words: string, wake?: number): ProductionStep => ({ kind: "wait", 
 const done = (words: string): ProductionStep => ({ kind: "done", words });
 const STATION_RADIUS = 32;
 const MAX_DEPTH = 8;
+const bulk = new Set(["core:ingot", "core:paste", "core:polymer", "core:sparkpowder"]);
 
 function slotOf(inv: Inventory, item: number, blueprint = false, prior?: Record<number, number>): number {
   for (let s = 0; s < inv.cap; s++) {
@@ -126,6 +132,7 @@ export class Production {
     const { records, world, plans } = this.ctx;
     const me = records.byPid.get(c.pid);
     if (!me || me.out || c.ent < 0 || c.state !== SESSION_ALIVE) return blocked("I need you awake to work");
+    if (task.mode === "build" && task.noBuild) return blocked("Building is off");
     const plan = task.mode === "build" ? plans.byId.get(task.plan) : undefined;
     if (task.mode === "build" && (!plan || !world.trust.sameTribe(me.team, plan.team))) {
       this.interrupt(c, task);
@@ -144,6 +151,7 @@ export class Production {
   }
 
   private supplies(c: Client, task: ProductionTask, item: number): EntityRecord[] {
+    if (task.noStores) return [];
     return this.ctx.stores.list(c, task.anchor, 0, [task.home, ...task.stores ?? []]).filter(box => box.inv?.total(item));
   }
 
@@ -198,6 +206,8 @@ export class Production {
     if (!me || me.out || c.ent < 0) return;
     const { items } = this.ctx, inv = items.inv(me), room = (me.carryWeight?.[1] ?? Infinity) * .9 - inv.weight(items.table);
     for (const n of bill) {
+      // Leave room for the workshop when the next part still has to be made.
+      if (task.autopilot && n !== bill[0]) break;
       const box = this.supplies(c, task, n.item)[0];
       if (!box || (task.opened && box.pid !== task.opened)) continue;
       const kg = items.table.weight[n.item]!;
@@ -253,7 +263,7 @@ export class Production {
   private repair(c: Client, me: EntityRecord, task: ProductionTask): ProductionStep {
     const { world, items, progression, led } = this.ctx, { structs, reg, ents } = world;
     const home = this.home(c, me, task);
-    const { x, z } = home ?? task.anchor!, r = 20;
+    const { x, z } = home ?? task.anchor!, r = task.autopilot && me.part(EE)?.site?.progressive ? 32 : 20;
     const n = structs.query(x - r, z - r, x + r, z + r, this.found);
     let best = -1, distance = Infinity;
     for (let i = 0; i < n; i++) {
@@ -466,7 +476,8 @@ export class Production {
     for (let s = 0; s < bag.bag; s++) {
       const item = bag.item[s]!;
       const name = world.reg.ids[item]!;
-      if (!item || bag.flags[s] || !gather.has(name) && name !== "core:narcoberry" && name !== "core:stimberry") continue;
+      if (!item || bag.flags[s] || !gather.has(name) && name !== "core:narcoberry" && name !== "core:stimberry" &&
+        !(task.autopilot && bulk.has(name))) continue;
       spare.set(item, (spare.get(item) ?? 0) + bag.count[s]!);
     }
     for (const n of keep) spare.set(n.item, (spare.get(n.item) ?? 0) - n.count);
@@ -497,7 +508,27 @@ export class Production {
     const { world, progression } = this.ctx, name = progression.made(item);
     const material = gather.get(world.reg.ids[item]!);
     if (material) return { kind: "gather", material, amount: n, keep, words: `Gathering ${n} more ${name}` };
+    const def = world.reg.defs[item];
+    if (task.autopilot && def?.type === "item" && !def.craft && !world.reg.cooksInto.includes(item)) {
+      return { kind: "supply", item, amount: n, keep, words: `Looking for ${n} more ${name}` };
+    }
     return this.make(c, me, task, item, path, n);
+  }
+
+  /** Extra fuel to put in a station before starting the next run. */
+  fuelFor(me: EntityRecord, on: EntityRecord, ticks: number) {
+    const { world, items } = this.ctx, { reg } = world;
+    const fuel = reg.stationFuel[on.kind] ?? reg.fuelTicks, inv = items.inv(on), bag = items.inv(me);
+    let need = ticks - (on.fire?.fuel ?? 0);
+    for (let s = 0; s < inv.bag; s++) {
+      if ((inv.flags[s]! & FLAG_BLUEPRINT) === 0) need -= fuel[inv.item[s]!]! * inv.count[s]!;
+    }
+    if (need <= 0) return;
+    let item = reg.index.get("core:wood") ?? 0;
+    if (!fuel[item]) item = fuel.findIndex((t) => t > 0);
+    const thatch = reg.index.get("core:thatch") ?? 0;
+    if (!bag.total(item) && fuel[thatch]! * bag.total(thatch) >= need) item = thatch;
+    return { item, count: item > 0 ? Math.ceil(need / fuel[item]!) : 0 };
   }
 
   private make(c: Client, me: EntityRecord, task: ProductionTask, item: number, path: number[], short = 1): ProductionStep {
@@ -509,12 +540,14 @@ export class Production {
     if (!craft && raw <= 0) return blocked(`I need ${short} more ${name} in my pack or home box`);
     const cook = raw > 0, fired = cook || !!craft?.fired;
     const station = reg.craftAt[item]!;
+    if (task.noProcess && (station || fired)) return blocked(`Processing is off. Supply ${name} in storage`);
     const on = cook || station ? this.stationFor(c, task.anchor, item) : me;
     if (!on) {
       const site = me.part(EE)?.site;
       const workshop = task.mode === "build" && !task.plan && site?.tier === "metal"
         || task.mode === "make" && task.approved === "menu" && site?.finished;
-      if (site && workshop && station && !cook && this.homestead.supports(station)) {
+      if (site && !task.noBuild && (workshop || task.autopilot && site.progressive && site.finished)
+        && station && !cook && this.homestead.supports(station, site)) {
         const plan = this.learning.quote(me, [item], me.part(EE)?.engram, undefined, true);
         if (plan.why) return blocked(plan.why);
         if (plan.train) return { kind: "train", level: plan.train, words: `Earning level ${plan.train} for ${name}` };
@@ -563,7 +596,15 @@ export class Production {
       item: reg.index.get(n.item)!,
       count: bp < 0 ? n.count : blueprintCost(n.count, inv.quality[bp]!),
     })) : [{ item: raw, count: 1 }];
-    if (craft && !fired && short > (craft.count ?? 1)) {
+    // Stock a bounded run of the intermediates that a single foundation can need by the dozen.
+    let runs = 1;
+    if (task.autopilot && craft && on !== me && bulk.has(reg.ids[item]!) && bp < 0) {
+      const weight = needs.reduce((kg, n) => kg + items.table.weight[n.item]! * n.count, 0);
+      const pack = (me.carryWeight?.[1] ?? 100) * .7;
+      runs = Math.max(1, Math.min(fired ? 10 : 25, Math.ceil(short / (craft.count ?? 1)), Math.floor(pack / weight)));
+      for (const n of needs) n.count *= runs;
+    }
+    if (craft && !fired && runs === 1 && short > (craft.count ?? 1)) {
       const free = (me.carryWeight?.[1] ?? Infinity) * .8 - bag.weight(items.table);
       const kg = needs.reduce((w, n) => w + items.table.weight[n.item]! * n.count, 0);
       const units = Math.ceil(short / (craft.count ?? 1));
@@ -578,21 +619,13 @@ export class Production {
         return this.source(c, me, task, n.item, missing, [...path, item], needs);
       }
     }
-    const ticks = craft ? Math.max(1, Math.round(craft.seconds * TICK_RATE)) : reg.cookTicks[raw]!;
+    const ticks = craft ? runs * Math.max(1, Math.round(craft.seconds * TICK_RATE)) : reg.cookTicks[raw]!;
     const power = fired || !!reg.powered[on.kind];
     if (power) {
-      const fuel = reg.stationFuel[on.kind] ?? reg.fuelTicks;
-      let need = ticks - (on.fire?.fuel ?? 0);
-      for (let s = 0; s < inv.bag; s++) {
-        if ((inv.flags[s]! & FLAG_BLUEPRINT) === 0) need -= fuel[inv.item[s]!]! * inv.count[s]!;
-      }
-      if (need > 0) {
-        let k = reg.index.get("core:wood") ?? 0;
-        if (!fuel[k]) k = fuel.findIndex((t) => t > 0);
-        const thatch = reg.index.get("core:thatch") ?? 0;
-        if (!bag.total(k) && fuel[thatch]! * bag.total(thatch) >= need) k = thatch;
-        if (k <= 0) return blocked(`I can't fuel the station for ${name}`);
-        needs.unshift({ item: k, count: inv.total(k) + Math.ceil(need / fuel[k]!) });
+      const fuel = this.fuelFor(me, on, ticks);
+      if (fuel) {
+        if (fuel.item <= 0) return blocked(`I can't fuel the station for ${name}`);
+        needs.unshift({ item: fuel.item, count: inv.total(fuel.item) + fuel.count });
       }
     }
     // Check for rare materials before spending supplies on the parts we can make.
@@ -601,6 +634,9 @@ export class Production {
       const lack = n.count - stock - bag.total(n.item);
       if (lack <= 0 || gather.has(reg.ids[n.item]!) || (reg.defs[n.item] as ItemDef).craft || reg.cooksInto.includes(n.item)) continue;
       const available = this.supplies(c, task, n.item).reduce((total, box) => total + box.inv!.total(n.item), 0);
+      if (lack > available && task.autopilot) {
+        return { kind: "supply", item: n.item, amount: lack - available, keep: needs, words: `Looking for ${lack - available} more ${progression.made(n.item)}` };
+      }
       if (lack > available) return blocked(`I need ${lack - available} more ${progression.made(n.item)} in my pack or home box`);
     }
     path.push(item);
@@ -612,7 +648,7 @@ export class Production {
     }
     const action = this.open(c, me, task, on);
     if (action) return action;
-    const count = craft?.count ?? 1;
+    const count = runs * (craft?.count ?? 1);
     if (on !== me && inv.room(item, 0, items.table) < count) return blocked(`Make room in the station for ${name}`);
     const prior: Record<number, number> = {};
     if (on !== me) {
@@ -622,7 +658,7 @@ export class Production {
     if (lit && this.act(c, on.at, STRUCT_LIGHT) !== RESULT_OK) return blocked(`I couldn't light the station for ${name}`);
     if (!fired) {
       const result = bp >= 0 ? progression.craftBlueprint(me, on, bp, 1)
-        : on === me ? progression.craft(me, item, 1) : progression.craftAt(me, on, item, 1);
+        : on === me ? progression.craft(me, item, 1) : progression.craftAt(me, on, item, runs);
       if (result !== RESULT_OK) {
         if (lit && !on.jobs.length && on.fire) this.act(c, on.at, STRUCT_LIGHT);
         return blocked(`The ${name} recipe was refused`);

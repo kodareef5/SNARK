@@ -174,6 +174,25 @@ export class Containers {
     }
   }
 
+  /** The same sight, reach and permissions as a use press, restricted to one death cache. */
+  recover(c: Client, cache: EntityRecord): boolean | undefined {
+    const { world, records } = this.ctx;
+    if (c.ent < 0 || cache.kind !== world.reg.index.get("core:cache") || !c.led ||
+      this.target(c, REACH) !== records.entOf.get(cache.pid)) return;
+    if (c.open !== cache.pid) this.openTarget(c, cache, true);
+    return c.open === cache.pid;
+  }
+
+  private openTarget(c: Client, box: EntityRecord, prop: boolean): void {
+    const pid = box.pid;
+    const why = prop ? this.gate.ask(c, box) : "";
+    if (why !== "") this.ctx.game.sendText(c, TEXT_NOTICE, why);
+    else if (this.ctx.game.mayOpen(c, pid)) {
+      c.open = pid;
+      this.onOpened.emit(c, box);
+    }
+  }
+
   /** The built piece the use key would act on were `c` to look by `yaw` and `pitch`: its ref, or -1 where it meets none, or a body first. */
   builtAhead(c: Client, yaw = c.heldYaw, pitch = c.heldPitch): number {
     return this.target(c, REACH, yaw, pitch) < 0 ? this.struck : -1;
@@ -269,12 +288,7 @@ export class Containers {
     const pid = hit >= 0 && there?.egg == null && ((ents.flags[hit]! & F_PROP) !== 0 || (there !== undefined && there.keyHash === null && !castBeast(there) && (there.out || this.opens(c, there)))) ? ents.pid[hit]! : 0;
     const box = pid !== 0 ? there : undefined;
     if (box && c.open !== pid) {
-      const why = (ents.flags[hit]! & F_PROP) !== 0 ? this.gate.ask(c, box) : "";
-      if (why !== "") this.ctx.game.sendText(c, TEXT_NOTICE, why);
-      else if (this.ctx.game.mayOpen(c, pid)) {
-        c.open = pid;
-        this.onOpened.emit(c, box);
-      }
+      this.openTarget(c, box, (ents.flags[hit]! & F_PROP) !== 0);
       return;
     }
     // A structure with nothing in front of it, such as a door or a box. A refusal code is sent to the session.

@@ -20,7 +20,7 @@ import { Guards, tellCrescent, tellFell } from "./wield.ts";
 // Assembles a running world: map, records, persistence and the game loop. server/main.ts and the tests both use it.
 
 import { withContent, type Registry } from "../shared/content/registry.ts";
-import { CHOOSE_ARRIVED, CHOOSE_DIED, CHOOSE_TRAVEL, GATHER_BROKE, GATHER_EMPTY, SESSION_DEAD, CMD_CARRY, CMD_CHAT, CMD_EMOTE, CMD_CLOSE, CMD_FAR, CMD_FEED, CMD_SADDLE, CMD_NAME, CMD_OPEN, CMD_COMPANION, CMD_ORDER, CMD_PLACE, CMD_PLAN_CANCEL, CMD_PLAN_COMMIT, CMD_PLAN_PART, CMD_STRUCT, CMD_TAKE, CMD_TEXT, CMD_THROW, CMD_TRAVEL, CMD_TRIBE, CMD_VEHICLE, MAX_CHAT_BYTES, MAX_TEXT_BYTES, RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_HEAVY, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OK, TEXT_CONSOLE, TEXT_MOTD, TEXT_NOTICE, REJECT_DENIED, REJECT_KICKED, REJECT_SIGNIN, RESTART_MOST, RESTART_OFF } from "../shared/net/protocol.ts";
+import { CHOOSE_ARRIVED, CHOOSE_DIED, CHOOSE_TRAVEL, GATHER_BROKE, GATHER_EMPTY, SESSION_DEAD, CMD_CARRY, CMD_CHAT, CMD_EMOTE, CMD_CLOSE, CMD_FAR, CMD_FEED, CMD_SADDLE, CMD_NAME, CMD_OPEN, CMD_COMPANION, CMD_ORDER, CMD_UPGRADE, CMD_PLACE, CMD_PLAN_CANCEL, CMD_PLAN_COMMIT, CMD_PLAN_PART, CMD_STRUCT, CMD_TAKE, CMD_TEXT, CMD_THROW, CMD_TRAVEL, CMD_TRIBE, CMD_VEHICLE, MAX_CHAT_BYTES, MAX_TEXT_BYTES, RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_HEAVY, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OK, TEXT_CONSOLE, TEXT_MOTD, TEXT_NOTICE, REJECT_DENIED, REJECT_KICKED, REJECT_SIGNIN, RESTART_MOST, RESTART_OFF } from "../shared/net/protocol.ts";
 import { Rng } from "../shared/rng.ts";
 import { Genome } from "../shared/sim/genome.ts";
 import { Build } from "./build.ts";
@@ -131,7 +131,7 @@ import { CityRegrow } from "./city-regrow.ts";
 import { Combat, type Source } from "./combat.ts";
 import { DMG_MELEE } from "../shared/sim/damage.ts";
 import { Creatures } from "./creatures.ts";
-import { Containers } from "./containers.ts";
+import { Containers, REACH } from "./containers.ts";
 import { Death, OP_DEATH } from "./death.ts";
 import { GrayzerDeck } from "./grayzer-deck.ts";
 import { wireCollector } from "./grayzer.ts";
@@ -148,6 +148,8 @@ import { Items } from "./items.ts";
 import { COMMAND_FAMILIES } from "./commands/families.ts";
 import { Led } from "./led.ts";
 import { Ee } from "./ee/ee.ts";
+import { travelPolicy } from "./ee/settings.ts";
+import { Advice } from "./ee/advice.ts";
 import { Care } from "./ee/care.ts";
 import { Stores } from "./ee/storage.ts";
 import { Jobs, type JobsContext } from "./ee/jobs.ts";
@@ -1484,7 +1486,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     },
   }, rescue);
   game.own.add({ kind: OWN_COMPANION, unsent: false, version: c => !!pitbull.dogOf(c.pid), write: (w, c) => w.bool(!!pitbull.dogOf(c.pid)) });
-  death.onSurvivorCache = (owner, cache) => rescue.ownerDied(owner, cache);
+
   taming.companionOrder = (e, dog, owner, what, target) => pitbull.order(e, dog, owner, what, target);
   creatures.onSpawn.on((e, rec, why) => {
     if (rec.kind === pitbull.kind && why === "wild") breeding.newborn(rec, e);
@@ -1661,6 +1663,18 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   // A player's own survivor walked by the server, with the keys a player has (server/led.ts).
   const led = new Led({
     world, mind: creatures.mind, courses, flight,
+    rides: {
+      world, records, riding, urban, cast: castHost, flight, mind: creatures.mind, devices, build,
+      teleports: () => teleports,
+      free: c => c.ent >= 0 && c.drive < 0 && !world.ents.seat[c.ent] && !containers.riding!(c),
+      policy: c => travelPolicy(records.byPid.get(c.pid)),
+      team: rec => reg.vehicle[rec.kind] ? claims.teamOf(rec) : rec.team,
+      available: (c, e) => carry.holding(c) < 0 && !heavy.holding(c) && !carry.held(e) &&
+        (reg.vehicle[world.ents.kind[e]!] ? hitches.tractorOf(e) < 0 && hitches.trailerOf(e) < 0 :
+          !rules.on("bDisableDinoRiding") && !courses.has(e)),
+      board: (c, e, yaw, pitch) => containers.target(c, REACH, yaw, pitch) === e && containers.onRide!(c, e) === RESULT_OK,
+      unsafe: (c, ax, az, x, z, escape) => care.unsafeLeg(c, ax, az, x, z, escape),
+    },
     // Only doors the player can open without a PIN qualify.
     doors: { mayPass: (c, ref) => build.mayPass(c, ref) },
     allowed: () => rules.on("SirEE"),
@@ -3134,10 +3148,15 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   });
   ee.jobs = jobs;
   const production = new Production({ world, records, items, containers, fixtures, build, plans, progression, led, stores, move: moveForEe });
-  const work = new Work({ world, records, items, led, ee, jobs, allowed: () => rules.on("SirEEJobs") }, production);
+  const work = new Work({ world, records, items, led, ee, jobs, beds, containers, move: moveForEe, advice: new Advice(rules), allowed: () => rules.on("SirEEJobs") }, production);
   ee.work = work;
+  death.onSurvivorCache = (owner, cache) => {
+    rescue.ownerDied(owner, cache);
+    work.died(owner, cache);
+  };
   // Meals and drinks follow the same rules as player actions.
   const care = new Care({
+    select: (c, slot) => selectSlot(own, c, slot), corpses,
     world, records, items, led, ee, jobs, harvest, mind: creatures.mind,
     visible: (c, e) => skySight.maySee(c, e),
     pvp: () => !rules.on("serverPVE"),
@@ -3870,6 +3889,11 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   game.handle(CMD_VEHICLE, (c, r) => vehicles.command(c, r));
   game.handle(CMD_RADIO, (c, r) => radio.tune(c, r));
   game.handle(CMD_CLOCK, (c, r) => creative.turn(c, r));
+  game.handle(CMD_UPGRADE, (c, r) => {
+    const ref = r.varint(), from = r.varint(), to = r.varint();
+    if (r.overflow || ref < 0 || !from || world.structs.chunks[ref >>> 16]?.kind[ref & 65535] !== from) return RESULT_INVALID;
+    return build.upgradeAt(c, ref, to);
+  });
   game.handle(CMD_PLACE, (c, r, seq) => build.place(c, r, seq));
   game.handle(CMD_PLAN_PART, (c, r) => plans.part(c, r));
   game.handle(CMD_PLAN_COMMIT, (c, r, seq) => plans.commit(c, r, seq));

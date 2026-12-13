@@ -31,7 +31,13 @@ A Pi package that plays a game as a player. The repository is the package: its
 finds grunt in it.
 
 The game only says what its character perceives and takes the inputs a player could give:
-the [grunt protocol](protocol.md). Everything that decides is here.
+the [grunt protocol](protocol.md). Grunt and Sir. EE use the same rules for survival, dependencies,
+travel choices and progress checks. The Director still speaks for Grunt and can set its goals.
+
+On SNARK the worker starts with tools and a box on one foundation. The wooden 3×3 grows
+into two stone storeys on a 5×5 foundation and then a metal 6×6 with a vault and a gated
+yard. Grunt carries the next pieces in batches. Each upgrade costs a crafted piece
+and keeps the old frame, its contents and its attachments.
 
 | Layer | Does | Files |
 | --- | --- | --- |
@@ -64,10 +70,10 @@ or a review is due. Reviews list gains, blocks and goal ideas.
 | `trace.ts` | Every observation, signal, decision, control and outcome, as JSON lines |
 | `scenarios/` | Scenarios as data: a world, an instruction, a script of events, a success check, a budget |
 
-The zone imports nothing but itself and Node's built-ins (`tools/check.ts`). It names nothing
-of the game's, so it can play any game that speaks the protocol, and the game knows nothing
-of Pi. Pi loads it under Node, not Bun, so it uses none of Bun's APIs. Pi's own packages are
-never listed in `package.json`: Pi supplies them to the extension.
+The zone imports its own code, Node's built-ins and the portable rules in
+[`shared/autopilot`](../shared/autopilot). That shared zone imports only itself.
+The gateway adapts each game to the protocol. Pi loads Grunt under Node and
+supplies the extension's own Pi packages.
 
 ## Run it
 
@@ -99,4 +105,5 @@ to `~/.pi/agent/grunt/traces/` (`GRUNT_TRACES` changes it).
 ## Where it stands
 
 The protocol, the mock world, the runtime, the skills, memory, goals, the worker and the rules judge are in, and SNARK
-speaks the protocol through `agent/gateway.ts`. Decision points are answered by rules only (`policy.ts`).
+speaks the protocol through `agent/gateway.ts`. Local rules choose by default. Optional Jev advice may choose among the
+worker's candidates. Invalid, uncertain or late answers leave the current choice to the rules.

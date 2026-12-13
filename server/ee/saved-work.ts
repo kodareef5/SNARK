@@ -13,7 +13,7 @@ function task(t: ProductionTask): boolean {
   if (!t || !["make", "build", "repair"].includes(t.mode) || !amount(t.item) || !amount(t.plan) || !amount(t.amount)) return false;
   if (t.anchor !== undefined && !point(t.anchor)) return false;
   if ([t.made, t.home, t.slot, t.cursor, t.retry, t.deferred, t.fire].some(n => n !== undefined && !amount(n))) return false;
-  if (t.retried !== undefined && typeof t.retried !== "boolean") return false;
+  if ([t.retried, t.autopilot, t.noBuild, t.noProcess, t.noStores].some(v => v !== undefined && typeof v !== "boolean")) return false;
   const p = t.pending;
   return p === undefined || !!p && amount(p.pid) && p.pid > 0 && amount(p.item) && p.item > 0 && amount(p.count)
     && p.count > 0 && amount(p.total) && p.count <= p.total && amount(p.before) && amount(p.until)
@@ -23,6 +23,8 @@ function task(t: ProductionTask): boolean {
 
 export function validOrder(value: unknown): value is Assignment {
   const a = value as Assignment;
+  if (a?.auto !== undefined && (typeof a.auto !== "string" || !a.auto || a.auto.length > 40)) return false;
+  if (a?.project !== undefined && (a.tier !== "metal" || !["vault", "compound"].includes(a.project))) return false;
   if (!point(a) || !modes.has(a.mode) || typeof a.label !== "string") return false;
   if (a.y != null && !Number.isFinite(a.y) || a.reach !== undefined && (!Number.isFinite(a.reach) || a.reach <= 0)) return false;
   if ([a.amount, a.done, a.plan, a.carrier, a.deposit, a.trips, a.stored, a.target].some(n => n !== undefined && !amount(n))) return false;

@@ -336,3 +336,138 @@ test("stock counts both indoor boxes and builds only for the shortfall", () => {
   expect(items.audit()).toEqual([]);
   h.host.shutdown();
 });
+
+test("a starter grows into a gated metal base with a working vault", () => {
+  const { h, ada, at, me } = camp({ host: { startingCreatures: 0 }, god: true });
+  const { items, records, led } = h.host, { structs } = h.world;
+  const c = h.client(ada)!, home = new Homestead(h.host);
+  let site: HomeSite = { progressive: true, tier: "wood", starter: true, x: at.x, z: at.z, boxes: [] };
+  const walk = (step: { x: number; y: number; z: number; reach: number }) => {
+    expect(led.take(c)).toBe("");
+    expect(led.go(c, step.x, step.y, step.z, { reach: step.reach, run: true })).toBe("");
+    expect(until(h, () => !led.has(c), 60)).toBe(true);
+    const p = pos(h, ada);
+    if (Math.hypot(p.x - step.x, p.z - step.z) > step.reach + .5) throw new Error(`Stopped at ${p.x},${p.z} going to ${step.x},${step.z}`);
+  };
+  const finish = () => {
+    const bill = home.bill(c, site);
+    for (let i = 0; i < 650; i++) {
+      const step = home.next(c, site);
+      if (step.kind === "blocked") throw new Error(`${step.words} on piece ${site.parts?.length} of ${site.project ?? site.tier}`);
+      if (step.kind === "need") {
+        expect(items.mint(me, step.item, 1)).toBe(1);
+        bill.set(step.item, (bill.get(step.item) ?? 0) - 1);
+      }
+      if (step.kind === "go") walk(step);
+      h.run(100);
+      if (step.kind === "box") {
+        expect([...bill.values()].every(n => n === 0)).toBe(true);
+        return;
+      }
+      site = JSON.parse(JSON.stringify(site));
+    }
+    throw new Error("The builder did not finish this stage");
+  };
+  finish();
+  const first = site.boxes[0]!, frame = site.fr!;
+  items.mint(records.byPid.get(first)!, id("fiber"), 37);
+  for (const tier of ["wood", "stone", "metal"] as const) {
+    site.tier = tier;
+    finish();
+    expect(home.status(c, site)).toEqual({ ready: true, missing: 0 });
+    expect(site.finished).toBe(tier);
+    expect(site.fr).toBe(frame);
+    expect(site.boxes).toEqual([first]);
+    const rows = site.parts!.map(pid => h.reg.ids[records.byPid.get(pid)!.kind]!);
+    const width = tier === "wood" ? 3 : tier === "stone" ? 5 : 6;
+    expect(rows.filter(s => s === "core:foundation_" + tier)).toHaveLength(width * width);
+    expect(rows.filter(s => s === "core:ceiling_" + tier)).toHaveLength(width === 3 ? 9 : 2 * width * width - 1);
+    expect(rows.every(s => s.endsWith("_" + tier))).toBe(true);
+    if (tier === "wood") {
+      for (const name of ["forge", "smithy", "mortar", "fabricator"]) {
+        items.mint(me, id("piece_" + name), 1);
+        const kind = id(name);
+        let result = home.station(c, site, kind);
+        if (result.kind === "go") {
+          walk(result);
+          result = home.station(c, site, kind);
+        }
+        if (result.kind !== "wait") throw new Error(result.words);
+        expect(structs.deck.at(h.host.build.last)?.fr).toBe(frame);
+        h.run(100);
+      }
+    }
+  }
+  site.project = "vault";
+  finish();
+  const vault = records.byPid.get(site.vault!)!;
+  expect(vault.kind).toBe(id("vault"));
+  expect(site.boxes).toEqual([first, vault.pid]);
+  expect(home.status(c, site).ready).toBe(true);
+  site.project = "compound";
+  finish();
+  expect(site.compound).toBe(true);
+  expect(home.status(c, site).ready).toBe(true);
+  expect(home.bill(c, site).size).toBe(0);
+  expect(site.parts!.map(pid => records.byPid.get(pid)?.kind)).toContain(id("gate_metal"));
+  expect(boxOf(h, records.byPid.get(first)!)).toEqual({ fiber: 37 });
+  expect(items.audit()).toEqual([]);
+});
+
+test("Autopilot builds its workshop to finish a metal upgrade", () => {
+  const { h, me, ada, at } = camp({
+    host: { startingCreatures: 0 }, items: { pick: 1, hatchet: 1 },
+    rules: { PlayerCharacterWaterDrainMultiplier: 0, PlayerCharacterFoodDrainMultiplier: 0 },
+  });
+  const { items, records, fixtures, progression } = h.host;
+  const st = me.own(EE), c = h.client(ada)!, builder = new Homestead(h.host);
+  const site: HomeSite = { progressive: true, tier: "stone", x: at.x, z: at.z, boxes: [] };
+  me.xp = progression.most(me);
+  for (let n = 0; n < 450; n++) {
+    const step = builder.next(c, site);
+    if (step.kind === "blocked") throw new Error(step.words);
+    if (step.kind === "need") items.mint(me, step.item, 1);
+    if (step.kind === "go") {
+      expect(h.host.led.take(c)).toBe("");
+      expect(h.host.led.go(c, step.x, step.y, step.z, { reach: step.reach, run: true })).toBe("");
+      expect(until(h, () => !h.host.led.has(c), 45)).toBe(true);
+    }
+    if (step.kind === "box") break;
+    h.run(100);
+  }
+  expect(site.finished).toBe("stone");
+  const first = records.byPid.get(site.boxes[0]!)!;
+  st.site = site;
+  st.home = first.pid;
+  st.homeX = first.x;
+  st.homeZ = first.z;
+  st.boxes = site.boxes;
+  const frame = site.fr, kind = id("storage_large");
+  const box = fixtures.ensure(h.world.structs.add(kind, at.x - 10, at.y + h.reg.halfY[kind]!, at.z, 0, me.team, 2000));
+  st.boxes.push(box.pid);
+  // Leave one foundation to craft. Its smithy needs the first five ingots.
+  const bill = builder.bill(c, { ...site, tier: "metal" });
+  for (const [item, count] of bill) {
+    const have = item === id("piece_foundation_metal") ? count - 1 : count;
+    expect(items.mint(box, item, have)).toBe(have);
+  }
+  const supplies = { hide: 150, ore: 110, chitin: 60, stone: 400, flint: 10, wood: 250, fiber: 100, thatch: 100 };
+  for (const [name, n] of Object.entries(supplies)) expect(items.mint(box, id(name), n)).toBe(n);
+  h.say(ada, "ee engram auto");
+  h.say(ada, "ee auto build on");
+  h.say(ada, "ee auto gather off");
+  h.say(ada, "ee auto");
+  expect(until(h, () => st.site?.finished === "metal" || !!st.failures?.length, 2200)).toBe(true);
+  expect(st.failures ?? []).toEqual([]);
+  expect(items.inv(box).total(id("ore"))).toBe(0);
+  expect(items.inv(box).total(id("chitin"))).toBe(0);
+  expect(st.site).toMatchObject({ finished: "metal", depth: 6, fr: frame });
+  for (const name of ["smithy", "forge", "mortar"]) {
+    const benches = [...records.byPid.values()].filter(rec => rec.kind === id(name));
+    expect(benches).toHaveLength(1);
+    expect(benches[0]!.team).toBe(me.team);
+  }
+  expect(st.active).toBe(true);
+  expect(items.audit()).toEqual([]);
+  h.host.shutdown();
+});

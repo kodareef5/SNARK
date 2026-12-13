@@ -28,7 +28,8 @@ and V8. `tools/check.ts` rejects `Math.sin`, `**`, `Date.now` and the like there
 | `people/` | The person generator, faces, hair and garment cuts |
 | `cast/` | Who the city's people are and what they do, as data |
 | `decide/` | How the decider combines its scorers |
-| `driving/` | The road driver and steering arc decisions used by Cast and headless players |
+| `autopilot/` | Grunt and Sir. EE share work priorities, base layouts, advice and retries |
+| `driving/` | The road driver and steering decisions for Cast, Sir. EE and headless players |
 | `flight/` | Flight courses, craft manoeuvres and the pilot that tries them against the map |
 | `route/` | A mover's planned route as a curve in time, and the passes that round its corners and set its speeds |
 | `loadout/`, `supply/`, `mapevent/`, `permissions/` | Documents an admin edits while a world runs: loadouts, the drop book, the event book, chat and command permissions |

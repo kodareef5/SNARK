@@ -185,17 +185,18 @@ export class Flight {
    * Flies `e` from now on by craft `name` (BODY_CRAFTS) with an empty course (it holds where it is); null for a body that is
    * not alive, a craft there is none of, or a body the creatures' step does not move by its plain moves (a player, a
    * vehicle, a tame or a young one, a fighting kind). A flying kind flown by its own flight (OWN_FLIGHT) may be a tame.
-   * `led` says the body is a player's own that the server leads: it may be a player's and of a team.
+   * A led creature has a driver. Its pilot pays for tamed moves and models the species' flight actions.
    * Its course is the caller's to set.
    */
   fly(e: number, name = "suit", led = false): Flown | null {
     const ents = this.world.ents, reg = this.world.reg, kind = ents.kind[e]!, own = name === OWN_FLIGHT;
+    const ridden = led && own;
     const flags = ents.flags[e]!, others = !led && ((flags & F_PLAYER) !== 0 || (ents.team[e] !== 0 && !own));
-    if ((flags & F_ALIVE) === 0 || others || reg.vehicle[kind] || reg.combat[kind] || (own && !reg.flies[kind]) || ents.grown[e] !== 0) return null;
+    if ((flags & F_ALIVE) === 0 || others || reg.vehicle[kind] || (ridden ? !ents.driven[e] : reg.combat[kind]) || (own && !reg.flies[kind]) || ents.grown[e] !== 0) return null;
     const had = this.flown.get(e);
-    if (had && had.gen === ents.gen[e] && had.craft.name === name) return had;
-    const p = own ? this.moves(e) : this.world.reg.move[ents.kind[e]!];
-    const craft = p ? this.craftFor(name, p, kind) : null;
+    if (had && had.gen === ents.gen[e] && had.craft.name === name && had.led === led) return had;
+    const p = ridden ? reg.tamedMove[kind] : own ? this.moves(e) : reg.move[kind];
+    const craft = p ? this.craftFor(name, p, kind, ridden) : null;
     if (!p || !craft) return null;
     const course = fitted(new Course(), p, craft);
     const f = new Flown(e, ents.gen[e]!, craft, new Pilot(craft, course, p.radius, p.height));
@@ -209,7 +210,8 @@ export class Flight {
   }
 
   /** The craft `name` for moves `p` of kind `kind`, made once; null where there is no such craft. */
-  private craftFor(name: string, p: MoveParams, kind: number): BodyCraft | null {
+  private craftFor(name: string, p: MoveParams, kind: number, ridden: boolean): BodyCraft | null {
+    if (ridden) return new CreatureCraft(p, this.world.reg.groundActions[kind] ?? null);
     const make = BODY_CRAFTS[name];
     if (!make) return null;
     let byMove = this.crafts.get(name);
@@ -233,8 +235,9 @@ export class Flight {
     for (const f of this.order) {
       const e = f.e;
       if (ents.gen[e] !== f.gen || (ents.flags[e]! & F_ALIVE) === 0) continue;
-      const name = f.craft.name, p = name === OWN_FLIGHT ? this.moves(e) : this.world.reg.move[ents.kind[e]!];
-      const craft = p ? this.craftFor(name, p, ents.kind[e]!) : null;
+      const name = f.craft.name, kind = ents.kind[e]!, ridden = f.led && name === OWN_FLIGHT;
+      const p = ridden ? this.world.reg.tamedMove[kind] : name === OWN_FLIGHT ? this.moves(e) : this.world.reg.move[kind];
+      const craft = p ? this.craftFor(name, p, kind, ridden) : null;
       if (!p || !craft || craft === f.craft) continue;
       f.craft = craft;
       fitted(f.course, p, craft);
@@ -287,7 +290,7 @@ export class Flight {
     if (this.flown.size === 0) return null;
     const f = this.flown.get(e);
     // One given its pilot since the flight's row moves by its mind until the pilot has chosen its keys.
-    return f && f.gen === this.world.ents.gen[e] && f.lastTick >= 0 ? f : null;
+    return f && !f.led && f.gen === this.world.ents.gen[e] && f.lastTick >= 0 ? f : null;
   }
 
   /** After the creatures' step of a flown body: whether it struck something. */
@@ -311,7 +314,7 @@ export class Flight {
       const f = order[(tick + k) % n]!;
       const e = f.e;
       if (ents.gen[e] !== f.gen || (ents.flags[e]! & F_ALIVE) === 0) continue;
-      if ((ents.flags[e]! & F_AWAKE) === 0) continue;
+      if (f.led && f.craft.name === OWN_FLIGHT ? !ents.driven[e] : !(ents.flags[e]! & F_AWAKE)) continue;
       const pilot = f.pilot;
       if (f.loop && pilot.done) f.course.version++;
       ents.loadBody(e, pilot.now.body);
@@ -319,7 +322,7 @@ export class Flight {
       f.vy0 = pilot.now.body.vy;
       f.grounded0 = pilot.now.body.grounded;
       pilot.fair.turn = turn;
-      let policy = f.policy || (s.policy ?? "off");
+      let policy = f.craft instanceof SuitCraft ? f.policy || (s.policy ?? "off") : "off";
       // The hand pilot flies what the city player never learned: a hover, a punch, and all without its weights.
       if (policy === "city-player" && (typeof this.cityModel() === "string" || cityHandBack(f.course, pilot.gate, pilot.now.body, f.target >= 0, f))) policy = "off";
       const wasDirect = pilot.directKeys !== null;
@@ -397,6 +400,7 @@ export class Flight {
       for (let cx = c0x; cx <= c1x; cx++) {
         for (let o = ents.chunkHead[cz * dims.chunksX + cx]!; o >= 0; o = ents.next[o]!) {
           if (o === f.e || (o === f.target && ents.gen[o] === f.targetGen) || (ents.flags[o]! & F_ALIVE) === 0) continue;
+          if (ents.seat[o] === f.e + 1 && ents.seatGen[o] === f.gen) continue;
           const dx = ents.x[o]! - x, dz = ents.z[o]! - z;
           if (dx * dx + dz * dz > SEEN * SEEN) continue;
           const p = reg.move[ents.kind[o]!];

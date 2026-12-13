@@ -67,7 +67,7 @@ export function borderShown(m: object): { level: number; red: boolean } {
 export const EE_CHIP: NonNullable<(typeof LED)["chip"]> = {
   fill(m, c) {
     const s = c.session, b = borderOf(m), told = s.ee;
-    const alive = s.sessionState === SESSION_ALIVE && s.driving < 0;
+    const alive = s.sessionState === SESSION_ALIVE && (s.driving < 0 || !!(s.own.mflags & MF_LED));
     const led = alive && (s.own.mflags & MF_LED) !== 0;
     const now = c.nowMs ?? b.now, dt = Math.max(0, Math.min(100, now - b.now));
     b.now = now;

@@ -64,6 +64,7 @@ interface Zone {
 
 const ZONES: Zone[] = [
   { dir: "shared", may: ["shared"], builtins: false },
+  { dir: "shared/autopilot", may: ["shared/autopilot"], builtins: false },
   { dir: "content", may: ["shared", "content"], builtins: false },
   { dir: "client/core", may: ["shared", "content", "client/core"], builtins: false },
   { dir: "client/voice", may: ["shared", "client/core", "client/voice"], builtins: false },
@@ -80,19 +81,19 @@ const ZONES: Zone[] = [
   { dir: "site/page", may: ["shared", "client/core", "site/page"], builtins: false },
   // The list on a Cloudflare Worker, which has neither Bun's built-ins nor Node's.
   { dir: "site/worker", may: ["shared", "site/worker"], builtins: false },
-  { dir: "server", may: ["shared", "content", "server", "server/api"], builtins: true },
+  { dir: "server", may: ["shared/autopilot", "shared", "content", "server", "server/api"], builtins: true },
   // What a module is written against. It names nothing of the server's own.
   { dir: "server/api", may: ["shared", "server/api"], builtins: false },
   { dir: "modules", may: ["shared", "server/api", "modules"], builtins: false },
   // A player that is a program: headless core on a socket, with tools in place of keys. It names nothing of the server's.
-  { dir: "agent", may: ["shared", "content", "client/core", "agent", "grunt"], builtins: true },
+  { dir: "agent", may: ["shared/autopilot", "shared", "content", "client/core", "agent", "grunt"], builtins: true },
   // A Pi package that plays a game as a player, through the grunt protocol (D879). It names nothing of the game's: a game
   // speaks its protocol. Pi loads it under Node, so it uses Node's built-ins and none of Bun's.
-  { dir: "grunt", may: ["grunt"], builtins: true },
+  { dir: "grunt", may: ["shared/autopilot", "grunt"], builtins: true },
   { dir: "tools", may: "*", builtins: true },
   { dir: "tools/wiki/stage", may: ["shared", "content", "client/core", "client/assets", "client/city", "client/shell", "tools", "tools/wiki/stage"], builtins: false },
   // Tests never touch the DOM zones. Logic that needs a test belongs in client/core.
-  { dir: "tests", may: ["shared", "content", "client/core", "site/worker", "server", "server/api", "modules", "agent", "grunt", "tools", "tests"], builtins: true },
+  { dir: "tests", may: ["shared/autopilot", "shared", "content", "client/core", "site/worker", "server", "server/api", "modules", "agent", "grunt", "tools", "tests"], builtins: true },
 ];
 
 /** Directories where results must be bit-identical on JavaScriptCore and V8. */

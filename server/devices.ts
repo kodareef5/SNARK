@@ -50,6 +50,12 @@ saved({
   },
 });
 
+export interface PadTrip {
+  from: number;
+  to: number;
+  valid(): boolean;
+}
+
 export interface DevicesContext {
   readonly world: ServerWorld;
   readonly game: GameServer;
@@ -384,6 +390,39 @@ export class Devices {
       if (d.away) return;
       const line = d.bound.def.on.used?.(d, user, word, arg, text) ?? "";
       if (line !== "") this.ctx.tell(user.pid, line);
+    });
+    return RESULT_OK;
+  }
+
+  /** A module can offer pad routes without giving out locked or staff-only destinations. */
+  pad(by: EntityRecord, id: number) {
+    const d = this.byId.get(id);
+    if (!d || d.ref < 0 || !d.bound.def.on.pad) return null;
+    try {
+      const status = d.bound.def.on.pad(d, this.user(by));
+      return status && { ...status, pid: id, team: d.team, name: d.name, x: d.x, z: d.z, ref: d.ref };
+    } catch (err) {
+      this.threw++;
+      this.ctx.log(`module ${d.bound.module} threw in a pad lookup: ${err}`);
+      return null;
+    }
+  }
+
+  *pads(by: EntityRecord) {
+    for (const b of this.bounds) if (b.def.on.pad) for (const d of b.all) {
+      const pad = this.pad(by, d.id);
+      if (pad) yield pad;
+    }
+  }
+
+  /** The ordinary structure action already checked the survivor's sight, lock and reach. */
+  depart(by: EntityRecord, ref: number, trip: PadTrip): number {
+    const d = this.byId.get(trip.from), to = this.byId.get(trip.to);
+    if (!d || d.ref !== ref || d.bound !== to?.bound || !d.bound.def.on.depart) return RESULT_INVALID;
+    this.later(d.bound, () => {
+      if (d.ref !== ref || !trip.valid()) return;
+      const why = d.bound.def.on.depart!(d, this.user(by), trip.to, () => trip.valid());
+      if (why) this.ctx.tell(by.pid, why);
     });
     return RESULT_OK;
   }

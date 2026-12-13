@@ -8,7 +8,7 @@ import { obeliskStatics } from "../../shared/world/obelisks.ts";
 import { suitedCamp } from "../fixtures/led-suit.ts";
 import { flatMap } from "../fixtures/map.ts";
 import { coreRegistry } from "../fixtures/world.ts";
-import { boxOf, woods } from "../fixtures/wood-run.ts";
+import { boxOf, grovePlace, woods } from "../fixtures/wood-run.ts";
 import { camp, count, id, look, restart, send, survivor, tame, until, type Place } from "../kit/kit.ts";
 
 test("stock counts the box and replenishes the missing amount only", () => {
@@ -448,6 +448,44 @@ test("a menu delivery replaces a home box picked up during the job", () => {
   expect(st.queue).toEqual([]);
   expect(st.home).not.toBe(box.pid);
   expect(boxOf(h, h.host.records.byPid.get(st.home)!).wood).toBe(5);
+  expect(h.host.items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+test("autopilot gathers by hand with building and tool making off", () => {
+  const { h, ada, me } = camp({ place: grovePlace(), host: { startingCreatures: 0 } });
+  const st = me.own(EE);
+  h.say(ada, "ee auto tools off");
+  h.say(ada, "ee auto mend off");
+  h.say(ada, "ee auto");
+  expect(until(h, () => count(h, ada, "wood") > 0, 60)).toBe(true);
+  h.say(ada, "ee auto gather off");
+  h.run(2000);
+  expect(st.active).toBe(true);
+  expect(st.queue).toHaveLength(0);
+  expect(st.site).toBeUndefined();
+  expect(count(h, ada, "hatchet")).toBe(0);
+  expect(h.host.items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+test("autopilot grows an empty camp into a wood home and two stone floors", () => {
+  const { h, ada, me } = camp({
+    place: homestead(), host: { startingCreatures: 0 }, rules: { ...buildingRules, XPMultiplier: 24, HarvestAmountMultiplier: 2 },
+  });
+  const st = me.own(EE);
+  h.say(ada, "ee engram auto");
+  h.say(ada, "ee auto build on");
+  h.say(ada, "ee auto expand off");
+  expect(h.say(ada, "ee auto")[0]).toContain("started");
+  expect(until(h, () => !!st.site?.finished, 2400)).toBe(true);
+  expect(st.site).toMatchObject({ progressive: true, finished: "wood", depth: 3 });
+  const frame = st.site!.fr;
+  h.say(ada, "ee auto expand on");
+  h.host.items.mint(h.host.records.byPid.get(st.home)!, id("hide"), 150);
+  expect(until(h, () => st.site?.finished === "stone", 6600)).toBe(true);
+  expect(st.site).toMatchObject({ progressive: true, finished: "stone", depth: 5, fr: frame });
+  expect(st.active).toBe(true);
   expect(h.host.items.audit()).toEqual([]);
   h.host.shutdown();
 });

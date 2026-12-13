@@ -311,6 +311,16 @@ export class Teleports {
     return this.travellers.get(pid)?.id ?? 0;
   }
 
+  stands(e: number, id: number): boolean {
+    const p = this.pad(id);
+    return e >= 0 && !!p && this.onPad(e, p);
+  }
+
+  cancelSolo(pid: number, from: number, to: number): void {
+    const t = this.travellers.get(pid);
+    if (t?.by === pid && t.rules.solo && t.from.device === from && t.to.device === to) this.stop(t, TP_WHY_ASKED, "the route changed");
+  }
+
   /** Begins one. Its id, or why not. */
   begin(t: TeleportBegin, module = ""): number | string {
     const { world, records, devices } = this.ctx;
@@ -327,6 +337,7 @@ export class Teleports {
     const root = this.rootOf(e);
     if (this.carriesDeck(root)) return DECK;
     if (!this.onPad(root, from)) return "stand wholly on the pad";
+    if (t.rules.solo && root !== e) return "get off first";
     const mine = this.unitPids(root);
     const fought = Math.min(...mine.map((pid) => this.ctx.foughtAgo(pid)));
     if (fought < t.rules.combatTicks) return `you or what you ride fought ${Math.ceil(fought / TICK_RATE)} s ago`;
@@ -488,6 +499,7 @@ export class Teleports {
     // Each unit is made again as it stands now, a listed body's root with all that rides or is held by it, listed or not,
     // and every member of every unit is judged by the same rules. A unit with any member refused stays whole.
     t.units = this.regroup(t, mine);
+    if (t.rules.solo && (t.units.length !== 1 || t.units[0]!.members.length)) return this.stop(t, TP_WHY_REFUSED, "the survivor must travel alone");
     const most = this.most(t);
     let bodies = 0;
     for (const u of t.units) {
@@ -565,6 +577,7 @@ export class Teleports {
     const rec = records.byPid.get(t.by);
     const e = rec ? records.entOf.get(rec.pid) : undefined;
     if (!rec || e === undefined || rec.dead || rec.out) return TP_WHY_LEFT;
+    if (t.rules.solo && this.rootOf(e) !== e) return TP_WHY_LEFT;
     const since = this.ctx.world.tick - this.startOf(t);
     for (const pid of t.mine) if (this.ctx.foughtAgo(pid) < since) return TP_WHY_HURT;
     return this.onPad(this.rootOf(e), t.from) ? 0 : TP_WHY_LEFT;
@@ -784,6 +797,7 @@ export class Teleports {
             seated.push(e);
             continue;
           }
+          if (t.rules.solo && ents.pid[e] !== t.by) continue;
           if (!this.onPad(e, p)) continue;
           const why = this.barred(e, t);
           if (why === "") out.push({ root: e, gen: ents.gen[e]!, members: [], pids: [], went: false });

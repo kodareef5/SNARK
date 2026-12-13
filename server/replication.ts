@@ -6,7 +6,7 @@ import { quatRotate, quatUnrotate } from "../shared/math/quat.ts";
 import { handleGen, handleIndex, makeHandle } from "../shared/ids.ts";
 import { seatMoveOf } from "../shared/anim/reactions.ts";
 import { EMOTE_BITS, OWN_STRIDE_BITS, ownStrideWord } from "../shared/anim/pose.ts";
-import { MODE_WALK } from "../shared/sim/character.ts";
+import { MF_LED, MODE_WALK } from "../shared/sim/character.ts";
 import { CHUNK_SIZE, TICK_RATE, chunkAt, chunkCount, chunkCx, chunkCz } from "../shared/coords.ts";
 import type { BitReader, BitWriter } from "../shared/net/codec.ts";
 import { BUTTON_BITS, HAVE_MOST, MARGIN_UNKNOWN, OWN_SESSION, REMOVAL_NEWS_TICKS, RESULT_INVALID, RESULT_OK, SESSION_ALIVE, S_CHUNK, S_FRAME_POSE, S_CHUNK_DROP, S_CHUNK_HIDDEN, S_CHUNK_SEEN, S_OWN, S_SNAPSHOT, writeBody } from "../shared/net/protocol.ts";
@@ -799,7 +799,11 @@ export class Replication {
     const emoteChanged = next.ownEmote !== (base?.ownEmote ?? 0);
     w.bool(emoteChanged);
     if (emoteChanged) w.bits(next.ownEmote, EMOTE_BITS);
+    // While mounted, only the driver's own view inherits the lead.
+    const flags = c.body.mflags;
+    if (c.led && c.drive >= 0) c.body.mflags |= MF_LED;
     writeBody(w, c.body);
+    c.body.mflags = flags;
     const bytes = c.snapshotBytes !== 0 ? c.snapshotBytes : this.opts.snapshotBytes;
     const contacts = this.contactSnapshot;
     contacts.tick = T;

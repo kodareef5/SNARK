@@ -47,6 +47,7 @@ import type { Buffs } from "./buffs.ts";
 import { CityBreaks } from "./city-breaks.ts";
 import type { Corpses } from "./corpses.ts";
 import type { Creatures } from "./creatures.ts";
+import { wildSource } from "./ee/wildlife.ts";
 import { V_HEALTH, V_TORPOR } from "../shared/sim/vitals.ts";
 import type { Client, GameServer } from "./game.ts";
 import { DID_FIRE, DID_GNAW, DID_RELOAD, DID_BITE, DID_ROLL, DID_STRIKE } from "./players.ts";
@@ -724,8 +725,13 @@ export class Combat {
     const gathers = rider ? (reg.defs[kind] as SpeciesDef).bite?.harvest : undefined;
     const corpses = this.corpses;
     const body = corpses && (c || gathers === "carrion") ? corpses.cast(ox, oy, oz, d[0]!, d[1]!, d[2]!, target >= 0 ? this.t : what === HIT_NONE && field < 0 ? reach : worldT) : -1;
-    // A bystander or a change of orders cancels this chop without hitting anything.
-    if (c?.gatherRef !== undefined && (c.led?.gatherRef !== c.gatherRef || what !== HIT_NODE || ref !== c.gatherRef || target >= 0 || body >= 0)) return;
+    // Negative refs name one wild animal. A bystander or change of orders cancels either kind of gathering.
+    if (c?.gatherRef !== undefined) {
+      if (c.led?.gatherRef !== c.gatherRef) return;
+      if (c.gatherRef < 0) {
+        if (rec.held >= 0 || wildSource(world, this.ctx.records, body >= 0 ? body : target, true)?.pid !== -c.gatherRef) return;
+      } else if (what !== HIT_NODE || ref !== c.gatherRef || target >= 0 || body >= 0) return;
+    }
     const src = this.src;
     src.by = rec;
     src.x = ox;

@@ -16,7 +16,7 @@ import type {
 import { ownIndex } from "../client/core/session.ts";
 import type { ItemDef } from "../shared/content/defs.ts";
 import { EVENT_HIT, EVENT_HURT, EVENT_KILL, RESULT_SHORT, TEXT_GLOBAL, TEXT_LOCAL, TEXT_NOTICE, TEXT_TRIBE, SESSION_ALIVE, SESSION_DEAD } from "../shared/net/protocol.ts";
-import { BTN_CROUCH, BTN_JUMP, BTN_PRIMARY, BTN_SECONDARY, BTN_SPRINT, STAMINA_UNITS } from "../shared/sim/character.ts";
+import { BTN_CROUCH, BTN_JUMP, BTN_PRIMARY, BTN_SECONDARY, BTN_SPRINT, MODE_FLYER, STAMINA_UNITS } from "../shared/sim/character.ts";
 import { isWheelVehicle } from "../shared/sim/vehicle.ts";
 import { STAT_NAMES } from "../shared/sim/genome.ts";
 import { V_FOOD, V_HEALTH, V_WATER } from "../shared/sim/vitals.ts";
@@ -324,6 +324,7 @@ export class SnarkWorld implements GameWorld {
         if (a.verb === "open") return this.call(command, index, "open", { id: a.target, wait_s: 50 }, () => (this.openedId = a.target), true);
         if (a.verb === "harvest") return this.call(command, index, "harvest", { id: a.target, wait_s: 50 });
         if (a.verb === "mount") return this.call(command, index, "mount", { id: a.target, wait_s: 50 }, undefined, true);
+        if (a.verb === "dismount" && this.airborne()) return "not_permitted";
         if (a.verb === "dismount") return this.call(command, index, "mount", { off: true, wait_s: 25 });
         if (a.verb === "close") return (this.openedId = null), instant();
         if (a.verb === "lock" || a.verb === "unlock" || a.verb === "light" || a.verb === "put_out") {
@@ -622,7 +623,6 @@ export class SnarkWorld implements GameWorld {
   /** The plan control: check a whole plan at once; build it piece by piece; take pieces down. */
   private plan(command: string, index: number, a: Extract<Action, { control: "plan" }>, instant: (d: Record<string, unknown>) => null): RejectCode | null {
     if (!a.plan?.anchor || !Array.isArray(a.plan.pieces) || a.plan.pieces.length > 400) return "bad_arguments";
-    if (a.op === "upgrade") return "not_permitted";
     if (a.op === "check") {
       const specs = this.specs();
       let { verdicts, base } = this.planner.check(a.plan, specs);
@@ -660,12 +660,12 @@ export class SnarkWorld implements GameWorld {
     this.endTask("replaced");
     const id = ++this.tasks;
     this.task = { command, index, id };
-    void this.buildPlan(command, index, id, a.plan, Math.max(0, a.from ?? 0), Math.min(a.plan.pieces.length - 1, a.to ?? a.plan.pieces.length - 1));
+    void this.buildPlan(command, index, id, a.plan, Math.max(0, a.from ?? 0), Math.min(a.plan.pieces.length - 1, a.to ?? a.plan.pieces.length - 1), a.op === "upgrade");
     return null;
   }
 
   /** Places a plan's pieces from `from` to `to`, each judged against what stands now, at the advertised pace. */
-  private async buildPlan(command: string, index: number, id: number, plan: Plan, from: number, to: number): Promise<void> {
+  private async buildPlan(command: string, index: number, id: number, plan: Plan, from: number, to: number, upgrade: boolean): Promise<void> {
     const specs = this.specs(), pl = this.planner, s = this.s;
     const f = pl.frame(plan);
     const done = { placed: 0, ids: [] as string[], at: from } as Record<string, unknown> & { placed: number; ids: string[]; at: number };
@@ -685,7 +685,8 @@ export class SnarkWorld implements GameWorld {
         if (Number.isNaN(f.y) && res && s.registry.role[res.kind] === 0) (f.y = res.pose.y / STRUCT_UNITS), (f.base = Number(String(verdict.by).slice(1)));
         continue;
       }
-      if ((verdict.status !== "ok" && !(verdict.status === "blocked" && verdict.by === "you")) || !res) return end("failed", { reason: verdict.status, ...(verdict.by ? { by: verdict.by } : {}), ...(verdict.fix ? { fix: verdict.fix } : {}) });
+      const swap = upgrade && verdict.status === "occupied" && /^s\d+$/.test(verdict.by ?? "") && verdict.by;
+      if ((!swap && verdict.status !== "ok" && !(verdict.status === "blocked" && verdict.by === "you")) || !res) return end("failed", { reason: verdict.status, ...(verdict.by ? { by: verdict.by } : {}), ...(verdict.fix ? { fix: verdict.fix } : {}) });
       const [x, z] = [res.pose.x / STRUCT_UNITS, res.pose.z / STRUCT_UNITS];
       const facing = ((res.pose.yaw / YAW_UNITS) * 360 + 360) % 360;
       const asForm = shortName(s.registry.ids[res.kind]).replace(/_[a-z]+$/, "");
@@ -693,7 +694,9 @@ export class SnarkWorld implements GameWorld {
         : res.how === "top" ? { item: p.item, on: `s${res.target}`, x, z, facing } : { item: p.item, as: asForm, x, z, facing, lift: res.lift / 8 };
       const t0 = this.t;
       // In reach, it builds from where it stands; in the piece's way, it steps off first.
-      const ans = (await this.agent.call("place", { ...args, stay: verdict.by !== "you", wait_s: 25 })) ?? { state: "refused", reason: "no place tool" };
+      const ref = swap ? Number(swap.slice(1)) : -1;
+      const ans = swap ? await this.agent.upgrade(ref, live.chunks[ref >>> 16]!.kind[ref & 65535]!, res.kind)
+        : (await this.agent.call("place", { ...args, stay: verdict.by !== "you", upgrade, wait_s: 25 })) ?? { state: "refused", reason: "no place tool" };
       if (this.task?.id !== id) return;
       if (ans.state !== "done") return end("failed", { reason: verdictOf(String(ans.reason ?? "")), said: ans.reason });
       done.placed++;
@@ -864,6 +867,11 @@ export class SnarkWorld implements GameWorld {
     return [s.vitals.at(i, s.serverTick) / 1e6, s.vitals.max[i]! / 1e6];
   }
 
+  private airborne(): boolean {
+    const s = this.s;
+    return s.driving >= 0 && this.rideTags(s.bodyKind).includes("flyer") && (s.own.mode === MODE_FLYER || !s.own.grounded);
+  }
+
   selfChannel(): SelfChannel {
     const s = this.s, b = s.own;
     const [x, z] = toG(b.x, b.z);
@@ -875,6 +883,7 @@ export class SnarkWorld implements GameWorld {
     const ridingVehicle = s.driving >= 0 && !!s.registry.vehicle[s.bodyKind];
     const status: string[] = [];
     if (s.driving < 0 && weight && weight[0] >= weight[1]) status.push("overloaded");
+    if (this.airborne()) status.push("airborne");
     if (this.agent.canPilotSuit()) status.push("flight_suit_ready");
     return {
       id: this.me.id, name: this.me.name, alive: this.me.alive, pos: [x, b.y, z], yaw: wrap(-s.ownYaw), pitch: 0, vel: [0, 0, 0],
@@ -916,9 +925,13 @@ export class SnarkWorld implements GameWorld {
     const s = this.s, b = s.own;
     const seen = observe(s, this.agent.remote, Math.min(96, Math.max(8, radius)), 4, undefined, Math.min(40, max)) as Record<string, unknown>;
     const items: Entity[] = [];
-    const speciesById = new Map<string, number>();
+    const speciesById = new Map<string, number>(), height = new Map<string, number>(), taken = new Set<number>();
     const remote = this.agent.remote;
-    for (let i = 0; i < remote.count; i++) speciesById.set(`e${remote.id[i]}`, remote.kind[i]!);
+    for (let i = 0; i < remote.count; i++) {
+      speciesById.set(`e${remote.id[i]}`, remote.kind[i]!);
+      height.set(`e${remote.id[i]}`, remote.y[i]!);
+      if (remote.seat[i] && remote.seatSlot[i] === 1) taken.add(remote.seat[i]! - 1);
+    }
     // The ordinary look omits the body the player steers. Grunt needs it when it joins already riding.
     if (s.driving >= 0) {
       const [x, z] = toG(b.x, b.z);
@@ -949,7 +962,7 @@ export class SnarkWorld implements GameWorld {
         const flyer = wild && species !== undefined && s.registry.flies[species] ? ["flyer"] : [];
         const tags = wild && animal && s.registry.temper[species] === 0 ? [...more, "prey", ...flyer] : [...more, ...flyer];
         const free = kind === "vehicle" && more.includes("empty") && !more.includes("another tribe's");
-        const tame = kind === "creature" && own && more.includes("saddled");
+        const tame = kind === "creature" && own && !taken.has(Number(id.slice(1))) && (more.includes("saddled") || animal?.seats?.some((seat) => seat.driver));
         const team = this.structureTeam(id);
         const structureTags = kind === "structure" ? more.filter((tag) => tag === "lit" || tag === "out" || tag === "yours") : [];
         const affords = kind === "container" || kind === "structure" ? ["open"] : kind === "resource" ? ["harvest"] : tame ? ["mount", "open"] : free ? ["mount"] : [];
@@ -963,7 +976,7 @@ export class SnarkWorld implements GameWorld {
           id, kind, type: kind === "resource" ? material! : stationType ?? (species && list !== "body" ? shortName(s.registry.ids[species]) : name), ...(kind === "resource" ? { name: list } : named ? { name } : {}),
           ...team,
           ...(structureTags.length ? { tags: structureTags } : {}),
-          pos: [x, 0, z], distance: far, bearing: wrap(yaw - wrap(-s.ownYaw)),
+          pos: [x, height.get(id) ?? 0, z], distance: far, bearing: wrap(yaw - wrap(-s.ownYaw)),
           ...(kind === "creature" ? { disposition: hostile ? "hostile" : own ? "own" : "neutral", health: hurt === "near death" ? 0.1 : hurt === "badly hurt" ? 0.35 : hurt === "hurt" ? 0.7 : 1, tags } : {}),
           ...(wild && animal?.taming && animal.eats ? { tame_food: animal.eats.map((food) => shortName(food.item)) } : {}),
           ...(list === "body" && animal?.drops?.length ? { tags: ["carcass"] } : {}),
@@ -1054,6 +1067,9 @@ export class SnarkWorld implements GameWorld {
     for (let k = 1; k < reg.recipeOf.length; k++) {
       const r = reg.recipeOf[k];
       const def = reg.defs[k];
+      if (def?.type === "item" && def.cooks) {
+        craftable.push({ item: shortName(def.cooks.into), needs: { [shortName(def.id)]: 1 }, seconds: def.cooks.seconds, at: "campfire", can: 0, fired: true });
+      }
       if (!r || def?.type !== "item" || !def.craft) continue;
       const station = reg.craftAt[k]!;
       const later = laterLevels.get(def.id);

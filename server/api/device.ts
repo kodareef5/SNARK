@@ -72,6 +72,10 @@ export interface DeviceView {
 }
 
 export interface DeviceHandlers {
+  /** A destination this survivor could see without staff privileges. A lookup never opens a panel. */
+  pad?(d: DeviceView, by: DeviceUser): { ready: boolean; chargeTicks: number } | null;
+  /** The survivor's own trip through this device. Check permission again when the move commits. */
+  depart?(d: DeviceView, by: DeviceUser, to: number, valid: () => boolean): string;
   /** A survivor set one down; `byPid` 0 for the engine's own hand. */
   placed?(d: DeviceView, byPid: number): void;
   /** It is gone, and `cause` says how; `byPid` 0 where nobody did it. */

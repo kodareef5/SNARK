@@ -6,6 +6,8 @@
 // - The worker picks a candidate through the decision point "goal.next" (grunt/policy.ts).
 // - Goals the Director sets run before these.
 
+import { nextStage } from "../shared/autopilot/worker.ts";
+import { HOME_STAGES } from "./blueprints.ts";
 import type { Belief } from "./belief.ts";
 import { type Items, keyOf, met, type Step, type View, type Want } from "./goals.ts";
 import { holding, KIT, LADDER, PAR, PIN_WORTHY, ROLES, STAT_PLAN } from "./know.ts";
@@ -25,10 +27,8 @@ export interface Candidate {
 /** When each base rung is the right goal, for Jev. Keyed by the ladder's key. */
 const RUNG_WHEN: Record<string, string> = {
   tools: "Make a pick and a hatchet. Right when has_tools is false.",
-  "a thatch shelter": "Build a small thatch shelter with a box and a fire. Right when has_tools is true and base_standing is none.",
+  "first storage": "Build a box on the first foundation when tools are ready and there is no home.",
   "a bed": "Build a bed, the place to wake after dying. Right when next_base_step is a bed.",
-  "the wood 4x4": "Build the 4x4 base in wood. Right when next_base_step is the wood 4x4.",
-  "the stone 4x4": "Rebuild the 4x4 base in stone. Right when next_base_step is the stone 4x4.",
   "the forge": "Build a refining forge. Right when next_base_step is the forge.",
   "the smithy": "Build a smithy. Right when next_base_step is the smithy.",
 };
@@ -52,12 +52,18 @@ export function candidates(v: View): Candidate[] {
     const recipe = item ? (b.inventory?.craftable.find((x) => x.item === item) ?? b.inventory?.craftable.find((x) => x.item === r.built)) : undefined;
     return !!recipe?.level;
   };
-  // A blueprint's higher tier is proposed only after its lower tier stands.
-  const waiting = new Set<string>();
-  LADDER.forEach((rung, i) => {
-    if (rung.built && waiting.has(rung.built)) return;
+  const complete = (name: string) => {
+    const site = v.sites[name];
+    return !!site?.base && !!site.pieces && (site.built ?? 0) >= site.pieces;
+  };
+  const stageName = nextStage(complete("home_6x6") ? "metal" : complete("home_5x5") ? "stone" : complete("home_3x3") ? "wood" : undefined,
+    { expand: true, upgrade: !!b.building?.upgrade, vault: complete("vault_room"), compound: complete("perimeter") });
+  const afterStore = { wood: "home_3x3", stone: "home_5x5", metal: "home_6x6", vault: "vault_room", compound: "perimeter" };
+  LADDER.forEach((r, i) => {
+    const rung = r.built === "first_store" && b.building?.upgrade && b.building.tiers.thatch ? { ...r, tier: "thatch" } : r;
+    const stage = HOME_STAGES.indexOf(rung.built ?? "");
+    if (stage > 0 && (!complete("first_store") || !stageName || rung.built !== afterStore[stageName])) return;
     const want: Want = rung.have ? { kind: "have", items: rung.have } : { kind: "built", what: rung.built!, ...(rung.tier ? { tier: rung.tier } : {}) };
-    if (rung.built && rung.tier && !met(want, v)) waiting.add(rung.built);
     if (locked(rung)) return;
     add(want, `next base step: ${rung.key}`, 0.8 - i * 0.03, RUNG_WHEN[rung.key] ?? `Work toward ${rung.key}. Right when it is the next thing the base lacks.`);
   });

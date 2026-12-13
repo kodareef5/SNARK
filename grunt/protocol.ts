@@ -99,6 +99,8 @@ export interface Building {
   rate: number;
   /** Pieces in one plan, at most. */
   max_pieces: number;
+  /** A plan can pay for a stronger piece of the same form without removing it. */
+  upgrade?: boolean;
   /** Each tier: the item that places each form in it. */
   tiers: Record<string, Partial<Record<PieceForm, string>>>;
   /** The forms the game has, and how each goes on the grid. A game adds a piece (a fence, a gate, a sloped roof, a

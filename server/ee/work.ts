@@ -2,13 +2,18 @@
 
 import { TICK_RATE } from "../../shared/coords.ts";
 import { fitBytes } from "../../shared/net/codec.ts";
-import { EE_LABEL_BYTES, EE_QUEUE_MAX, type EeNews } from "../../shared/net/ee.ts";
+import { EE_DEFAULTS, EE_LABEL_BYTES, EE_QUEUE_MAX, type EeNews } from "../../shared/net/ee.ts";
 import { EE_END_ARRIVED, EE_WHY_BYTES } from "../../shared/net/protocol.ts";
 import { filledAt } from "../../shared/world/plan.ts";
 import type { Plan } from "../plans.ts";
 import type { Client } from "../game.ts";
-import { LED_ROOTED } from "../led.ts";
-import { EE, type EeState } from "./ee.ts";
+import { LED_ROOTED, LED_TOOK } from "../led.ts";
+import { Autopilot, permitted } from "./autopilot.ts";
+import type { Advice } from "./advice.ts";
+import { permission } from "./settings.ts";
+import type { EntityRecord } from "../records.ts";
+import { Recovery, type AfterDeath } from "./recovery.ts";
+import { EE, EE_SENT, EE_TOLD, type EeState } from "./ee.ts";
 import { BAG_FULL, JOB_KINDS, type GatherOptions, type JobKind, type Jobs, type JobsContext, type Relay } from "./jobs.ts";
 import { sweepResources, type Sweep } from "./foraging.ts";
 import type { HomeSite } from "./homestead.ts";
@@ -17,11 +22,14 @@ import { nextMove } from "./organize.ts";
 import { SAY_OFF_TO } from "./lines.ts";
 import type { Production, ProductionStep, ProductionTask, Supplies } from "./production.ts";
 
-interface Context extends Pick<JobsContext, "world" | "records" | "items" | "ee" | "led" | "allowed"> {
+interface Context extends AfterDeath, Pick<JobsContext, "allowed"> {
   jobs: Jobs;
+  advice?: Advice;
 }
 
 export interface Assignment {
+  auto?: string;
+  project?: HomeSite["project"];
   mode: "trip" | "gather" | "pack" | "clear" | "make" | "build" | "stock" | "keep" | "haul" | "repair" | "settle" | "empty" | "sort" | "storage";
   label: string;
   x: number;
@@ -61,6 +69,8 @@ interface Run {
   wake: number;
   last: number;
   attempts: number;
+  distance?: number;
+  checkSite?: number;
   depleted?: { kind: JobKind; scans: number };
   repaired?: boolean;
   keep?: Supplies;
@@ -70,12 +80,43 @@ interface Run {
 
 export class Work {
   private readonly running = new Map<Client, Run>();
+  private readonly waiting = new Map<Client, { st: EeState; wake: number }>();
+  private readonly recovery: Recovery;
   readonly production: Production;
+  readonly pilot: Autopilot;
+  readonly advice?: Advice;
   private readonly ctx: Context;
 
   constructor(ctx: Context, production: Production) {
     this.ctx = ctx;
     this.production = production;
+    this.pilot = new Autopilot(ctx);
+    this.recovery = new Recovery(ctx);
+    this.advice = ctx.advice;
+  }
+
+  automatic(c: Client): string {
+    const { led, ee, records, jobs } = this.ctx, rec = records.byPid.get(c.pid);
+    if (!rec || c.ent < 0) return "You need a living survivor";
+    if (!this.ctx.allowed()) return "Sir. EE takes no jobs on this server";
+    const st = rec.own(EE);
+    if (st.active) return "";
+    if (st.leading && led.riding(c)) return "Take over the ride first";
+    if (st.leading) ee.stop(c);
+    const why = this.takeAuto(c, st);
+    if (why) return why;
+    st.policy ??= { ...EE_DEFAULTS };
+    st.active = true;
+    st.manual = st.queue;
+    st.queue = [];
+    if (st.paused && permitted(st.paused, st.policy)) {
+      st.queue.push(st.paused);
+    }
+    delete st.paused;
+    jobs.drop(c, "Autopilot started");
+    this.run(c, st, "ready");
+    ee.works(c, "Checking supplies", SAY_OFF_TO, "work");
+    return "";
   }
 
   bag(c: Client, item: number): number {
@@ -84,9 +125,9 @@ export class Work {
   }
 
   news(st: EeState): EeNews["work"] {
-    if (!st.queue.length && !st.carrier && !st.note && !st.engram && !st.proposal) return;
+    if (!(st.manual ?? st.queue).length && !st.carrier && !st.note && !st.engram && !st.proposal) return;
     const carrier = st.carrier ? this.ctx.records.byPid.get(st.carrier)?.name || "Assigned carrier" : "";
-    return { queue: st.queue.map(describe), engram: st.engram, approval: st.proposal?.words, carrier: fitBytes(carrier, EE_LABEL_BYTES), note: fitBytes(st.note, EE_WHY_BYTES) };
+    return { queue: (st.manual ?? st.queue).map(describe), engram: st.engram, approval: st.proposal?.words, carrier: fitBytes(carrier, EE_LABEL_BYTES), note: fitBytes(st.note, EE_WHY_BYTES) };
   }
 
   private run(c: Client, st: EeState, phase: Run["phase"]): void {
@@ -113,6 +154,16 @@ export class Work {
     delete st.proposal;
     this.ctx.ee.touch(c);
     order.approved = [...order.approved ?? [], ...ids];
+    if (order.auto) {
+      if (st.active && permitted(order, st.policy ?? EE_DEFAULTS)) {
+        this.pilot.retry(st, order.auto);
+        this.reconsider(c);
+        st.queue.unshift(order);
+        return "";
+      }
+      if (st.paused !== order) return "The activity changed";
+      return this.automatic(c);
+    }
     if (!resume) return this.order(c, order, add);
     if (st.queue[0] !== order) return "The order has changed";
     return this.restart(c);
@@ -191,6 +242,7 @@ export class Work {
     if (!rec || c.ent < 0) return "you need a living survivor";
     if (a.mode !== "trip" && !this.ctx.allowed()) return "Sir. EE takes no jobs on this server";
     const st = rec.own(EE);
+    if (st.active) ee.stop(c);
     const failed = !st.leading && st.queue.length === 1 && st.queue[0]?.failed;
     if (st.queue.length >= EE_QUEUE_MAX) return "All eight slots are in use. Remove an order from Queue";
     if (add && !failed && st.queue.length) {
@@ -248,6 +300,12 @@ export class Work {
     return failure;
   }
 
+  private takeAuto(c: Client, st: EeState): string {
+    const { led, world } = this.ctx;
+    if (c.ent < 0 || !(st.policy ?? EE_DEFAULTS).stock) return led.take(c);
+    return this.take(c, { mode: "empty", label: "Freeing pack space", x: world.ents.x[c.ent]!, z: world.ents.z[c.ent]! });
+  }
+
   private take(c: Client, a: Assignment): string {
     const { led, records, items } = this.ctx;
     const why = led.take(c), me = records.byPid.get(c.pid);
@@ -286,6 +344,7 @@ export class Work {
 
   cancel(c: Client, at: number): string {
     const { ee } = this.ctx, st = ee.state(c);
+    if (st?.active) ee.stop(c);
     if (!st?.queue.length || at >= st.queue.length) {
       if (at === -1 && st?.proposal) {
         delete st.proposal;
@@ -326,10 +385,82 @@ export class Work {
 
   resume(c: Client): boolean {
     const r = this.running.get(c);
-    if (r?.phase !== "care" || !r.st.queue.length) return false;
+    if (r?.phase !== "care" || !r.st.queue.length && !r.st.active) return false;
     r.phase = "ready";
     r.wake = this.ctx.world.tick + 1;
     r.last = r.wake;
+    return true;
+  }
+
+  died(me: EntityRecord, cache: number): void {
+    const st = me.part(EE);
+    if (!st?.active) return;
+    this.recovery.died(st, me, cache);
+    delete st.proposal;
+    delete st.paused;
+  }
+
+  reconsider(c: Client): void {
+    const r = this.running.get(c);
+    if (!r?.st.active) return;
+    if (r.phase !== "care") {
+      this.leave(c, r.st);
+      this.ctx.jobs.drop(c, "Rechecking the plan");
+      this.ctx.led.halt(c);
+      this.run(c, r.st, "ready");
+    }
+    this.pilot.cancel(r.st, r.st.queue[0]);
+    r.st.queue.length = 0;
+  }
+
+  private pause(c: Client, st: EeState): void {
+    this.waiting.delete(c);
+    this.recovery.forget(st);
+    this.pilot.cancel(st, st.queue[0]);
+    st.paused = st.queue[0]?.auto === "recover" ? undefined : st.queue[0];
+    st.active = false;
+    st.queue = st.manual ?? [];
+    delete st.manual;
+    st.note = "Autopilot paused";
+    if (st.proposal?.order.auto) delete st.proposal;
+    this.ctx.ee.touch(c);
+  }
+
+  cancelWait(c: Client): void {
+    const w = this.waiting.get(c);
+    if (w) this.pause(c, w.st);
+  }
+
+  private checkWaits(tick: number): void {
+    for (const [c, w] of this.waiting) {
+      const { ee } = this.ctx;
+      if (c.closed || !w.st.out || !this.ctx.allowed() || ee.state(c) !== w.st) {
+        this.pause(c, w.st);
+        continue;
+      }
+      if (tick < w.wake) continue;
+      w.wake = tick + TICK_RATE;
+      if (c.ent < 0) this.recovery.rise(c, w.st);
+      if (c.ent < 0 || this.takeAuto(c, w.st)) continue;
+      this.waiting.delete(c);
+      for (const key of ["pick", "hatchet", "empty"]) this.pilot.retry(w.st, key);
+      this.run(c, w.st, "ready");
+      ee.works(c, "Checking my kit", SAY_OFF_TO, "work");
+    }
+  }
+
+  blocked(c: Client, why: string): boolean {
+    const r = this.running.get(c);
+    if (!r?.st.active) return false;
+    this.ctx.jobs.drop(c, why);
+    this.ctx.led.halt(c);
+    if (r.st.queue.length) this.fail(c, r, why);
+    else {
+      this.pilot.log(r.st, "care", why);
+      this.run(c, r.st, "ready");
+      this.running.get(c)!.wake = this.ctx.world.tick + TICK_RATE;
+      this.ctx.ee.doing(c, why);
+    }
     return true;
   }
 
@@ -338,7 +469,17 @@ export class Work {
     if (!r) return;
     this.leave(c, r.st);
     this.running.delete(c);
-    if (r.st.queue.length) r.st.note = "Paused. " + why;
+    if (r.st.active) {
+      const st = r.st, { world, records } = this.ctx;
+      const dead = records.byPid.get(c.pid)?.dead;
+      const own = why === LED_TOOK || why === EE_TOLD || why === EE_SENT;
+      if (!own && !c.closed && this.ctx.allowed() && (dead || c.drive < 0 && ledMayRetry(why))) {
+        const a = st.queue.shift();
+        if (a?.auto) this.pilot.finish(c, st, a, dead ? "Died during " + a.label : why);
+        st.note = dead ? "Waiting to respawn" : "Waiting to recover";
+        this.waiting.set(c, { st, wake: world.tick + TICK_RATE });
+      } else this.pause(c, st);
+    } else if (r.st.queue.length) r.st.note = "Paused. " + why;
     this.ctx.ee.touch(c);
   }
 
@@ -370,11 +511,15 @@ export class Work {
     if (!arrived) {
       if (r.phase !== "walk" && r.phase !== "trip") return false;
       if ((r.phase === "walk" || r.st.queue.length > 1) && this.retry(c, r, why)) return true;
-      if (r.st.queue.length < 2) return false;
+      if (!r.st.active && r.st.queue.length < 2) return false;
       this.fail(c, r, why);
       return true;
     }
     if (r.phase === "trip") {
+      if (r.st.active) {
+        this.complete(c, r, "Home");
+        return true;
+      }
       r.st.queue.shift();
       r.st.note = "";
       this.ctx.ee.touch(c);
@@ -387,13 +532,46 @@ export class Work {
   }
 
   step(tick: number): void {
+    if (this.waiting.size) this.checkWaits(tick);
     for (const [c, r] of this.running) {
-      const a = r.st.queue[0];
-      if (!a || (a.mode !== "trip" && !this.ctx.allowed())) {
+      let a = r.st.queue[0];
+      if (!a && !r.st.active || (r.st.active || a?.mode !== "trip") && !this.ctx.allowed()) {
         this.ctx.led.release(c, "jobs are turned off");
         continue;
       }
       if (tick < r.wake || this.ctx.ee.care?.busy(c)) continue;
+      if (r.st.active && r.phase === "ready" && this.ctx.led.riding(c)) continue;
+      if (!a) {
+        const choice = this.recovery.next(c, r.st) ?? this.pilot.next(c, r.st);
+        if (choice === "waiting") {
+          r.wake = tick + Math.ceil(TICK_RATE / 8);
+          continue;
+        }
+        if (!choice || choice === "thinking") {
+          r.wake = tick + (choice ? Math.ceil(TICK_RATE / 10) : 5 * TICK_RATE);
+          this.ctx.ee.doing(c, choice ? "Choosing a task" : r.st.note || "Watching for work");
+          continue;
+        }
+        r.st.queue.push(choice);
+        r.last = tick;
+        a = choice;
+        this.ctx.ee.doing(c, a.label);
+        this.ctx.ee.touch(c);
+      }
+      if (r.st.active) {
+        const distance = this.ctx.led.progress(c);
+        if (distance !== null && distance < (r.distance ?? Infinity) - 1) {
+          r.distance = distance;
+          r.last = tick;
+        }
+        if (distance === null) delete r.distance;
+        if (tick - r.last > 120 * TICK_RATE) {
+          this.ctx.jobs.drop(c, "No progress");
+          this.ctx.led.halt(c);
+          this.fail(c, r, "No progress for two minutes");
+          continue;
+        }
+      }
       if (r.phase === "trip") {
         const left = this.ctx.led.progress(c);
         if (left !== null && (a.landmark || left >= 100 || tick - r.last >= 5 * TICK_RATE)) {
@@ -411,6 +589,17 @@ export class Work {
 
   private fail(c: Client, r: Run, why: string): void {
     const { led, ee } = this.ctx;
+    if (r.st.active) {
+      this.leave(c, r.st);
+      const a = r.st.queue.shift()!;
+      if (a.auto === "recover") this.recovery.abandon(r.st);
+      this.pilot.finish(c, r.st, a, why);
+      this.run(c, r.st, "ready");
+      r.st.note = why;
+      this.running.get(c)!.wake = this.ctx.world.tick + TICK_RATE;
+      ee.doing(c, why);
+      return;
+    }
     if (r.st.queue.length > 1) {
       this.leave(c, r.st);
       r.st.queue.shift();
@@ -427,6 +616,12 @@ export class Work {
     const { ee, led, world } = this.ctx, st = r.st;
     this.leave(c, st);
     const finished = st.queue.shift()!;
+    if (st.active) {
+      this.run(c, st, "ready");
+      this.pilot.finish(c, st, finished);
+      this.running.get(c)!.wake = world.tick + 1;
+      return;
+    }
     st.note = words;
     r.last = world.tick;
     r.attempts = 0;
@@ -461,6 +656,10 @@ export class Work {
   }
 
   private stage(c: Client, st: EeState, a: Assignment): HomeSite {
+    if (a.auto) {
+      if (st.site?.progressive) return { ...st.site, tier: a.tier!, project: a.project };
+      return { x: a.x, z: a.z, tier: "wood", boxes: [], starter: true, progressive: true };
+    }
     if (a.starter) return this.storageSite(st, a);
     const { jobs, records, items } = this.ctx, last = st.site;
     const ladder = ["wood", "stone", "metal"] as const;
@@ -478,6 +677,7 @@ export class Work {
   }
 
   private expand(c: Client, st: EeState, a: Assignment): boolean {
+    if (a.auto) return false;
     if (a.menu && !a.house) {
       const site = this.storageSite(st, a);
       this.build(c, st, a, site);
@@ -509,10 +709,20 @@ export class Work {
     task.home = st.home;
     task.stores = site.boxes;
     if (task.pending) return this.act(c, r, a, this.production.prepare(c, task, []));
-    if (a.mode === "settle" && site.corner && site.fr && site.boxes.length && !site.starter && !a.preparing) {
+    if (a.auto && a.mode === "settle" && site.fr && !site.starter && site.boxes.length &&
+        (r.checkSite ?? 0) <= this.ctx.world.tick) {
+      r.checkSite = this.ctx.world.tick + 5 * TICK_RATE;
+      const status = this.production.homestead.status(c, site);
+      const stage = a.label + " · " + status.missing + " left";
+      if (stage !== st.stage) {
+        st.stage = stage;
+        this.progress(c, r);
+      }
+    }
+    if (a.mode === "settle" && (site.progressive || site.corner) && site.fr && site.boxes.length && !site.starter && !a.preparing) {
       const reserve = site.finished === "stone" ? 12 : 6;
       // Leave slots for the byproducts of gathering the next box or floor.
-      if (!this.ctx.jobs.stores.free(c, site, reserve)) a.preparing = true;
+      if ((!site.progressive || (site.parts?.length ?? 0) >= 9) && !this.ctx.jobs.stores.free(c, site, reserve)) a.preparing = true;
     }
     if (a.mode === "settle" && a.preparing) {
       const extra = this.production.homestead.extra(c, site, st.engram);
@@ -544,7 +754,8 @@ export class Work {
     }
     this.production.interrupt(c, task);
     if (next.kind === "box") {
-      const box = this.ctx.records.byPid.get(next.pid)!;
+      const box = this.ctx.records.byPid.get(next.pid);
+      if (!box) return "The home box is gone";
       delete st.anchored;
       st.home = box.pid;
       st.homeX = box.x;
@@ -552,7 +763,10 @@ export class Work {
       delete a.house;
       if (a.mode === "empty" && !a.carrier) delete a.deposit;
       this.progress(c, r);
-      if (a.mode === "storage" || a.mode === "settle" && st.site?.finished === a.tier) this.complete(c, r, next.words);
+      if (a.mode === "storage" || a.mode === "settle" && st.site?.finished === a.tier) {
+        if (a.auto) st.stage = a.label + " complete";
+        this.complete(c, r, next.words);
+      }
       else this.ctx.ee.doing(c, next.words);
       return "";
     }
@@ -562,7 +776,7 @@ export class Work {
 
   private tool(c: Client, st: EeState, a: Assignment, kind: JobKind): boolean {
     const tool = this.production.tool(c, kind, st.home, st.boxes, a.x, a.z);
-    if (!tool || a.tools?.some(t => t.item === tool.item) || (a.tools?.length ?? 0) >= 2) return false;
+    if (!tool || !permission(st, tool.slot === undefined ? "tools" : "mend") || a.tools?.some(t => t.item === tool.item) || (a.tools?.length ?? 0) >= 2) return false;
     (a.tools ??= []).push(tool);
     this.ctx.ee.doing(c, tool.slot === undefined ? "Making a replacement tool" : "Mending a worn tool");
     this.ctx.ee.touch(c);
@@ -583,6 +797,7 @@ export class Work {
       } else if (what === "blocked") {
         if (!/reach|route|blocked|stuck|path|walk|way|approach/i.test(why) || !this.retry(c, r, why)) return false;
       } else if (what === "depleted") {
+        if (a.auto && r.keep?.length !== 0) return false;
         if (r.keep?.length === 0) {
           r.phase = "ready";
           r.wake = this.ctx.world.tick + 1;
@@ -616,8 +831,8 @@ export class Work {
       if (watch.scans < 5 && jobs.depleted(c, watch.kind, a.x, a.z)) {
         const box = jobs.home(c, r.st), { ents, reg } = world;
         if (typeof box !== "string" && watch.scans === 0 && Math.hypot(box.x - ents.x[c.ent]!, box.z - ents.z[c.ent]!) > 2.5) {
-          if (ee.care?.unsafe(c, box.x, box.z)) {
-            ee.care.guard(c);
+          if (!ee.safeTrip(c, box.x, box.z)) {
+            ee.care?.guard(c);
             return "";
           }
           ee.doing(c, "Going home until supplies regrow");
@@ -633,6 +848,7 @@ export class Work {
       r.last = world.tick;
     }
     const tool = a.tools?.at(-1);
+    if (a.auto && !permitted(a, r.st.policy ?? EE_DEFAULTS)) return "That activity is disabled";
     if (r.packed) {
       const task = tool ?? a.house ?? a.task;
       const step = task && this.production.lighten(c, task, r.keep ?? []);
@@ -643,9 +859,18 @@ export class Work {
       }
       return this.act(c, r, a, step);
     }
-    const approval = a.menu ? "menu" : a.approved;
-    if (tool) tool.approved = approval;
+    const approval = a.menu || a.auto && r.st.engram === "auto" ? "menu" : a.approved;
+    const limits = (t: ProductionTask) => {
+      if (!a.auto) return;
+      t.autopilot = true;
+      t.noBuild = !permission(r.st, "build");
+      t.noProcess = !permission(r.st, "process");
+      t.noStores = !permission(r.st, "stores");
+    };
     if (tool) {
+      if (!permission(r.st, tool.slot === undefined ? "tools" : "mend")) return "Tool work is disabled";
+      limits(tool);
+      tool.approved = approval;
       tool.home = r.st.home;
       tool.stores = r.st.boxes;
       const next = this.production.next(c, tool);
@@ -660,12 +885,14 @@ export class Work {
       && !jobs.stores.list(c, a).length) this.build(c, r.st, a, { tier: "wood", starter: true, x: a.x, z: a.z, boxes: [] });
     if ((a.mode === "settle" || a.starter) && !a.house) this.build(c, r.st, a, this.stage(c, r.st, a));
     if (a.house) {
+      limits(a.house);
       a.house.approved = approval;
       return this.house(c, r, a, a.house);
     }
     if (a.mode === "trip") {
-      if (ee.care?.unsafe(c, a.x, a.z)) {
-        ee.care.guard(c);
+      if (!ee.safeTrip(c, a.x, a.z, a.fly)) {
+        if (a.auto) return "Destination unsafe";
+        ee.care?.guard(c);
         return "";
       }
       r.phase = "trip";
@@ -685,6 +912,7 @@ export class Work {
     const home = r.st.home;
     const task: ProductionTask = a.task ??= { mode: a.mode === "build" || a.mode === "repair" ? a.mode : "make",
       item, plan: a.plan ?? 0, amount: a.amount ?? 0, home, anchor: { x: a.x, z: a.z } };
+    limits(task);
     task.approved = approval;
     task.home = home;
     task.stores = r.st.boxes;
@@ -704,6 +932,16 @@ export class Work {
     if (a.mode === "empty") return this.empty(c, r, a, task, item);
     if (task.item !== item || (task.pending && !task.pending.item)) return "The recipe changed. Please place this order again";
     const production = this.production;
+    if (a.auto && a.mode === "make" && a.target) {
+      const kind = jobs.kind(a.auto === "pick" ? "stone" : "wood")!;
+      const me = this.ctx.records.byPid.get(c.pid)!;
+      if (jobs.best(me, kind) >= 0) {
+        this.complete(c, r, "Tool ready");
+        return "";
+      }
+      const step = production.store(c, task, a.target, item, 1, true);
+      return this.act(c, r, a, step);
+    }
     const stock = a.mode === "stock" || a.mode === "keep";
     if ((stock && !a.preparing) || a.mode === "haul" || a.deposit) {
 
@@ -871,7 +1109,8 @@ export class Work {
     ee.doing(c, step.words);
     if (step.kind === "blocked") {
       if (step.approval?.length) {
-        const resume = r.st.queue.length === 1;
+        const resume = !a.auto && r.st.queue.length === 1;
+        if (a.auto && r.st.proposal) return "Waiting for engram approval";
         r.st.proposal = { order: a, ids: step.approval, words: fitBytes(step.words, EE_WHY_BYTES), add: false, resume };
         if (resume) led.release(c, step.words + ". Open Review engrams to continue", true);
         else this.fail(c, r, "Waiting for engram approval");
@@ -881,8 +1120,8 @@ export class Work {
     }
     if (step.kind === "done") this.complete(c, r, step.words);
     if (step.kind === "go") {
-      if (ee.care?.unsafe(c, step.x, step.z)) {
-        ee.care.guard(c);
+      if (!ee.safeTrip(c, step.x, step.z)) {
+        ee.care?.guard(c);
         return "";
       }
       r.phase = "walk";
@@ -910,21 +1149,32 @@ export class Work {
       }
       return "I need harvestable resources nearby to earn level " + step.level;
     }
+    if (step.kind === "supply") {
+      const name = this.ctx.world.reg.ids[step.item]?.replace(/^core:/, "");
+      if (a.auto && ee.care?.supply?.(c, step.item)) return "";
+      if (name && this.ctx.jobs.supply(name)) return this.gather(c, r, a, name, step.amount, true, step.keep);
+      return step.words;
+    }
     if (step.kind === "gather") return this.gather(c, r, a, step.material, step.amount, true, step.keep);
     if (step.kind === "wait") {
       if (step.taken && a.menu && a.amount && a.done && a.mode === "gather") {
         const kind = this.ctx.jobs.kind(a.material!);
         if (kind && this.ctx.jobs.material(kind.id) === step.taken.item) a.done = Math.max(0, a.done - step.taken.count);
       }
-      if (step.wake && step.wake > r.wake) r.wake = step.wake;
+      if (step.taken) this.progress(c, r);
+      if (step.wake && step.wake > r.wake) {
+        r.wake = step.wake;
+        r.last = r.wake;
+      }
       records.dirty.add(c.pid);
     }
     return "";
   }
 
   private gather(c: Client, r: Run, a: Assignment, material: string, amount: number | undefined, bag: boolean, keep?: Supplies): string {
+    if (!permission(r.st, "gather")) return "Gathering is disabled";
     r.keep = keep;
-    const { jobs } = this.ctx, kind = jobs.kind(material);
+    const { jobs } = this.ctx, kind = jobs.supply(material);
     if (!kind) return "Unknown material";
     const stock = a.mode === "stock" || a.mode === "keep";
     if (!bag && a.menu && !r.st.carrier && !a.cargo?.length && !a.relay?.stacks.length) {
@@ -945,7 +1195,7 @@ export class Work {
     const cargo = new Map(bag ? undefined : a.cargo);
     if (!bag) delete a.cargo;
     const options: GatherOptions = {
-      hands: bag && (!!a.tools?.length || a.item === "core:pick" || a.item === "core:hatchet" || keep?.length === 0),
+      hands: bag && (!!a.auto && pack || !!a.tools?.length || a.item === "core:pick" || a.item === "core:hatchet" || keep?.length === 0),
       repaired: r.repaired,
       amount, bag, resume, clear: !bag && a.mode === "clear", cargo, homeOnly: stock,
       onGain: (units) => {
@@ -1006,4 +1256,8 @@ export class Work {
 export function describe(a: Assignment): string {
   const count = a.amount ? ` · ${a.done ?? 0}/${a.amount}` : a.done ? ` · ${a.done}` : "";
   return fitBytes(a.label + count, EE_LABEL_BYTES);
+}
+
+function ledMayRetry(why: string): boolean {
+  return why === LED_ROOTED || why === "you are unconscious" || why === "you are knocked down" || why === "you have no living body";
 }

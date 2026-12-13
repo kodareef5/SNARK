@@ -55,7 +55,7 @@ export function* fight(ctx: SkillContext, args: Record<string, unknown>): Run<Sk
     const it = b.things.get(target);
     const weapon = yield* ctx.decide("fight.weapon", ["mount", "bow", "melee"], { mount: a.mount, bow: a.bow, melee: a.melee, distance: it ? b.distance(it.pos) : null, type: it?.type ?? null });
     if (weapon !== "mount" && b.self?.mount) {
-      // A mount that does not fight: off it to fight on foot.
+      if (b.self.status.includes("airborne")) return result("blocked", "I need to land before getting off", false);
       yield* ctx.body.settle(ctx.body.act([{ control: "interact", target: b.self.mount, verb: "dismount" }], "dismount to fight"), 1500);
       yield { until: () => !b.self?.mount, ms: 1000 };
     }

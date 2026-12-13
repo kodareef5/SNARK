@@ -45,6 +45,7 @@ interface Going {
   to: number;
   by: number;
   team: number;
+  solo: boolean;
 }
 
 export function teleporter(): ModuleDef {
@@ -181,12 +182,21 @@ function setup(m: ModuleContext): void {
     };
   };
 
+  const pad = (d: DeviceView, by: DeviceUser) => {
+    if (!needs(by.pid, "use") || !(mine(d, by.team) ? ranked(d, by) : isPublic(d)) || fenced(d, by)) return null;
+    const tick = m.world.tick;
+    const ready = power(d) && d.readyAt <= tick && (rested.get(by.pid) ?? 0) <= tick &&
+      m.world.foughtAgo(by.pid) >= num("TeleportCombatCooldown") * TICK_RATE;
+    return { ready, chargeTicks: Math.round(num("BubbleDuration") * TICK_RATE) };
+  };
+
   /** Starts a teleport from `d` to the pad `to`: "" once it charges, or why not. */
-  const go = (d: DeviceView, by: DeviceUser, to: number): string => {
+  const go = (d: DeviceView, by: DeviceUser, to: number, valid?: () => boolean): string => {
     const why = mayUse(d, by);
     if (why !== "") return why;
     const t = pads!.get(to);
     if (!t) return "That pad is gone.";
+    if (valid && (!pad(d, by)?.ready || !pad(t, by)?.ready || !valid())) return "The pad route is no longer available.";
     const not = maySend(t, by);
     if (not !== "") return not;
     if (!staff(by.pid, "nopower") && (!power(d) || !power(t))) return !power(d) ? "This pad has no power." : "That pad has no power.";
@@ -205,6 +215,7 @@ function setup(m: ModuleContext): void {
       const [a, b] = [pads!.get(d.id), pads!.get(t.id)];
       if (!a || !b) return "That pad is gone.";
       if (as === "starter") {
+        if (valid && (!valid() || !pad(a, { ...by, team })?.ready || !pad(b, { ...by, team })?.ready)) return "The pad route changed.";
         const s = m.world.survivor(pid);
         return s ? mayUse(a, { pid, id: s.id, name: s.name, team: s.team }) || maySend(b, { pid, id: s.id, name: s.name, team: s.team }) : "That survivor is gone.";
       }
@@ -213,12 +224,12 @@ function setup(m: ModuleContext): void {
       if (mine(b, team)) return as === "tame" || ranked(b, { pid, id: "", name: "", team }) ? "" : "Only its tribe's owner may go to that pad.";
       return isPublic(b) || (isPublic(a) && on("TeleportOthersOnPublicPads")) ? "" : "That pad is not public.";
     };
-    const id = m.teleports.begin({ from: d.id, to: t.id, by: by.pid, chargeTicks: Math.round(num("BubbleDuration") * TICK_RATE), rules: staff(by.pid, "nocooldown") ? { ...r, combatTicks: 0 } : r, look: "pad", check });
+    const id = m.teleports.begin({ from: d.id, to: t.id, by: by.pid, chargeTicks: Math.round(num("BubbleDuration") * TICK_RATE), rules: valid ? { ...r, solo: true } : staff(by.pid, "nocooldown") ? { ...r, combatTicks: 0 } : r, look: "pad", check });
     if (typeof id === "string") {
       if (/walled|built|grows|room/.test(id)) log(by.team, `${by.name} could not teleport from ${label(d)} to ${label(t)}: ${id}.`);
       return `${id[0]!.toUpperCase()}${id.slice(1)}.`;
     }
-    going.set(id, { from: d.id, to: t.id, by: by.pid, team: by.team });
+    going.set(id, { from: d.id, to: t.id, by: by.pid, team: by.team, solo: !!valid });
     if (!mine(d, by.team)) log(d.team, `${by.name}, of another tribe, used the public pad ${label(d)}.`);
     m.panel(by.pid, d.id, null);
     return "";
@@ -228,6 +239,7 @@ function setup(m: ModuleContext): void {
     kinds: KINDS,
     actions: ACTIONS,
     on: {
+      pad, depart: go,
       placed: (d, byPid) => {
         d.bag.by = byPid;
         d.bag.rank = RANK_ANY;
@@ -240,7 +252,7 @@ function setup(m: ModuleContext): void {
       },
       power: (d, powered) => {
         if (powered || !on("TeleportersRequirePower")) return;
-        for (const [id, g] of going) if ((g.from === d.id || g.to === d.id) && !staff(g.by, "nopower")) m.teleports.cancel(id, "a pad lost its power");
+        for (const [id, g] of going) if ((g.from === d.id || g.to === d.id) && (g.solo || !staff(g.by, "nopower"))) m.teleports.cancel(id, "a pad lost its power");
       },
       used: (d, by, action, arg, text) => {
         if (action === "open") {
@@ -284,8 +296,8 @@ function setup(m: ModuleContext): void {
     if (own > 0 && all().filter((d) => d.bag.by === pid).length >= own) return e.refuse(`You have set down ${own} teleporters, the most you may.`);
   });
 
-  const rest = (by: number): void => {
-    if (staff(by, "nocooldown")) return;
+  const rest = ({ by, solo }: Going): void => {
+    if (!solo && staff(by, "nocooldown")) return;
     rested.set(by, m.world.tick + Math.round(num("TeleportCooldown") * TICK_RATE));
     for (const [pid, until] of rested) if (until <= m.world.tick) rested.delete(pid);
   };
@@ -294,10 +306,10 @@ function setup(m: ModuleContext): void {
     const g = going.get(Number(e.data.id));
     if (!g) return;
     going.delete(Number(e.data.id));
-    rest(g.by);
+    rest(g);
     const until = m.world.tick + Math.round(num("TeleportCooldown") * TICK_RATE);
     const [a, b] = [pads!.get(g.from), pads!.get(g.to)];
-    if (!staff(g.by, "nocooldown")) for (const d of [a, b]) d?.setReady(until);
+    if (g.solo || !staff(g.by, "nocooldown")) for (const d of [a, b]) d?.setReady(until);
     const who = m.world.survivor(g.by)?.name ?? "Someone";
     const stayed = Number(e.data.stayed);
     log(g.team, `${who} teleported from ${a ? label(a) : "a pad"} to ${b ? label(b) : "a pad"}: ${String(e.data.went)} went${stayed > 0 ? `; ${stayed} stayed: ${String(e.data.names)}` : ""}.`);
@@ -308,7 +320,7 @@ function setup(m: ModuleContext): void {
     if (!g) return;
     going.delete(Number(e.data.id));
     // A charge called off rests its starter too, so a begin cannot be looped to hold pads busy.
-    rest(g.by);
+    rest(g);
     const who = m.world.survivor(g.by)?.name ?? "Someone";
     log(g.team, `${who}'s teleport was called off: ${String(e.data.text) || String(e.data.why)}.`);
   });

@@ -2,6 +2,7 @@
 import { expect, test } from "bun:test";
 import "../../client/core/led-load.ts";
 import type { ClientSession } from "../../client/core/session.ts";
+import { COMP_CAST, castTag } from "../../server/cast/mark.ts";
 import { EE } from "../../server/ee/ee.ts";
 import { JOB_WORK } from "../../server/ee/jobs.ts";
 import { LINES, SAY_JOB_YOURS, lineOf, tally } from "../../server/ee/lines.ts";
@@ -12,7 +13,7 @@ import { V_FOOD, V_HEALTH, V_WATER } from "../../shared/sim/vitals.ts";
 import { listener } from "../fixtures/module.ts";
 import type { Harness } from "../fixtures/net.ts";
 import { boxOf, homeBox, said, told, woods } from "../fixtures/wood-run.ts";
-import { camp, count, creature, id, look, pilot, pos, press, put, record, survivor, until, yard } from "../kit/kit.ts";
+import { camp, count, creature, id, look, pilot, pos, press, put, record, survivor, tame, until, yard } from "../kit/kit.ts";
 
 const ways = (occasion: number, word = ""): string[] => LINES[occasion]!.map((_, at) => lineOf(occasion, at, word));
 /** The share of a vital a survivor has, and that share set. */
@@ -142,5 +143,137 @@ test("He skips refused food and drink and uses the next safe servings", () => {
   expect(share(h, ada, V_FOOD)).toBeGreaterThan(0.2);
   expect(share(h, ada, V_WATER)).toBeGreaterThan(0.9);
   expect(h.host.led.has(h.client(ada)!)).toBe(true);
+  h.host.shutdown();
+});
+
+test("Automatic care can reserve the pack and use just a serving from a box", () => {
+  const { h, ada, me, at } = camp({ items: { jerky: 2 } });
+  const { box } = homeBox(h, ada, { x: at.x + 8, z: at.z });
+  h.host.items.mint(box, id("meat_cooked"), 3);
+  h.say(ada, "ee auto inventory off");
+  h.say(ada, "ee auto stores off");
+  h.say(ada, "ee auto berries off");
+  h.say(ada, "ee auto gather off");
+  setShare(h, ada, V_FOOD, 0.4);
+  h.say(ada, "ee auto");
+  h.run(1400);
+  expect([count(h, ada, "jerky"), boxOf(h, box).meat_cooked]).toEqual([2, 3]);
+  h.say(ada, "ee auto stores on");
+  setShare(h, ada, V_FOOD, 0.04);
+  expect(until(h, () => share(h, ada, V_FOOD) > 0.2, 8)).toBe(true);
+  expect([me.own(EE).active, count(h, ada, "jerky"), boxOf(h, box).meat_cooked]).toEqual([true, 2, 2]);
+  h.host.shutdown();
+});
+
+test("Critical care waits until five percent and off leaves water alone", () => {
+  const { h, ada, me } = camp({ items: { jerky: 5, water_jar: 1 } });
+  const inv = h.host.items.inv(me), jar = inv.item.indexOf(id("water_jar"));
+  h.host.items.setDur(me, jar, 100);
+  h.say(ada, "ee auto food critical");
+  h.say(ada, "ee auto water off");
+  setShare(h, ada, V_WATER, 0.04);
+  setShare(h, ada, V_FOOD, 0.08);
+  h.say(ada, "ee auto");
+  h.run(1500);
+  expect(count(h, ada, "jerky")).toBe(5);
+  setShare(h, ada, V_FOOD, 0.05);
+  h.run(1500);
+  expect([count(h, ada, "jerky"), inv.dur[jar]]).toEqual([4, 100]);
+  h.host.shutdown();
+});
+
+test("A failed critical search keeps the lead and tries food again", () => {
+  const { h, ada, me } = camp();
+  const c = h.client(ada)!;
+  setShare(h, ada, V_FOOD, 0.04);
+  h.say(ada, "ee auto");
+  h.run(1200);
+  expect([me.own(EE).active, h.host.led.has(c), h.host.care.busy(c)]).toEqual([true, true, false]);
+  h.host.items.mint(me, id("jerky"), 1);
+  h.run(1400);
+  expect(share(h, ada, V_FOOD)).toBeGreaterThan(0.2);
+  h.host.shutdown();
+});
+
+test("A hit on the occupied seat redirects travel before starting a meal", () => {
+  const { h, ada, me, at } = camp({ items: { meat_cooked: 2 } });
+  const c = h.client(ada)!, { ents } = h.world;
+  const ride = tame(h, ada, "griffin");
+  h.say(ada, `ee go ${at.x} ${at.z + 70}`);
+  ents.seat[c.ent] = ride.e + 1;
+  ents.seatGen[c.ent] = ents.gen[ride.e]!;
+  setShare(h, ada, V_FOOD, 0.08);
+  h.host.care.step(h.world.tick + 60);
+  expect(h.host.care.busy(c)).toBe(false);
+  h.host.combat.onHarm.emit(ride.rec, 2, null, at.x - 2, at.z);
+  expect(h.host.care.busy(c)).toBe(true);
+  expect(me.own(EE).doing).toContain("attacked");
+  expect(count(h, ada, "meat_cooked")).toBe(2);
+  expect(h.host.care.unsafeLeg(c, at.x - 40, at.z, at.x + 40, at.z, false)).toBe(true);
+  expect(h.host.care.unsafeLeg(c, at.x, at.z, at.x + 40, at.z, true)).toBe(false);
+  ents.seat[c.ent] = 0;
+  h.host.shutdown();
+});
+
+test("A newly owned animal cannot supply a pending wildlife action", () => {
+  const { h, ada, me, at } = camp();
+  const c = h.client(ada)!, { ents } = h.world;
+  const dodo = creature(h, "dodo", { x: at.x + 3, z: at.z });
+  const before = h.host.survival.value(dodo.rec, V_HEALTH);
+  h.say(ada, "ee auto gather off");
+  h.say(ada, "ee auto hunt on");
+  h.say(ada, "ee auto");
+  expect(h.host.care.supply(c, id("hide"))).toBe(true);
+  expect(until(h, () => c.gatherRef === -dodo.rec.pid, 4)).toBe(true);
+  dodo.rec.team = ents.team[dodo.e] = me.team;
+  h.run(1200);
+  expect(h.host.survival.value(dodo.rec, V_HEALTH)).toBe(before);
+  expect(h.host.care.busy(c)).toBe(false);
+  h.host.shutdown();
+});
+
+test("Wildlife errands exclude Cast and animals someone is taming", () => {
+  const { h, ada, at } = camp();
+  const c = h.client(ada)!;
+  const actor = creature(h, "dodo", { x: at.x + 4, z: at.z });
+  actor.rec.extra.set(COMP_CAST, castTag("Pip", true));
+  const other = creature(h, "dodo", { x: at.x + 6, z: at.z });
+  other.rec.tame = { affinity: 0, sum: 0, by: c.pid, seen: 0, due: 0 };
+  h.say(ada, "ee auto hunt on");
+  h.say(ada, "ee auto");
+  expect(h.host.care.supply(c, id("hide"))).toBe(false);
+  expect(h.host.care.busy(c)).toBe(false);
+  h.host.shutdown();
+});
+
+test("Disabling processing leaves the campfire and carried meat alone", () => {
+  const { h, ada, me, at } = camp({ items: { wood: 2, meat: 1 } });
+  const kind = id("campfire");
+  const ref = h.world.structs.add(kind, at.x + 6, at.y + h.reg.halfY[kind]!, at.z, 0, me.team, 2000);
+  const fire = h.host.fixtures.ensure(ref);
+  h.say(ada, "ee auto gather off");
+  h.say(ada, "ee auto process off");
+  setShare(h, ada, V_FOOD, 0.3);
+  h.say(ada, "ee auto");
+  h.run(1700);
+  expect([h.host.care.busy(h.client(ada)!), !!fire.fire, count(h, ada, "meat")]).toEqual([false, false, 1]);
+  h.host.shutdown();
+});
+
+test("A sealed fuel supply rules out a wildlife trip for dinner", () => {
+  const { h, ada, me, at } = camp();
+  const { box } = homeBox(h, ada, { x: at.x, z: at.z + 3 });
+  h.host.items.mint(box, id("wood"), 2);
+  const kind = id("campfire");
+  const ref = h.world.structs.add(kind, at.x + 6, at.y + h.reg.halfY[kind]!, at.z, 0, me.team, 2000);
+  h.host.fixtures.ensure(ref);
+  creature(h, "dodo", { x: at.x + 4, z: at.z });
+  h.say(ada, "ee auto gather off");
+  h.say(ada, "ee auto stores off");
+  h.say(ada, "ee auto hunt on");
+  setShare(h, ada, V_FOOD, 0.4);
+  h.say(ada, "ee auto");
+  h.run(1400);
+  expect([h.host.care.busy(h.client(ada)!), boxOf(h, box).wood]).toEqual([false, 2]);
   h.host.shutdown();
 });

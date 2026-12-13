@@ -1,3 +1,4 @@
+import { needStatus } from "../shared/autopilot/worker.ts";
 // Monitors judge the moment, each its own concern, and raise signals; none of them moves the body. The arbiter (in
 // runtime.ts) decides what a signal does.
 
@@ -25,11 +26,9 @@ export type Monitor = (b: Belief, ctx: MonitorContext) => Signal[];
 /** Hostile creatures seen near and closing, being hurt, and hunters heard but not seen. */
 export const threat: Monitor = (b) => {
   const out: Signal[] = [];
-  // High in the air, what hunts on the ground is no threat.
-  if ((b.self?.pos[1] ?? 0) > 5) return out;
   for (const t of b.find((r) => (r.kind === "creature" || r.kind === "player") && r.disposition === "hostile" && b.age(r.seen) < 3000)) {
     const d = b.distance(t.pos);
-    if (d > 25) continue;
+    if (d > 25 || (b.pos[1] - t.pos[1] > 5 && !t.tags?.includes("flyer") && t.kind === "creature")) continue;
     let u = Math.max(0, Math.min(1, (25 - d) / 20));
     if (t.tags?.includes("hunting")) u = Math.min(1, u + 0.3);
     out.push({ kind: "danger", urgency: u, about: t.id, detail: { type: t.type, distance: Math.round(d * 10) / 10, hunting: !!t.tags?.includes("hunting") } });
@@ -54,8 +53,8 @@ export const body: Monitor = (b) => {
   if (!b.self) return out;
   if (b.vital("health") < 0.35) out.push({ kind: "critical", urgency: 0.9, detail: { health: b.vital("health") } });
   if (b.weightFraction() > 0.9) out.push({ kind: "need", urgency: 0.5, detail: { need: "unload", weight: b.weightFraction() } });
-  if (b.vital("food") < 0.5) out.push({ kind: "need", urgency: 0.4, detail: { need: "eat" } });
-  if (b.vital("water") < 0.6) out.push({ kind: "need", urgency: 0.5, detail: { need: "drink" } });
+  if (needStatus(b.vital("food"), "auto")) out.push({ kind: "need", urgency: 0.4, detail: { need: "eat" } });
+  if (needStatus(b.vital("water"), "auto")) out.push({ kind: "need", urgency: 0.5, detail: { need: "drink" } });
   return out;
 };
 

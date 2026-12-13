@@ -28,12 +28,13 @@ export interface EeJob {
 
 /** What OWN_EE says after his words: his job, where he has had one, and where his home box stands, where one is set. */
 export interface EeNews {
+  pilot?: EePilot;
   work?: { queue: string[]; carrier: string; note: string; engram?: "ask" | "auto" | "never"; approval?: string };
   job: EeJob | null;
   home: { x: number; z: number } | null;
 }
 
-export function writeEeNews(w: BitWriter, job: EeJob | null, home: { x: number; z: number } | null, work?: EeNews["work"]): void {
+export function writeEeNews(w: BitWriter, job: EeJob | null, home: { x: number; z: number } | null, work?: EeNews["work"], pilot?: EePilot): void {
   if (job) {
     w.bool(job.runs);
     w.varint(job.trips);
@@ -57,6 +58,31 @@ export function writeEeNews(w: BitWriter, job: EeJob | null, home: { x: number; 
     w.bits(work.queue.length, 4);
     for (const line of work.queue) w.string(line);
   }
+  w.bool(!!pilot);
+  if (pilot) {
+    w.bool(pilot.active);
+    writePolicy(w, pilot.policy);
+    w.string(pilot.stage);
+    const failures = pilot.failures?.slice(0, 8) ?? [];
+    w.bits(failures.length, 4);
+    for (const line of failures) w.string(line);
+    const pads = pilot.directory;
+    w.bool(!!pads);
+    if (pads) {
+      w.varint(pads.page);
+      w.varint(pads.pages);
+      w.bits(pads.rows.length, 4);
+      for (const d of pads.rows) {
+        w.uint53(d.pid);
+        w.string(d.name);
+        w.bool(d.tribe);
+        w.bool(d.ready);
+        w.bool(d.here);
+        w.bits(d.mark === "safe" ? 1 : d.mark === "avoid" ? 2 : 0, 2);
+        w.varint(d.metres === undefined ? 0 : Math.round(d.metres) + 1);
+      }
+    }
+  }
 }
 
 /** `kind` is the job's, read before his words. Null for bytes cut short. */
@@ -74,5 +100,73 @@ export function readEeNews(r: BitReader, kind: number): EeNews | null {
     if (policy) news.work.engram = policy === 1 ? "auto" : "never";
     if (approval) news.work.approval = approval;
   }
+  if (r.bool()) {
+    const active = r.bool(), policy = readPolicy(r);
+    if (!policy) return null;
+    news.pilot = { active, policy, stage: r.string(EE_LABEL_BYTES) };
+    const n = r.bits(4);
+    if (n > 8) return null;
+    if (n) news.pilot.failures = Array.from({ length: n }, () => r.string(EE_LABEL_BYTES));
+    if (r.bool()) {
+      const page = r.varint(), pages = r.varint(), count = r.bits(4), rows: EePad[] = [];
+      if (page >= pages || count > EE_PAD_PAGE) return null;
+      for (let i = 0; i < count; i++) {
+        const pid = r.uint53(), name = r.string(EE_LABEL_BYTES), tribe = r.bool(), ready = r.bool(), here = r.bool();
+        const rating = r.bits(2), metres = r.varint() - 1;
+        if (rating > 2) return null;
+        rows.push({ pid, name, tribe, ready, here, mark: rating === 1 ? "safe" : rating === 2 ? "avoid" : "unknown",
+          ...(metres >= 0 ? { metres } : {}) });
+      }
+      news.pilot.directory = { page, pages, rows };
+    }
+  }
   return r.overflow ? null : news;
+}
+
+export type CareMode = "off" | "critical" | "auto";
+export const EE_SWITCHES = [
+  "inventory", "stores", "berries", "hunt", "gather", "stock", "tools", "mend", "process",
+  "build", "expand", "upgrade", "repair", "suit", "car", "ride", "fly", "teleport",
+] as const;
+
+export type EeSwitch = typeof EE_SWITCHES[number];
+export type EePolicy = Record<EeSwitch, boolean> & { food: CareMode; water: CareMode };
+export const EE_DEFAULTS: Readonly<EePolicy> = {
+  food: "auto", water: "auto", inventory: true, stores: true, berries: true, hunt: false,
+  gather: true, stock: true, tools: true, mend: true, process: true,
+  build: false, expand: true, upgrade: true, repair: true, suit: true, car: false, ride: false, fly: false, teleport: true,
+};
+
+export const EE_PAD_PAGE = 6;
+export interface EePad {
+  pid: number;
+  name: string;
+  tribe: boolean;
+  ready: boolean;
+  here: boolean;
+  mark: "safe" | "avoid" | "unknown";
+  metres?: number;
+}
+
+export interface EePilot {
+  directory?: { page: number; pages: number; rows: EePad[] };
+  active: boolean;
+  policy: EePolicy;
+  stage: string;
+  failures?: string[];
+}
+
+const CARE = ["off", "critical", "auto"] as const;
+
+export function writePolicy(w: BitWriter, p: EePolicy): void {
+  for (const key of ["food", "water"] as const) w.bits(CARE.indexOf(p[key]), 2);
+  for (const key of EE_SWITCHES) w.bool(p[key]);
+}
+
+export function readPolicy(r: BitReader): EePolicy | null {
+  const food = CARE[r.bits(2)], water = CARE[r.bits(2)];
+  if (!food || !water) return null;
+  const p: EePolicy = { ...EE_DEFAULTS, food, water };
+  for (const key of EE_SWITCHES) p[key] = r.bool();
+  return r.overflow ? null : p;
 }

@@ -1,3 +1,4 @@
+import { chooseWay, resolveGoal } from "../shared/autopilot/worker.ts";
 // Goals as data. A want is a goal the code can check against the world.
 //
 // - Each want kind answers three things: is it met, how much is left, and what is next.
@@ -7,7 +8,7 @@
 // - This file starts nothing. The worker (grunt/worker.ts) runs the steps.
 
 import type { Belief, Remembered } from "./belief.ts";
-import { BLUEPRINTS } from "./blueprints.ts";
+import { BLUEPRINTS, HOME_STAGES } from "./blueprints.ts";
 import { FUEL_SECONDS, FUELS, GAME, holding, NODES, PICK_ONLY, ROLES } from "./know.ts";
 import { type Fact, type Memory, SEARCH_CELL } from "./memory.ts";
 import { BLOCKED, DEEP } from "./nav.ts";
@@ -29,7 +30,7 @@ export interface Site {
   need?: Items;
   /** Tier of the pieces the last build or check was for. */
   tier?: string;
-  /** Pieces of a lower tier stand here: the build takes them down and places the new tier. */
+  /** The new tier extends the standing frame. */
   replace?: boolean;
   /** Id of a thing blocking a piece. */
   by?: string;
@@ -75,6 +76,7 @@ export type Next =
   | { kind: "stuck"; why: string };
 
 export interface View {
+  meal?: boolean;
   b: Belief;
   mem: Memory;
   /** Time on memory's clock, ms. */
@@ -202,7 +204,7 @@ function obtain(item: string, target: number, fresh: boolean, v: View): Next {
     else offer("source", `Walk to a place known to give ${real}, ${m(Number(s.args.x), Number(s.args.z))} m away, and harvest there.`, land, { metres: m(Number(s.args.x), Number(s.args.z)) });
   } else offer("land", `Get the tools to harvest ${real} first.`, land);
   if (GAME.includes(real)) {
-    const prey = preyNear(b)
+    const prey = v.meal ? smallPrey(b) : preyNear(b)
       ?? b.find((t) => !!t.tags?.includes("carcass") && b.age(t.seen) < 3000 && b.distance(t.pos) <= 40)[0];
     // The hunt skeletons the body with a hatchet or a pick; without one it gets nothing.
     const tooled = [...ROLES.hatchet, ...ROLES.pick].some((t) => b.count(t) > 0);
@@ -210,13 +212,14 @@ function obtain(item: string, target: number, fresh: boolean, v: View): Next {
     // Prey in sight and no tool: make a hatchet first, then hunt.
     else if (prey) offer("hunt", `Make a hatchet, then hunt the ${prey.type} ${m(prey.pos[0], prey.pos[2])} m away.`, { kind: "need", wants: [{ kind: "have", items: { [named(b, "hatchet")]: 1 } }] }, { metres: m(prey.pos[0], prey.pos[2]), ready: false, risky: true });
   }
+  let advice: string | undefined;
   if (ways.length > 1 && v.choose) {
     const danger = b.find((t) => t.disposition === "hostile" && b.distance(t.pos) < 30 && b.age(t.seen) < 5000).length > 0;
-    const pick = v.choose(wayMoment(real, lack, ways, situation(b.weightFraction(), b.vital("health"), danger)), "way");
-    const chosenWay = ways.find((w) => w.id === pick);
-    if (chosenWay) return chosenWay.n;
+    advice = v.choose(wayMoment(real, lack, ways, situation(b.weightFraction(), b.vital("health"), danger)), "way");
   }
-  if (ways.length) return ways[0]!.n;
+  const pick = chooseWay(ways, advice);
+  if (pick) return ways.find((w) => w.id === pick)!.n;
+  if (v.meal && GAME.includes(real)) return stuck("no safe prey in sight");
   if (GAME.includes(real) || Object.values(NODES).some((gives) => gives.includes(real))) return { kind: "need", wants: [{ kind: "know", of: real }] };
   return block ?? stuck(`no known way to get ${real}`);
 }
@@ -401,6 +404,12 @@ const have: Kind<Of<"have">> = {
   },
 };
 
+/** The gateway marks a living, fleeing wild animal as prey. Ignore other players' animals and distant sightings. */
+export function smallPrey(b: Belief): Remembered | undefined {
+  return b.find((t) => t.kind === "creature" && t.type === "dodo" && t.disposition === "neutral" &&
+    !!t.tags?.includes("prey") && t.tags.includes("wild") && !t.tags.includes("knocked out") && !t.tags.includes("carried") && b.age(t.seen) < 3000 && b.distance(t.pos) <= 24)[0];
+}
+
 /** Prey seen in the last 30 s within 150 m, nearest first. Flyers are left out: the hunt cannot reach them. */
 function preyNear(b: Belief): Remembered | undefined {
   return b.find((t) => t.kind === "creature" && !!t.tags?.includes("prey") && !t.tags.includes("flyer") && b.age(t.seen) < 30_000 && b.distance(t.pos) <= 150)
@@ -480,6 +489,13 @@ function plan(what: string, b: Belief, tier?: string): Record<string, unknown> {
 function siteFor(w: Of<"built">, v: View): Site | undefined {
   if (w.site) return w.site;
   const known = v.sites[w.what];
+  const stage = HOME_STAGES.indexOf(w.what);
+  if (!known && stage > 0) {
+    const prior = v.sites[HOME_STAGES[stage - 1]!];
+    if (prior?.base && prior.pieces && prior.built === prior.pieces) {
+      return { x: prior.x, z: prior.z, facing: prior.facing, base: prior.base, replace: prior.tier !== w.tier };
+    }
+  }
   if (!known || !w.tier || !known.tier || known.tier === w.tier) return known;
   return { x: known.x, z: known.z, facing: known.facing, ...(known.base ? { base: known.base } : {}), replace: true };
 }
@@ -497,15 +513,19 @@ const built: Kind<Of<"built">> = {
     // Something blocks the site. Harvest it first.
     const inWay = site?.by ? b.things.get(site.by) : undefined;
     if (inWay?.kind === "resource") return step({ skill: "harvest", args: { target: inWay.id, only: true, keep: v.reserved }, lane: "body", sig: `clear:${inWay.id}`, why: `clear the ${inWay.name ?? inWay.type} from the build site`, left: (u) => (u.b.things.has(inWay.id) ? 1 : 0) });
+    const stage = HOME_STAGES.indexOf(w.what);
+    if (stage > 0 && !site?.base) return { kind: "need", wants: [{ kind: "built", what: HOME_STAGES[stage - 1]! }] };
+    if (stage >= 0 && site?.replace && !b.building?.upgrade) return stuck("this game cannot upgrade a standing base");
     const where = site ? { x: site.x, z: site.z, facing: site.facing, ...(site.base ? { base: site.base } : {}), ...(site.replace ? { replace: true } : {}) } : {};
+    const options = stage >= 0 ? { strict: true, batch: 12 } : {};
     // Run the game's build check first. It picks the site and lists the pieces needed.
     if (!site?.pieces) {
       if (v.home && far(b, v.home[0], v.home[1]) > 15) return step(go(v, v.home[0], v.home[1], `go home to build the ${w.what}`, undefined, 8));
-      return step({ skill: "build", args: { ...plan(w.what, b, w.tier), ...where, check: true }, lane: "body", sig: `check:${w.what}${w.tier ? `:${w.tier}` : ""}`, why: `check where the ${w.what} fits and what it costs`, left: () => (w.site?.pieces ? 0 : 1) });
+      return step({ skill: "build", args: { ...plan(w.what, b, w.tier), ...where, ...options, check: true }, lane: "body", sig: `check:${w.what}${w.tier ? `:${w.tier}` : ""}`, why: `check where the ${w.what} fits and what it costs`, left: () => (w.site?.pieces ? 0 : 1) });
     }
     // Craft the pieces first. A piece weighs far less than its materials, so the load stays small.
     if (site.need && lacks(v, site.need).length) return { kind: "need", wants: [{ kind: "have", items: site.need }] };
-    return step({ skill: "build", args: { ...plan(w.what, b, w.tier), ...where }, lane: "body", sig: `build:${w.what}${w.tier ? `:${w.tier}` : ""}`, why: `build the ${w.what}`, ...(site.need ? { uses: site.need } : {}), left: (u) => built.left(w, u) });
+    return step({ skill: "build", args: { ...plan(w.what, b, w.tier), ...where, ...options }, lane: "body", sig: `build:${w.what}${w.tier ? `:${w.tier}` : ""}`, why: `build the ${w.what}`, ...(site.need ? { uses: site.need } : {}), left: (u) => built.left(w, u) });
   },
 };
 
@@ -565,35 +585,25 @@ export const left = (w: Want, v: View): number => KINDS[w.kind].left(w, v);
 /** Resolves a want into what can run now: the next body step, side steps, and any wait or block.
  * It visits every unmet want below the root, so one blocked branch does not hide work in another. */
 export function resolve(root: Want, v: View): Resolved {
-  const out: Resolved = { met: false, side: [], path: [], bill: {} };
-  const seen = new Set<string>(), chain: string[] = [];
-  const mark = () => void (out.path.length || (out.path = [...chain]));
-  const walk = (w: Want, depth: number): boolean => {
-    const k = KINDS[w.kind];
-    if (k.met(w, v)) return true;
-    const key = keyOf(w);
-    if (seen.has(key) || depth > 8) return void (out.stuck ??= `the plan loops at "${say(w)}"`), false;
-    seen.add(key);
-    chain.push(say(w));
-    if (w.kind === "have") for (const [i, n] of Object.entries(w.items)) out.bill[named(v.b, i)] = Math.max(out.bill[named(v.b, i)] ?? 0, n);
-    const n = k.next(w, v);
-    if (n.kind === "step") {
-      n.step.for = w;
-      for (const [i, k] of Object.entries(n.step.uses ?? {})) out.bill[named(v.b, i)] = Math.max(out.bill[named(v.b, i)] ?? 0, k);
-      if (n.step.lane === "side") out.side.push(n.step);
-      else if (!out.body) (out.body = n.step), (out.path = [...chain]);
-    } else if (n.kind === "need") {
-      // All needs are met but the want is not, and there is no step. Report it as stuck.
-      if (n.wants.map((sub) => walk(sub, depth + 1)).every(Boolean) && !out.body && !out.side.length) (out.stuck ??= `no step found for "${say(w)}" but it is not met`), mark();
-    } else if (n.kind === "wait") {
-      if (!out.wait || n.until < out.wait.until) out.wait = { until: n.until, why: n.why };
-      mark();
-    } else if (n.kind === "stuck") (out.stuck ??= n.why), mark();
-    chain.pop();
-    return n.kind === "met";
+  const bill: Items = {};
+  const reserve = (items: Items) => {
+    for (const [i, n] of Object.entries(items)) {
+      const item = named(v.b, i);
+      bill[item] = Math.max(bill[item] ?? 0, n);
+    }
   };
-  out.met = walk(root, 0);
-  return out;
+  const plan = resolveGoal<Want, Step>(root, {
+    key: keyOf, label: say, met: (w) => met(w, v),
+    next(w) {
+      if (w.kind === "have") reserve(w.items);
+      const n = KINDS[w.kind].next(w, v);
+      if (n.kind !== "step") return n;
+      n.step.for = w;
+      if (n.step.uses) reserve(n.step.uses);
+      return { ...n, side: n.step.lane === "side" };
+    },
+  });
+  return { ...plan, bill };
 }
 
 /** Checks a want written by the model or loaded from disk. Throws an error the model can read. */

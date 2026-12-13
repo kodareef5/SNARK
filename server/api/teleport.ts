@@ -3,6 +3,8 @@
 
 /** Which bodies may go. */
 export interface TeleportRules {
+  /** Only the survivor starting the trip goes. */
+  readonly solo?: boolean;
   /** Only survivors and tames friendly to the initiator go. */
   readonly friendlyOnly: boolean;
   /** Wild creatures on the pad go too. */

@@ -1,3 +1,4 @@
+import { needStatus, priority } from "../shared/autopilot/worker.ts";
 // The runtime: one character's mind below the Director. It holds the session, the belief, the body, the tasks, the
 // monitors and the arbiter, and runs them on its own tick (10 a second). The Director (Pi's conversation) starts
 // tasks and hears reports; it never sends controls.
@@ -5,7 +6,7 @@
 import { arms, lore } from "./combat.ts";
 import { CREATURES } from "./know.ts";
 import { Belief, compass, side, wrap } from "./belief.ts";
-import { foodSlot } from "./survival.ts";
+import { foodSlot, waterNearby } from "./survival.ts";
 import { Idle } from "./idle.ts";
 import type { Decider } from "./decide.ts";
 import { type Fight, Memory } from "./memory.ts";
@@ -503,17 +504,28 @@ export class Runtime {
       if (go) this.respond(danger, doing);
     }
     const needs = (name: string) => signals.some((signal) => signal.kind === "need" && signal.detail.need === name);
-    const hungry = needs("eat");
+    const thirsty = needs("drink"), hungry = needs("eat") || !!this.worker?.feeding;
+    const criticalFood = hungry && needStatus(this.belief.vital("food"), "critical");
+    const criticalWater = thirsty && needStatus(this.belief.vital("water"), "critical");
+    const attention = priority({
+      danger: this.current?.skill === "fight" || this.current?.skill === "flee",
+      critical: !!(criticalWater || criticalFood),
+      overloaded: this.belief.self?.status.includes("overloaded"),
+      needs: hungry || thirsty, working: !!this.current,
+    });
+    const care = attention === "critical" || attention === "need";
     const food = hungry && foodSlot(this.belief);
-    if (this.skills.eat && food && this.belief.now >= this.needsRetry.eat && !this.side.some((r) => r.task.skill === "eat")) {
+    const nearby = this.current?.by === "worker" && !criticalWater;
+    if (care && this.skills.eat && food && this.belief.now >= this.needsRetry.eat && !this.side.some((r) => r.task.skill === "eat")) {
       this.start("eat", {}, "arbiter");
     }
-    if (this.skills.drink && needs("drink") && this.session.welcome?.capabilities.verbs.includes("drink") && this.belief.now >= this.needsRetry.drink &&
+    if (care && (!criticalFood || criticalWater || food) && this.skills.drink && thirsty && this.session.welcome?.capabilities.verbs.includes("drink") && this.belief.now >= this.needsRetry.drink &&
+        (!nearby || !this.belief.nav.w || waterNearby(this.belief)) &&
         !["drink", "fight", "flee"].includes(this.current?.skill ?? "") && !this.suspended.some((t) => t.skill === "drink")) {
       this.suspend();
-      this.start("drink", {}, "arbiter");
-    } else if (this.skills.forage && hungry && !food && this.belief.now >= this.needsRetry.forage && !["forage", "drink", "fight", "flee"].includes(this.current?.skill ?? "") &&
-        !this.suspended.some((t) => t.skill === "forage") && !this.pickingFood() && this.belief.find((t) => t.type === "bush").length) {
+      this.start("drink", { nearby }, "arbiter");
+    } else if (care && this.skills.forage && hungry && !food && this.belief.now >= this.needsRetry.forage && !["forage", "drink", "fight", "flee"].includes(this.current?.skill ?? "") &&
+        !this.suspended.some((t) => t.skill === "forage") && !this.pickingFood() && this.belief.find((t) => t.type === "bush" && this.belief.distance(t.pos) <= (criticalFood ? 80 : 24)).length) {
       this.suspend();
       this.start("forage", {}, "arbiter");
     }

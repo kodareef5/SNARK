@@ -9,6 +9,8 @@
 // asked to slow by more than its flight sheds, and lets its jump go to come straight down where it is asked to land. Its
 // reserve is stamina: flying and sprinting spend it in the air and none comes back until it has rested on the ground.
 
+import type { CreatureGroundActions } from "../content/defs.ts";
+import { stepCreature } from "../sim/creature-actions.ts";
 import { TICK_DT, TICK_RATE } from "../coords.ts";
 import {
   BTN_BRAKE, BTN_JUMP, BTN_ROLL, BTN_SPRINT, MF_NO_SPRINT, MF_ROOTED, MF_WINDED, MODE_FLYER, STAMINA_UNITS, stepBody, stepOut, type Body, type MoveParams,
@@ -114,7 +116,11 @@ export class CreatureCraft implements BodyCraft {
   /** Stamina units a tick it spends at its best pace in the air: 0 where flight is free. */
   readonly rate: number;
 
-  constructor(p: MoveParams) {
+  /** A rider pays for the species' own actions. A roll would consume the reserve for landing. */
+  private readonly actions: CreatureGroundActions | null | undefined;
+
+  constructor(p: MoveParams, actions?: CreatureGroundActions | null) {
+    this.actions = actions;
     this.p = p;
     this.env = creatureEnvelope(p);
     this.cruise = this.env.sprint;
@@ -157,7 +163,7 @@ export class CreatureCraft implements BodyCraft {
 
   open(m: Manoeuvre, s: BodyState): boolean {
     const b = s.body, id = m.id;
-    if (id === ROLL) return b.mode === MODE_FLYER && b.rollWait <= 2 && (b.mflags & MF_NO_SPRINT) === 0 && b.stamina >= this.env.roll + this.env.fly * 30;
+    if (id === ROLL) return this.actions === undefined && b.mode === MODE_FLYER && b.rollWait <= 2 && (b.mflags & MF_NO_SPRINT) === 0 && b.stamina >= this.env.roll + this.env.fly * 30;
     if (id === LET_GO) return b.mode === MODE_FLYER;
     return true;
   }
@@ -221,7 +227,8 @@ export class CreatureCraft implements BodyCraft {
   step(w: CollisionWorld, s: BodyState, keys: BodyKeys): number {
     const b = s.body;
     const vy0 = b.vy, grounded0 = b.grounded;
-    stepBody(w, b, 0, keys.moveZ, keys.yaw, keys.pitch, keys.buttons, this.p, TICK_DT);
+    if (this.actions) stepCreature(w, b, 0, keys.moveZ, keys.yaw, keys.pitch, keys.buttons, keys.buttons & ~s.buttons, this.p, this.actions, TICK_DT);
+    else stepBody(w, b, 0, keys.moveZ, keys.yaw, keys.pitch, keys.buttons, this.p, TICK_DT);
     return this.after(s, keys.buttons, vy0, grounded0);
   }
 

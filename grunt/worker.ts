@@ -1,3 +1,4 @@
+import { chooseGoal, needStatus, Progress, RECOVER } from "../shared/autopilot/worker.ts";
 // The worker picks the survivor's next task. Nothing else starts routine work.
 //
 // - It keeps a list of goals, in priority order: pushed goals, the Director's goal, then goals it chose itself.
@@ -7,11 +8,12 @@
 // - A step must reduce what is left of its goal. If it does not, the worker bans that step for 1, 4, then 16 minutes.
 // - A goal with no allowed step is stuck. The worker reports it once and moves to the next goal.
 
-import { count, type Items, go, isThe, keyOf, learn, resolve, type Resolved, say, type Site, type Step, thingAt, type View, type Want, weighs } from "./goals.ts";
+import { count, type Items, go, isThe, keyOf, learn, resolve, type Resolved, say, smallPrey, type Site, type Step, thingAt, type View, type Want, weighs } from "./goals.ts";
 import { chosen, type Moment } from "./decide.ts";
 import { PAR } from "./know.ts";
 import { goalMoment, situation, type Situation, stuckMoment } from "./jev.ts";
 import { candidates, chance, sideWork } from "./judge.ts";
+import { foodSlot } from "./survival.ts";
 import type { Runtime, Task } from "./runtime.ts";
 
 export interface Commitment {
@@ -37,8 +39,6 @@ interface Running {
   goal: Commitment | null;
 }
 
-/** Ban time for a step that did not help: first, second and later failures. */
-const BAR_MS = [60_000, 240_000, 960_000];
 /** How long the body waits for Jev's first answer at a fork before the rules choose. */
 const HOLD_MS = 800;
 /** Below this health the worker starts no risky step. */
@@ -48,8 +48,6 @@ const HEAVY = 0.85;
 const ADDS_WEIGHT = ["harvest", "gather", "hunt", "loot"];
 /** Body skills that work without walking. */
 const STAYS = ["stash", "unload", "craft", "peek", "light", "level_up"];
-/** A step started more than this many times in 10 minutes while its goal makes no progress is banned. Catches two steps that undo each other. */
-const MAX_REPEATS = 8;
 const MAX_OWN = 8;
 
 export class Worker {
@@ -59,13 +57,14 @@ export class Worker {
   /** Goals met and items stored since the last review. */
   gains: { met: string[]; stocked: Items } = { met: [], stocked: {} };
   private n = 0;
-  private readonly strikes = new Map<string, { n: number; until: number; why?: string }>();
+  private readonly progress = new Progress();
   /** Build sites by structure name, shared by every goal that needs that structure. Saved. */
   sites: Record<string, Site> = {};
   private body: Running | null = null;
   private side: Running | null = null;
   private next = 0;
   private nextVitals = 0;
+  feeding = false;
   private lastChance = -Infinity;
   /** Game time when the last worker task ended. */
   private settledAt = -Infinity;
@@ -73,8 +72,6 @@ export class Worker {
   private settledSeq = 0;
   /** The last step was blocked by weight. The next round must store the load or ban the step. */
   private tooHeavy = false;
-  /** Start times of each step in the last 10 minutes, by sig. */
-  private readonly starts = new Map<string, { times: number[]; left: number }>();
   /** Finished steps waiting for a fresh observation before they are judged. */
   private readonly toJudge: { run: Running; seq: number; at: number }[] = [];
   /** Set while resolving when Jev's first answer for a fork is on its way: the body waits a moment for it. */
@@ -141,7 +138,7 @@ export class Worker {
       for (const [i, n] of Object.entries(c.bill ?? {})) reserved[i] = Math.max(reserved[i] ?? 0, n);
       if (c === upTo) break;
     }
-    return { b: rt.belief, mem, now, home: mem.home(), reserved, held, sites: this.sites, barred: (sig) => (this.strikes.get(sig)?.until ?? 0) > now, failure: (sig) => this.strikes.get(sig)?.why, ...(rt.decider ? { choose: (m, q) => this.choose(rt, m, q) } : {}) };
+    return { b: rt.belief, mem, now, home: mem.home(), reserved, held, sites: this.sites, barred: (sig) => this.progress.barred(sig, now), failure: (sig) => this.progress.failure(sig), ...(rt.decider ? { choose: (m, q) => this.choose(rt, m, q) } : {}) };
   }
 
   /** Jev's pick for a fork, or undefined. Holds the body while a first answer is on its way. */
@@ -191,6 +188,7 @@ export class Worker {
     this.judgeDue(rt);
     this.applyVerdicts(rt);
     let v = this.view(rt);
+    if (bodyFree && this.meal(rt, v, sideFree)) return;
     let bodyStep: Step | null = null, goal: Commitment | null = null;
     const sides: { step: Step; goal: Commitment }[] = [];
     for (const c of [...this.list]) {
@@ -219,7 +217,7 @@ export class Worker {
       if (r.wait) {
         c.wait = r.wait.until;
         rt.trace.record("work", { event: "wait", goal: c.id, why: r.wait.why, for_s: Math.round((r.wait.until - v.now) / 1000) });
-      } else if (!r.side.length) this.block(rt, c, r.stuck ?? (r.body ? `"${r.body.why}" failed: ${this.strikes.get(r.body.sig)?.why ?? "unknown"}` : "no step found"));
+      } else if (!r.side.length) this.block(rt, c, r.stuck ?? (r.body ? `"${r.body.why}" failed: ${this.progress.failure(r.body.sig) ?? "unknown"}` : "no step found"));
     }
     v = this.view(rt, goal);
     if (bodyFree) {
@@ -255,6 +253,26 @@ export class Worker {
     }
   }
 
+  /** Resolve an immediate meal without replacing the Director's goal or starting an open-ended search. */
+  private meal(rt: Runtime, v: View, sideFree: boolean): boolean {
+    const b = v.b, food = b.vital("food");
+    if (food >= RECOVER.food) this.feeding = false;
+    if ((!this.feeding && !needStatus(food, "auto")) || b.self?.mount || b.self?.status.includes("overloaded") || foodSlot(b)) return false;
+    if (!b.inventory?.craftable.some(r => r.item === "meat_cooked" && r.fired)) return false;
+    const reach = needStatus(food, "critical") ? 80 : 24;
+    const nearby = (x: number, z: number) => Math.hypot(x - b.pos[0], z - b.pos[2]) <= reach;
+    if (b.find(t => (t.type === "bush" || t.disposition === "hostile") && b.age(t.seen) < 3000 && nearby(t.pos[0], t.pos[2])).length) return false;
+    const stored = (name: string) => v.mem.holds(name).some(({ fact }) => nearby(fact.x, fact.z));
+    if (!stored("meat_cooked") && !stored("meat") && !b.count("meat") && !smallPrey(b)) return false;
+    const plan = resolve({ kind: "have", items: { meat_cooked: 1 } }, { ...v, meal: true, choose: undefined });
+    const action = plan.body ?? plan.side[0];
+    if (!action) return !!plan.wait;
+    if (action.skill === "explore" || !this.fit(action, v)) return false;
+    this.feeding = true;
+    if (action.lane === "body" || sideFree) this.start(rt, action, null);
+    return true;
+  }
+
   /** True if the step is not banned and is safe at the current health. */
   private fit(step: Step, v: View): boolean {
     return !v.barred(step.sig) && (!step.risky || v.b.vital("health") >= RISK_HEALTH);
@@ -283,7 +301,8 @@ export class Worker {
       pick = this.choose(rt, m, "goal");
       if (pick === undefined && this.holding) return false;
     }
-    const chosen = options.find((o) => o.key === pick) ?? options.find((o) => o.key === rules) ?? options[0]!;
+    const key = chooseGoal(options, pick ?? rules);
+    const chosen = options.find((o) => o.key === key)!;
     const own = this.list.filter((c) => c.from === "self");
     if (own.length >= MAX_OWN) {
       const out = own.find((c) => c.stuck) ?? own[0]!;
@@ -327,12 +346,11 @@ export class Worker {
   private start(rt: Runtime, step: Step, goal: Commitment | null): void {
     const v = this.view(rt, goal);
     // Repeats count only while the step's job does not shrink: batches of the same craft are fine.
-    const jobLeft = step.left(v);
-    const prev = this.starts.get(step.sig);
-    const recent = prev && jobLeft >= prev.left ? prev.times.filter((t) => v.now - t < 600_000) : [];
-    this.starts.set(step.sig, { times: [...recent, v.now], left: jobLeft });
-    if (recent.length >= MAX_REPEATS) return this.strike(rt, step, v.now, `started ${recent.length} times in 10 minutes`);
     const before = step.left(v);
+    if (!this.progress.start(step.sig, v.now, before)) {
+      rt.trace.record("work", { event: "strike", sig: step.sig, why: this.progress.failure(step.sig) });
+      return;
+    }
     let task: Task;
     try {
       task = rt.start(step.skill, step.args, "worker");
@@ -366,7 +384,7 @@ export class Worker {
     this.settledSeq = rt.belief.inventorySeq;
     void rt.refresh();
     // A reflex or an errand cancelled it. That is not a failure.
-    if (task.status === "cancelled") return;
+    if (task.status === "cancelled") return this.progress.cancel(step.sig);
     if (step.for) learn(step.for, step.skill, task.result, this.sites), this.changed++;
     // Whether it helped is judged once the game's update after it has arrived, not on the bag as it was.
     // The count from before the refresh above: the refresh may answer at once.
@@ -388,14 +406,11 @@ export class Worker {
     const { step, task } = run;
     const v = this.view(rt, run.goal);
     const reason = String(task.result?.data?.reason ?? "");
-    if (step.left(v) < run.before) {
-      this.strikes.delete(step.sig);
-      // The bag got lighter: bans that were only for weight are over.
-      if (["stash", "unload", "drop"].includes(step.skill)) {
-        for (const [sig, st] of this.strikes) if (st.why?.startsWith("too heavy")) this.strikes.delete(sig);
-      }
-      // It helped: earlier starts do not count toward the repeat guard.
-      this.starts.delete(step.sig);
+    const after = step.left(v);
+    if (after >= run.before && reason === "weight" && !step.sig.startsWith("carry:")) return void (this.tooHeavy = true);
+    const why = task.result?.summary ?? task.status;
+    if (this.progress.settle(step.sig, v.now, run.before, after, why)) {
+      if (["stash", "unload", "drop"].includes(step.skill)) this.progress.lighter();
       const moved = task.result?.data?.moved as Items | undefined;
       if (step.skill === "stash" && moved && (step.sig.startsWith("stash:") || step.sig.startsWith("carry:"))) {
         for (const [i, n] of Object.entries(moved)) if (n > 0) this.gains.stocked[i] = (this.gains.stocked[i] ?? 0) + n;
@@ -403,15 +418,12 @@ export class Worker {
       }
       return;
     }
-    // Blocked by weight: carry() stores the load on the next tick. A carry step that is itself blocked by weight is a failure.
-    if (reason === "weight" && !step.sig.startsWith("carry:")) return void (this.tooHeavy = true);
-    this.strike(rt, step, v.now, task.result?.summary ?? task.status);
+    rt.trace.record("work", { event: "strike", sig: step.sig, why: why.slice(0, 160) });
     if (step.fact && rt.memory.facts.includes(step.fact)) rt.memory.fail(step.fact, ["refused", "unreachable", "full"].includes(reason) ? reason : "empty");
   }
 
   private strike(rt: Runtime, step: Step, now: number, why: string): void {
-    const n = (this.strikes.get(step.sig)?.n ?? 0) + 1;
-    this.strikes.set(step.sig, { n, until: now + BAR_MS[Math.min(n, BAR_MS.length) - 1]!, why: why.slice(0, 140) });
+    const n = this.progress.strike(step.sig, now, why);
     rt.trace.record("work", { event: "strike", sig: step.sig, n, why: why.slice(0, 160) });
   }
 

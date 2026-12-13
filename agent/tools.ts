@@ -9,7 +9,7 @@ import { WAYPOINT_KINDS } from "../shared/world/course.ts";
 import type { EngramDef, ItemDef, PropDef, SpeciesDef } from "../shared/content/defs.ts";
 import { find } from "../shared/content/find.ts";
 import { STRUCT_UNITS, TICK_RATE, YAW_UNITS } from "../shared/coords.ts";
-import { BOX_OPEN, BOX_SELF, CARRY_DROP, CARRY_PICK_UP, CARRY_THROW, CHOOSE_ARRIVED, CHOOSE_DIED, CHOOSE_TRAVEL, CMD_ATTACH, CMD_CARRY, CMD_CRAFT, CMD_CRAFT_AT, CMD_DROP, CMD_FEED, CMD_LEARN, CMD_LOAD, CMD_MOVE, CMD_NAME, CMD_OPEN, CMD_ORDER, CMD_PLACE, CMD_RESPAWN, CMD_SELECT, CMD_SPEND, CMD_STRUCT, CMD_TAKE, CMD_USE, EVENT_HIT, EVENT_HURT, EVENT_KILL, EVENT_TAMED, MAX_CHAT_CHARS, MAX_NAME_BYTES, MAX_TRIBE_NAME, CMD_CRAFT_BLUEPRINT, CMD_THROW, CMD_VEHICLE, VEHICLE_INSPECT, VEHICLE_REFUEL, VEHICLE_REPAIR, RESULT_SHORT, ORDER_ALL, ORDER_ATTACK, ORDER_FOLLOW, ORDER_LAND, ORDER_LEVEL, ORDER_MATE, ORDER_STANCE, ORDER_STAY, ORDER_UNMATE, ORDER_UNSADDLE, ORDER_WANDER, ORDER_YOURS, PIN_LABEL_BYTES, REJECT_CONTENT, REJECT_DENIED, REJECT_FULL, REJECT_KICKED, REJECT_NAME, REJECT_PASSWORD, REJECT_SIGNIN, REJECT_VERSION, RESULT_BUSY, RESULT_OK, SESSION_ALIVE, SESSION_DEAD, TEXT_GLOBAL, TEXT_LOCAL, TEXT_NOTICE, TEXT_TRIBE } from "../shared/net/protocol.ts";
+import { BOX_OPEN, BOX_SELF, CARRY_DROP, CARRY_PICK_UP, CARRY_THROW, CHOOSE_ARRIVED, CHOOSE_DIED, CHOOSE_TRAVEL, CMD_ATTACH, CMD_CARRY, CMD_CRAFT, CMD_CRAFT_AT, CMD_DROP, CMD_FEED, CMD_LEARN, CMD_LOAD, CMD_MOVE, CMD_NAME, CMD_OPEN, CMD_ORDER, CMD_PLACE, CMD_RESPAWN, CMD_SELECT, CMD_SPEND, CMD_STRUCT, CMD_TAKE, CMD_UPGRADE, CMD_USE, EVENT_HIT, EVENT_HURT, EVENT_KILL, EVENT_TAMED, MAX_CHAT_CHARS, MAX_NAME_BYTES, MAX_TRIBE_NAME, CMD_CRAFT_BLUEPRINT, CMD_THROW, CMD_VEHICLE, VEHICLE_INSPECT, VEHICLE_REFUEL, VEHICLE_REPAIR, RESULT_SHORT, ORDER_ALL, ORDER_ATTACK, ORDER_FOLLOW, ORDER_LAND, ORDER_LEVEL, ORDER_MATE, ORDER_STANCE, ORDER_STAY, ORDER_UNMATE, ORDER_UNSADDLE, ORDER_WANDER, ORDER_YOURS, PIN_LABEL_BYTES, REJECT_CONTENT, REJECT_DENIED, REJECT_FULL, REJECT_KICKED, REJECT_NAME, REJECT_PASSWORD, REJECT_SIGNIN, REJECT_VERSION, RESULT_BUSY, RESULT_OK, SESSION_ALIVE, SESSION_DEAD, TEXT_GLOBAL, TEXT_LOCAL, TEXT_NOTICE, TEXT_TRIBE } from "../shared/net/protocol.ts";
 import { CUE_DEAD } from "../shared/anim/pose.ts";
 import { makeHandle } from "../shared/ids.ts";
 import { JET_CAPACITY, JET_CUIRASS, STAMINA_UNITS } from "../shared/sim/character.ts";
@@ -323,6 +323,18 @@ export class Agent implements ToolHost {
   private async send(op: number, args: Parameters<Commands["send"]>[1], done: Record<string, unknown> = {}): Promise<Answer> {
     const seq = this.commands.send(op, args);
     return this.outcome(seq, seq === 0 ? 0 : await this.result(seq), done);
+  }
+
+  async upgrade(ref: number, from: number, kind: number): Promise<Answer> {
+    const a = await this.send(CMD_UPGRADE, (w) => (w.varint(ref), w.varint(from), w.varint(kind)), { id: `s${ref}` });
+    if (a.state !== "done") return a;
+    const until = this.now + ANSWER_MS;
+    const changed = await this.until((now) => {
+      const current = this.session.world?.structs.chunks[ref >>> 16]?.kind[ref & 65535];
+      if (current === kind || current === this.session.registry.opens[kind] && current) return true;
+      return now >= until ? false : null;
+    });
+    return changed ? a : refused("the upgraded piece did not arrive");
   }
 
   /** What the server answered a command with, as an Answer. */
@@ -1048,7 +1060,9 @@ export class Agent implements ToolHost {
     const away = Math.hypot(s.own.x - x, s.own.z - z);
     const reachOf = (): number => Math.hypot(s.own.x - x, s.own.y + 1.6 - y, s.own.z - z);
     const stay = a.stay === true;
-    if (stay ? reachOf() > PLACE_REACH : away < 2.4 || away > 6 || Math.abs(s.own.y - y) > 4) {
+    // Upgrades use a spot already chosen for the section, often across a closed wall.
+    const reach = a.upgrade === true ? PLACE_REACH + 1 : PLACE_REACH;
+    if (stay ? reachOf() > reach : away < 2.4 || away > 6 || Math.abs(s.own.y - y) > 4) {
       const dx = away > 0.1 ? (s.own.x - x) / away : 0;
       const dz = away > 0.1 ? (s.own.z - z) / away : -1;
       this.controller.walkTo(this.now, this.controller.place(x + dx * 3.2, z + dz * 3.2), 0.8);

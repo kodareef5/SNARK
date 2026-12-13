@@ -329,7 +329,7 @@ the connection is about to close.
 | `items` | `op: "feed"`, `slot`, `target`, `count` | Gives food from the bag to a creature through its inventory |
 | `rotate` | `steps` | Turns the held structure's preview, a step being the game's own (90° for most pieces) |
 | `chat` | `channel` (`local`, `global`, `group`), `text` | As a player types it |
-| `plan` | `op` (`check`, `build`), `plan`, `from`, `to` | The build helper, below |
+| `plan` | `op` (`check`, `build`, `upgrade`, `survey`, `remove`), `plan`, `from`, `to` | The build helper, below |
 | `team` | `op` (`create` with `name`, `invite` with `who`, `accept`, `decline`, `leave`) | Founds a team, invites a nearby survivor, answers an invitation or leaves |
 | `mark` | `op: "add"`, `kind`, `at` (`[x, z]`), `label`, `shared`; or `op: "remove"`, `id` | A mark on the map for the team, or one taken away |
 | `assist` | `kind` from `capabilities.assists.kinds`, `target`, and the fields for that assist | The hands done for the client, below |
@@ -393,8 +393,10 @@ joins that base, as a player's pieces snap to what stands.
   0, 0, and `turns`). A client reads a base back with it (to copy it, to extend it, to find what is damaged).
 - `op: "remove"` takes down the pieces `ids`: picked up whole within `pickup_s` of placing (the item back), else
   demolished for part of what it took, as a player's would be. Its outcome's `detail` has `removed` and `refused`.
-- `op: "upgrade"` is reserved (a piece changed to another tier where it stands); a game without it answers
-  `not_permitted`, and a client converges by removing and placing.
+- A game with `capabilities.building.upgrade` accepts `op: "upgrade"` on a plan. It charges one crafted
+  piece to change a matching form to a stronger tier in place. The frame and any attachments stay put.
+  Empty slots use ordinary placement. A matching piece already in place costs nothing. A refusal leaves
+  the standing piece alone.
 
 A base is named by its id or by the id of any piece of it: an anchor `{ "base": "s:14" }` naming a door finds the base
 the door is part of.

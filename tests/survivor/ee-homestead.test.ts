@@ -254,3 +254,31 @@ test("a new metal plot leaves room for the shell after setting up a smithy", () 
   expect(builder.next(c, site)).toMatchObject({ kind: "need", item: id("piece_foundation_metal"), amount: 4 });
   expect(items.audit()).toEqual([]);
 });
+
+test("the first room reuses its starter box and prices the missing shell", () => {
+  const { h, ada, at, me } = camp({ host: { startingCreatures: 0 } });
+  const c = h.client(ada)!, home = new Homestead(h.host), { items } = h.host;
+  const site: HomeSite = { progressive: true, starter: true, tier: "wood", x: at.x, z: at.z, boxes: [] };
+  expect(home.status(c, site)).toEqual({ ready: false, missing: 2 });
+  expect(site.fr).toBeUndefined();
+  for (const [piece, count] of home.bill(c, site)) items.mint(me, piece, count);
+  expect(home.next(c, site).kind).toBe("wait");
+  expect(home.next(c, site).kind).toBe("box");
+  expect(site.finished).toBeUndefined();
+  expect(site.boxes).toHaveLength(1);
+  const bill = home.bill(c, site);
+  expect(bill.get(id("piece_foundation_wood"))).toBe(9);
+  expect(bill.get(id("piece_ceiling_wood"))).toBe(9);
+  expect(bill.get(id("piece_wall_wood"))).toBe(12);
+  expect(bill.get(id("piece_door_wood"))).toBe(2);
+  expect(bill.get(id("piece_campfire"))).toBe(1);
+  expect(bill.has(id("piece_storage_box"))).toBe(false);
+  expect(home.status(c, site)).toEqual({ ready: false, missing: 33 });
+  expect(validSite(site)).toBe(true);
+  expect(validSite({ ...site, project: "vault" })).toBe(false);
+  expect(validSite({ ...site, progressive: 2 })).toBe(false);
+  expect(validSite({ ...site, vault: -1 })).toBe(false);
+  const bob = survivor(h, "bob", { at: { x: at.x + 3, z: at.z } });
+  expect(home.status(h.client(bob)!, site).blocked).toContain("ours");
+  expect(items.audit()).toEqual([]);
+});

@@ -6,7 +6,7 @@ import { HudModel } from "../../client/core/hud.ts";
 import type { EeTold } from "../../client/core/led-load.ts";
 import type { PinView } from "../../client/core/pins.ts";
 import type { ClientSession } from "../../client/core/session.ts";
-import { EE_ROW_GATHER, EE_ROW_GO, EE_ROW_STOP, EE_ROW_STORE, EE_ROW_BUILD, EE_ROW_MAKE, EE_SAID_TICKS, KEY_EE_BACK, KEY_EE_CLOSE, KEY_EE_PLACE, KEY_EE_ROW, KEY_EE_SAYS, KEY_EE_SCREEN, KEY_EE_TITLE, type EeScreen } from "../../client/core/ui/ee-screen.ts";
+import { EE_ROW_MANUAL, EE_ROW_GATHER, EE_ROW_GO, EE_ROW_STOP, EE_ROW_STORE, EE_ROW_BUILD, EE_ROW_MAKE, EE_SAID_TICKS, KEY_EE_BACK, KEY_EE_CLOSE, KEY_EE_PLACE, KEY_EE_ROW, KEY_EE_SAYS, KEY_EE_SCREEN, KEY_EE_TITLE, type EeScreen } from "../../client/core/ui/ee-screen.ts";
 import { KEY_FIELD_LEAF, type FieldDock } from "../../client/core/ui/field-dock.ts";
 import { FIELD_EE, installFieldIcons } from "../../client/core/ui/field-icons.ts";
 import { canvasHeight, type UiNode } from "../../client/core/ui/nodes.ts";
@@ -19,7 +19,7 @@ import { Ui } from "../../client/core/ui/ui.ts";
 import { compileContent } from "../../shared/content/registry.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
-import { EE_JOB_NONE, EE_JOB_WOOD, EE_OP_ORDER, EE_OP_CALL, EE_OP_DISMISS, EE_OP_STOP, writeEeNews, type EeJob, type EeNews } from "../../shared/net/ee.ts";
+import { EE_DEFAULTS, EE_JOB_NONE, EE_JOB_WOOD, EE_OP_ORDER, EE_OP_CALL, EE_OP_DISMISS, EE_OP_STOP, writeEeNews, type EeJob, type EeNews } from "../../shared/net/ee.ts";
 import * as P from "../../shared/net/protocol.ts";
 import { emptyAirSupport } from "../../shared/sim/air-support.ts";
 import { HOTBAR_SLOTS } from "../../shared/sim/items.ts";
@@ -73,9 +73,9 @@ function player(size: { width: number; height: number } | null = null, touch = f
   const key = (code: string) => { ui.key(code, true, false, s); ui.key(code, false, false, s); draw(); };
   const click = (k: number) => { ui.pointer(0, k, 0, 0, 0, s, touch ? 1 : 0); draw(); };
   /** What OWN_EE tells: out 1, leading 2, how the last lead ended in the next two bits. */
-  const tell = (bits: number, doing = "", why = "", job: EeJob | null = null, home: { x: number; z: number } | null = null, work?: EeNews["work"]) => {
+  const tell = (bits: number, doing = "", why = "", job: EeJob | null = null, home: { x: number; z: number } | null = null, work?: EeNews["work"], pilot?: EeNews["pilot"]) => {
     const w = new BitWriter(256);
-    writeEeNews(w, job, home, work);
+    writeEeNews(w, job, home, work, pilot);
     session.ee = { bits, doing, why, at: session.tickClock, kind: job?.kind ?? EE_JOB_NONE, more: w.buf.slice(0, w.byteLength) };
     draw();
   };
@@ -116,22 +116,23 @@ test("The second field menu entry opens Sir. EE and leaves movement keys free", 
   expect(p.sent).toEqual([]);
 });
 
-test("The first page puts jobs before options and restores the flight choice", () => {
+test("The first page shows autopilot and keeps manual travel preferences", () => {
   const p = player();
   p.open();
-  expect(p.rows().map(r => r.split(" · ")[0])).toEqual(["Call him", "Gather…", "Make…", "Build…", "Store…", "Take me to…", "Options…"]);
-  expect(p.says()).toEqual(["Choose a job or a destination", "Press WASD or Space to take over"]);
-  p.key("Digit1");
+  expect(p.rows().map(r => r.split(" · ")[0])).toEqual(["Start autopilot", "Survival…", "Gathering & supplies…", "Building…", "Travel…", "Manual orders…", "Options…"]);
+  expect(p.says()).toEqual(["Set permissions or choose a manual order", "Press WASD or Space to take over"]);
+  p.choose(7, 5);
   expect(p.sent).toEqual([{ op: EE_OP_CALL }]);
   p.answer(P.RESULT_OK);
   p.tell(1);
+  p.open();
   expect(p.says()[0]).toEqual("At your service");
   p.key("ArrowUp");
   p.key("Enter");
   p.key("ArrowDown");
   p.key("ArrowDown");
   p.key("Enter");
-  expect([p.ui.settings.eeWalk, p.rows(KEY_EE_PLACE)[2], p.sent.length]).toEqual([true, "Suit flight on trips · Off · Walk only", 1]);
+  expect([p.ui.settings.eeWalk, p.rows(KEY_EE_PLACE)[2], p.sent.length]).toEqual([true, "Manual trips · Walk only", 1]);
   const next = player();
   next.ui.settings.restoreInterface(p.ui.settings.interfacePreferences());
   expect(next.ui.settings.eeWalk).toBe(true);
@@ -148,14 +149,14 @@ test("The first page puts jobs before options and restores the flight choice", (
   expect([p.sent.at(-1), p.ee().isOpen()]).toEqual([{ op: EE_OP_STOP }, true]);
   p.answer(P.RESULT_OK);
   p.tell(1, "", "", null, null, { queue: ["Gather wood 40/100"], carrier: "", note: "Paused" });
-  expect(p.rows()[0]).toBe("Resume · Gather wood 40/100");
-  expect(p.rows()[6]).toContain("Queue (1)");
+  expect(p.rows()[7]).toBe("Resume · Gather wood 40/100");
+  expect(p.rows()[8]).toContain("Queue (1)");
   expect(p.node(KEY_EE_ROW)!.panelClass).not.toContain("ee-stop");
-  p.choose(1);
+  p.choose(8);
   expect(p.sent.at(-1)).toEqual({ op: EE_OP_ORDER, request: "resume" });
   p.answer(P.RESULT_OK);
   p.open();
-  p.choose(8, 5);
+  p.choose(7, 5);
   expect(p.sent.at(-1)).toEqual({ op: EE_OP_DISMISS });
   expect(p.ui.key("Digit9", true, false, p.session as unknown as ClientSession)).toBe(true);
   expect(p.ui.key("Space", true, false, p.session as unknown as ClientSession)).toBe(false);
@@ -185,8 +186,9 @@ test("Trip pages keep home and aim around pins in distance order", () => {
   p.session.pins.push(pin(1, 100, 400, "Far grove", 3), pin(2, 110, 100, "Camp"), pin(3, 100, 160, "", 1), pin(4, 1300, 100, "Ridge", 4));
   p.tell(1, "", "", null, { x: 130, z: 140 });
   p.open();
-  expect(p.rows()[EE_ROW_GO]).toBe("Take me to… · 4 pins · Home · Where I look");
-  p.key("Digit6");
+  p.choose(6);
+  expect(p.rows(KEY_EE_PLACE)[EE_ROW_GO]).toBe("Take me to… · 4 pins · Home · Where I look");
+  p.key("Digit5");
   expect([p.ee().list, p.node(KEY_EE_TITLE)!.text]).toEqual([0, "Take me to…"]);
   expect(p.rows(KEY_EE_PLACE)).toEqual(["Home · 50 m", "Camp · Go · 10 m", "Danger pin · 60 m", "Far grove · Supply · 300 m", "Ridge · Meet · 1.2 km", "Where I look · Within 300 m"]);
   // Each row sends its place with the walk switch as it stands; the server's yes shuts the screen.
@@ -207,9 +209,9 @@ test("Trip pages keep home and aim around pins in distance order", () => {
   expect(p.ee().isOpen()).toBe(false);
   // Escape in the list goes back to his rows, on the row that opened it; again, it shuts.
   p.open();
-  p.key("Digit6");
+  p.choose(6, 5);
   p.key("Escape");
-  expect([p.ee().isOpen(), p.ee().list, p.ee().row]).toEqual([true, -1, EE_ROW_GO]);
+  expect([p.ee().isOpen(), p.ee().list, p.ee().row]).toEqual([true, 0, EE_ROW_GO]);
   // More pins than a page holds: the arrows and the buttons turn the page, and the fixed rows stay.
   for (let i = 0; i < 20; i++) p.session.pins.push(pin(10 + i, 100, 500 + i * 10, `Post ${i}`));
   p.key("Enter");
@@ -230,6 +232,7 @@ test("Trip pages keep home and aim around pins in distance order", () => {
   const nearest = [2, 3, 1, ...Array.from({ length: 20 }, (_, i) => 10 + i), 4];
   expect(p.sent.at(-1)).toEqual({ op: EE_OP_ORDER, request: "walk #" + nearest[2 * per + 1]! });
   p.click(KEY_EE_BACK);
+  p.click(KEY_EE_BACK);
   expect(p.ee().list).toBe(-1);
 });
 
@@ -237,7 +240,7 @@ test("The menu stays open and explains a refusal in the server’s words", () =>
   const p = player();
   p.tell(1, "", "", null, { x: 130, z: 140 });
   p.open();
-  p.choose(5, 1);
+  p.choose(6, 4, 1);
   p.answer(P.RESULT_DENIED, "Sir. EE cannot lead you: you are seated");
   expect([p.ee().isOpen(), p.says()[0], p.node(KEY_EE_SAYS)!.panelClass, p.heard.includes("error")]).toEqual([true, "Sir. EE cannot lead you: you are seated", "panel-label station-short ee-info", true]);
   p.session.tickClock += EE_SAID_TICKS - 1;
@@ -304,7 +307,7 @@ test("Every row fits a thumb and keeps its note clear of its label", () => {
       p.tell(3, "Carrying 1,240 wood home", "", { kind: EE_JOB_WOOD, runs: true, trips: 2, stored: 469, ago: 0, why: "" }, { x: 2130, z: 1140 }, { queue: ["Gather wood"], carrier: "", note: "" });
       p.ee().show();
       p.draw();
-      if (listed) p.click(KEY_EE_ROW + EE_ROW_GO);
+      if (listed) { p.click(KEY_EE_ROW + EE_ROW_MANUAL); p.click(KEY_EE_PLACE + EE_ROW_GO); }
       const f = p.ui.frame, from = listed ? KEY_EE_PLACE : KEY_EE_ROW;
       const buttons = p.nodes().filter((n) => n.key >= from && n.key < from + 20);
       expect(buttons.length, where).toBe(listed ? 7 : 8);
@@ -327,7 +330,7 @@ test("Gather can repeat at a pin and removed pins keep their digits", () => {
   p.session.pins.push(pin(37, 100, 170, "Grove"), pin(41, 110, 100, "Dock"));
   p.tell(1, "", "", null, { x: 100, z: 103 });
   p.open();
-  p.choose(2, 2, 5);
+  p.choose(6, 1, 2, 5);
   expect(p.node(KEY_EE_TITLE)?.text).toBe("Work site");
   expect(p.rows(KEY_EE_PLACE)).toEqual(["Home · Search from home", "Here · Where I stand", "Grove · 70 m", "Dock · 10 m"]);
   p.session.pins.pop();
@@ -342,7 +345,7 @@ test("Gather can repeat at a pin and removed pins keep their digits", () => {
 test("A late reply leaves a reopened menu on Stop while Sir. EE leads", () => {
   const p = player();
   p.open();
-  p.choose(6, 1);
+  p.choose(6, 5, 1);
   p.click(KEY_EE_CLOSE);
   expect(p.ee().isOpen()).toBe(false);
   p.tell(3, "To camp");
@@ -377,12 +380,13 @@ test("A later map pin respects walk mode and a refusal keeps the map open", () =
   expect(map.pins.note).toContain("Sir. EE");
 });
 
-test("Three taps gather 100 wood and two taps empty the pack on a phone", () => {
+test("Manual orders gather 100 wood and empty the pack on a phone", () => {
   const p = player({ width: 390, height: 844 }, true);
   p.session.pins.push(pin(6, 150, 100, "Creek"));
   p.ee().show();
   p.draw();
-  p.click(KEY_EE_ROW + EE_ROW_GATHER);
+  p.click(KEY_EE_ROW + EE_ROW_MANUAL);
+  p.click(KEY_EE_PLACE + EE_ROW_GATHER);
   p.click(KEY_EE_PLACE + 1);
   expect(p.rows(KEY_EE_PLACE).map(r => r.split(" · ")[0])).toEqual(["Until I stop him", "100", "500", "1,000", "Somewhere else…"]);
   p.click(KEY_EE_PLACE + 1);
@@ -391,15 +395,17 @@ test("Three taps gather 100 wood and two taps empty the pack on a phone", () => 
   expect(p.ee().isOpen()).toBe(false);
   p.ee().show();
   p.draw();
-  p.click(KEY_EE_ROW + EE_ROW_STORE);
+  p.click(KEY_EE_ROW + EE_ROW_MANUAL);
+  p.click(KEY_EE_PLACE + EE_ROW_STORE);
   p.click(KEY_EE_PLACE);
   expect(p.sent.at(-1)).toEqual({ op: EE_OP_ORDER, request: "store" });
 });
 
-test("Make shows the tool bill and starts two picks in three choices", () => {
+test("Make shows the tool bill and orders two picks", () => {
   const p = player();
   p.open();
-  p.click(KEY_EE_ROW + EE_ROW_MAKE);
+  p.click(KEY_EE_ROW + EE_ROW_MANUAL);
+  p.click(KEY_EE_PLACE + EE_ROW_MAKE);
   p.choose(1);
   expect(p.node(KEY_EE_TITLE)?.text).toBe("Review order");
   expect(p.said()).toContain("Stone pick");
@@ -408,7 +414,7 @@ test("Make shows the tool bill and starts two picks in three choices", () => {
   expect(p.sent).toEqual([{ op: EE_OP_ORDER, request: "make 2 core:pick" }]);
   p.answer(P.RESULT_OK);
   p.open();
-  p.choose(3, 2);
+  p.choose(6, 2, 2);
   expect(p.rows(KEY_EE_PLACE)[0]).toContain("Learn for 3 pts");
   expect(p.rows(KEY_EE_PLACE).some(r => r.includes("Stone hatchet · 3 pts"))).toBe(true);
   p.choose(1);
@@ -418,13 +424,13 @@ test("Make shows the tool bill and starts two picks in three choices", () => {
 test("Recipes and builds lead back to their jobs and show the house estimate", () => {
   const p = player();
   p.open();
-  p.choose(3, 3);
+  p.choose(6, 2, 3);
   expect(p.node(KEY_EE_TITLE)?.text).toBe("Recipes");
   p.key("Digit1");
   expect(p.rows(KEY_EE_PLACE).length).toBeGreaterThan(0);
   for (let i = 0; i < 3; i++) p.key("Escape");
   expect(p.ee().row).toBe(EE_ROW_MAKE);
-  p.choose(4);
+  p.choose(3);
   expect(p.rows(KEY_EE_PLACE)[0]).toContain("2×2 wood home");
   expect(p.rows(KEY_EE_PLACE)[1]).toContain("2×2 stone home");
   p.choose(1);
@@ -435,18 +441,18 @@ test("Recipes and builds lead back to their jobs and show the house estimate", (
   p.key("Escape");
   p.key("Escape");
   expect(p.ee().row).toBe(EE_ROW_BUILD);
-  p.choose(4, 1, 1);
+  p.choose(3, 1, 1);
   expect(p.sent.at(-1)).toEqual({ op: EE_OP_ORDER, request: "build wood" });
 });
 
 test("Build offers a first box and a single order through metal", () => {
   const p = player();
   p.open();
-  p.choose(4, 4);
+  p.choose(6, 3, 4);
   expect(p.sent.at(-1)?.request).toBe("build box");
   p.answer(P.RESULT_OK);
   p.open();
-  p.choose(4, 5, 1);
+  p.choose(6, 3, 5, 1);
   expect(p.sent.at(-1)?.request).toBe("build metal");
 });
 
@@ -459,11 +465,12 @@ test("The phone lists obelisks by colour and offers two ways to travel", () => {
   p.session.pins.push(pin(1, 112, 100, "Camp"));
   p.ee().show();
   p.draw();
-  p.click(KEY_EE_ROW + EE_ROW_GO);
+  p.click(KEY_EE_ROW + EE_ROW_MANUAL);
+  p.click(KEY_EE_PLACE + EE_ROW_GO);
   expect(p.rows(KEY_EE_PLACE).slice(0, 4)).toEqual(["Blue Obelisk · 1.8 km", "Green Obelisk · 1.8 km", "Red Obelisk · 1.8 km", "Port Tower · 200 m"]);
   p.click(KEY_EE_PLACE + 1);
   expect(p.node(KEY_EE_TITLE)?.text).toBe("Green Obelisk");
-  expect(p.rows(KEY_EE_PLACE)).toEqual(["Use flight suit · Walk if needed", "Walk · Stay on foot"]);
+  expect(p.rows(KEY_EE_PLACE)).toEqual(["Automatic · Use allowed transport", "Walk · Stay on foot"]);
   p.click(KEY_EE_BACK);
   expect(p.node(KEY_EE_TITLE)?.text).toBe("Take me to…");
   p.click(KEY_EE_PLACE + 2);
@@ -476,11 +483,11 @@ test("Queue appends a landmark while a direct order starts now", () => {
   Object.assign(p.session, { world: { tideEyes: [{ name: "Site", x: 120, z: 100, y: 0, color: "green" }] } });
   p.tell(3, "Gathering", "", null, null, { queue: ["Gather all"], carrier: "", note: "" });
   p.open();
-  p.choose(7, 1, 5, 1, 1);
+  p.choose(8, 1, 5, 1, 1);
   expect(p.sent).toEqual([{ op: EE_OP_ORDER, request: "then go @green" }]);
   p.answer(P.RESULT_OK);
   p.open();
-  p.choose(6, 1, 1);
+  p.choose(6, 5, 1, 1);
   expect(p.sent.at(-1)).toEqual({ op: EE_OP_ORDER, request: "go @green" });
 });
 
@@ -489,11 +496,11 @@ test("Gather everything can repeat here or count an order near home", () => {
   p.session.pins.push(pin(6, 150, 100, "Creek"));
   p.tell(1, "", "", null, { x: 400, z: 100 });
   p.open();
-  p.choose(2, 1, 1);
+  p.choose(6, 1, 1, 1);
   expect(p.sent).toEqual([{ op: EE_OP_ORDER, request: "gather all" }]);
   p.answer(P.RESULT_OK);
   p.open();
-  p.choose(2, 1, 5);
+  p.choose(6, 1, 1, 5);
   expect(p.rows(KEY_EE_PLACE).map(r => r.split(" · ")[0])).toEqual(["Home", "Here", "Creek"]);
   p.choose(1);
   expect(p.said()).toContain("128 m");
@@ -508,7 +515,7 @@ test("Map places keep their keys when sorted and omit obelisk site names", () =>
     chartPlaces: [{ name: "Hidden", x: 99, z: 98 }, { name: "Docks", x: 250, z: 100 }, { name: "Park", x: 120, z: 100 }],
   });
   p.open();
-  p.key("Digit6");
+  p.choose(6, 5);
   expect(p.rows(KEY_EE_PLACE)).toEqual(["Red Obelisk · 12 m", "Park · 20 m", "Docks · 150 m", "Where I look · Within 300 m"]);
   p.key("Digit2");
   p.key("Digit1");
@@ -520,19 +527,19 @@ test("Storage finds the assigned carrier, sort and a chosen box site", () => {
   p.tell(1, "", "", null, null, { queue: [], carrier: "Trike", note: "", engram: "auto" });
   p.session.pins.push(pin(5, 108, 99, "Back hall"));
   p.open();
-  p.choose(5, 2);
+  p.choose(6, 4, 2);
   expect(p.sent.at(-1)?.request).toBe("store carrier");
   p.answer(P.RESULT_OK);
   p.open();
-  p.choose(5, 3);
+  p.choose(6, 4, 3);
   expect(p.sent.at(-1)?.request).toBe("sort");
   p.answer(P.RESULT_OK);
   p.open();
-  p.choose(5, 5);
+  p.choose(6, 4, 5);
   expect(p.sent.at(-1)?.request).toBe("build box");
   p.answer(P.RESULT_OK);
   p.open();
-  p.choose(5, 6, 1);
+  p.choose(6, 4, 6, 1);
   expect(p.said()).toContain("Back hall");
   p.choose(1);
   expect(p.sent.at(-1)?.request).toBe("add storage at #5");
@@ -542,6 +549,7 @@ test("A mind wipe explains the reset and keeps the safe choice in focus", () => 
   const p = player();
   p.open();
   p.choose(7, 4);
+  expect(p.said()).toContain("autopilot recipes");
   expect(p.rows(KEY_EE_PLACE).map(r => r.split(" · ")[0])).toEqual(["Menu orders", "Automatic", "Never spend", "Mind wipe…"]);
   p.choose(4);
   expect(p.said()).toContain("24 hours");
@@ -560,14 +568,14 @@ test("Review asks before learning and never spends with the option off", () => {
   p.answer(P.RESULT_OK);
   p.tell(1, "", "", null, null, { queue: [], carrier: "", note: "", engram: "never" });
   p.open();
-  p.choose(3, 2);
+  p.choose(6, 2, 2);
   expect(p.rows(KEY_EE_PLACE)[0]).not.toContain("Learn for");
   p.choose(2);
   expect(p.sent.at(-1)?.request).toBe("make 2 core:hatchet");
   p.answer(P.RESULT_OK);
   p.tell(1, "", "", null, null, { queue: ["Gather wood"], carrier: "", note: "", approval: "Stone hatchet · 3 points" });
   p.open();
-  p.choose(1);
+  p.choose(8);
   expect(p.said()).toContain("Stone hatchet · 3 points");
   p.choose(1);
   expect(p.sent.at(-1)?.request).toBe("approve");
@@ -588,4 +596,96 @@ test("A second spending request cannot take the first one’s approval", () => {
   p.tell(3, "Gathering", "", null, null, { ...work, approval: "Spend 6 points on Metal pick?" });
   p.click(KEY_EE_PLACE);
   expect(p.sent).toHaveLength(0);
+});
+
+test("Autopilot reports its task and building stage and pauses in one tap", () => {
+  const p = player({ width: 390, height: 844 }, true);
+  p.ee().show();
+  p.draw();
+  p.click(KEY_EE_ROW);
+  expect(p.sent).toEqual([{ op: EE_OP_ORDER, request: "auto" }]);
+  p.answer(P.RESULT_OK);
+  expect(p.ee().isOpen()).toBe(false);
+  p.tell(3, "Stocking stone", "", null, null, undefined, {
+    active: true, stage: "Stone 5×5", policy: { ...EE_DEFAULTS, build: true },
+  });
+  p.ee().show();
+  p.draw();
+  expect(p.says()).toEqual(["Stocking stone", "Move or tap Stop to take over"]);
+  expect(p.rows()[3]).toBe("Building… · Stone 5×5");
+  expect(p.rows()[0]).toBe("Pause autopilot · Take control");
+  p.click(KEY_EE_ROW);
+  expect(p.sent.at(-1)).toEqual({ op: EE_OP_ORDER, request: "auto off" });
+});
+
+test("Travel shows current permissions and only the server can change them", () => {
+  const p = player();
+  p.open();
+  p.choose(5);
+  expect(p.rows(KEY_EE_PLACE)).toEqual(["Tek suit flight · On", "Tribe cars · Off", "Ground tames · Off", "Flying tames · Off", "Use trusted pads · On", "Teleporters… · Mark safe or avoid"]);
+  p.choose(4, 4);
+  expect(p.sent).toEqual([{ op: EE_OP_ORDER, request: "auto fly on" }]);
+  p.answer(P.RESULT_DENIED);
+  expect(p.rows(KEY_EE_PLACE)[3]).toBe("Flying tames · Off");
+  p.choose(4);
+  p.answer(P.RESULT_OK);
+  p.tell(1, "", "", null, null, undefined, { active: false, stage: "", policy: { ...EE_DEFAULTS, fly: true } });
+  expect(p.rows(KEY_EE_PLACE)[3]).toBe("Flying tames · On");
+  p.choose(4);
+  expect(p.sent.at(-1)?.request).toBe("auto fly off");
+});
+
+test("Survival, supplies and construction each change one setting", () => {
+  const p = player();
+  p.open();
+  p.choose(2, 1, 2);
+  expect(p.sent.at(-1)?.request).toBe("auto food critical");
+  p.answer(P.RESULT_OK);
+  p.choose(2, 3);
+  expect(p.sent.at(-1)?.request).toBe("auto water off");
+  p.answer(P.RESULT_OK);
+  p.key("Escape");
+  p.choose(3, 1);
+  expect(p.sent.at(-1)?.request).toBe("auto gather off");
+  p.answer(P.RESULT_OK);
+  p.key("Escape");
+  p.choose(4, 1);
+  expect(p.sent.at(-1)?.request).toBe("auto build on");
+});
+
+test("Recent failures show complete reasons without sending orders", () => {
+  const p = player({ width: 390, height: 844 }, true);
+  const failures = ["Stocking stone stopped because every nearby storage box is full.", "No dry landing"];
+  p.tell(3, "Checking supplies", "", null, null, undefined, {
+    active: true, policy: { ...EE_DEFAULTS }, stage: "", failures,
+  });
+  p.ee().show();
+  p.draw();
+  p.click(KEY_EE_ROW + p.rows().findIndex(r => r.startsWith("Recent failures")));
+  expect(p.node(KEY_EE_TITLE)?.text).toBe("Recent failures");
+  expect(p.rows(KEY_EE_PLACE).join(" ")).toBe("1. " + failures[0] + " 2. " + failures[1]);
+  p.click(KEY_EE_PLACE);
+  expect(p.sent).toHaveLength(0);
+});
+
+test("the teleporter list marks a specific destination after discovery", () => {
+  const p = player();
+  p.open();
+  p.choose(5, 6);
+  expect(p.sent.at(-1)?.request).toBe("pads 1");
+  p.answer(P.RESULT_OK);
+  const pad = { pid: 1099511627779, tribe: false, ready: true, here: false, name: "Harbour" };
+  p.tell(0, "", "", null, null, undefined, {
+    active: false, stage: "", policy: { ...EE_DEFAULTS }, directory: { page: 0, pages: 1, rows: [{ ...pad, mark: "unknown" }] },
+  });
+  expect(p.rows(KEY_EE_PLACE)[0]).toBe("Harbour · Public · Unrated");
+  p.choose(1, 1);
+  expect(p.sent.at(-1)?.request).toBe("pad 1099511627779 safe");
+  p.answer(P.RESULT_OK);
+  p.tell(0, "", "", null, null, undefined, {
+    active: false, stage: "", policy: { ...EE_DEFAULTS }, directory: { page: 0, pages: 1, rows: [{ ...pad, mark: "safe" }] },
+  });
+  expect(p.rows(KEY_EE_PLACE)[0]).toContain("Safe");
+  p.choose(1, 2);
+  expect(p.sent.at(-1)?.request).toBe("pad 1099511627779 avoid");
 });

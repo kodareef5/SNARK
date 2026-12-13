@@ -1,7 +1,7 @@
 // The server accepts or refuses each order before this screen leaves the field.
 
 import { TICK_RATE } from "../../../shared/coords.ts";
-import { EE_OP_ORDER, EE_OP_CALL, EE_OP_DISMISS, EE_OP_STOP } from "../../../shared/net/ee.ts";
+import { EE_DEFAULTS, EE_OP_ORDER, EE_OP_CALL, EE_OP_DISMISS, EE_OP_STOP, type CareMode, type EePad, type EeSwitch } from "../../../shared/net/ee.ts";
 import { CMD_EE, EE_END_ARRIVED, RESULT_OK, TEXT_NOTICE } from "../../../shared/net/protocol.ts";
 import { eeChart, eePlaces } from "../../../shared/world/ee-places.ts";
 import { eeNews } from "../hud/ee-late.ts";
@@ -22,8 +22,16 @@ const KEY_EE_ICON = KEY_EE_SCREEN + 7;
 // Each row owns a button, a note at +20 and a pin colour at +40.
 export const KEY_EE_ROW = KEY_EE_SCREEN + 10, KEY_EE_PLACE = KEY_EE_SCREEN + 100;
 export const KEY_EE_BACK = KEY_EE_SCREEN + 200;
-export const EE_ROW_GATHER = 1, EE_ROW_MAKE = 2, EE_ROW_BUILD = 3, EE_ROW_STORE = 4, EE_ROW_GO = 5;
+export const EE_ROW_MANUAL = 5;
+export const EE_ROW_GATHER = 0, EE_ROW_MAKE = 1, EE_ROW_BUILD = 2, EE_ROW_STORE = 3, EE_ROW_GO = 4;
 export const EE_SAID_TICKS = 6 * TICK_RATE;
+const LABELS: Record<EeSwitch, string> = {
+  inventory: "Use pack supplies", stores: "Use tribe stores", berries: "Forage for berries", hunt: "Hunt for food",
+  gather: "Gather resources", stock: "Stock storage", tools: "Make tools", mend: "Mend tools", process: "Process materials",
+  build: "Build a home", expand: "Expand home", upgrade: "Upgrade materials", repair: "Repair home",
+  suit: "Tek suit flight", car: "Tribe cars", ride: "Ground tames", fly: "Flying tames", teleport: "Use trusted pads",
+};
+const NEED: Record<CareMode, string> = { auto: "As needed", critical: "When critical", off: "Off" };
 const NO_WORDS = "Sir. EE cannot do that now";
 const WIDE = 408, PITCH = 48, ROW = 46, HEAD = 102;
 
@@ -53,8 +61,9 @@ const ago = (seconds: number): string => (seconds < 60 ? `${Math.floor(seconds)}
 const stored = (count: number): string => `${count.toLocaleString("en-US")} stored`;
 
 export function eeDoing(s: ClientSession, touch: boolean): [string, string] {
-  const told = s.ee, bits = told?.bits ?? 0, { job, work } = eeNews(told);
+  const told = s.ee, bits = told?.bits ?? 0, { job, work, pilot } = eeNews(told);
   const over = touch ? "Move or tap Stop to take over" : "Press WASD or Space to take over";
+  if (pilot?.active) return [told?.doing || "Checking supplies", over];
   if ((bits & 2) !== 0) {
     const words = told!.doing;
     if (work?.queue[0]?.includes("/")) return [words, work.queue[0]];
@@ -68,7 +77,7 @@ export function eeDoing(s: ClientSession, touch: boolean): [string, string] {
   if (work?.queue.length && work.note) return [work.note, "Resume · " + work.queue[0]];
   if (told?.why && job?.why !== told.why) return [`Stopped ${ago(since)} ago · ${told.why}`, "You’re in control"];
   if (job && !job.runs) return [`Stopped ${ago(job.ago + since)} ago · ${job.why}`, `${job.trips} ${job.trips === 1 ? "trip" : "trips"}, ${stored(job.stored)}`];
-  return [(bits & 1) !== 0 ? "At your service" : "Choose a job or a destination", over];
+  return [(bits & 1) !== 0 ? "At your service" : "Set permissions or choose a manual order", over];
 }
 
 const lines: string[] = [];
@@ -146,11 +155,11 @@ export class EeScreen extends EeBase {
     for (const place of landmarks) {
       choices.push(row(place.label, metres(far(place)), () => {
         const foot = row("Walk", "Stay on foot", () => send("walk " + place.key));
-        const suit = row("Use flight suit", "Walk if needed", () => send("go " + place.key));
+        const auto = row("Automatic", "Use allowed transport", () => send("go " + place.key));
         this.push({
           title: place.label.length > 19 ? "Choose travel mode" : place.label,
           lines: [place.label + " · " + metres(far(place)), place.shore ? "Stop on dry land near the ship." : "Sir. EE checks the route as you go."],
-          choices: c.settings.eeWalk ? [foot, suit] : [suit, foot],
+          choices: c.settings.eeWalk ? [foot, auto] : [auto, foot],
         });
       }, true, place.tint));
     }
@@ -166,7 +175,7 @@ export class EeScreen extends EeBase {
     }
     this.push({
       title: "Take me to…",
-      lines: [c.settings.eeWalk ? "Walk to your destination" : "Walk or fly in a powered suit", "He finds food and water and avoids danger."],
+      lines: [c.settings.eeWalk ? "Walk to your destination" : "Use allowed transport or walk", "He finds food and water and avoids danger."],
       above: home ? row("Home", metres(far(home)), () => go("home")) : undefined,
       below: row("Where I look", "Within 300 m", () => go("look")),
       choices,
@@ -213,22 +222,22 @@ export class EeScreen extends EeBase {
     const { work, home } = eeNews(s.ee), out = !!((s.ee?.bits ?? 0) & 1);
     const send = (text: string) => this.send(s, EE_OP_ORDER, true, text);
     const policy = work?.engram ?? "ask";
-    const flight = () => c.settings.eeWalk ? "Off · Walk only" : "Automatic";
-    const suit = row("Suit flight on trips", flight(), () => {
+    const travel = () => c.settings.eeWalk ? "Walk only" : "Automatic";
+    const route = row("Manual trips", travel(), () => {
       c.settings.eeWalk = !c.settings.eeWalk;
-      suit.note = flight();
+      route.note = travel();
       c.settings.changed();
       c.hear("toggle");
     });
     const choices = [
       row("Home is here", home ? "Move home here" : "Set home", () => send("home here")),
       work?.carrier ? row("Release carrier", work.carrier, () => send("carrier off")) : row("Assign carrier", "Aim at tame or vehicle", () => send("carrier")),
-      suit,
+      route,
       row("Engram points…", policy === "ask" ? "Menu orders" : policy === "auto" ? "Automatic" : "Never", () => this.push({
-        title: "Engram points", lines: ["Menu jobs learn the recipes they need.", "Never spend blocks all paid unlocks."],
+        title: "Engram points", lines: ["Menu jobs learn the recipes they need.", "Automatic also covers autopilot recipes."],
         choices: [
           row("Menu orders", "Ask for chat jobs", () => send("engram ask")),
-          row("Automatic", "Also chat tools and builds", () => send("engram auto")),
+          row("Automatic", "Chat and autopilot", () => send("engram auto")),
           row("Never spend", "Use known recipes", () => send("engram never")),
           row("Mind wipe…", "Reset points", () => this.push({
             title: "Reset points?", lines: ["Forget engrams and reset spent stats.", "You can reset once every 24 hours."],
@@ -262,6 +271,82 @@ export class EeScreen extends EeBase {
     });
   }
 
+  private permissions(s: ClientSession, title: string, lines: [string, string], keys: EeSwitch[], care = false): void {
+    const policy = () => eeNews(s.ee).pilot?.policy ?? EE_DEFAULTS;
+    const set = (key: string, value: string) => this.send(s, EE_OP_ORDER, false, "auto " + key + " " + value);
+    const choices: Choice[] = [];
+    if (care) for (const key of ["food", "water"] as const) {
+      const name = key === "food" ? "Eat" : "Drink";
+      choices.push({
+        ...row(name + "…", "", () => this.push({
+          title: name, lines: ["Choose when Sir. EE should act.", "You can change this during a trip."],
+          choices: (["auto", "critical", "off"] as const).map(value => ({
+            ...row(NEED[value], "", () => {
+              set(key, value);
+              this.back();
+            }),
+            get note() { return policy()[key] === value ? "Selected" : ""; },
+          })),
+        })),
+        get note() { return NEED[policy()[key]]; },
+      });
+    }
+    for (const key of keys) {
+      choices.push({
+        ...row(LABELS[key], "", () => set(key, policy()[key] ? "off" : "on")),
+        get note() { return policy()[key] ? "On" : "Off"; },
+      });
+    }
+    if (keys.includes("teleport")) choices.push(row("Teleporters…", "Mark safe or avoid", () => this.pads(s)));
+    this.push({ title, lines, choices });
+  }
+
+  private pads(s: ClientSession): void {
+    const send = (words: string) => this.send(s, EE_OP_ORDER, false, words);
+    const refresh = (page: number) => {
+      this.list = this.row = 0;
+      send("pads " + (page + 1));
+    };
+    const mark = (d: EePad) => {
+      const rate = (state: string) => {
+        send("pad " + d.pid + " " + state);
+        this.back();
+      };
+      this.push({
+        title: "Teleporter", lines: [d.name, (d.tribe ? "Tribe" : "Public") + " · " + (d.ready ? "Ready" : "Unavailable") + " · #" + d.pid],
+        choices: [
+          row("Mark safe", "Allow this pad", () => rate("safe")),
+          row("Avoid", "Exclude this pad", () => rate("avoid")),
+          row("Clear mark", "Leave unrated", () => rate("clear")),
+        ],
+      });
+    };
+    const options = () => {
+      const dir = eeNews(s.ee).pilot?.directory, rows: Choice[] = [];
+      if (!dir?.rows.length) rows.push(row(dir ? "No accessible pads" : "Checking pads…", "", () => {}, false));
+      for (const d of dir?.rows ?? []) {
+        const where = d.here ? "Here" : d.metres === undefined ? d.tribe ? "Tribe" : "Public" : metres(d.metres);
+        const note = d.mark === "safe" ? "Safe" : d.mark === "avoid" ? "Avoid" : "Unrated";
+        rows.push(row(d.name, where + " · " + note, () => mark(d)));
+      }
+      if (dir?.page) rows.push(row("Previous pads", "", () => refresh(dir.page - 1)));
+      if (dir && dir.page + 1 < dir.pages) rows.push(row("More pads", "", () => refresh(dir.page + 1)));
+      rows.push(row("Refresh", "Check access", () => refresh(dir?.page ?? 0)));
+      return rows;
+    };
+    this.push({ title: "Teleporters", lines: ["Mark both ends safe to allow travel.", "Sir. EE checks the route before use."], get choices() { return options(); } });
+    refresh(0);
+  }
+
+  private manual(c: ScreenCtx, s: ClientSession): void {
+    const choices = this.jobs(c, s);
+    choices.push(row("Chat commands…", "Shortcuts", () => this.push({
+      title: "Chat commands", lines: ["Chat shortcuts are optional.", "Choose a job below to try it."],
+      choices: ["gather all", "gather wood 100", "store", "sort", "home"].map(text => row("/ee " + text, "Start", () => this.send(s, EE_OP_ORDER, true, text))),
+    })));
+    this.push({ title: "Manual orders", lines: ["Choose a job or a destination.", "A new order pauses autopilot."], choices });
+  }
+
   private rows(c: ScreenCtx, s: ClientSession): Choice[] {
     const m = moreOf(this), page = m.pages.at(-1);
     if (page) {
@@ -270,19 +355,37 @@ export class EeScreen extends EeBase {
       if (page.below) rows.push(page.below);
       return rows;
     }
-    const bits = s.ee?.bits ?? 0, work = eeNews(s.ee).work, list = work?.queue ?? [];
-    const rows = this.jobs(c, s);
-    if (bits & 2) rows.unshift(row("Stop", "Take control", () => this.send(s, EE_OP_STOP)));
-    else if (work?.approval) rows.unshift(this.approval(s, work.approval));
-    else if (list.length) rows.unshift(row("Resume", list[0]!, () => this.send(s, EE_OP_ORDER, true, "resume")));
-    else if (!(bits & 1)) rows.unshift(row("Call him", "Companion only", () => this.send(s, EE_OP_CALL)));
-    else rows.unshift(row("Commands…", "What can I say?", () => this.push({
-      title: "Chat commands", lines: ["Chat shortcuts are optional.", "Choose a job below to try it."],
-      choices: ["gather all", "gather wood 100", "store", "sort", "home"].map(text => row("/ee " + text, "Start", () => this.send(s, EE_OP_ORDER, true, text))),
-    })));
+    const bits = s.ee?.bits ?? 0, { work, pilot } = eeNews(s.ee), list = work?.queue ?? [];
+    const policy = pilot?.policy ?? EE_DEFAULTS;
+    const modes = [policy.suit && "Suit", policy.car && "Cars", policy.ride && "Ride", policy.fly && "Fly"].filter(Boolean);
+    const rows = [
+      pilot?.active ? row("Pause autopilot", "Take control", () => this.send(s, EE_OP_ORDER, false, "auto off"))
+        : bits & 2 ? row("Stop", "Take control", () => this.send(s, EE_OP_STOP))
+        : row("Start autopilot", "Use my settings", () => this.send(s, EE_OP_ORDER, true, "auto")),
+      row("Survival…", "Food · Water", () => this.permissions(s, "Survival",
+        ["Set when to eat and drink.", "Choose where to get supplies."], ["inventory", "stores", "berries", "hunt"], true)),
+      row("Gathering & supplies…", "Tools · Stock", () => this.permissions(s, "Gathering & supplies",
+        ["Choose the work Sir. EE can do.", "Manual orders are separate."], ["gather", "stock", "tools", "mend", "process"])),
+      row("Building…", policy.build ? pilot?.stage || "On" : "Off", () => this.permissions(s, "Building",
+        ["Enable home building to start.", "Choose what to do after the first home."], ["build", "expand", "upgrade", "repair"])),
+      row("Travel…", modes.join(" · ") || (policy.teleport ? "Walk · Safe pads" : "Walk only"), () => this.permissions(s, "Travel",
+        ["Choose how to travel.", "Mark safe stops under Teleporters."], ["suit", "car", "ride", "fly", "teleport"])),
+      row("Manual orders…", "Jobs · Destinations", () => this.manual(c, s)),
+      row("Options…", "Home · Carrier · Engrams", () => this.options(c, s)),
+    ];
+    if (work?.approval) rows.push(this.approval(s, work.approval));
+    else if (list.length && !(bits & 2) && !pilot?.active) rows.push(row("Resume", list[0]!, () => this.send(s, EE_OP_ORDER, true, "resume")));
     if (list.length) rows.push(row("Queue (" + list.length + ")…", "Add or remove jobs", () => this.queue(c, s, list)));
-    rows.push(row("Options…", "Home · Carrier · Flight", () => this.options(c, s)));
-    if ((bits & 2) && work?.approval) rows.push(this.approval(s, work.approval));
+    const failures = pilot?.failures;
+    if (failures?.length) rows.push(row("Recent failures…", String(failures.length), () => {
+      const choices: Choice[] = [];
+      for (const [i, reason] of failures.entries()) {
+        const detail: string[] = [];
+        wrapText((i + 1) + ". " + reason, 220 * STYLES[S_HUD_HIT]!.font / 20, S_HUD_HIT, detail);
+        for (const line of detail) choices.push(row(line, "", () => {}, false));
+      }
+      this.push({ title: "Recent failures", lines: ["Why Sir. EE changed plans", "Use Back to adjust permissions."], choices });
+    }));
     return rows;
   }
 
@@ -344,7 +447,8 @@ export class EeScreen extends EeBase {
     if (!s) return;
     const m = moreOf(this), start = f.count, touch = c.inputDevice === 2, listed = this.list >= 0;
     const tall = (f.height - f.top - panelClearance(f, touch)) * f.unit, narrow = (f.width - f.left - f.right) * f.unit < 640;
-    const above = Math.max(12, Math.min(narrow ? 190 : 84, tall - HEAD - 8 * PITCH - (touch ? 18 : 44)));
+    const main = listed ? null : this.rows(c, s);
+    const above = Math.max(12, Math.min(narrow ? 190 : 84, tall - HEAD - Math.max(8, main?.length ?? 0) * PITCH - (touch ? 18 : 44)));
     const { x, y, w, u } = panelBox(f, WIDE, true, above);
     const pad = 16 * u, inner = w - 2 * pad, right = x + w - 14 * u;
     const head = panelField(f, KEY_EE_SCREEN, x, y, w, HEAD * u, true);
@@ -401,14 +505,14 @@ export class EeScreen extends EeBase {
       m.per = Math.max(1, Math.min(9, room) - fixed);
       this.list = Math.min(this.list, Math.max(0, Math.ceil((page?.choices.length ?? 0) / m.per) - 1));
     }
-    const rows = this.rows(c, s), from = listed ? KEY_EE_PLACE : KEY_EE_ROW, across = w - 28 * u;
+    const rows = main ?? this.rows(c, s), from = listed ? KEY_EE_PLACE : KEY_EE_ROW, across = w - 28 * u;
     if (this.row >= rows.length) this.row = rows.length - 1;
     rows.forEach((r, i) => {
       const b = panelButton(f, from + i, x + 14 * u, top, across, ROW * u, "", r.on, !touch && i === this.row);
       b.panelClass += " panel-menu-row";
-      if (!listed && i === EE_ROW_STOP && ((s.ee?.bits ?? 0) & 2)) b.panelClass += " ee-stop";
+      if (!listed && i === EE_ROW_STOP && (((s.ee?.bits ?? 0) & 2) || eeNews(s.ee).pilot?.active)) b.panelClass += " ee-stop";
       // The shell sets the action and note in CSS pixels at any canvas scale.
-      const words = (touch ? "" : `${i + 1}   `) + r.text;
+      const words = (touch || !r.on ? "" : `${(i + 1) % 10}   `) + r.text;
       const space = across * f.unit - 36, scale = STYLES[S_HUD_HIT]!.font / 20;
       const notePx = Math.min(textWidth(r.note, S_HUD_COUNT) * 13 / STYLES[S_HUD_COUNT]!.font + 3, Math.max(64, space - textWidth(words, S_HUD_HIT) / scale));
       b.text = fitText(words, (space - notePx) * scale, S_HUD_HIT);
