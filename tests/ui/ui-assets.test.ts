@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { buildUiAssets, hudFaces, uiSheet } from "../../tools/ui/assets.ts";
 import { fontAdvances, fontCharacters } from "../../tools/ui/font.ts";
-import { FIELD_EE, installFieldIcons, sheetHeight, sheetWidth } from "../../client/core/ui/field-icons.ts";
+import { FIELD_EE, FIELD_ICONS, installFieldIcons, sheetHeight, sheetWidth } from "../../client/core/ui/field-icons.ts";
 import { FONT_ADVANCES, FONT_UNITS } from "../../client/core/ui/font-metrics.ts";
 import { UiFrame, fitText, textWidth, wrapText } from "../../client/core/ui/nodes.ts";
 import { S_MENU_NOTE } from "../../client/core/ui/style.ts";
@@ -24,10 +24,12 @@ function checkPortraits(path: string): void {
   const { width, height, channels, data } = decoded(path);
   const cell = FIELD_EE.cell;
   expect([width, height, channels]).toEqual([sheetWidth(FIELD_EE), sheetHeight(FIELD_EE), 4]);
-  expect(statSync(path).size).toBeLessThan(path.endsWith(".webp") ? 20 * 1024 : 64 * 1024);
+  expect(statSync(path).size).toBeLessThan(path.endsWith(".webp") ? 32 * 1024 : 112 * 1024);
   const frame = new UiFrame();
+  const names = [...FIELD_ICONS.names, ...FIELD_EE.names];
+  expect(new Set(names).size).toBe(names.length);
   installFieldIcons(frame, { ee: path });
-  for (const [col, name] of ["ee", "build", "shop"].entries()) {
+  for (const [col, name] of ["ee", "build", "shop", "engrams", "tribe", "visor"].entries()) {
     const picture = frame.picture(col, 0, 0, 48, 48, 0, "ui:glass-" + name);
     expect(picture).toMatchObject({ image: FIELD_EE.image, sx: col * cell, sy: 0, sw: cell, sh: cell });
     let body = 0, cyan = 0, amber = 0, clipped = 0;
