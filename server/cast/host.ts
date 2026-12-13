@@ -553,7 +553,7 @@ export class CastHost {
     if (this.ctx.world.tick % QUARRY_EVERY === 0) this.quarry();
     if (!this.cast.settings.enabled) {
       // Turned off: the people still about walk off where no one sees, then nothing more happens.
-      if (this.stage.count) this.stage.step(this.livePlayers());
+      if (this.stage.count || this.stage.vehicles) this.stage.step(this.livePlayers());
       return;
     }
     if (this.ctx.world.tick % (5 * TICK_RATE) === 0) this.homes();
@@ -1393,6 +1393,23 @@ export class CastHost {
         const rec = records.byPid.get(ents.pid[e]!)!;
         rec.extra.set(COMP_CAST, new TextEncoder().encode("car"));
         return rec.pid;
+      },
+      parkedCar: (car) => {
+        const e = ent(car), def = e >= 0 ? reg.vehicle[ents.kind[e]!] : undefined, rec = records.byPid.get(car);
+        if (!rec || rec.team || !rec.extra.has(COMP_CAST)) return "claimed";
+        if (!def || !isWheelVehicle(def) || rec.inv?.used()) return "keep";
+        if (this.ctx.urban.hasOccupants(e) || this.ctx.urban.busy(e) || !this.ctx.urban.resting(e)) return "keep";
+        for (const c of this.ctx.game.clients) {
+          if (!c?.active || c.closed) continue;
+          const dx = ents.x[e]! - c.body.x, dz = ents.z[e]! - c.body.z, d = Math.hypot(dx, dz);
+          if (c.open === car || d < 32) return "keep";
+          if (d > (this.ctx.game.opts.entityRadius + 2) * CHUNK_SIZE * 1.5) continue;
+          // A spectator or a rider can look anywhere. Keep a wide margin around a walker's view.
+          if (c.ent < 0 || c.drive >= 0 || c.led || ents.seat[c.ent] || !c.body.grounded) return "keep";
+          const yaw = c.heldYaw * 2 * Math.PI / 65536;
+          if (dx * Math.sin(yaw) + dz * Math.cos(yaw) > .17 * d) return "keep";
+        }
+        return "hidden";
       },
       removeCar: (car) => {
         flown.delete(car);

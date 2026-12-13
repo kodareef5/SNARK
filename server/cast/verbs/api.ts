@@ -50,6 +50,8 @@ export interface Body {
   served: boolean;
   /** Its car, while it has one, and its driving. */
   car: number;
+  /** Road progress across changes of route, until the driver gets out. */
+  stall?: { x: number; z: number; since: number; last: number; effort: number; exit?: number };
   drive: Driver;
   /** A boat's route search still running, with the target it is for. */
   seek: { search: RouteSearch; x: number; z: number } | null;

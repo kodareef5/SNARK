@@ -40,6 +40,8 @@ const WAVES = new Set(["wave", "wave_big", "beckon", "salute", "thumbs_up"]);
 const FIGHT_MOST = 25, FIGHT_AWAY = 40;
 /** Metres from where it gets out that a driver parks, and about it that it looks for a free place at the kerb. */
 const PARK_M = 25, KERB_M = 14;
+// A road driver has time to back out and replan several times before giving up.
+const STALL_M = 3, STALL_S = 15, PEDAL_S = 2;
 /** Metres between two cars stopped in line, and the metres a second under which a car is standing. */
 const SPOT_GAP = 1.5, STANDING = 0.5;
 /** Metres a goal moves before its parking spot is chosen again; metres a second a quarry is never seen to go past. */
@@ -151,6 +153,8 @@ export interface CastBodies {
   /** A vehicle of a species at (x, z) facing yaw, nobody's; its pid, or -1. */
   spawnCar(kind: string, x: number, z: number, yaw: number): number;
   removeCar(car: number): void;
+  /** A survivor's claim releases a parked car from the stage without removing it. */
+  parkedCar?(car: number): "claimed" | "keep" | "hidden";
   /** Where a seat's door is: the driver's unless the passenger's is asked for. */
   door(car: number, seat?: "driver" | "passenger"): { x: number; z: number } | null;
   /** Begins getting in at the wheel, or beside it; false if it cannot. */
@@ -469,11 +473,11 @@ export class CastStage implements Stage {
       if ((at && Math.hypot(at.x - x, at.z - z) < r) || (s && Math.hypot(s.x - x, s.z - z) < r)) n++;
     };
     for (const b of this.byPid.values()) if (b.car >= 0 && !b.passenger) near(b.car, b.story);
-    for (const car of this.orphans) near(car, null);
+    for (const car of this.orphans.keys()) near(car, null);
     return n;
   }
-  /** Vehicles whose driver is gone (shot, fled), each swept from the world once nobody sees it and nobody sits in it. */
-  private readonly orphans = new Set<number>();
+  /** Earliest sweep after a stall. Other abandoned vehicles wait until everyone leaves. */
+  private readonly orphans = new Map<number, number>();
 
   near(x: number, z: number, r: number): number {
     let n = 0;
@@ -1035,7 +1039,7 @@ export class CastStage implements Stage {
     if (tick % this.world.rate === 0) {
       for (const s of this.stories) this.clock(s, tick, players);
       this.sides(tick, players);
-      this.sweep();
+      this.sweep(tick);
       this.walkers.clear();
       for (const p of players) this.walkers.set(p.name, this.census(p.x, p.z, VIEW_M).movers);
     }
@@ -1048,6 +1052,10 @@ export class CastStage implements Stage {
       if ((b.pid + tick) % TURN !== 0) continue;
       if (!this.bodies.alive(b.pid)) {
         this.died(b, tick);
+        continue;
+      }
+      if (b.stall?.exit !== undefined) {
+        this.leaveStalled(b, tick);
         continue;
       }
       if (b.mount !== undefined) this.stillOn(b, tick);
@@ -1216,14 +1224,20 @@ export class CastStage implements Stage {
   }
 
   /** Vehicles left without a driver go from the world once nobody sees them and nobody sits in them. */
-  private sweep(): void {
-    for (const car of this.orphans) {
+  private sweep(tick: number): void {
+    for (const [car, check] of this.orphans) {
       const at = this.bodies.car(car);
-      if (!at) {
+      const parked = check === Infinity ? undefined : this.bodies.parkedCar?.(car);
+      if (!at || parked === "claimed") {
         this.orphans.delete(car);
         continue;
       }
-      if (this.world.seen(at.x, at.z) || (this.bodies.aboard?.(car).length ?? 0) > 0) continue;
+      if (parked === "keep") {
+        this.orphans.set(car, Math.max(check, tick + 5 * this.world.rate));
+        continue;
+      }
+      if (this.world.seen(at.x, at.z) && (tick < check || parked !== "hidden")) continue;
+      if ((this.bodies.aboard?.(car).length ?? 0) > 0) continue;
       if ([...this.byPid.values()].some((o) => o.car === car)) continue;
       this.bodies.removeCar(car);
       this.orphans.delete(car);
@@ -1459,7 +1473,7 @@ export class CastStage implements Stage {
     // Its vehicle stays where it is (a helicopter comes down unpowered), till nobody sees it.
     if (b.car >= 0 && !b.passenger) {
       if (b.craft === "air") this.bodies.air?.steer(b.car, null);
-      this.orphans.add(b.car);
+      this.orphans.set(b.car, Infinity);
     }
     if (b.part) {
       b.part.gone = true;
@@ -2524,6 +2538,59 @@ export class CastStage implements Stage {
     return false;
   }
 
+  /** Backing up and trying another route do not start a new wait at the same obstacle. */
+  private stalled(b: Body, car: CarState, tick: number): boolean {
+    let s = b.stall;
+    if (!s) s = b.stall = { x: car.x, z: car.z, since: tick, last: tick, effort: 0 };
+    else if (tick - s.last > this.world.rate || Math.hypot(car.x - s.x, car.z - s.z) >= STALL_M) {
+      s.x = car.x;
+      s.z = car.z;
+      s.since = tick;
+      s.effort = 0;
+    }
+    s.last = tick;
+    if (Math.abs(b.drive.moveZ) > 1 && !b.drive.handbrake) {
+      if (!s.effort) s.since = tick;
+      s.effort += TURN;
+    }
+    if (tick - s.since < STALL_S * this.world.rate || s.effort < PEDAL_S * this.world.rate || car.speed > STANDING) return false;
+    s.exit = tick;
+    this.bodies.drive(b.car, 0, 0, true);
+    return true;
+  }
+
+  /** Keep the vehicle in sight and let its last keys expire even if its door is blocked. */
+  private leaveStalled(b: Body, tick: number): void {
+    const s = b.stall!;
+    if (tick < s.exit! || this.bodies.boarding?.(b.pid)) return;
+    const car = this.bodies.car(b.car);
+    if (car && this.bodies.seated(b.pid)) {
+      if (!this.world.seen(car.x, car.z) && !this.bodies.aboard?.(b.car).length && !this.ridersSeen(b)) return this.gone(b, tick);
+      s.exit = tick + this.world.rate;
+      const door = this.bodies.door(b.car);
+      if (door && this.exposed(b, door) === 0 && this.vehicleLeg(b, car, door)) this.bodies.alight(b.pid);
+      return;
+    }
+    if (car) this.orphans.set(b.car, tick + 30 * this.world.rate);
+    delete b.stall;
+    b.car = -1;
+    b.errand = null;
+    b.out = b.begun = b.boarding = false;
+    b.home = true;
+    this.quit(b);
+    // Head out on the door side, or the driver can keep shoving the parked car on foot.
+    const at = this.bodies.at(b.pid);
+    if (!car || !at) return;
+    const dx = at.x - car.x, dz = at.z - car.z;
+    const out = this.hidden(at.x, at.z, [{ name: "", x: car.x, z: car.z }], .35, 0,
+      (x, z) => (x - at.x) * dx + (z - at.z) * dz > 0 && !this.exposed(b, { x, z }));
+    if (!out) return;
+    b.tx = out.x;
+    b.tz = out.z;
+    b.out = true;
+    this.walk(b, PACE.walk);
+  }
+
   /** The physical approach can cut inside a planned corner or back past a safe parking spot. */
   private pressVehicle(b: Body, car: CarState, tick: number, steer: number, gas: number, brake: boolean): boolean {
     const trip = this.vehicleRoutes.get(b);
@@ -2583,6 +2650,8 @@ export class CastStage implements Stage {
     this.driving = b;
     this.drivingPlayers = players;
     const turn = b.drive.turn(this.world, tick, car, to.x, to.z, this.aheadOf);
+    if (turn === "done") delete b.stall;
+    else if (turn !== "none" && this.stalled(b, car, tick)) return;
     if (turn === "none") {
       if (b.drive.pass) { this.stopTrip(b, tick); return; }
       // No way by road: it gets out and goes on foot.
@@ -2919,7 +2988,7 @@ export class CastStage implements Stage {
     if (!exit || this.exposed(b, exit) > 0 || !this.vehicleLeg(b, car, exit)) return;
     if (!this.bodies.alight(b.pid)) return;
     this.bodies.air?.steer(b.car, null);
-    this.orphans.add(b.car);
+    this.orphans.set(b.car, Infinity);
     b.car = -1;
     b.out = false;
     b.held = undefined;

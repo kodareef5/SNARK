@@ -48,6 +48,7 @@ import type { Client, GameServer } from './game.ts';
 import { Occupancy, type OccupancyAction, type OccupancyApproval, type OccupancyEffect, type OccupancyLanding } from './occupancy.ts';
 import type { EntityRecord, Records } from './records.ts';
 import { seatObstacleRadius, Seating, type Point } from './seating.ts';
+import { COMP_CAST } from './cast/mark.ts';
 import { RestingBeat } from './vehicle-rest.ts';
 import { damagePanel, savedPanels } from "./vehicle-panels.ts";
 import { missingDoor } from "../shared/sim/vehicle-panels.ts";
@@ -422,6 +423,7 @@ export class Urban {
       if (c) c.ownDirty = true;
     }
     if (host) {
+      this.npcDrive.delete(host.entity);
       if (host.asleep) this.counted(host, -1);
       else this.delist(host);
     }
@@ -1649,7 +1651,10 @@ export class Urban {
       if (!pushed) this.pushes.delete(pid);
       const resting = this.resting(e);
       // One of the world's people at the wheel drives it with keys as a player's (Cast); otherwise it rests on its brake.
-      const npc = driven ? null : this.npcIntent(pid, e);
+      let npc = driven ? null : this.npcIntent(pid, e);
+      // A stopped driver waiting on the brake can use the parked heartbeat until the next input.
+      if (npc && !pushed && !npc.x && !npc.z && npc.buttons === BTN_JUMP && isWheelVehicle(host.definition) &&
+        (resting || (still(ents.vx[e]!) && still(ents.vz[e]!) && (ents.flags[e]! & F_GROUNDED)))) npc = null;
       const pilot = driven || !isRotorVehicle(host.definition) ? null : this.flownBy(pid, e);
       // Whether it has nothing to do this tick: at rest on its brake, and below with its doors shut and nobody in it.
       let idle = !driven && !npc && !pilot && resting && !pushed;
@@ -1672,7 +1677,10 @@ export class Urban {
             if (!this.pairStep?.(e, this.body, npc.x, npc.z, npc.buttons, host.definition, true)) (this.ctx.vehicleStep ?? stepVehicleBody)(world, this.body, npc.x, npc.z, npc.buttons, host.definition, TICK_DT, this.body.yaw, true);
           } else {
             const brake = isWheelVehicle(host.definition) && !pushed ? BTN_JUMP : 0;
-            if (!this.pairStep?.(e, this.body, 0, 0, brake, host.definition, false)) (this.ctx.vehicleStep ?? stepVehicleBody)(world, this.body, 0, 0, brake, host.definition, TICK_DT, this.body.yaw, false);
+            if (!this.pairStep?.(e, this.body, 0, 0, brake, host.definition, false)) {
+              (this.ctx.vehicleStep ?? stepVehicleBody)(world, this.body, 0, 0, brake, host.definition, TICK_DT, this.body.yaw, false);
+              if (brake && vehicleStep.blocked) this.settleTraffic(host, b);
+            }
           }
           beat?.end(world, this.body);
         }
@@ -2346,6 +2354,16 @@ export class Urban {
     if (movement === 'jet' && (ents.vehicleEngineOn[v] !== 0 || jetSpoolAt(ents, v) > 0)) return false;
     return (ents.flags[e]! & F_GROUNDED) !== 0 && ents.vx[e] === 0 && ents.vz[e] === 0 && still(ents.vy[e]!) &&
       still(ents.vehicleYawRate[v]!) && still(ents.vehiclePitchRate[v]!) && still(ents.vehicleRollRate[v]!) && still(ents.vehicleRideVelocity[v]!);
+  }
+
+  /** A traffic car braked against a wall can rock on the contact forever with no change in position. */
+  private settleTraffic(host: HostSeat, b: Body): void {
+    if (!b.grounded || b.vehicleEngineOn || vehicleStep.water || vehicleStep.impactSpeed > .1 ||
+      !still(b.vx) || !still(b.vy) || !still(b.vz) || !still(b.vehicleRideVelocity) ||
+      Math.hypot(b.vehiclePitchRate, b.vehicleYawRate, b.vehicleRollRate) > .08) return;
+    const rec = this.ctx.records.byPid.get(host.pid);
+    if (!rec || rec.team || !rec.extra.has(COMP_CAST)) return;
+    b.vx = b.vy = b.vz = b.vehiclePitchRate = b.vehicleYawRate = b.vehicleRollRate = b.vehicleRideVelocity = 0;
   }
 
   /** Whether anyone sits in the vehicle: an asleep car with nobody in it and its doors shut has nothing to do this tick. */

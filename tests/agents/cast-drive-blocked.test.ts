@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { RESULT_BUSY } from "../../shared/net/protocol.ts";
 import type { Story } from "../../shared/cast/state.ts";
 import { city, type CityPiece } from "../fixtures/city.ts";
 
@@ -19,4 +20,98 @@ test("a car sent to a place inside a building stops at the nearest free ground",
   h.run(90_000, () => cast.stage.step(at()));
   expect(cast.stage.counts.cars).toBe(1);
   expect(cast.stage.counts.arrived).toBe(1);
+});
+
+/** Keep asking for forward motion even after the usual reverse and replan would have taken over. */
+function atWall(z = 270) {
+  const x = 246;
+  const { h } = city([{ shape: "zcore", finish: "concrete", x, z: z + 7 }], 8,
+    { dev: true, wild: false, cast: { enabled: false, hostility: 0 }, wakeRadius: 2 }, { entityRadius: 2 });
+  h.join("Ana");
+  h.run(1000);
+  const { stage } = h.host.cast;
+  const pid = stage.errand({ by: "Ana", intent: "cruise", to: { x, z: 390 } },
+    "core:compact", "cast:pedestrian", [{ x, z, yaw: 0 }]);
+  if (typeof pid === "string") throw Error(pid);
+  const { drive, car } = stage.errands()[0]!;
+  drive.turn = () => drive.press(0, 127, false, "drive");
+  const vehicle = h.host.records.entOf.get(car)!;
+  return { h, stage, car, drive, vehicle, driver: h.host.records.entOf.get(pid)! };
+}
+
+test("a wedged driver gets out and the car stays nearby on its parked beat", () => {
+  const { h, stage, vehicle, driver, car } = atWall();
+  const { urban } = h.host;
+  h.run(10_000);
+  expect(urban.seatedNpc(driver)).toBe(true);
+  expect(h.world.ents.z[vehicle]).toBeGreaterThan(272);
+  h.run(15_000);
+  expect(urban.seatedNpc(driver)).toBe(false);
+  expect(stage.errands()).toHaveLength(0);
+  expect(urban.resting(vehicle)).toBe(true);
+  const before = urban.stepped;
+  h.pilots[0]!.yaw = Math.PI;
+  h.run(30_000);
+  expect(h.host.records.entOf.get(car)).toBe(vehicle);
+  expect(urban.stepped - before).toBeLessThan(35);
+});
+
+test("waiting on the brake costs a heartbeat and the next pedal wakes it", () => {
+  const { h, drive, vehicle, driver } = atWall();
+  const { urban } = h.host;
+  drive.turn = () => drive.press(0, 0, true, "drive");
+  h.run(4000);
+  const before = urban.stepped;
+  h.run(18_000);
+  expect(urban.seatedNpc(driver)).toBe(true);
+  expect(urban.stepped - before).toBeLessThan(21);
+  drive.turn = () => drive.press(0, 127, false, "drive");
+  h.run(600);
+  expect(h.world.ents.z[vehicle]).toBeGreaterThan(270.1);
+  expect(urban.seatedNpc(driver)).toBe(true);
+});
+
+test("a distant stalled car stays while watched and goes after a sustained turn", () => {
+  const { h, car, stage } = atWall(310);
+  h.join("Ben");
+  h.run(55_000);
+  expect(stage.errands()).toHaveLength(0);
+  expect(h.host.records.entOf.has(car)).toBe(true);
+  h.pilots[0]!.yaw = Math.PI;
+  h.run(7000);
+  expect(h.host.records.entOf.has(car)).toBe(true);
+  h.pilots[1]!.yaw = Math.PI;
+  h.run(2000);
+  expect(h.host.records.entOf.has(car)).toBe(true);
+  h.run(5000);
+  expect(h.host.records.entOf.has(car)).toBe(false);
+  expect(stage.vehicles).toBe(0);
+});
+
+test("a blocked door leaves the driver parked until the exit is clear", () => {
+  const { h, driver, vehicle } = atWall();
+  const { urban } = h.host;
+  const exit = urban.alightNpc;
+  let attempts = 0;
+  urban.alightNpc = () => { attempts++; return RESULT_BUSY; };
+  h.run(24_000);
+  expect(urban.seatedNpc(driver)).toBe(true);
+  expect(urban.resting(vehicle)).toBe(true);
+  expect(attempts).toBeGreaterThan(1);
+  expect(attempts).toBeLessThan(10);
+  urban.alightNpc = exit;
+  h.run(4000);
+  expect(urban.seatedNpc(driver)).toBe(false);
+});
+
+test("a survivor's claim releases the traffic slot and keeps the parked car", () => {
+  const { h, car, stage, vehicle } = atWall();
+  h.run(24_000);
+  expect(stage.vehicles).toBe(1);
+  const rec = h.host.records.byPid.get(car)!;
+  h.host.claims.transfer(rec, 41);
+  h.run(2000);
+  expect(stage.vehicles).toBe(0);
+  expect(h.host.records.entOf.get(car)).toBe(vehicle);
+  expect(rec.team).toBe(41);
 });
