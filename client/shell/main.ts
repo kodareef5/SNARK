@@ -133,11 +133,13 @@ async function boot(): Promise<void> {
   showStage(2);
   const socket = await early;
   await reactionCurves;
+  // The first frame clears launch before a later restart can ask for the same login.
+  const password = launch?.password ?? params.get("password") ?? "";
   const session = new ClientSession(socket?.open ? socket : connect(socketAddress(location, "ws")), {
     ...loadIdentity({ getItem: (key) => localStorage.getItem(key), setItem: (key, value) => localStorage.setItem(key, value) }, (bytes) => { crypto.getRandomValues(bytes); }, arrival?.name ?? launch?.name ?? params.get("name"), arrival !== null),
     ...(arrival ? { ticket: arrival.ticket } : {}),
     spectate: params.has("spectate"),
-    password: launch?.password ?? params.get("password") ?? "",
+    password,
     ...(launch ? {intent:launch.intent,createRequest:launch.request?Uint8Array.from(launch.request.match(/../g)!,hex=>parseInt(hex,16)):undefined} : {}),
     registry: reg,
     clipHash: manifest.clipHash,
@@ -163,7 +165,7 @@ async function boot(): Promise<void> {
   try { was = readComeback(sessionStorage.getItem(waitAt)); } catch {}
   let ready: Ready | null = null;
   const askReady = (): Promise<Ready | null> => fetch("ready.json", { cache: "no-store", signal: AbortSignal.timeout(4000) }).then((r) => (r.ok ? r.json() : null)).then(readReady, () => null);
-  const comeback = (why: Comeback["why"]): Comeback => ({ name: session.name, password: launch?.password ?? params.get("password") ?? "", spectate: params.has("spectate"), started: ready?.started ?? 0, map: ready?.map ?? "", why, at: Date.now(), tries: was?.why === "lost" ? was.tries : 0 });
+  const comeback = (why: Comeback["why"]): Comeback => ({ name: session.name, password, spectate: params.has("spectate"), started: ready?.started ?? 0, map: ready?.map ?? "", why, at: Date.now(), tries: was?.why === "lost" ? was.tries : 0 });
   const keep = (c: Comeback): void => { try { sessionStorage.setItem(waitAt, JSON.stringify(c)); } catch {} };
   /** Back into the game as the same survivor: the launch the game page reads, and a count of the tries in a row. */
   const comeIn = (c: Comeback): void => {
@@ -181,7 +183,7 @@ async function boot(): Promise<void> {
     if (session.state !== "active" || tooled) return;
     ready = await askReady();
     // A session that has lasted is no longer one of a row that keeps dropping.
-    setTimeout(() => { if (session.state === "active") { was = null; try { sessionStorage.removeItem(waitAt); } catch {} } }, SETTLED_MS);
+    setTimeout(() => { if (session.state === "active" && !session.leaving) { was = null; try { sessionStorage.removeItem(waitAt); } catch {} } }, SETTLED_MS);
   });
   session.onLost = () => waitHere();
   session.onRestart = (go) => {
