@@ -293,6 +293,7 @@ export interface EeCare {
   /** He leads `c` from now, or on a new order. */
   began(c: Client): void;
   busy(c: Client): boolean;
+  canSupply?(c: Client, item: number): boolean;
   supply?(c: Client, item: number): boolean;
   unsafe(c: Client, x: number, z: number): boolean;
   unsafeLeg(c: Client, x: number, z: number, tx: number, tz: number, escaping: boolean): boolean;
