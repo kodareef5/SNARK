@@ -11,6 +11,7 @@
 // Who blocks whom is the caller's to say when it fills the list (server/blocking.ts, client/core/session.ts): the same
 // rules on both sides, from what the snapshot carries.
 
+import { DECK_BED, GRAYZER_ID, onDeck } from "../grayzer.ts";
 import { detCos, detSin } from "../math/scalar.ts";
 import { emoteOf } from "../anim/emotes.ts";
 import { SHELL_SPECIES, shellClosure } from "../anim/shell.ts";
@@ -51,6 +52,11 @@ export function survivorKind(reg: Registry, kind: number): boolean {
 export function bodyBlocks(reg: Registry, kind: number, cue: number, teammate: boolean, walker: number): boolean {
   if (cue & (CUE_DEAD | CUE_HELD)) return false;
   return (!teammate && !(cue & CUE_OUT)) || (reg.ids[kind] === SHELL_SPECIES && survivorKind(reg, walker));
+}
+
+/** A survivor can land on an allied deck even when the body beneath is no obstacle. */
+export function hasDeck(reg: Registry, kind: number, cue: number, walker: number): boolean {
+  return reg.ids[kind] === GRAYZER_ID && !(cue & (CUE_DEAD | CUE_HELD)) && survivorKind(reg, walker);
 }
 
 /** The furthest horizontal reach of the blocking body at any heading or pose. */
@@ -143,8 +149,32 @@ export class Blockers {
   /** How far each is from the walker it is gathered for, to keep the nearest. */
   private readonly far = new Float64Array(BLOCK_MOST);
 
+  // Decks must keep supporting a crowd even when closer bodies fill the blocker list.
+  private readonly decks: number[] = [];
+  deckCount = 0;
+
   clear(): void {
-    this.count = 0;
+    this.count = this.deckCount = 0;
+  }
+
+  addDeck(x: number, y: number, z: number, yaw: number): void {
+    const i = this.deckCount++ * 5, d = this.decks;
+    d[i] = x;
+    d[i + 1] = y + DECK_BED;
+    d[i + 2] = z;
+    d[i + 3] = detSin(yaw);
+    d[i + 4] = detCos(yaw);
+  }
+
+  /** One-way support. Test where the feet began so nobody underneath gets lifted. */
+  deckBelow(x: number, y: number, z: number): number {
+    let top = -Infinity;
+    const d = this.decks;
+    for (let i = 0; i < this.deckCount * 5; i += 5) {
+      const h = d[i + 1]!;
+      if (h <= y && h > top && onDeck(x - d[i]!, z - d[i + 2]!, d[i + 3]!, d[i + 4]!)) top = h;
+    }
+    return top;
   }
 
   /**

@@ -1540,6 +1540,14 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
 
     // Bodies: pushed level out of any it walks into (shared/sim/blockers.ts), before the structures, which have the last say.
     const bodies = w.blockers;
+    if (bodies?.deckCount && ny < y) {
+      const deck = bodies.deckBelow(nx, y + SKIN, nz);
+      if (deck > ny) {
+        ny = deck;
+        if (-vy > fall) fall = -vy;
+        vy = 0;
+      }
+    }
     if (bodies && bodies.count > 0 && pushOut(bodies, b.kind, nx, ny, nz, b.yaw, height, (BLOCK_SOFT_SPEED * scale) / n, x, z)) {
       nx = blockOut.x < r ? r : blockOut.x > maxX ? maxX : blockOut.x;
       nz = blockOut.z < r ? r : blockOut.z > maxZ ? maxZ : blockOut.z;
@@ -1823,6 +1831,13 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
       if (Number.isNaN(on) && walking) on = settleOnto(w, x, z, lowest, low, y, r, height, slope);
       if (!Number.isNaN(on)) {
         y = on;
+        grounded = true;
+      }
+    }
+    if (!grounded && w.blockers?.deckCount) {
+      const deck = w.blockers.deckBelow(x, y + SKIN, z);
+      if (deck >= (walking ? low : y - GROUND_PROBE) && capsuleFree(w, x, deck, z, r, height)) {
+        y = deck;
         grounded = true;
       }
     }
@@ -2424,6 +2439,13 @@ export function flyThrough(w: CollisionWorld, b: Body, vx: number, vy: number, v
       }
     }
     const sea = hf.waterTop(nx, ny, nz);
+    if (w.blockers?.deckCount && ny < y) {
+      const deck = w.blockers.deckBelow(nx, y + SKIN, nz);
+      if (deck > ny) {
+        ny = deck;
+        vy = 0;
+      }
+    }
     const floor = sea - sink;
     if (ny < floor && ny < y && sea - h > deep) {
       ny = y < floor ? y : floor;

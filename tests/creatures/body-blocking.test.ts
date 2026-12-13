@@ -2,6 +2,9 @@
 import { expect, test } from "bun:test";
 import { frozenPack } from "../fixtures/pack.ts";
 import { CMD_OPEN, CMD_ORDER, ORDER_RETRACT, RESULT_OK } from "../../shared/net/protocol.ts";
+import { DECK_BED, DECK_FLOOR, DECK_TOP } from "../../shared/grayzer.ts";
+import { F_GROUNDED } from "../../shared/sim/entities.ts";
+import { suitUp } from "../fixtures/led-suit.ts";
 import { BTN_PRONE } from "../../shared/sim/character.ts";
 import { Rng } from "../../shared/rng.ts";
 import { capsuleFree } from "../../shared/world/collide.ts";
@@ -122,6 +125,90 @@ test("a survivor walking into a standing rex, raptor or trike stops at its body,
       expect(s.stats.corrections - before).toBe(0);
     } finally { h.host.shutdown(); }
   }
+});
+
+test("a Tek survivor lands and walks on a bare Grayzer at 150 ms latency", () => {
+  const { h, s, c, a, owner, creature } = yard(150);
+  try {
+    suitUp(h, s);
+    const e = creature("grayzer", 100, 100, owner.team);
+    a.yaw[e] = 16384;
+    h.host.creatures.mind.face(e, 105, 100);
+    a.pose(e);
+    a.setPosition(c.ent, 90, 22, 100);
+    a.flags[c.ent] &= ~F_GROUNDED;
+    a.vy[c.ent] = -4;
+    h.world.history.discontinuity(c.ent);
+    h.run(500);
+    const before = s.stats.corrections;
+    h.run(1250);
+    expect(a.y[c.ent]).toBeCloseTo(a.y[e]! + DECK_BED, 2);
+    expect(a.flags[c.ent]! & F_GROUNDED).toBe(F_GROUNDED);
+    const p = h.pilots[0]!;
+    p.yaw = Math.PI / 2;
+    p.moveZ = 127;
+    h.run(750);
+    p.moveZ = 0;
+    h.run(450);
+    expect(a.x[c.ent]).toBeGreaterThan(92);
+    expect(s.own.y).toBeCloseTo(a.y[e]! + DECK_BED, 2);
+    expect(s.stats.corrections - before).toBe(0);
+    expect(h.world.structs.frames.carried.size).toBe(0);
+    a.setPosition(e, 147, 0, 100);
+    h.world.history.discontinuity(e);
+    h.run(80);
+    expect(a.flags[c.ent]! & F_GROUNDED).toBe(0);
+    h.run(1200);
+    expect(a.y[c.ent]).toBeCloseTo(0, 2);
+    expect(s.own.y).toBeCloseTo(0, 2);
+  } finally { h.host.shutdown(); }
+});
+
+test("a survivor can fly down to the stock deck and switch to walking", () => {
+  const { h, s, c, a, owner, creature } = yard();
+  try {
+    const e = creature("grayzer", 100, 100, owner.team);
+    h.host.creatures.mind.face(e, 100, 105);
+    h.say(s, "enablecheats");
+    expect(h.say(s, "fly")).toEqual(["flying"]);
+    a.setPosition(c.ent, 102, DECK_BED + 4, 96);
+    h.world.history.discontinuity(c.ent);
+    const p = h.pilots[0]!;
+    p.pitch = -Math.PI / 2;
+    p.moveZ = 127;
+    h.run(800);
+    p.moveZ = 0;
+    h.run(150);
+    expect(a.y[c.ent]).toBeCloseTo(DECK_BED, 2);
+    expect(s.own.y).toBeCloseTo(DECK_BED, 2);
+    expect(h.say(s, "walk")).toEqual(["flying off"]);
+    h.run(350);
+    expect(a.flags[c.ent]! & F_GROUNDED).toBe(F_GROUNDED);
+    expect(a.y[c.ent]).toBeCloseTo(DECK_BED, 2);
+  } finally { h.host.shutdown(); }
+});
+
+test("a slab sits above the free deck, which ends at its edge", () => {
+  const { h, c, a, owner, creature, tick } = yard();
+  try {
+    const e = creature("grayzer", 100, 100, owner.team);
+    h.host.creatures.mind.face(e, 100, 105);
+    const kind = h.reg.index.get(DECK_FLOOR)!;
+    const ref = h.world.structs.add(kind, 100, DECK_TOP - h.reg.halfY[kind]!, 90, 0, owner.team, h.reg.maxHp[kind]!);
+    a.setPosition(c.ent, 100, DECK_TOP, 90);
+    tick(0);
+    expect(a.y[c.ent]).toBeCloseTo(DECK_TOP, 2);
+    h.world.structs.remove(ref);
+    for (let i = 0; i < 10; i++) tick(0);
+    expect(a.y[c.ent]).toBeCloseTo(DECK_BED, 2);
+    for (let i = 0; i < 30; i++) tick(127, 32768);
+    expect(a.z[c.ent]).toBeLessThan(88);
+    expect(a.y[c.ent]).toBeLessThan(DECK_BED);
+    a.setPosition(c.ent, 100, DECK_BED - .2, 90);
+    a.vy[c.ent] = 0;
+    tick(0);
+    expect(a.y[c.ent]).toBeLessThan(DECK_BED - .2);
+  } finally { h.host.shutdown(); }
 });
 
 test("a tame Carbonemys blocks its owner's walk at the raised neck", () => {

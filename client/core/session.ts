@@ -4,7 +4,8 @@ import { skateClock, skateWordMotion } from "../../shared/sim/skate-state.ts";
 import { makeBuildPreview, readBuildPreview } from "../../shared/net/build-preview.ts";
 import { PREDICTED_REACH } from "./map-first.ts";
 export { PREDICTED_REACH } from "./map-first.ts";
-import { Blockers, bodyBlocks, mostBlockingReach, survivorKind } from "../../shared/sim/blockers.ts";
+import { DECK_REACH } from "../../shared/grayzer.ts";
+import { Blockers, bodyBlocks, hasDeck, mostBlockingReach, survivorKind } from "../../shared/sim/blockers.ts";
 import "./fields-load.ts";
 import type { SessionFields } from "./fields-load.ts";
 import { chainedEmote, bedCarriesBody, emoteAt } from "../../shared/anim/emote.ts";
@@ -2064,13 +2065,18 @@ export class ClientSession {
     for (let j = 0; j < v.count; j++) {
       const id = v.id[j]!, kind = v.kind[j]!;
       if (id === own || !(reg.footRadius[kind]! > 0) || reg.vehicle[kind] || (v.flags[j]! & (F_PROP >>> 1)) !== 0) continue;
-      if (v.seat[j] !== 0 || v.grown[j] !== 0 || !bodyBlocks(reg, kind, v.cue[j]!, team !== 0 && v.team[j] === team, this.own.kind)) continue;
-      if (this.survivorsPass && survivorKind(reg, kind) && survivorKind(reg, this.own.kind)) continue;
+      if (v.seat[j] !== 0 || v.grown[j] !== 0) continue;
       const bx = dequantX(v.qx[j]!), bz = dequantX(v.qz[j]!);
-      if (Math.abs(bx - x) > far || Math.abs(bz - z) > far) continue;
-      list.add(reg, id, kind, bx, dequantY(v.qy[j]!), bz, (v.yaw[j]! * TAU) / 1024, (v.anim[j]! & 15) !== 0, this.own.kind, x, this.own.y, z, this.own.yaw, false, false, v.anim[j]!, v.cue[j]!, v.tick);
+      const deck = hasDeck(reg, kind, v.cue[j]!, this.own.kind);
+      const reach = deck ? far + DECK_REACH : far;
+      if (Math.abs(bx - x) > reach || Math.abs(bz - z) > reach) continue;
+      const by = dequantY(v.qy[j]!), yaw = (v.yaw[j]! * TAU) / 1024;
+      if (deck) list.addDeck(bx, by, bz, yaw);
+      if (!bodyBlocks(reg, kind, v.cue[j]!, team !== 0 && v.team[j] === team, this.own.kind)) continue;
+      if (this.survivorsPass && survivorKind(reg, kind) && survivorKind(reg, this.own.kind)) continue;
+      list.add(reg, id, kind, bx, by, bz, yaw, (v.anim[j]! & 15) !== 0, this.own.kind, x, this.own.y, z, this.own.yaw, false, false, v.anim[j]!, v.cue[j]!, v.tick);
     }
-    return list.count > 0 ? list : null;
+    return list.count || list.deckCount ? list : null;
   }
 
   private sendInputs(newest: number, sampled: number): void {
