@@ -18,7 +18,7 @@ const wait = (words: string): ProductionStep => ({ kind: "wait", words });
 
 export class Expeditions {
   private readonly hunt: DropHunt;
-  private readonly cars: Cars;
+  readonly cars: Cars;
   private readonly checkAt = new WeakMap<EeState, number>();
 
   private readonly ctx: ExpeditionContext;
