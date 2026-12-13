@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { EE } from "../../server/ee/ee.ts";
 import type { ProductionTask } from "../../server/ee/production.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { makePlanCommit, writePlanCommit } from "../../shared/net/plan.ts";
@@ -307,4 +308,51 @@ test("The fullest matching stack wins over a nearer box and foreign storage", ()
   expect(boxes()).toEqual([close.pid, far.pid]);
   expect(items.audit()).toEqual([]);
   h.host.shutdown();
+});
+
+test("an automatic forge run pays for the whole batch and leaves old ingots", () => {
+  const { h, me, next, give, make, station, items } = workshop();
+  const forge = station("forge"), task = make("ingot", 4);
+  task.autopilot = true;
+  give("wood", 3);
+  give("ore", 8);
+  items.mint(forge, task.item, 3);
+  task.noProcess = true;
+  expect(next(task)).toMatchObject({ kind: "blocked" });
+  expect(items.inv(me).total(id("ore"))).toBe(8);
+  expect(forge.fire).toBeNull();
+  task.noProcess = false;
+  for (let i = 0; i < 4 && !task.pending; i++) expect(next(task).kind).toBe("wait");
+  expect(task.pending?.count).toBe(4);
+  h.world.tick += 80 * TICK_RATE;
+  expect(next(task)).toMatchObject({ kind: "done", progress: 4 });
+  expect(items.inv(me).total(task.item)).toBe(4);
+  expect(items.inv(forge).total(task.item)).toBe(3);
+  expect(items.inv(forge).total(id("ore"))).toBe(0);
+  expect(items.audit()).toEqual([]);
+});
+
+test("automatic processing requests only animal supplies missing from stock", () => {
+  const { h, me, next, give, make, station, items } = workshop();
+  station("mortar");
+  const box = station("storage_box", -2), task = make("paste", 3);
+  me.engrams.push(id("engram-paste"));
+  give("chitin", 2);
+  items.mint(box, id("chitin"), 4);
+  expect(next(task).kind).toBe("gather");
+  task.autopilot = true;
+  expect(next(task)).toMatchObject({ kind: "supply", item: id("chitin"), amount: 6 });
+  expect(items.inv(box).total(id("chitin"))).toBe(4);
+  expect(items.audit()).toEqual([]);
+});
+
+test("disabling construction leaves the station kit in the pack", () => {
+  const { h, me, at, next, give, make, items } = workshop();
+  me.own(EE).site = { tier: "metal", progressive: true, finished: "stone", boxes: [], x: at.x, z: at.z };
+  give("piece_forge", 1);
+  const task = make("ingot");
+  task.autopilot = task.noBuild = true;
+  expect(next(task)).toMatchObject({ kind: "blocked" });
+  expect(items.inv(me).total(id("piece_forge"))).toBe(1);
+  expect(items.audit()).toEqual([]);
 });
