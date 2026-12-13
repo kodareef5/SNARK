@@ -30,6 +30,8 @@ function walk(watched: boolean): { frames: number[]; probe: TripProbe | null } {
   const frames: number[] = [];
   app.key("KeyW", true);
   h.run(3000, (now) => {
+    // Both walks finish the same nearby chunks even when one worker loses its time slice.
+    if (app.scene) app.scene.layOutMs = Infinity;
     const packet = app.frame(now, 1280, 720);
     probe?.look();
     if (!packet) return;
