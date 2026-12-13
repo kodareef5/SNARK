@@ -1,14 +1,14 @@
 import { expect, test } from "bun:test";
 import { COMP_CAST } from "../../server/cast/mark.ts";
-import { Cars, type CarTrip } from "../../server/ee/cars.ts";
+import type { CarTrip } from "../../server/ee/cars.ts";
 import { LOOT_TAG } from "../../server/loot.ts";
 import { ground } from "../fixtures/led-suit.ts";
 import { camp, id, until } from "../kit/kit.ts";
 
 function street(mode: CarTrip["mode"]) {
   const made = camp({ place: ground([]), host: { wild: false } });
-  const { h, ada } = made, { host, world } = h, { led, records, jobs } = host;
-  const c = h.client(ada)!, cars = new Cars({ ...host, move: jobs["ctx"].move });
+  const { h, ada } = made, { host, world } = h, { led, records } = host;
+  const c = h.client(ada)!, cars = host.ee.work!.trips.cars;
   const t: CarTrip = { mode, x: 128, z: 125, until: world.tick + 3000 };
   const car = host.spawnVehicle("core:compact", 128, 50, 0, 0, { origin: "test/street" });
   const rec = records.byPid.get(world.ents.pid[car]!)!;
