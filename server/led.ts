@@ -21,7 +21,7 @@ import { DOOR_MOST, LedDoors, type DoorRights, type Passage } from "./led-doors.
 import { chooseRide, flyerDelay, LedRide, type RideContext } from "./led-rides.ts";
 import { LedRoute, LedWays, LONG_FLIGHT, LONG_TRIP, WAY_BARRED, WAY_FOUND } from "./led-route.ts";
 import { StairWalk, landings, type Stair } from "./led-stairs.ts";
-import { LedSuit, SUIT_OUT, SUIT_REST, type SuitTrip } from "./led-suit.ts";
+import { LedSuit, ROOF_OVER, SUIT_OUT, SUIT_REST, type SuitTrip } from "./led-suit.ts";
 import { choosePads, knownPads, type KnownPad, type LedTeleport } from "./led-teleports.ts";
 import { Signal } from "./signal.ts";
 import type { ServerWorld } from "./world.ts";
@@ -1182,6 +1182,17 @@ export class Led implements CourseOwner {
       const why = this.walkTo(l, l.stair.entry.x, l.stair.entry.z, DOOR_REACH, WALK_STRAIGHT, via);
       if (why === "") return "";
       l.stair = null;
+    }
+    // On a roof with no stairs down he does not walk it: off it in the suit, where one is ready and the trip may fly.
+    if (!hop && l.tryFlight && !l.flew && (world.ents.flags[l.e]! & F_GROUNDED) !== 0 && this.suits?.ready(l.e) && this.ways.roofed(l.c, l.e, ROOF_OVER)) {
+      const down = this.suits.plan(l, true, true);
+      l.suit = down;
+      if (down?.part === SUIT_OUT) return this.walkTo(l, down.ox, down.oz, REACH_LEAST, WALK_ON);
+      if (down && this.suits.takeOff(l)) {
+        l.source = this.suits.source;
+        return "";
+      }
+      l.suit = null;
     }
     if (!hop && !l.atHeight(world.ents.y[l.e]!) && Math.hypot(l.gx - world.ents.x[l.e]!, l.gz - world.ents.z[l.e]!) <= 32) {
       l.source = StairWalk.plan(world, l);

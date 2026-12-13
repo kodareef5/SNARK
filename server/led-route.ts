@@ -490,6 +490,14 @@ export class LedWays {
     return state !== GROUND_STEEP && y - Math.max(groundUnder(hf, x, z, p.radius), hf.waterAt(x, z) - p.height) > p.stepUp;
   }
 
+  /** Whether `c`'s body `e` stands on a roof: over `over` metres up, on what the search does not know. */
+  roofed(c: Client, e: number, over: number): boolean {
+    const { ents, reg, hf } = this.world, x = ents.x[e]!, z = ents.z[e]!;
+    if (!(ents.y[e]! - groundUnder(hf, x, z, reg.tamedMove[ents.kind[e]!]!.radius) > over)) return false;
+    this.aim(c, e, x, NaN, z, undefined);
+    return this.lost(e);
+  }
+
   /**
    * For a body on a floor over the ones the search walks, as the upper floor of its house: the nearest flight of stairs
    * down that it has a way to on that floor, with the way to the flight's head left as the way found. Null: none.

@@ -16,7 +16,7 @@ import { KEYS } from "../../shared/sound/cues.ts";
 import { F_GROUNDED } from "../../shared/sim/entities.ts";
 import { harvestRange, nodesOf } from "../fixtures/gather.ts";
 import { ground, shutIn, suitedCamp, wall, walledIn } from "../fixtures/led-suit.ts";
-import { across, floor, passage, upAndDown, upstairs, walk } from "../fixtures/led-ways.ts";
+import { across, floor, house, passage, upAndDown, upstairs, walk } from "../fixtures/led-ways.ts";
 import { ballast, boxOf, homeBox } from "../fixtures/wood-run.ts";
 import type { Harness } from "../fixtures/net.ts";
 import { MIDDLE, camp, count, id, pilot, pond, pos, put, record, room, screen, survivor, tame, until, vehicle, yard } from "../kit/kit.ts";
@@ -602,6 +602,26 @@ test("a led flight is drawn and heard on its own page as a played one: thrust, c
     expect(coasts).toBeGreaterThan(60);
     expect(leant).toBeGreaterThanOrEqual(boosts * 0.85);
     expect([heard.get("suit/boost")! > 60, heard.get("suit/air")! > 60, heard.get("suit/thrust")! > 0]).toEqual([true, true, true]);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("A flight to a place in his house comes down beside it; from its roof he flies down and walks in", () => {
+  const { h, ada, me, at } = suitedCamp();
+  try {
+    const e = h.ent(ada), ents = h.world.ents, mid = { x: at.x, z: at.z + 70 }, built = house(h, me.team, mid.x, mid.z);
+    // No height is given: the roof is what is uppermost there, and he could stand on it under open sky.
+    const flown = walk(h, ada, mid, { fly: true, run: true, reach: 5, limit: 40 });
+    expect([flown.refused, flown.arrived, flown.flew]).toEqual(["", true, true]);
+    expect(ents.y[e]!).toBeLessThan(built.floor + 0.1);
+    // Set on the roof, with the place on the floor under him.
+    ents.setPosition(e, mid.x, built.roof, mid.z + 2);
+    h.run(300);
+    expect(Math.abs(ents.y[e]! - built.roof)).toBeLessThan(0.05);
+    const down = walk(h, ada, { x: mid.x, y: built.floor, z: mid.z + 2 }, { fly: true, run: true, reach: 2, limit: 40 });
+    expect([down.refused, down.arrived, down.why, down.flew]).toEqual(["", true, "", true]);
+    expect(Math.abs(ents.y[e]! - built.floor)).toBeLessThan(0.05);
   } finally {
     h.host.shutdown();
   }

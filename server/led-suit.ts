@@ -33,6 +33,8 @@ const OPEN_ROUND = 3, OPEN_OVER = 0.1, OPEN_UP = 40;
 const LIFT = 0.05, WADE = 0.5;
 /** What is built at a place is a floor to land on where it is level, within FLOOR_LEVEL, this far each way. */
 const FLOOR_ROUND = 1, FLOOR_LEVEL = 0.3;
+/** A floor this far over the ground is a roof: a walk has no way off it, so no flight ends on one. */
+export const ROOF_OVER = 2.5;
 const ROOF_NEAR = 20;
 const roofs = new Found(64);
 /** Ticks a flight may hang over a landing it has made before its keys are let go. */
@@ -51,7 +53,7 @@ const WHY_NO_NEARER = "the suit got no nearer in the air", WHY_HELD = "the suit 
 /** One trip's flight. */
 export class SuitTrip {
   part = SUIT_AIR;
-  /** Where it comes down: the trip's end on what is uppermost there, or open ground beside an end under a roof. */
+  /** Where it comes down: the trip's end where that is under open sky, or open ground beside an end under a roof. */
   x = 0;
   y = 0;
   z = 0;
@@ -131,8 +133,11 @@ export class LedSuit {
     return this.world.tick >= l.suit!.until || !this.equipped(l.e) || this.world.ents.jetSpent[l.e] === 0;
   }
 
-  /** The flight for `l`'s trip, where the suit is ready, the way is long and there is somewhere to come down; else null. */
-  plan(l: Lead, blocked = false): SuitTrip | null {
+  /**
+   * The flight for `l`'s trip, where the suit is ready, the way is long and there is somewhere to come down; else null.
+   * A `blocked` way is flown from 5 m, and one `down` off a roof however short.
+   */
+  plan(l: Lead, blocked = false, down = false): SuitTrip | null {
     const world = this.world, ents = world.ents, e = l.e, x = ents.x[e]!, z = ents.z[e]!;
     const hop = l.route?.hop, gx = hop?.x ?? l.gx, gz = hop?.z ?? l.gz;
     if (!(l.route ? this.equipped(e) : this.ready(e))) return null;
@@ -143,7 +148,7 @@ export class LedSuit {
         blocked = castWorld(world, x, eye, z, (gx - x) / distance, 0, (gz - z) / distance, distance, true) !== HIT_NONE;
       }
     }
-    const least = blocked ? 2 * LAND_ROUND : FLY_OVER;
+    const least = down ? -1 : blocked ? 2 * LAND_ROUND : FLY_OVER;
     if (distance <= least) return null;
     const t = new SuitTrip();
     // A landing beside the place may be no nearer it than the body is: then there is nothing to fly.
@@ -307,15 +312,19 @@ export class LedSuit {
   }
 
   /**
-   * Where a flight from (fx, fz) to the place (x, y, z) comes down, into `t`: at the place on what is uppermost there, where
-   * a body can stand there under open sky; else on the nearest open ground beside it. False where there is none.
+   * Where a flight from (fx, fz) to the place (x, y, z) comes down, into `t`: at the place, on the ground or a low deck,
+   * where a body can stand there under open sky; else on the nearest open ground beside it, as for a place under a roof.
+   * False where there is none.
    */
   private landing(p: MoveParams, fx: number, fz: number, x: number, y: number, z: number, t: SuitTrip, hop: boolean): boolean {
     const world = this.world, ground = groundUnder(world.hf, x, z, p.radius);
     // With no height of its own, the place is the ground where a body can stand on it, under a roof or not; else a floor built there.
     let feet = y;
     if (hop) feet = groundAt(world, p, x, z) === GROUND_FREE ? ground : NaN;
-    else if (Number.isNaN(y)) feet = capsuleFree(world, x, ground + LIFT, z, p.radius, p.height) ? ground : this.floorAt(x, z, ground);
+    else if (Number.isNaN(y)) {
+      feet = capsuleFree(world, x, ground + LIFT, z, p.radius, p.height) ? ground : this.floorAt(x, z, ground);
+      if (feet - ground > ROOF_OVER) feet = NaN;
+    }
     const at = Number.isFinite(feet) && this.open(p, x, feet, z) ? { x, y: feet, z } : this.openGround(p, x, z, fx, fz, hop ? 16 : OUT_MOST);
     if (!at) return false;
     t.x = at.x;
