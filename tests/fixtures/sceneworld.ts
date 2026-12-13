@@ -7,7 +7,7 @@ import { CORE_CONTENT } from "../../content/core.ts";
 import { tierOf, type Tier } from "../../client/core/assets/tiers.ts";
 import { Camera } from "../../client/core/render/camera.ts";
 import type { FarNodeSource } from "../../client/core/render/farnodes.ts";
-import { DRAW_CUTOUT, DRAW_TEXTURED, stepOf, type FramePacket } from "../../client/core/render/packet.ts";
+import { DRAW_CUTOUT, DRAW_DETAILS, DRAW_TEXTURED, stepOf, type FramePacket } from "../../client/core/render/packet.ts";
 import { Scene } from "../../client/core/render/scene.ts";
 import "../../client/core/render/city-late.ts";
 import { RemoteSample } from "../../client/core/session.ts";
@@ -248,6 +248,10 @@ export function sceneWorld(net: NetOptions = {}, tier: Partial<Tier> = {}, set =
       const levels = new Map<string, { sections: number; drawn: number[] }>();
       const cutIn = new Set<number>();
       for (let d = 0; d < p.drawCount; d++) {
+        if (p.drawFlags[d]! & DRAW_DETAILS) {
+          if (p.drawFirst[d]! + p.drawInstances[d]! > p.detailCount) throw new Error(`draw ${d} runs past the frame's detail cards`);
+          continue;
+        }
         const slot = p.drawSlot[d]!;
         if (!card.held.has(slot)) throw new Error(`draw ${d} is of a level the card does not hold`);
         const cut = (p.drawFlags[d]! & DRAW_CUTOUT) !== 0;
