@@ -134,7 +134,13 @@ export class Orders {
       if (!row) return no("Stand on an accessible pad or refresh the teleporter list");
       const marks = st.pads?.filter(d => d.pid !== row.pid) ?? [];
       if (mark !== "clear") {
-        if (marks.length >= EE_PAD_MARKS) return no("Clear an older teleporter mark first");
+        if (marks.length >= EE_PAD_MARKS) {
+          // Only pads still in the directory can be cleared by hand.
+          const owners = new Map(all.map(d => [d.pid, d.team]));
+          const lost = marks.findIndex(d => owners.get(d.pid) !== d.team);
+          if (lost < 0) return no("Clear an older teleporter mark first");
+          marks.splice(lost, 1);
+        }
         marks.push({ pid: row.pid, team: row.team, safe: mark === "safe" });
       }
       st.pads = marks;
