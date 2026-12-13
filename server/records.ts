@@ -14,6 +14,8 @@ export interface Marker {
   y: number;
   z: number;
   tick: number;
+  /** Derived from the surviving kit when the world loads. */
+  kit?: boolean;
 }
 
 /**
@@ -91,6 +93,7 @@ export class EntityRecord {
   dead = false;
   /** Tick at which a cache disappears with its contents. 0 for records that stay. */
   expiresAt = 0;
+  deathKit: { owner: number; tick: number } | null = null;
   /** Oldest first. */
   readonly markers: Marker[] = [];
   markersVersion = 0;

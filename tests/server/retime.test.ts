@@ -94,6 +94,25 @@ function change(h: Harness, name: string, value: string): number {
   return h.world.tick;
 }
 
+test("Changing the kit timer scales remaining time without extending other caches", () => {
+  const { h, ada } = world([], ["SurvivorDeathCacheMinutes=2", "GlobalCorpseDecompositionTimeMultiplier=2"], {}, "ada");
+  h.say(ada!, "give stone 4");
+  h.say(ada!, "suicide");
+  const kit = [...h.host.records.byPid.values()].find(r => r.deathKit)!;
+  expect(kit.expiresAt - kit.deathKit!.tick).toBe(4 * 60 * TICK_RATE);
+  const spill = h.host.death.spill(PLACE.x, PLACE.y, PLACE.z, "spill");
+  const expiry = spill.expiresAt;
+  h.run(500);
+  const before = kit.expiresAt;
+  const tick = change(h, "SurvivorDeathCacheMinutes", "4");
+  expect(kit.expiresAt).toBe(tick + (before - tick) * 2);
+  expect(spill.expiresAt).toBe(expiry);
+  const doubled = kit.expiresAt;
+  const next = change(h, "UseCorpseLifeSpanMultiplier", "3");
+  expect(kit.expiresAt).toBe(next + (doubled - next) * 3);
+  expect(spill.expiresAt).toBe(next + (expiry - next) * 3);
+});
+
 test("a rule changed while the server runs: an egg and a young one are timed again from that tick, the same watched and unwatched, and each comes due on the tick that says", () => {
   const story = (watched: boolean) => {
     const { h } = world([], ["EggHatchSpeedMultiplier=10", "BabyMatureSpeedMultiplier=10"], {}, watched ? "ada" : "");
