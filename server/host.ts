@@ -3162,6 +3162,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   };
   // Meals and drinks follow the same rules as player actions.
   const care = new Care({
+    rules, move: moveForEe,
     select: (c, slot) => selectSlot(own, c, slot), corpses,
     world, records, items, led, ee, jobs, harvest, mind: creatures.mind,
     visible: (c, e) => skySight.maySee(c, e),
