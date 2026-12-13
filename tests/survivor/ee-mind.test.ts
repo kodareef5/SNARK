@@ -1,6 +1,9 @@
 import { expect, test } from "bun:test";
 import type { ClientSession } from "../../client/core/session.ts";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DEV_CONFIG, liveFilesOf } from "../../server/main.ts";
 import { EE } from "../../server/ee/ee.ts";
 import { tuneOf, tuneText } from "../../server/ee/mind/tune.ts";
 import { vesselBatch } from "../../server/ee/provisions.ts";
@@ -219,13 +222,44 @@ test("His numbers change while he walks, and a bad line is refused by name", () 
   }
 });
 
+test("A live Sir. EE file survives a failed read and resets on removal", () => {
+  expect(liveFilesOf("")).toEqual({});
+  const folder = mkdtempSync(join(tmpdir(), "snark-tune-"));
+  const path = join(folder, "SirEE.ini"), log: string[] = [];
+  writeFileSync(path, "[Numbers]\nEatBelow=0.3\n");
+  const { h } = camp({ host: { ...liveFilesOf(folder), log: line => log.push(line) } });
+  try {
+    const tune = h.host.tune;
+    expect(tune.EatBelow).toBe(0.3);
+    writeFileSync(path, "[Numbers]\nEatBelow=0.4\n[Jobs]\nstock-wood=12\n");
+    h.run(1100);
+    expect([tune.EatBelow, tune.score("stock-wood", 40)]).toEqual([0.4, 12]);
+    const version = tune.version;
+    rmSync(path);
+    mkdirSync(path);
+    h.run(3100);
+    expect([tune.version, tune.EatBelow, tune.score("stock-wood", 40)]).toEqual([version, 0.4, 12]);
+    expect(log.filter(line => line.includes("Cannot read SirEE.ini"))).toHaveLength(1);
+    rmSync(path, { recursive: true });
+    writeFileSync(path, "[Numbers]\nEatBelow=0.5\n");
+    h.run(1100);
+    expect([tune.EatBelow, tune.score("stock-wood", 40)]).toEqual([0.5, 40]);
+    rmSync(path);
+    h.run(1100);
+    expect(tune.EatBelow).toBe(tuneOf().EatBelow);
+  } finally {
+    h.host.shutdown();
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
 test("The file scores a job by its key, or by the part before a dash", () => {
   const tune = tuneOf("[Jobs]\nstock=99\nstock-wood=12\n");
   expect([tune.score("stock-wood", 40), tune.score("stock-stone", 40), tune.score("meals", 86)]).toEqual([12, 99, 86]);
 });
 
 test("The example file holds every number at its built-in value", () => {
-  expect(readFileSync(new URL("../../config/dev/SirEE.ini", import.meta.url), "utf8")).toBe(tuneText());
+  expect(liveFilesOf(DEV_CONFIG).eeTune?.()).toBe(tuneText());
 });
 
 function stocked(level = 30) {

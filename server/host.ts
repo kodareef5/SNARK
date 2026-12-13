@@ -3155,10 +3155,21 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   });
   ee.jobs = jobs;
   const tune = tuneOf();
+  let tuneUnavailable = false;
   const readTune = (): void => {
     if (!opts.eeTune) return;
-    const before = tune.version, refused = tune.read(opts.eeTune());
-    if (tune.version !== before) console.log([`${TUNE_FILE} read: ${refused.length} refused`, ...refused.map(line => "  " + line)].join("\n"));
+    let text: string | null;
+    try {
+      text = opts.eeTune();
+    } catch {
+      if (!tuneUnavailable) say(`Cannot read ${TUNE_FILE}. Keeping the last settings and retrying.`);
+      tuneUnavailable = true;
+      return;
+    }
+    const before = tune.version, refused = tune.read(text);
+    if (tune.version !== before) say([`${TUNE_FILE} read: ${refused.length} refused`, ...refused.map(line => "  " + line)].join("\n"));
+    else if (tuneUnavailable) say(`Can read ${TUNE_FILE} again.`);
+    tuneUnavailable = false;
   };
   readTune();
   const production = new Production({ world, records, items, containers, fixtures, build, plans, progression, led, stores, tune, move: moveForEe });

@@ -174,6 +174,24 @@ export function liveFileOf(folder: string, file = LIVE_FILE): (() => string | nu
   return () => (existsSync(path) ? readFileSync(path, "utf8") : null);
 }
 
+/** Both the development server and a deployed world use the same config folder for these files. */
+export function liveFilesOf(folder: string): Pick<ServerOptions, "live" | "eeTune"> {
+  const live = liveFileOf(folder);
+  if (!live) return {};
+  const path = join(folder, TUNE_FILE);
+  return {
+    live,
+    eeTune() {
+      try {
+        return readFileSync(path, "utf8");
+      } catch (err) {
+        if ((err as { code?: string }).code === "ENOENT") return null;
+        throw err;
+      }
+    },
+  };
+}
+
 /** `length` bytes of the open file `fd` from `at`. */
 function readAt(fd: number, at: number, length: number): Uint8Array<ArrayBuffer> {
   const bytes = new Uint8Array(length);
@@ -901,7 +919,6 @@ if (import.meta.main) {
   const folder = value("--config") ?? (dev ? DEV_CONFIG : "");
   const { rules, report, modules } = await startupConfig(folder, args);
   for (const line of formatReport(report, rules)) console.log(line);
-  const live = liveFileOf(folder);
   const restore = value("--restore");
   if (restore !== undefined) {
     if (!value("--db")) throw new Error("--restore needs --db: the save to put the backup in place of");
@@ -919,7 +936,7 @@ if (import.meta.main) {
     play: resolve(import.meta.dir, "../var/play"),
     reports: value("--reports") ?? (dev ? resolve(import.meta.dir, "../var/reports") : undefined),
     config: rules,
-    ...(live ? { live, eeTune: liveFileOf(folder, TUNE_FILE)! } : {}),
+    ...liveFilesOf(folder),
     map: value("--map"),
     allowMissingContent: args.includes("--allow-missing-content"),
     keepClient: args.includes("--keep-client"),
