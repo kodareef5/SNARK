@@ -54,7 +54,7 @@ export class DevicePanel implements Screen {
   notice = "";
   /** The open turret's line (OWN_MOUNT), or "" for a device that is not one. */
   mount = "";
-  private guide = "";
+  private rangeLabel = "";
   private session: ClientSession | null = null;
   private asked = 0;
   private readonly reader = new BitReader();
@@ -160,7 +160,7 @@ export class DevicePanel implements Screen {
     const s = c.session;
     if (!this.panel || !s) return false;
 
-    if (key === KEY_DEVICE_RANGE && this.guide) {
+    if (key === KEY_DEVICE_RANGE && this.rangeLabel) {
       toggleRange(s, this.panel.ref);
       return true;
     }
@@ -214,7 +214,7 @@ export class DevicePanel implements Screen {
   build(f: UiFrame, c: ScreenCtx): void {
     const own = c.session ? openMount(c.session) : null;
     this.mount = this.panel && own && own.ref === this.panel.ref ? mountLine(own) : "";
-    this.guide = this.mount && own && c.session ? rangeButton(c.session, own.ref, own.range) : "";
+    this.rangeLabel = this.mount && own && c.session ? rangeButton(c.session, own.ref, own.range) : "";
     if (!this.panel) return;
     const ref=this.panel.ref, chunk=c.session?.world?.structs?.chunks?.[Math.floor(ref/65536)];
     const kind=c.registry?.ids[chunk?.kind[ref & 65535] ?? 0] ?? "";
@@ -271,8 +271,8 @@ export class DevicePanel implements Screen {
       return KEY_DEVICE_ROWS+at;
     };
     let cy=body.y+pad;
-    if (this.guide) {
-      button(KEY_DEVICE_RANGE, x + pad, cy, inner, this.guide);
+    if (this.rangeLabel) {
+      button(KEY_DEVICE_RANGE, x + pad, cy, inner, this.rangeLabel);
       cy += rowH + gap;
     }
     for(const line of lines){

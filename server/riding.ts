@@ -460,7 +460,7 @@ export class Riding {
 
   /** An empty use from the front deck can reach the seat without looking through a foundation. */
   deckSeat(c: Client): number {
-    const { world, records } = this.ctx, { ents } = world, a = c.ent;
+    const { world } = this.ctx, { ents } = world, a = c.ent;
     if (a < 0 || c.drive >= 0 || ents.seat[a]) return -1;
     const x = ents.x[a]!, z = ents.z[a]!, y = ents.y[a]!;
     const { dims } = world, w = dims.chunksX;
