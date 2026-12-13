@@ -49,7 +49,7 @@ const ANSWER_MS = 3000;
 const CHANNELS: Record<string, number> = { global: TEXT_GLOBAL, local: TEXT_LOCAL, tribe: TEXT_TRIBE };
 const CHANNEL_WORDS: Record<number, string> = { [TEXT_GLOBAL]: "global", [TEXT_LOCAL]: "local", [TEXT_TRIBE]: "tribe", [TEXT_NOTICE]: "notice" };
 /** How far from the eye a piece is set without walking first: the server's reach (BUILD_REACH 9 + 3) less a margin. */
-const PLACE_REACH = 11.5;
+const PLACE_REACH = 10.5;
 /** Why a survivor without a body chooses, in words. */
 const CHOOSE_WORDS: Record<number, string> = { [CHOOSE_DIED]: "died", [CHOOSE_ARRIVED]: "arrived", [CHOOSE_TRAVEL]: "travelling from a bed" };
 const WORN = ["head", "torso", "hands", "legs", "feet"];
@@ -1060,7 +1060,9 @@ export class Agent implements ToolHost {
     const away = Math.hypot(s.own.x - x, s.own.z - z);
     const reachOf = (): number => Math.hypot(s.own.x - x, s.own.y + 1.6 - y, s.own.z - z);
     const stay = a.stay === true;
-    if (stay ? reachOf() > PLACE_REACH : away < 2.4 || away > 6 || Math.abs(s.own.y - y) > 4) {
+    // Upgrades use a spot already chosen for the section, often across a closed wall.
+    const reach = a.upgrade === true ? PLACE_REACH + 1 : PLACE_REACH;
+    if (stay ? reachOf() > reach : away < 2.4 || away > 6 || Math.abs(s.own.y - y) > 4) {
       const dx = away > 0.1 ? (s.own.x - x) / away : 0;
       const dz = away > 0.1 ? (s.own.z - z) / away : -1;
       this.controller.walkTo(this.now, this.controller.place(x + dx * 3.2, z + dz * 3.2), 0.8);

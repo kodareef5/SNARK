@@ -696,7 +696,7 @@ export class SnarkWorld implements GameWorld {
       // In reach, it builds from where it stands; in the piece's way, it steps off first.
       const ref = swap ? Number(swap.slice(1)) : -1;
       const ans = swap ? await this.agent.upgrade(ref, live.chunks[ref >>> 16]!.kind[ref & 65535]!, res.kind)
-        : (await this.agent.call("place", { ...args, stay: verdict.by !== "you", wait_s: 25 })) ?? { state: "refused", reason: "no place tool" };
+        : (await this.agent.call("place", { ...args, stay: verdict.by !== "you", upgrade, wait_s: 25 })) ?? { state: "refused", reason: "no place tool" };
       if (this.task?.id !== id) return;
       if (ans.state !== "done") return end("failed", { reason: verdictOf(String(ans.reason ?? "")), said: ans.reason });
       done.placed++;
