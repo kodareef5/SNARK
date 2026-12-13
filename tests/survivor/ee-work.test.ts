@@ -154,6 +154,8 @@ test("A trip begun after a long stand is not called stalled until it has stood e
     };
     activity.enter(c);
     sample("ready", 10);
+    // The trip begins: before its first sample, and at it, nothing has stalled.
+    expect(activity.stalled(c, world.tick)).toBe(false);
     sample("trip", 1);
     expect(activity.stalled(c, world.tick)).toBe(false);
     sample("trip", 8);

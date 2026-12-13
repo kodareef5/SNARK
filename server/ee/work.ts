@@ -91,9 +91,6 @@ interface Run {
   distance?: number;
   moved?: { x: number; z: number; tick: number };
   checkSite?: number;
-  search?: Survey;
-  grove?: ReturnType<typeof starterGrove>;
-  destination?: { x: number; z: number };
   depleted?: { kind: JobKind; scans: number };
   repaired?: boolean;
   keep?: Supplies;
@@ -109,6 +106,10 @@ export class Work {
   readonly production: Production;
   readonly pilot: Autopilot;
   readonly activity: Activity;
+  /** The ground a first house job looks for or walks to. `ended`: the walk to it stopped short. */
+  private readonly sites = new WeakMap<Assignment, Survey & { ended?: boolean }>();
+  /** The woodland a first job looks for or walks to. `ended`: the walk to it stopped short. */
+  private readonly groves = new WeakMap<Assignment, { grove: ReturnType<typeof starterGrove>; destination?: { x: number; z: number }; ended?: boolean }>();
   readonly outings: Outings;
   readonly trips: Expeditions;
   readonly mind: Mind;
@@ -645,8 +646,10 @@ export class Work {
         this.fail(c, r, why);
         return true;
       }
-      if (r.phase === "walk" && r.search?.target) {
-        delete r.search.target;
+      const search = this.sites.get(r.st.queue[0]!), grove = this.groves.get(r.st.queue[0]!);
+      if (r.phase === "walk" && (search?.target || grove?.destination)) {
+        if (search?.target) search.ended = true;
+        if (grove?.destination) grove.ended = true;
         r.phase = "ready";
         r.wake = this.ctx.world.tick + 1;
         return true;
@@ -885,7 +888,8 @@ export class Work {
       this.activity.end(c, why);
       this.pilot.finish(c, r.st, a, why);
       // Danger on his work: he gathers clear of it and does not stand to wait it out.
-      if (a.auto === "away") this.mind.rest(c);
+      // A gather further out that ends with a full pack has done its work: only another failure rests him.
+      if (a.auto === "away" && !/carry weight|pack slots/.test(why)) this.mind.rest(c);
       const away = /unsafe/.test(why) && a.auto !== "away" ? this.mind.away(c, r.st) : undefined;
       if (away) {
         r.st.queue.unshift(away);
@@ -1030,33 +1034,37 @@ export class Work {
   /** Before the first piece he looks for ground that takes the whole ladder, and walks there. Nothing once settled. */
   private findSite(c: Client, r: Run, a: Assignment, task: ProductionTask, site: HomeSite): string | undefined {
     const { ee, led, world } = this.ctx, { ents } = world, x = ents.x[c.ent]!, z = ents.z[c.ent]!;
-    if (!r.search) {
+    let s = this.sites.get(a);
+    if (!s) {
       const from = this.mind.homeland(x, z);
       ee.doing(c, "Looking for ground to build on");
       if (!from) return "";
-      r.search = { ...from, index: 0, skip: [] };
+      this.sites.set(a, s = { ...from, index: 0, skip: [] });
     }
-    const s = r.search;
     if (s.target) {
       if (Math.hypot(x - s.target.x, z - s.target.z) <= 3) {
         site.x = a.x = s.target.x;
         site.z = a.z = s.target.z;
         site.surveyed = true;
         task.anchor = { x: site.x, z: site.z };
-        delete r.search;
+        this.sites.delete(a);
         this.progress(c, r);
         return;
       }
-      // The walk ended short of it. He looks for other ground.
-      s.skip.push(s.target);
-      delete s.target;
-      delete s.best;
-      s.index = 0;
+      if (s.ended) {
+        // The walk ended short of it. He looks for other ground.
+        s.skip.push(s.target);
+        delete s.target;
+        delete s.best;
+        delete s.ended;
+        s.index = 0;
+      }
     }
-    const found = this.production.homestead.survey(c, site, s);
+    // After an urgent act cut the walk short he goes on to the ground he had found.
+    const found = s.target ?? this.production.homestead.survey(c, site, s);
     if (found === null) {
       site.surveyed = true;
-      delete r.search;
+      this.sites.delete(a);
       return;
     }
     ee.doing(c, "Looking for ground to build on");
@@ -1064,11 +1072,16 @@ export class Work {
     s.target = found;
     const distance = Math.hypot(found.x - x, found.z - z);
     if (distance <= 3) return "";
-    if (!ee.safeTrip(c, found.x, found.z, false)) return "";
+    // A threat on the way: the job ends as unsafe and he works clear of it. The ground is found again in a moment.
+    if (!ee.safeTrip(c, found.x, found.z, false)) return this.unsafe(c, r);
     ee.doing(c, "To clear ground for the house · " + Math.round(distance) + " m");
     r.phase = "walk";
     // The ground he goes to is clear, so a flight can land on it.
-    if (led.go(c, found.x, found.y, found.z, { reach: 2, run: true, fly: distance > 100 })) r.phase = "ready";
+    // A way the walker refuses counts as a walk that ended short: he looks for other ground.
+    if (led.go(c, found.x, found.y, found.z, { reach: 2, run: true, fly: distance > 100 })) {
+      r.phase = "ready";
+      s.ended = true;
+    }
     return "";
   }
 
@@ -1167,6 +1180,8 @@ export class Work {
     if (!o.bag && a.material === "all") o.sweep = a.sweep ??= { ring: 0, mask: 0 };
     o.intervene = (what, why, cargo, source) => {
       if (this.running.get(c) !== r) return false;
+      // A threat on the way to every node: the autopilot's job ends, and he works clear of the threat.
+      if (what === "danger" && a.auto) return false;
       if (what === "pack") {
         if (!o.bag || !r.keep) return false;
         r.packed = true;
@@ -1638,29 +1653,37 @@ export class Work {
   private seekWood(c: Client, r: Run, a: Assignment): string | undefined {
     const { world, led, ee } = this.ctx;
     const x = world.ents.x[c.ent]!, z = world.ents.z[c.ent]!;
-    if (r.destination && Math.hypot(x - r.destination.x, z - r.destination.z) <= 80) {
+    // His search for trees is kept by the job: an escape on the way does not send him another way after it.
+    let s = this.groves.get(a);
+    if (s?.destination && Math.hypot(x - s.destination.x, z - s.destination.z) <= 80) {
       a.x = x;
       a.z = z;
       const site = r.st.site;
       if (site) Object.assign(site, { x, z });
       for (const t of [a.house, a.task, ...(a.tools ?? [])]) if (t) t.anchor = { x, z };
-      delete r.grove;
-      delete r.destination;
+      this.groves.delete(a);
       this.progress(c, r);
       return;
     }
-    r.grove ??= starterGrove(world, x, z);
-    const scan = r.grove.next();
+    if (!s) this.groves.set(a, s = { grove: starterGrove(world, x, z) });
+    // A walk that was cut short goes on to the same trees. One that ended short of them looks on.
+    const cut = s.destination && !s.ended ? s.destination : undefined;
+    delete s.ended;
+    const scan = cut ? { done: false, value: cut } : s.grove.next();
     if (scan.done) return "No woodland in walking range";
     r.wake = world.tick + 1;
     const target = scan.value;
-    if (!target || !ee.safeTrip(c, target.x, target.z, false)) return "";
+    if (!target || !ee.safeTrip(c, target.x, target.z, false)) {
+      // Trees with a threat on the way to them: he looks on for others.
+      if (cut) s.ended = true;
+      return "";
+    }
     const why = led.go(c, target.x, NaN, target.z, { reach: 65, run: true, fly: permission(r.st, "suit") });
     if (!why) {
-      r.destination = target;
+      s.destination = target;
       r.phase = "walk";
       ee.doing(c, "Seeking trees for the first camp");
-    }
+    } else if (cut) s.ended = true;
     return "";
   }
 
@@ -1670,7 +1693,7 @@ export class Work {
     const { jobs } = this.ctx, kind = jobs.supply(material);
     if (!kind) return "Unknown material";
     if (a.auto && bag && kind.gathers === "wood" && node === undefined && !r.st.home && !r.st.anchored &&
-        !r.st.site?.fr && !r.st.boxes.length && (r.grove || jobs.depleted(c, kind, a.x, a.z))) {
+        !r.st.site?.fr && !r.st.boxes.length && (this.groves.has(a) || jobs.depleted(c, kind, a.x, a.z))) {
       const seeking = this.seekWood(c, r, a);
       if (seeking !== undefined) return seeking;
     }
