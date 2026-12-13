@@ -21,7 +21,7 @@ const SHAPE = { type: "shape", id: "core:shape_tek_generator", role: "thing", bo
 /** The generator out and lit: alike but for the colour, as the fabricator's pair. */
 function generators(): StructureDef[] {
   const both = {
-    type: "structure", class: "station", mesh: "shape", shape: SHAPE.id, half: [0.75, 0.75, 0.75], hp: 5000, material: "core:mat_metal", decayDays: 16, slots: 10,
+    type: "structure", class: "station", mesh: "shape", shape: SHAPE.id, half: [0.75, 0.75, 0.75], hp: 10000, material: "core:mat_metal", decayDays: 16, slots: 10,
     burns: [{ item: "core:element", seconds: ELEMENT_HOURS * 3600 }], cooks: false, wet: true, powers: { radius: 60 },
   } as const;
   return [

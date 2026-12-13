@@ -11,7 +11,7 @@ const SHAPE = { type: "shape", id: "core:shape_tek_shield", role: "thing", boxes
 
 function generators(): StructureDef[] {
   const both = {
-    type: "structure", class: "container", mesh: "shape", shape: SHAPE.id, half: [0.7, 0.75, 0.7], hp: 5000, material: "core:mat_metal", decayDays: 16, slots: 4,
+    type: "structure", class: "container", mesh: "shape", shape: SHAPE.id, half: [0.7, 0.75, 0.7], hp: 10000, material: "core:mat_metal", decayDays: 16, slots: 4,
     device: { use: "Shield" },
   } as const;
   return [
