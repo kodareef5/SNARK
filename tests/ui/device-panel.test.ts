@@ -11,12 +11,14 @@ import { K_BUTTON, K_INPUT, UiFrame, baseKey, type UiNode } from "../../client/c
 import { LateScreen, type ScreenCtx } from "../../client/core/ui/screen.ts";
 import { KEY_PIN_BUTTON, KEY_STRUCT_BUTTON, StructMenu, actionsOf } from "../../client/core/ui/structure.ts";
 import { Ui } from "../../client/core/ui/ui.ts";
+import tekshield from "../../modules/tekshield.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { DEVICE_CLOSE, ROW_BUTTON, ROW_CHOICE, ROW_INPUT, ROW_LIST, ROW_NUMBER, ROW_SWITCH, ROW_TEXT, writePanel, type WirePanel } from "../../shared/net/panel.ts";
 import { CMD_STRUCT, OWN_PANEL, RESULT_OK, RESULT_PIN } from "../../shared/net/protocol.ts";
-import { STRUCT_DEVICE, STRUCT_LOCK, STRUCT_NAME, STRUCT_PIN, STRUCT_UNLOCK, STRUCT_USE } from "../../shared/world/upkeep.ts";
-import { deviceRegistry } from "../fixtures/device-kinds.ts";
+import { STRUCT_DEVICE, STRUCT_LIGHT, STRUCT_LOCK, STRUCT_NAME, STRUCT_PIN, STRUCT_UNLOCK, STRUCT_USE } from "../../shared/world/upkeep.ts";
+import { deviceRegistry, setDown } from "../fixtures/device-kinds.ts";
 import { flatWorld, wrap } from "../fixtures/world.ts";
+import { camp, look, screen, send, shown, tap } from "../kit/kit.ts";
 
 const reg = deviceRegistry();
 const REF = 0x10005;
@@ -232,6 +234,44 @@ test("a device's tap word is its use word, and a box's is use", () => {
   expect(useWord(reg, reg.index.get("test:beacon")!)).toBe("look");
   expect(useWord(reg, reg.index.get("core:storage_large")!)).toBe("use");
   expect(useWord(reg, reg.index.get("core:wall_wood")!)).toBe("");
+});
+
+test("a powered Tek shield opens storage on tap and controls on hold", () => {
+  const { h, ada, at } = camp({ screen: true, items: { piece_tek_shield: 1, piece_tek_generator: 1 }, host: { modules: [tekshield] } });
+  try {
+    const gen = setDown(h, ada, "core:piece_tek_generator", -3, 0);
+    const ref = setDown(h, ada, "core:piece_tek_shield", 0, 3);
+    const element = h.reg.index.get("core:element")!;
+    h.host.items.mint(h.host.fixtures.ensure(ref), element, 1);
+    h.host.items.mint(h.host.fixtures.ensure(gen), element, 1);
+    expect(send(h, ada, CMD_STRUCT, (w) => (w.u32(gen), w.u8(STRUCT_LIGHT)))).toBe(RESULT_OK);
+    const view = screen(h, ada);
+    look(h, ada, { x: at.x, y: at.y + 0.75, z: at.z + 3 });
+    tap(h, view, "KeyE");
+    h.run(300);
+    expect(ada.open?.kind).toBe(h.reg.index.get("core:tek_shield_on"));
+    tap(h, view, "Escape");
+    h.run(300);
+    expect(ada.open).toBeNull();
+    view.app.key("KeyE", true);
+    h.run(500);
+    view.app.key("KeyE", false);
+    expect(ada.open).toBeNull();
+    expect(shown(view, KEY_STRUCT_BUTTON)).toBe("1  Shield");
+    tap(h, view, "Digit1");
+    h.run(300);
+    const device = view.app.ui.screen<DevicePanel>("device");
+    expect(device.panel?.ref).toBe(ref);
+    const radius = () => device.panel!.rows.find(row => row.type === ROW_NUMBER)!;
+    const before = radius();
+    expect(before.label).toContain("Radius");
+    const frame = view.app.ui.frame;
+    view.app.pointer(0, node(frame.nodes.slice(0, frame.count), "+").key, 0, 0, 0);
+    h.run(300);
+    expect(radius().value).toBe(before.value + before.step);
+  } finally {
+    h.host.shutdown();
+  }
 });
 
 test("the hold-E menu of a device lists its use word, lock, unlock, PIN and name", () => {
