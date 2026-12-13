@@ -45,6 +45,7 @@ class Orders {
   owed = false;
   first = 0;
   pages: WorkPage[] = [];
+  hoverRows: number[] = [];
   per = 6;
 }
 
@@ -81,6 +82,11 @@ export function eeDoing(s: ClientSession, touch: boolean): [string, string] {
 }
 
 const lines: string[] = [];
+type MenuRow = Choice & { slot?: number };
+
+function indexFor(rows: MenuRow[], slot: number): number {
+  return rows.findIndex((r, i) => (r.slot ?? i) === slot);
+}
 
 export class EeScreen extends EeBase {
   override close(): void {
@@ -348,7 +354,7 @@ export class EeScreen extends EeBase {
     this.push({ title: "Manual orders", lines: ["Choose a job or a destination.", "A new order pauses autopilot."], choices });
   }
 
-  private rows(c: ScreenCtx, s: ClientSession): Choice[] {
+  private rows(c: ScreenCtx, s: ClientSession): MenuRow[] {
     const m = moreOf(this), page = m.pages.at(-1);
     if (page) {
       const rows = page.choices.slice(this.list * m.per, (this.list + 1) * m.per);
@@ -359,13 +365,14 @@ export class EeScreen extends EeBase {
     const bits = s.ee?.bits ?? 0, { work, pilot } = eeNews(s.ee), list = work?.queue ?? [];
     const policy = pilot?.policy ?? EE_DEFAULTS;
     const modes = [policy.suit && "Suit", policy.car && "Cars", policy.ride && "Ride", policy.fly && "Fly"].filter(Boolean);
-    const rows = [
+    const start = policy.build ? (policy.stock ? "Build + stock" : "Stock off") : (policy.stock ? "Building off" : "Build + stock off");
+    const rows: MenuRow[] = [
       pilot?.active ? row("Pause autopilot", "Take control", () => this.send(s, EE_OP_ORDER, false, "auto off"))
         : bits & 2 ? row("Stop", "Take control", () => this.send(s, EE_OP_STOP))
-        : row("Start autopilot", policy.build ? "Build + stock" : "Use my settings", () => this.send(s, EE_OP_ORDER, true, "auto")),
+        : row("Start autopilot", start, () => this.send(s, EE_OP_ORDER, true, "auto")),
       row("Survival…", "Food · Water", () => this.permissions(s, "Survival",
         ["Set when to eat and drink.", "Choose where to get supplies."], ["inventory", "stores", "berries", "hunt"], true)),
-      row("Gathering & supplies…", "Tools · Stock", () => this.permissions(s, "Gathering & supplies",
+      row("Gathering & supplies…", policy.stock ? "Tools · Stock" : "Stock off", () => this.permissions(s, "Gathering & supplies",
         ["Choose the work Sir. EE can do.", "Manual orders are separate."], ["gather", "stock", "tools", "mend", "process"])),
       row("Building…", policy.build ? pilot?.stage || "On" : "Off", () => this.permissions(s, "Building",
         ["Build a home and add storage.", "Choose what to do after the first home."], ["build", "expand", "upgrade", "repair"])),
@@ -387,6 +394,14 @@ export class EeScreen extends EeBase {
       }
       this.push({ title: "Recent failures", lines: ["Why Sir. EE changed plans", "Use Back to adjust permissions."], choices });
     }));
+    if ((!policy.build || !policy.stock) && (pilot?.active || !(bits & 2))) {
+      // Keep existing shortcuts through 9, including Resume and Review engrams.
+      rows.forEach((r, i) => { r.slot = i < 9 ? i : i + 1; });
+      rows.splice(1, 0, {
+        ...row("Home + storage", pilot?.active ? "Turn on" : "Enable + start", () => this.send(s, EE_OP_ORDER, true, "auto home")),
+        slot: 9,
+      });
+    }
     return rows;
   }
 
@@ -412,7 +427,7 @@ export class EeScreen extends EeBase {
         if (rows[this.row]!.on) break;
       }
     } else {
-      const at = digit < 0 ? this.row : digit, choice = rows[at];
+      const at = digit < 0 ? this.row : indexFor(rows, digit), choice = rows[at];
       if (!choice?.on) return true;
       this.row = at;
       c.hear("click");
@@ -424,9 +439,10 @@ export class EeScreen extends EeBase {
   override pointer(kind: number, key: number, _x: number, _y: number, button: number, c: ScreenCtx): boolean {
     const s = c.session;
     if (!this.open || !s) return false;
-    const i = key - (this.list < 0 ? KEY_EE_ROW : KEY_EE_PLACE);
+    const slot = key - (this.list < 0 ? KEY_EE_ROW : KEY_EE_PLACE);
     if (kind === 2) {
-      if (i >= 0 && i < 10 && c.frame.find(key)?.interactive) this.row = i;
+      const i = moreOf(this).hoverRows[slot];
+      if (i !== undefined && c.frame.find(key)?.interactive) this.row = i;
       return true;
     }
     if (kind !== 0 || button !== 0) return true;
@@ -434,7 +450,7 @@ export class EeScreen extends EeBase {
     else if (this.list >= 0 && key === KEY_EE_BACK) this.back();
     else if (this.list >= 0 && (key === KEY_EE_BACK + 1 || key === KEY_EE_BACK + 3)) this.turn(key - KEY_EE_BACK - 2);
     else {
-      const choice = this.rows(c, s)[i];
+      const rows = this.rows(c, s), i = indexFor(rows, slot), choice = rows[i];
       if (choice?.on) {
         this.row = i;
         choice.run();
@@ -508,22 +524,25 @@ export class EeScreen extends EeBase {
     }
     const rows = main ?? this.rows(c, s), from = listed ? KEY_EE_PLACE : KEY_EE_ROW, across = w - 28 * u;
     if (this.row >= rows.length) this.row = rows.length - 1;
+    m.hoverRows.length = 0;
     rows.forEach((r, i) => {
-      const b = panelButton(f, from + i, x + 14 * u, top, across, ROW * u, "", r.on, !touch && i === this.row);
+      const slot = r.slot ?? i;
+      m.hoverRows[slot] = i;
+      const b = panelButton(f, from + slot, x + 14 * u, top, across, ROW * u, "", r.on, !touch && i === this.row);
       b.panelClass += " panel-menu-row";
       if (!listed && i === EE_ROW_STOP && (((s.ee?.bits ?? 0) & 2) || eeNews(s.ee).pilot?.active)) b.panelClass += " ee-stop";
       // The shell sets the action and note in CSS pixels at any canvas scale.
-      const words = (touch || !r.on ? "" : `${(i + 1) % 10}   `) + r.text;
+      const words = (touch || !r.on || slot >= 10 ? "" : `${(slot + 1) % 10}   `) + r.text;
       const space = across * f.unit - 36, scale = STYLES[S_HUD_HIT]!.font / 20;
       const notePx = Math.min(textWidth(r.note, S_HUD_COUNT) * 13 / STYLES[S_HUD_COUNT]!.font + 3, Math.max(64, space - textWidth(words, S_HUD_HIT) / scale));
       b.text = fitText(words, (space - notePx) * scale, S_HUD_HIT);
       b.label = r.text + (r.note ? ` · ${r.note}` : "");
       if (r.note) {
-        const note = f.text(from + 20 + i, right - (12 + notePx) * u, top + 12 * u, notePx * u, S_HUD_COUNT, fitText(r.note, notePx * STYLES[S_HUD_COUNT]!.font / 13, S_HUD_COUNT));
+        const note = f.text(from + 20 + slot, right - (12 + notePx) * u, top + 12 * u, notePx * u, S_HUD_COUNT, fitText(r.note, notePx * STYLES[S_HUD_COUNT]!.font / 13, S_HUD_COUNT));
         note.h = 22 * u;
         note.panelClass = "panel-muted ee-note";
       }
-      if (r.tint >= 0) f.add(from + 40 + i, K_PANEL, x + 20 * u, top + 12 * u, 4 * u, 22 * u, S_MARK_SELF).tint = r.tint;
+      if (r.tint >= 0) f.add(from + 40 + slot, K_PANEL, x + 20 * u, top + 12 * u, 4 * u, 22 * u, S_MARK_SELF).tint = r.tint;
       top += PITCH * u;
     });
     const pages = Math.max(1, Math.ceil((page?.choices.length ?? 0) / m.per));
