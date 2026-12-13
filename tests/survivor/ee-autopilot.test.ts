@@ -72,6 +72,24 @@ test("An open supply run beats an early retry of the first house", () => {
   }
 });
 
+test("After a harvest that found no room he unloads, though the pack is under the loaded mark", () => {
+  const { h, c, st, me, box } = woods({ off: 8, items: { pick: 1, hatchet: 1 }, rules: { ItemStackSizeMultiplier: 10 } });
+  try {
+    const { pilot } = h.host.ee.work!, { items } = h.host;
+    for (const name of ["wood", "thatch", "stone", "flint"]) items.mint(box, id(name), 1000);
+    // Three quarters of his limit in stone: too heavy for one more swing, not yet called loaded.
+    const limit = me.carryWeight![1], each = items.table.weight[id("stone")]!;
+    items.mint(me, id("stone"), Math.floor((limit * .75 - items.inv(me).weight(items.table)) / each));
+    const first = pilot.next(c, st);
+    if (!first || first === "thinking") throw new Error("No job");
+    expect(first.mode).not.toBe("empty");
+    pilot.finish(c, st, first, "Next harvest exceeds safe carry weight");
+    expect(pilot.next(c, st)).toMatchObject({ auto: "empty", mode: "empty" });
+  } finally {
+    h.host.shutdown();
+  }
+});
+
 test("An early retry shares a cooldown and keeps the ordinary bar until a gain", () => {
   const log = new Progress();
   log.strike("wood", 0, "blocked");

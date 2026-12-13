@@ -142,6 +142,27 @@ test("a new job goes first, then appends and a refused job leaves the queue alon
   expect(st.queue).toEqual([]);
 });
 
+test("A trip begun after a long stand is not called stalled until it has stood eight seconds itself", () => {
+  const { h, c } = woods();
+  try {
+    const { activity } = h.host.ee.work!, world = h.world;
+    const sample = (phase: "ready" | "trip", seconds: number) => {
+      for (let i = 0; i < seconds; i++) {
+        world.tick += TICK_RATE;
+        activity.sample(c, world.tick, phase, "");
+      }
+    };
+    activity.enter(c);
+    sample("ready", 10);
+    sample("trip", 1);
+    expect(activity.stalled(c, world.tick)).toBe(false);
+    sample("trip", 8);
+    expect(activity.stalled(c, world.tick)).toBe(true);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
 test("Sir. EE cuts the wood a second pick lacks before he makes the two", () => {
   const { h, ada, me } = camp({ place: grovePlace(), items: { hatchet: 1, stone: 2, wood: 1, thatch: 20 } });
   put(h, ada, { x: 96, z: 99 });

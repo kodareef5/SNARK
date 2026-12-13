@@ -108,7 +108,8 @@ export class Mind {
     const back = idle ? (h.roam = (h.roam ?? 0) + 3) * Math.PI / 4 : from ? Math.atan2(x - from.x, z - from.z) : 0;
     for (const far of [tune.AwayMetres, tune.AwayMetres * 2]) for (const turn of [0, 1, -1, 2, -2, 3, -3, 4]) {
       const a = back + turn * Math.PI / 4, px = x + Math.sin(a) * far, pz = z + Math.cos(a) * far;
-      if (px < 16 || pz < 16 || px > hf.sizeX - 16 || pz > hf.sizeZ - 16 || this.danger.unsafe(c, x, z, px, pz)) continue;
+      // He leaves a threat's range by a way that does not come nearer it.
+      if (px < 16 || pz < 16 || px > hf.sizeX - 16 || pz > hf.sizeZ - 16 || this.danger.unsafe(c, x, z, px, pz, true)) continue;
       const y = hf.heightAt(px, pz);
       if (heavy && hf.waterTop(px, y, pz) < y) return { auto: "away", mode: "trip", x: px, z: pz, reach: 3, fly: true, label: "a place clear of danger" };
       for (const material of heavy ? [] : ["wood", "thatch", "stone"]) {
