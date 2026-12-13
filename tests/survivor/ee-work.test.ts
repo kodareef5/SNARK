@@ -154,6 +154,22 @@ test("Sir. EE cuts wood for a second pick while the first is crafting", () => {
   h.host.shutdown();
 });
 
+test("The next recipe can draw from a box while the first craft runs", () => {
+  const { h, ada, me, box, st } = woods({ off: 4, items: { stone: 2, wood: 1, thatch: 20 } });
+  try {
+    me.engrams.push(id("engram-pick"));
+    h.host.items.mint(box, id("wood"), 3);
+    h.say(ada, "ee make 2 picks");
+    expect(until(h, () => !!me.jobs.length && boxOf(h, box).wood === 2, 3)).toBe(true);
+    expect(count(h, ada, "pick")).toBe(0);
+    expect(until(h, () => !st.leading, 12)).toBe(true);
+    expect(count(h, ada, "pick")).toBe(2);
+    expect(h.host.items.audit()).toEqual([]);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
 test("a worn hatchet pays the player repair price and keeps its quality", () => {
   const { h, ada, st, me, box } = woods({ off: 10, items: { wood: 1, thatch: 5 } });
   const { items } = h.host, inv = items.inv(me);

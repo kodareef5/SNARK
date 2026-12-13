@@ -311,6 +311,32 @@ test("a tree regrowing on the next floor delays the upgrade until cleared", () =
   expect(items.inv(me).total(id("piece_foundation_wood"))).toBe(0);
 });
 
+test("A rock at the edge of a new floor leaves a walkable centre", () => {
+  const map = wood([{ kind: "core:rock", x: 162.25, z: 164, variant: 0 }]);
+  const { h, ada, at, me } = camp({ place: { map, at: () => WOOD_SPAWN } });
+  try {
+    const c = h.client(ada)!, home = new Homestead(h.host), field = h.world.nodeField!;
+    field.set(WOOD_CHUNK, 0, false, true);
+    const site: HomeSite = { progressive: true, starter: true, tier: "wood", x: at.x, z: at.z, boxes: [] };
+    for (const [piece, count] of home.bill(c, site)) h.host.items.mint(me, piece, count);
+    expect(home.next(c, site).kind).toBe("wait");
+    expect(home.next(c, site).kind).toBe("box");
+    h.host.items.mint(me, id("piece_foundation_wood"), 2);
+    expect(home.next(c, site).kind).toBe("wait");
+    const row = field.store.chunks[WOOD_CHUNK]!;
+    const edge = (standing: boolean) => {
+      field.set(WOOD_CHUNK, 0, standing);
+      field.store.put(WOOD_CHUNK, 0, row.kind[0]!, row.x[0]!, at.y + .6, row.z[0]!, row.yaw[0]!, 0, row.hp[0]!, 1);
+    };
+    edge(true);
+    expect(home.next(c, site)).toMatchObject({ kind: "gather", material: "stone", node: WOOD_CHUNK * 256 });
+    edge(false);
+    expect(home.next(c, site).kind).toBe("wait");
+  } finally {
+    h.host.shutdown();
+  }
+});
+
 test("the starter chooses a box it can make before taking another load", () => {
   const { h, ada, at, me } = camp({
     host: { startingCreatures: 0 }, level: 16,

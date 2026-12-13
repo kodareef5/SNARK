@@ -6,7 +6,7 @@ import { writeJoin, writeNew, writeRest } from "../../shared/net/place.ts";
 import { RESULT_BODY, RESULT_DAMAGED, RESULT_ENEMY_NEAR, RESULT_LIMIT, RESULT_OK, RESULT_RATE } from "../../shared/net/protocol.ts";
 import { EE } from "./ee.ts";
 import { Learning, type EngramPolicy } from "./learning.ts";
-import { SKIN, capsuleBox, capsuleFree, groundUnder } from "../../shared/world/collide.ts";
+import { SKIN, capsuleBox, capsuleFree, capsuleKind, groundUnder } from "../../shared/world/collide.ts";
 import { Frame, baseOrigin, poseOf } from "../../shared/world/lattice/frames.ts";
 import { M_MOST, key0, key1 } from "../../shared/world/lattice/module.ts";
 import { PLACE_REACH, makeVerdict, validateFree, validatePlan } from "../../shared/world/lattice/place.ts";
@@ -229,16 +229,21 @@ export class Homestead {
   private footing(x: number, y: number, z: number, clear?: { obstacle?: Obstacle }): boolean {
     const { world } = this.ctx, { nodeField, reg, structs, hf } = world;
     const r = 1.35, h = 2.5;
+    // On a legal sloping plot the high edge can stand a little above the slab.
+    const { stepUp: step, radius } = reg.move[reg.index.get("core:survivor")!]!;
+    if (clear) y = Math.max(y, Math.min(y + step, groundUnder(hf, x, z, r)));
     if (placeFree(world, x, y, z, r, h)) return true;
     if (!clear || !nodeField || !capsuleFree({ structs, hf }, x, y, z, r, h) || world.unloaded?.meets(x, y, z, r, h)) return false;
-    const { store, forms } = nodeField, step = reg.move[reg.index.get("core:survivor")!]!.stepUp;
+    const { store, forms } = nodeField;
     const n = store.query(x - r, z - r, x + r, z + r, this.near);
     for (let i = 0; i < n; i++) {
       const ref = this.near.refs[i]!;
       if (!capsuleBox(store, ref, x, y, z, r, h, SKIN)) continue;
       const chunk = ref >>> 16, slot = ref & 65535, row = store.chunks[chunk]!, form = row.kind[slot]!;
       const rest = forms.depleted[form] ? form : forms.left[form]!;
-      if (rest && row.y[slot]! + store.top[rest]! > y + step) return false;
+      // Clear the slab but only require the remnant to leave a walkable centre.
+      if (rest && !store.isSoft(rest) && row.y[slot]! + store.top[rest]! > y + step &&
+          capsuleKind(store.parts, rest, row.x[slot]!, row.y[slot]!, row.z[slot]!, row.yaw[slot]!, row.twAt(slot), x, y, z, radius + .25, h, SKIN)) return false;
       if (forms.depleted[form]) continue;
       const def = reg.defs[nodeField.standing(chunk, slot)];
       if (def?.type !== "node" || def.material !== "stone" && def.material !== "wood" ||

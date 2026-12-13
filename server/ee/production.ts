@@ -24,6 +24,7 @@ import { repairPrice, repairSlot } from "../own.ts";
 import { EE } from "./ee.ts";
 import { permission } from "./settings.ts";
 import { Learning } from "./learning.ts";
+import { fits, kilograms } from "./loads.ts";
 import type { Stores } from "./storage.ts";
 import { Homestead } from "./homestead.ts";
 import { Salvage } from "./salvage.ts";
@@ -84,6 +85,7 @@ export type Supplies = { item: number; count: number }[];
 export interface HandCraft {
   item: number;
   count: number;
+  nearby?: { item: number; count: number; pid: number }[];
   ingredient?: { material: string; amount: number };
   approach?: { x: number; y: number; z: number; reach: number };
 }
@@ -705,12 +707,37 @@ export class Production {
       for (const n of needs) {
         const material = gather.get(reg.ids[n.item]!);
         const amount = n.count - bag.total(n.item);
-        if (!material || amount <= 0 || this.supplies(c, task, n.item).length) continue;
+        if (!material || amount <= 0) continue;
+        const supplies = this.supplies(c, task, n.item);
+        if (supplies.length) {
+          const box = supplies.find(b => this.ctx.stores.reached(c, b));
+          if (box) (hand.nearby ??= []).push({ ...n, pid: box.pid });
+          continue;
+        }
         hand.ingredient = { material, amount };
         break;
       }
     }
     return { kind: "wait", words: `Making ${name}`, wake, craft: hand };
+  }
+
+  // Stage one stack without moving, reserving the slot and weight of the pending output.
+  stageNext(c: Client, hand: HandCraft): string | undefined {
+    const { records, items, stores, containers } = this.ctx, me = records.byPid.get(c.pid);
+    if (!me || c.open || me.jobs[0]?.item !== hand.item) return;
+    const bag = items.inv(me);
+    while (hand.nearby?.length) {
+      const { item, count, pid } = hand.nearby.shift()!;
+      const box = stores.box(c, pid), missing = count - bag.total(item);
+      if (!box || missing <= 0 || !stores.reached(c, box)) continue;
+      const load = new Map([[hand.item, hand.count], [item, missing]]);
+      if (!fits(bag, items.table, load) || bag.weight(items.table) + kilograms(items.table, load) > .9 * (me.carryWeight?.[1] ?? Infinity)) continue;
+      if (stores.open(c, hand, box)) return;
+      const source = items.inv(box), slot = slotOf(source, item, false);
+      const ok = slot >= 0 && stores.move(c, box, slot, item, Math.min(missing, source.count[slot]!), true) === RESULT_OK;
+      if (c.open === box.pid) containers.close(c);
+      if (ok) return this.ctx.progression.made(item);
+    }
   }
 
   private finish(c: Client, me: EntityRecord, task: ProductionTask, pending: Pending): ProductionStep {

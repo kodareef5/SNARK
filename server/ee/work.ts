@@ -738,6 +738,15 @@ export class Work {
             if (r.st.job && craft.approach) r.hand = { words, wake, craft: { ...craft, ingredient: undefined } };
             continue;
           }
+          if (craft.nearby?.length && permission(r.st, "stores")) {
+            const got = this.production.stageNext(c, craft);
+            if (got) {
+              r.hand = { words, wake, craft: { ...craft, ingredient: undefined, approach: undefined } };
+              r.wake = Math.min(wake, tick + Math.ceil(TICK_RATE / 4));
+              this.ctx.ee.doing(c, words + " · Taking " + got);
+              continue;
+            }
+          }
           if (wake > r.wake) {
             this.countdown(c, r, words, wake);
             continue;
@@ -1412,7 +1421,7 @@ export class Work {
       }
       if (step.taken) this.progress(c, r);
       if (step.wake && step.wake > r.wake) {
-        if (step.craft && (step.craft.ingredient || step.craft.approach)) {
+        if (step.craft && (step.craft.ingredient || step.craft.approach || step.craft.nearby)) {
           // Carry weight settles one tick after crafting spends the ingredients.
           r.hand = { craft: step.craft, words: step.words, wake: step.wake };
           r.wake = this.ctx.world.tick + 1;
