@@ -25,6 +25,8 @@ export function heaviest(cost: Float64Array, offset: number, width: number): num
 
 export class SpatialCost {
   ready = false;
+  /** Triangles of near nodes at the rejected level, cleared with the next estimate. */
+  refused = 0;
   /** The last time the camera crossed the whole near band in one frame. */
   arrived = -Infinity;
   base = 0;
@@ -80,6 +82,7 @@ export class SpatialCost {
   /** A missing page or a newly laid out chunk invalidates even a partial count. */
   clear(): void {
     this.ready = false;
+    this.refused = 0;
     this.held.fill(undefined, 0, this.total);
     this.at = this.slot = this.cells = this.scanned = this.total = 0;
     this.x = this.lastX = Infinity;
@@ -168,6 +171,7 @@ export class SpatialCost {
     this.lastX = this.x;
     this.lastY = this.y;
     this.lastZ = this.z;
+    this.refused = 0;
     this.ready = true;
   }
 }

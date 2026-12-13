@@ -33,9 +33,14 @@ test("the cost counts populated cells in parts and turns reuse the estimate", ()
   expect(cost.double).toBeGreaterThan(cost.base);
   expect(cost.full).toBeGreaterThanOrEqual(cost.double);
   const full = cost.full;
+  cost.refused = full;
   w.cam.yaw += Math.PI;
   update();
-  expect([cost.scanned, cost.full]).toEqual([0, full]);
+  expect([cost.scanned, cost.full, cost.refused]).toEqual([0, full, full]);
+  w.cam.x += 5;
+  update();
+  for (let k = 0; k < 10 && cost.scanned === CELL_LIMIT; k++) update();
+  expect(cost.refused).toBe(0);
   w.tell(40, [0, 1, 2]);
   update();
   expect(cost.ready).toBe(false);
@@ -114,4 +119,43 @@ test("a jump thins crowns immediately and releases only the transient pressure",
   const lasting = b.squeeze;
   for (let i = 0; i < 60; i++) spend(1600 + 17 * i, 1);
   expect(b.squeeze).toBe(lasting);
+});
+
+test("a tree fade spends both levels only against the full frame", () => {
+  const b = new FrameBudget(), tier = tierOf("high");
+  const fade = (total: number) => {
+    b.begin(tier);
+    b.nodes = 500000;
+    b.crowns = 400000;
+    b.fading = 100000;
+    b.end(0, total, 10);
+  };
+  b.squeeze = -0.5;
+  fade(tier.budget.spendTo! + 50000);
+  expect(b.squeeze).toBe(-0.5);
+  fade(tier.budget.triangles + 50000);
+  expect(b.squeeze).toBeGreaterThan(-0.5);
+});
+
+test("a rejected upgrade waits for enough room even after the timer", () => {
+  const b = new FrameBudget(), tier = tierOf("high");
+  b.cost = new SpatialCost();
+  b.cost.ready = true;
+  let now = 0;
+  const frame = (nodes: number, available: number) => {
+    b.begin(tier);
+    b.nodes = nodes;
+    b.crowns = nodes * 0.8;
+    b.end(now += 20, tier.budget.spendTo! - available + nodes, 10);
+  };
+  b.squeeze = -0.02;
+  frame(120000, 100000);
+  expect(b.squeeze).toBe(0);
+  now += 10000;
+  for (let i = 0; i < 60; i++) frame(60000, 100000);
+  frame(60000, 160000);
+  frame(60000, 100000);
+  expect(b.squeeze).toBe(0);
+  for (let i = 0; i < 60; i++) frame(60000, 160000);
+  expect(b.squeeze).toBeLessThan(0);
 });
