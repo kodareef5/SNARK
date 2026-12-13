@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { SESSION_ALIVE, SESSION_CREATING, SESSION_DEAD } from "../../shared/net/protocol.ts";
+import { protectPlay, edgeDrag } from "../../client/core/touch-guard.ts";
 // The editor's code at once, as a page has it once it has come (client/core/editor-load.ts).
 import "../../client/core/editor.ts";
 import { Builder } from "../../client/core/build.ts";
@@ -19,6 +21,26 @@ import { KEY_TOUCH_BUTTON, KEY_ZONE_LOOK, KEY_ZONE_MOVE, LONG_MS, LOOK_GAIN, STI
 import { CANVAS_HEIGHT, MIN_HEIGHT, MIN_WIDTH, SCALE_FLOOR, UiFrame, canvasHeight } from "../../client/core/ui/nodes.ts";
 import { usePrompt } from "../../client/core/ui/touch.ts";
 import { BODY, ICON, ICON_COLUMNS, ICON_Y, I_PRONE, PART, PILL_BODY, PILL_CAP, PILL_H, PILL_W, PILL_Y, P_RING, P_ROUND, P_SQUARE_LIT, TOUCH_HEIGHT, TOUCH_WIDTH, touchPixels } from "../../client/core/ui/touch-art.ts";
+
+test("The edge guard leaves controls, panels and the middle of the field alone", () => {
+  expect(edgeDrag(KEY_ZONE_MOVE, 5, 390)).toBe(true);
+  expect(edgeDrag(KEY_ZONE_LOOK, 836, 844)).toBe(true);
+  expect(edgeDrag(KEY_ZONE_MOVE, 75, 390)).toBe(false);
+  expect(edgeDrag(KEY_ZONE_LOOK, 700, 844)).toBe(false);
+  expect(edgeDrag(KEY_TOUCH_BUTTON + T_BAG, 8, 390)).toBe(false);
+  expect(edgeDrag(KEY_STRIP, 388, 390)).toBe(false);
+});
+
+test("Only live touch play asks before leaving, even across a restart", () => {
+  const session = { state: "active" as const, sessionState: SESSION_ALIVE, leaving: false, travelled: null };
+  expect(protectPlay(session, true)).toBe(true);
+  expect(protectPlay(session, false)).toBe(false);
+  expect(protectPlay({ ...session, state: "closed" }, true)).toBe(false);
+  expect(protectPlay({ ...session, sessionState: SESSION_CREATING }, true)).toBe(false);
+  expect(protectPlay({ ...session, sessionState: SESSION_DEAD }, true)).toBe(false);
+  expect(protectPlay({ ...session, leaving: true }, true)).toBe(false);
+  expect(protectPlay({ ...session, travelled: { world: 2, ticket: new Uint8Array() } }, true)).toBe(false);
+});
 
 /** What the layer asked for, in order. */
 function target(): TouchTarget & { log: string[]; x: number; z: number; dx: number; dy: number } {

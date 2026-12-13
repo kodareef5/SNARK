@@ -29,6 +29,7 @@ import { arrivalOf, socketAddress } from "../core/travel.ts";
 import { GlRenderer } from "./gl.ts";
 import { printHost } from "./picture-array.ts";
 import { bindInput } from "./input.ts";
+import { edgeDrag, protectPlay } from "../core/touch-guard.ts";
 import { connect } from "./socket.ts";
 import { VoiceIo } from "../voice/voice.ts";
 import { SoundIo } from "../sound/sound.ts";
@@ -265,13 +266,18 @@ async function boot(): Promise<void> {
   let crowdPrinted = false;
   // Trips keep their usual sound unless measuring how a new player joins.
   if (params.has("trip")) app.ui.settings.muted = params.get("muted") === "1";
+  const confirmExit = (e: BeforeUnloadEvent): void => {
+    if (!protectPlay(session, app.ui.touch)) return;
+    e.preventDefault();
+    e.returnValue = true;
+  };
   app.page = {
     origin: location.origin,
     protocol: location.protocol,
     hostname: location.hostname, host: location.host, pathname: location.pathname,
-    go: (url) => location.assign(url),
+    go: (url) => { removeEventListener("beforeunload", confirmExit); location.assign(url); },
     open: (url) => void open(url, "_blank", "noopener"),
-    reload: () => location.reload(),
+    reload: () => { removeEventListener("beforeunload", confirmExit); location.reload(); },
     arrived: () => arrival && history.replaceState(null, "", location.pathname + location.search),
     json: (name) => fetchJson(fetch, name),
   };
@@ -425,6 +431,12 @@ async function boot(): Promise<void> {
       void import("../core/ui/touch.ts").then((m) => {
         m.installMobileArt(app.ui.frame);
         app.ui.layer = m;
+        root.addEventListener("touchstart", () => addEventListener("beforeunload", confirmExit), { once: true, passive: true });
+        root.addEventListener("touchstart", e => {
+          if (!e.cancelable || !protectPlay(session, app.ui.touch)) return;
+          const finger = e.changedTouches[0], key = Number((e.target as HTMLElement).dataset.k);
+          if (finger && edgeDrag(key, finger.clientX, innerWidth)) e.preventDefault();
+        }, { passive: false });
       }, () => { layering = false; });
     }
     if (!app.ui.wantsPointerLock && document.pointerLockElement) document.exitPointerLock();
