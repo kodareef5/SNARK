@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { OPERATOR } from "../../server/acts.ts";
+import { EE_PAD_MARKS } from "../../server/ee/ee.ts";
 import { RESULT_OK } from "../../shared/net/protocol.ts";
 import { TERRAIN_CELL } from "../../shared/world/heightfield.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
@@ -37,6 +38,22 @@ test("A led trip needs two safe pads, waits for the charge and walks on", () => 
     expect(pos(h, bob).x).toBeLessThan(80);
     expect(pos(h, ada).x).toBeGreaterThan(216);
     expect(led.pads(c).every(d => !d.ready)).toBe(true);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("A full list reuses the oldest unreachable pad mark and keeps visible marks", () => {
+  const { h, ada, c, from, to } = crossing();
+  try {
+    stand(h, ada, to);
+    expect(h.say(ada, "ee pad avoid")[0]).toContain("marked avoid");
+    const st = h.host.ee.state(c)!, keep = st.pads![0]!;
+    const lost = Array.from({ length: EE_PAD_MARKS - 1 }, (_, i) => ({ ...keep, pid: 100000 + i }));
+    st.pads = [keep, ...lost];
+    stand(h, ada, from);
+    expect(h.say(ada, "ee pad safe")[0]).toContain("marked safe");
+    expect(st.pads).toEqual([keep, ...lost.slice(1), { pid: device(h, from).id, team: keep.team, safe: true }]);
   } finally {
     h.host.shutdown();
   }
