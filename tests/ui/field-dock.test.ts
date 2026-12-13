@@ -316,6 +316,7 @@ test("The touch menu eases out as a whole wheel and the two rims are painted gla
   const open = point(KEY_FIELD_HUB);
   expect(opening).toBeLessThan(disc().x - 10);
   expect(disc().x).toBeGreaterThanOrEqual(f.left);
+  expect(f.nodes.slice(0, f.count).some(n => n.text === "Needs a building piece")).toBe(true);
   const stations = Array.from({ length: 7 }, (_, i) => point(KEY_FIELD_LEAF + i));
   expect(stations.some(p => p.x < open.x)).toBe(true);
   expect(stations.some(p => p.x > open.x)).toBe(true);

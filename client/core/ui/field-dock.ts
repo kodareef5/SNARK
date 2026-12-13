@@ -58,7 +58,7 @@ const move = (id: string, label: string, glyph: number, code: string, held = fal
 const EMBLEM = page("emblem", "Field menus", "emblem");
 const ACTIONS = page("actions", "Actions", "gestures");
 const RADIO: Leaf & DockEntry = { id: "radio", label: "Radio", art: "radio", rank: 50, open: (c) => c.pressKey("Enter"), run: (c) => c.pressKey("Enter") };
-// First, so F2 and Enter build: the last piece built, or the first carried. Its picture is the word until its art comes.
+// F2 then Enter builds the last piece chosen or the first carried.
 const build = (c: ScreenCtx): void => c.startBuilding(0);
 const BUILD: Leaf & DockEntry = { id: "build", label: "Build", art: "build", rank: 5, open: build, run: build };
 const SUPPLIES = ["drink", "eat", "spyglass"] as const;

@@ -16,10 +16,41 @@ import * as layout from "../../client/core/ui/touch.ts";
 import { filledVital } from "../../client/core/ui/vitals.ts";
 import { IMAGE_SKIN, ICON_SIZE, SKIN_HEIGHT, SKIN_WIDTH } from "../../client/core/ui/skin.ts";
 import { drawUi } from "../../tools/snap/ui.ts";
-import { bindTextInput } from "../../client/core/ui/events.ts";
+import { bindTextInput, PanelTouch } from "../../client/core/ui/events.ts";
 import type { MenuScreen } from "../../client/core/ui/menu-screen.ts";
 import type { ScreenCtx } from "../../client/core/ui/screen.ts";
 import { LateScreens, menuPages } from "../../client/core/ui/screens-load.ts";
+
+test("A panel remembers the finger even when its click reports a mouse", () => {
+  const tap = new PanelTouch();
+  expect(tap.pointer(0, 4, true, 7, "Survival", 121, 90, 96)).toBe(false);
+  expect(tap.pointer(1, 4, true, 7, "Survival", 124, 91, 96)).toBe(false);
+  expect(tap.click(7, "Survival")).toBe(5);
+  expect(tap.click(7, "Survival")).toBe(0);
+  tap.pointer(0, 5, true, 7, "Start", 121, 90, 96);
+  tap.clear();
+  expect(tap.click(7, "Start")).toBe(0);
+});
+
+test("A second thumb selects once on release and can scroll without choosing", () => {
+  const tap = new PanelTouch();
+  const press = () => tap.pointer(0, 5, false, 7, "Survival", 121, 90, 96);
+  const lift = () => tap.pointer(1, 5, false, 7, "Survival", 121, 90, 96);
+  press();
+  expect(tap.pointer(1, 4, true, 7, "Survival", 121, 90, 96)).toBe(false);
+  expect(lift()).toBe(true);
+  expect(tap.click(7, "Survival")).toBe(0);
+  press();
+  tap.pointer(2, 5, false, 7, "Survival", 121, 60, 96);
+  expect(lift()).toBe(false);
+  press();
+  tap.pointer(3, 5, false, 7, "Survival", 121, 90, 96);
+  expect(lift()).toBe(false);
+  press();
+  expect(tap.pointer(1, 5, false, 7, "Survival", 121, 90, 120)).toBe(false);
+  press();
+  expect(tap.pointer(1, 5, false, 7, "Start", 121, 90, 96)).toBe(false);
+});
 
 test("the quiet HUD keeps ten numbered slots fixed when status and contextual vitals change", () => {
   for (const aspect of [9 / 16, 4 / 3, 16 / 9, 32 / 9]) {
