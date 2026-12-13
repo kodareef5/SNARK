@@ -176,11 +176,20 @@ export class Containers {
 
   /** The same sight, reach and permissions as a use press, restricted to one death cache. */
   recover(c: Client, cache: EntityRecord): boolean | undefined {
+    return this.ledOpen(c, cache, "core:cache");
+  }
+
+  /** A led survivor can only open the supply capsule under the use ray. */
+  openSupply(c: Client, box: EntityRecord): boolean | undefined {
+    return this.ledOpen(c, box, "core:supply_capsule");
+  }
+
+  private ledOpen(c: Client, box: EntityRecord, kind: string): boolean | undefined {
     const { world, records } = this.ctx;
-    if (c.ent < 0 || cache.kind !== world.reg.index.get("core:cache") || !c.led ||
-      this.target(c, REACH) !== records.entOf.get(cache.pid)) return;
-    if (c.open !== cache.pid) this.openTarget(c, cache, true);
-    return c.open === cache.pid;
+    if (c.ent < 0 || box.kind !== world.reg.index.get(kind) || !c.led || records.byPid.get(box.pid) !== box ||
+      this.target(c, REACH) !== records.entOf.get(box.pid)) return;
+    if (c.open !== box.pid) this.openTarget(c, box, true);
+    return c.open === box.pid;
   }
 
   private openTarget(c: Client, box: EntityRecord, prop: boolean): void {
