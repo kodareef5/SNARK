@@ -11,6 +11,7 @@ import { HIT_STRUCTURE, castWorld } from "../shared/world/ray.ts";
 import { Found, type StructureStore } from "../shared/world/structures.ts";
 import type { Client } from "./game.ts";
 import { shutLeaf, type DoorRights } from "./led-doors.ts";
+import { landings, type Stair } from "./led-stairs.ts";
 import type { Lead, TripFault } from "./led.ts";
 import type { ServerWorld } from "./world.ts";
 
@@ -185,6 +186,10 @@ const DOOR_SAMPLE = 0.25;
 const GAIN = 8;
 /** A body this far above or below where the search stands it is on something the search does not know. */
 const OFF_LEVEL = 1.5;
+/** Stairs down are looked for this far round a body, a way to their head ends this near it, in at most so many cells. */
+const STAIRS_ROUND = 32, STAIR_HEAD = 0.8, STOREY_CELLS = 1500;
+/** A place's floor is level where a body stands within a stride of its height everywhere it can stand this far round. */
+const LEVEL_ROUND = 1;
 /** A search that ends in under this many cells without a way began in a nook: somewhere too narrow for it to leave. */
 const NOOK_CELLS = 48;
 /**
@@ -216,6 +221,8 @@ class Floors implements Footing {
   /** The tallest ledge it jumps onto now, 0 where it cannot jump. */
   jump = 0;
   up = false;
+  /** For one search: the height of the one floor it walks, as the upper floor of a house. NaN: the floors from the ground up. */
+  storey = NaN;
   /** The search runs from the place back to the body: a step is priced as it is taken the other way. */
   back = false;
   /** The world as it is, and with the doors that open for the body left out. */
@@ -233,6 +240,11 @@ class Floors implements Footing {
     const w = this.open, p = this.body, hf = w.hf, h = p.height;
     this.toll = this.wet = false;
     if (x < r || z < r || x > hf.sizeX - r || z > hf.sizeZ - r) return GROUND_OFF;
+    if (!Number.isNaN(this.storey)) {
+      // Room a stride over that floor, and the floor a stride under it: not its edge, a stairwell or a wall.
+      const low = this.storey - p.stepUp, top = this.storey + p.stepUp;
+      return capsuleFree(w, x, top, z, r, h) && !capsuleFree(w, x, low, z, r, h) ? this.settle(x, z, r, low, top, true) : GROUND_SOLID;
+    }
     const ground = groundUnder(hf, x, z, r), stands = groundStands(p.slopeCos);
     const afloat = hf.waterAt(x, z) - ground > swimDepth(p, SWIM_SHARE);
     const y = afloat ? Math.max(ground, hf.waterAt(x, z) - swimDepth(p)) : ground;
@@ -393,22 +405,23 @@ export class LedWays {
   private readonly outHigh = new Float32Array(OUT_SIDE * OUT_SIDE);
   private readonly outQueue = new Int16Array(OUT_SIDE * OUT_SIDE);
 
-  /** A way to a place at a given height ends within `span` metres above or below it. */
-  constructor(world: ServerWorld, rights: DoorRights | null, span: number) {
+  /** A way to a place at a given height ends at most `span` metres below it and `over` above it. */
+  constructor(world: ServerWorld, rights: DoorRights | null, span: number, over = span) {
     this.world = world;
     this.rights = rights;
     const body = world.reg.tamedMove[world.reg.index.get("core:survivor")!]!;
-    this.mine = this.search(without(world, ref => this.passes(ref)), body, span);
-    this.any = this.search(without(world, () => true), body, span);
+    this.mine = this.search(without(world, ref => this.passes(ref)), body, span, over);
+    this.any = this.search(without(world, () => true), body, span, over);
     this.truth = new Floors(world, world, body);
   }
 
-  private search(open: CollisionWorld, body: MoveParams, span: number): Search {
+  private search(open: CollisionWorld, body: MoveParams, span: number, over: number): Search {
     const floors = new Floors(this.world, open, body), finder = new PathFinder(open, body);
     finder.footing = floors;
     finder.swim = SWIM_PRICE;
     finder.toll = DOOR_PRICE;
     finder.span = span;
+    finder.over = over;
     return { floors, finder };
   }
 
@@ -465,10 +478,39 @@ export class LedWays {
     return found;
   }
 
-  /** After `aim`: whether the body stands where the search does not know, on a roof or a rock or high over the floor it would walk. */
+  /**
+   * After `aim`: whether the body stands where the search does not know, on a roof or a rock or high over the floor it
+   * would walk. On ground too steep to stand on, afloat at a bank, or against a wall it is not: the search begins in the
+   * nearest cell.
+   */
   private lost(e: number): boolean {
-    const { ents, reg } = this.world, floors = this.mine.floors;
-    return floors.at(ents.x[e]!, ents.z[e]!, reg.tamedMove[ents.kind[e]!]!.radius) !== GROUND_FREE || Math.abs(floors.y - ents.y[e]!) > OFF_LEVEL;
+    const { ents, reg, hf } = this.world, floors = this.mine.floors, p = reg.tamedMove[ents.kind[e]!]!;
+    const x = ents.x[e]!, y = ents.y[e]!, z = ents.z[e]!, state = floors.at(x, z, p.radius);
+    if (state === GROUND_FREE) return Math.abs(floors.y - y) > OFF_LEVEL;
+    return state !== GROUND_STEEP && y - Math.max(groundUnder(hf, x, z, p.radius), hf.waterAt(x, z) - p.height) > p.stepUp;
+  }
+
+  /**
+   * For a body on a floor over the ones the search walks, as the upper floor of its house: the nearest flight of stairs
+   * down that it has a way to on that floor, with the way to the flight's head left as the way found. Null: none.
+   */
+  downstairs(c: Client, e: number): Stair | null {
+    const { ents } = this.world, x = ents.x[e]!, y = ents.y[e]!, z = ents.z[e]!;
+    this.aim(c, e, x, NaN, z, undefined);
+    if (!this.lost(e)) return null;
+    const s = this.mine, far = (t: Stair): number => Math.hypot(t.entry.x - x, t.entry.z - z);
+    for (const stair of landings(this.world, e, STAIRS_ROUND, false, false).sort((a, b) => far(a) - far(b))) {
+      s.finder.forget();
+      s.floors.storey = y;
+      this.doors.length = this.doorAt.length = 0;
+      const found = this.run(s, x, z, stair.entry.x, stair.entry.z, STAIR_HEAD, NaN, STOREY_CELLS) === PATH_FOUND;
+      if (found) this.take(s, e, false);
+      s.floors.storey = NaN;
+      if (!found) continue;
+      this.blind = false;
+      return stair;
+    }
+    return null;
   }
 
   /** Whether a plan for `c`'s body `e` to a place would search from where it stands, and not give the straight line of a `blind` way. */
@@ -653,11 +695,21 @@ export class LedWays {
     return far;
   }
 
-  /** The height a way for `e` to a place would have it stand at there, or NaN where it cannot stand at the place itself. */
+  /**
+   * The height a way for `e` to a place would have it stand at there, where that is a level floor: NaN where it cannot
+   * stand at the place itself, and on a wall's line under a roof, at a roof's edge or on stairs, where a metre off it
+   * would stand at another height.
+   */
   level(c: Client, e: number, gx: number, gy: number, gz: number): number {
     this.aim(c, e, gx, gy, gz, undefined);
-    const floors = this.any.floors;
-    return floors.at(gx, gz, floors.body.radius) === GROUND_FREE ? floors.y : NaN;
+    const floors = this.any.floors, r = floors.body.radius;
+    if (floors.at(gx, gz, r) !== GROUND_FREE) return NaN;
+    const top = floors.y;
+    for (let k = 0; k < 8; k++) {
+      const a = (k * Math.PI) / 4;
+      if (floors.at(gx + Math.sin(a) * LEVEL_ROUND, gz + Math.cos(a) * LEVEL_ROUND, r) === GROUND_FREE && Math.abs(floors.y - top) > floors.body.stepUp) return NaN;
+    }
+    return top;
   }
 
   /** Sets both searches for `c`'s body and a place: its moves, its jump, its doors, and which level it walks. */

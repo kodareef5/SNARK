@@ -16,10 +16,10 @@ import { KEYS } from "../../shared/sound/cues.ts";
 import { F_GROUNDED } from "../../shared/sim/entities.ts";
 import { harvestRange, nodesOf } from "../fixtures/gather.ts";
 import { ground, shutIn, suitedCamp, wall, walledIn } from "../fixtures/led-suit.ts";
-import { across, floor, passage, upAndDown, walk } from "../fixtures/led-ways.ts";
+import { across, floor, passage, upAndDown, upstairs, walk } from "../fixtures/led-ways.ts";
 import { ballast, boxOf, homeBox } from "../fixtures/wood-run.ts";
 import type { Harness } from "../fixtures/net.ts";
-import { MIDDLE, camp, count, id, pilot, pos, put, record, room, screen, survivor, tame, until, vehicle, yard } from "../kit/kit.ts";
+import { MIDDLE, camp, count, id, pilot, pond, pos, put, record, room, screen, survivor, tame, until, vehicle, yard } from "../kit/kit.ts";
 
 const led = (h: Harness, s: ClientSession): boolean => h.host.led.has(h.client(s)!);
 /** The last thing Sir. EE said to `s` (server/ee/ee.ts), and every way he may say `occasion` of `word`. */
@@ -286,6 +286,65 @@ test("From a floor too high for the search he walks straight off; held up there,
     const held = walk(h, ada, to, { fly: false, reach: 1, limit: 20 });
     expect([held.refused, held.arrived, held.fault?.code, held.why.startsWith("he was stopped at ")]).toEqual(["", false, "stalled", true]);
     expect([Math.abs(ents.y[e]! - ground - 3) < 0.05, held.seconds < 9, ents.mflags[e]! & MF_LED]).toEqual([true, true, 0]);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("From the upper floor of a house he walks to its stairs, down them, and on to a place outside", () => {
+  const { h, ada, me, at } = camp({ host: { wild: false } });
+  try {
+    const house = upstairs(h, me.team, { x: at.x, z: at.z + 10 }), e = h.ent(ada), ents = h.world.ents;
+    ents.setPosition(e, house.on.x, house.top, house.on.z);
+    h.run(300);
+    expect(Math.abs(ents.y[e]! - house.top)).toBeLessThan(0.05);
+    // East of him is the upper floor's wall, and the place 17 m beyond it. The stairs' head is 8 m behind him.
+    const went = walk(h, ada, { x: house.on.x + 17, z: house.on.z }, { fly: false, reach: 1, limit: 30 });
+    expect([went.refused, went.arrived, went.why, went.fault]).toEqual(["", true, "", null]);
+    expect(Math.abs(ents.y[e]! - h.world.hf.heightAt(house.on.x + 17, house.on.z))).toBeLessThan(0.05);
+    // 9 m on the floor, 5 m of stairs and 21 m on the ground, at 4.5 m a second.
+    expect(went.seconds).toBeLessThan(12);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("A place given on a wall's line under a roof, or under his feet on a lifted floor, is on his storey", () => {
+  const { h, ada, me, at } = camp({ host: { wild: false } });
+  try {
+    const e = h.ent(ada), ents = h.world.ents, c = h.client(ada)!, lead = h.host.led;
+    const ground = h.world.hf.heightAt(at.x, at.z + 12), wall = id("wall"), roof = id("ceiling_wood");
+    // A wall 6 m long with a roof behind it. The place is on the wall's line, given 0.2 m over the ground.
+    for (const o of [-1.5, 1.5]) {
+      h.world.structs.add(wall, at.x + o, ground + 1.5, at.z + 12, 0, me.team, 1000);
+      h.world.structs.add(roof, at.x + o, ground + 3 - h.reg.halfY[roof]!, at.z + 13.5, 0, me.team, 1000);
+    }
+    const went = walk(h, ada, { x: at.x, y: ground + 0.2, z: at.z + 12 }, { fly: false, reach: 7 });
+    expect([went.refused, went.arrived, went.fault]).toEqual(["", true, null]);
+    expect(Math.abs(ents.y[e]! - ground)).toBeLessThan(0.05);
+    // On a floor 1.7 m up with a wall on its edge, a place on that wall's line given at the ground's height.
+    const mid = { x: at.x - 20, z: at.z }, low = h.world.hf.heightAt(mid.x, mid.z);
+    floor(h, me.team, mid.x, mid.z, 2, 1.7);
+    for (const o of [-1.5, 1.5]) h.world.structs.add(wall, mid.x + o, low + 1.7 + 1.5, mid.z + 3, 0, me.team, 1000);
+    ents.setPosition(e, mid.x, low + 1.7, mid.z);
+    h.run(300);
+    expect(lead.take(c)).toBe("");
+    const there = walk(h, ada, { x: mid.x, y: low, z: mid.z + 3 }, { fly: false, reach: 7 });
+    expect([there.refused, there.arrived, there.why]).toEqual(["", true, ""]);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("Dropped into water with a wall across his way, he is planned for once afloat and swims round it", () => {
+  const { h, ada, me, at } = camp({ place: pond(), host: { wild: false } });
+  try {
+    const e = h.ent(ada), ents = h.world.ents, from = { x: at.x, z: at.z + 24 };
+    // A wall stands in the water 6 m east, across the line to the place 12 m east. He starts 2.5 m over the water.
+    h.world.structs.add(id("wall"), from.x + 6, 0, from.z, 16384, me.team, 1000);
+    ents.setPosition(e, from.x, 2.5, from.z);
+    const went = walk(h, ada, { x: from.x + 12, z: from.z }, { fly: false, reach: 1.5, limit: 18 });
+    expect([went.refused, went.arrived, went.fault]).toEqual(["", true, null]);
   } finally {
     h.host.shutdown();
   }

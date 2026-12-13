@@ -37,6 +37,8 @@ export const LED_REACH = 1.5;
 const REACH_LEAST = 1;
 /** Metres above or below a trip's end within which the body is there. */
 export const LED_HEIGHT = 1.5;
+/** Standing this far over the height a place is given at is at it too: a plot lifts its house's floor up to 2 m over the ground. */
+export const LED_OVER = 2.5;
 /** A trip that gets no nearer by STALL_METRES in STALL_TICKS is blocked. */
 export const STALL_TICKS = 20 * TICK_RATE;
 const STALL_METRES = 1;
@@ -180,6 +182,8 @@ export class Lead {
   stoodZ = 0;
   /** The rung of the ladder its last step came to, taken before the next step: a STALL_ rung, RUNG_DOOR, or 0. */
   rung = 0;
+  /** The flight of stairs down it walks to the head of, or is on: its way off an upper floor. */
+  stair: Stair | null = null;
   /** Ticks stood against things on this leg since a stop last came nearer its end than `stoodNear` metres. */
   stoodLeg = 0;
   stoodNear = Infinity;
@@ -258,7 +262,7 @@ export class Lead {
   }
 
   atHeight(y: number): boolean {
-    return Number.isNaN(this.gy) || Math.abs(y - this.gy) <= LED_HEIGHT;
+    return Number.isNaN(this.gy) || (this.gy - y <= LED_HEIGHT && y - this.gy <= LED_OVER);
   }
 }
 
@@ -318,7 +322,7 @@ export class Led implements CourseOwner {
     this.ctx = ctx;
     const { world, mind, courses } = ctx, ents = world.ents;
     this.suits = ctx.flight ? new LedSuit(world, ctx.flight) : null;
-    this.ways = new LedWays(world, ctx.doors ?? null, LED_HEIGHT);
+    this.ways = new LedWays(world, ctx.doors ?? null, LED_HEIGHT, LED_OVER);
     this.doors = ctx.doors
       ? new LedDoors(world, ctx.doors, {
           walk: (l, x, z, via) => this.walkTo(l, x, z, DOOR_REACH, WALK_STRAIGHT, via),
@@ -456,6 +460,7 @@ export class Led implements CourseOwner {
     l.closed.clear();
     l.avoid.length = 0;
     l.unstopped();
+    l.stair = null;
     l.gx = x;
     l.gy = y;
     l.gz = z;
@@ -723,7 +728,9 @@ export class Led implements CourseOwner {
       }
       if (l.source instanceof StairWalk) {
         const done = l.source.advance(l, T);
-        if (done !== null) this.tripEnd(l, done, done ? "" : "he could not cross the stairs");
+        // Down the flight off an upper floor, the trip goes on from its foot.
+        if (done && l.stair) this.follow(l);
+        else if (done !== null) this.tripEnd(l, done, done ? "" : "he could not cross the stairs");
       } else if (l.suit?.part === SUIT_REST) {
         if (this.suits!.rested(l)) this.next(l);
       } else if (l.suit && l.suit.part !== SUIT_OUT) {
@@ -757,6 +764,12 @@ export class Led implements CourseOwner {
     if (l.sideStep) return this.resume(l);
     if (l.door) return this.doors!.arrived(l);
     if (l.wayDoor >= 0) return this.atDoor(l);
+    if (l.stair) {
+      l.source?.stop(l);
+      l.source = new StairWalk(this.ctx.world, l.stair, l.stair);
+      l.unstopped();
+      return;
+    }
     // The way stopped short of the leg's end: the rest is found from here, and with none he does not walk on at a wall.
     if (l.wayShort) return this.resume(l, true);
     if (l.ride?.stage === "approach") return this.board(l);
@@ -838,7 +851,7 @@ export class Led implements CourseOwner {
     }
     // Down from what the search did not know, its way is found. Still on it, a plan would be the same straight line,
     // and a course given from this look is looked at again in the same tick (Courses.step): that never ended.
-    if (l.wayBlind && !l.sideStep && (ents.flags[e]! & F_GROUNDED) !== 0 && this.ways.knows(l.c, e, l.tx, l.walkMode === WALK_END ? l.gy : NaN, l.tz)) return this.resume(l);
+    if (l.wayBlind && !l.sideStep && ((ents.flags[e]! & F_GROUNDED) !== 0 || ents.mode[e] === MODE_SWIM) && this.ways.knows(l.c, e, l.tx, l.walkMode === WALK_END ? l.gy : NaN, l.tz)) return this.resume(l);
     if (l.route?.hop && !l.suit && stands && ents.mode[e] === MODE_SWIM && still >= DOOR_LOOK_TICKS) {
       if (l.route.retry(world, l)) return this.follow(l);
     }
@@ -1141,6 +1154,7 @@ export class Led implements CourseOwner {
   /** The trip goes on from where the body stands, by a way found now: after a door, a pad, a ride or a leg of a long way. */
   private follow(l: Lead): void {
     l.unstopped();
+    l.stair = null;
     const why = this.setOff(l);
     if (why !== "") this.tripEnd(l, false, why, false);
   }
@@ -1158,7 +1172,17 @@ export class Led implements CourseOwner {
       return "";
     }
     l.suit = null;
-    const hop = l.route?.hop, { world } = this.ctx;
+    const hop = l.route?.hop, { world } = this.ctx, feet = world.ents.y[l.e]!;
+    // On the upper floor of his house, for a place not on it: to the head of the stairs by a way on that floor, and down.
+    l.stair = (world.ents.flags[l.e]! & F_GROUNDED) !== 0 && (Number.isNaN(l.gy) || !l.atHeight(feet)) ? this.ways.downstairs(l.c, l.e) : null;
+    if (l.stair) {
+      const ways = this.ways, via: number[] = [];
+      for (let i = 1; i < ways.count; i++) via.push(ways.x[i]!, ways.z[i]!);
+      via.push(l.stair.entry.x, l.stair.entry.z);
+      const why = this.walkTo(l, l.stair.entry.x, l.stair.entry.z, DOOR_REACH, WALK_STRAIGHT, via);
+      if (why === "") return "";
+      l.stair = null;
+    }
     if (!hop && !l.atHeight(world.ents.y[l.e]!) && Math.hypot(l.gx - world.ents.x[l.e]!, l.gz - world.ents.z[l.e]!) <= 32) {
       l.source = StairWalk.plan(world, l);
       if (l.source) return "";
