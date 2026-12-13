@@ -2,6 +2,7 @@ import { expect, spyOn, test } from "bun:test";
 import { EE } from "../../server/ee/ee.ts";
 import { Advice } from "../../server/ee/advice.ts";
 import { goalMoment } from "../../shared/autopilot/index.ts";
+import { TICK_RATE } from "../../shared/coords.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { flatMap } from "../fixtures/map.ts";
 import { validOrder } from "../../server/ee/saved-work.ts";
@@ -432,6 +433,65 @@ test("a gathering trip for a recipe can make room midway and resume", () => {
   h.host.shutdown();
 });
 
+test("the pilot log measures quiet spells without an assignment until stop", () => {
+  const lines: string[] = [];
+  const { h, ada, me } = camp({ items: { stone: 180 }, host: { log: line => lines.push(line) } });
+  const st = me.own(EE), c = h.client(ada)!, { activity } = h.host.ee.work!;
+  st.policy = { ...EE_DEFAULTS, build: false, tools: false, mend: false, gather: false };
+  h.say(ada, "ee auto");
+  h.run(10500);
+  expect(activity.still(c)).toBe(0);
+  me.inv!.touch(0);
+  h.run(10000);
+  expect(activity.still(c)).toBe(20);
+  const events = () => lines.filter(l => l.startsWith("Sir. EE pilot="));
+  expect(events()).toHaveLength(1);
+  expect(events()[0]).toContain("event=still job=none cause=storage seconds=20 still_s=20");
+  h.say(ada, "ee stop");
+  expect(events()[1]).toContain("event=summary");
+  expect(events()[1]).toContain("still_s=20 longest_s=20");
+  expect(activity.still(c)).toBe(0);
+  h.host.shutdown();
+});
+
+test("still reports follow movement and stack changes across repeated failures", () => {
+  const lines: string[] = [];
+  const { h, ada, me } = camp({ host: { log: line => lines.push(line) } });
+  const c = h.client(ada)!, { activity } = h.host.ee.work!;
+  activity.enter(c);
+  const sample = (seconds: number) => {
+    h.world.tick += seconds * TICK_RATE;
+    activity.sample(c, h.world.tick, "ready", "No clear home site nearby");
+  };
+  for (let i = 0; i < 2; i++) {
+    activity.begin(c, "wood");
+    activity.end(c, "No clear home site nearby at PRIVATE_MARKER");
+    sample(10);
+  }
+  expect(activity.still(c)).toBe(20);
+  sample(60);
+  expect(activity.still(c)).toBe(80);
+  h.world.ents.x[c.ent]! += 1;
+  sample(1);
+  sample(19);
+  h.host.items.mint(me, id("wood"), 1);
+  sample(1);
+  sample(19);
+  expect(activity.still(c)).toBe(80);
+  sample(1);
+  expect(activity.still(c)).toBe(100);
+  activity.begin(c, "PRIVATE_MARKER");
+  activity.end(c);
+  activity.stop(c);
+  const events = lines.filter(l => l.startsWith("Sir. EE pilot="));
+  expect(events.filter(l => l.includes("event=start job=wood"))).toHaveLength(1);
+  expect(events.filter(l => l.includes("event=failed job=wood cause=site"))).toHaveLength(1);
+  expect(events.filter(l => l.includes("event=still job=none cause=site"))).toHaveLength(3);
+  expect(events.join(" ")).not.toContain("PRIVATE_MARKER");
+  expect(events.at(-1)).toContain("still_s=100 longest_s=80 starts=3 done=1 failed=2 suppressed=2");
+  h.host.shutdown();
+});
+
 test("autopilot pauses on a fresh movement and leaves manual work alone", () => {
   const { h, ada } = camp();
   const c = h.client(ada)!;
@@ -750,12 +810,17 @@ test("one restock decision searches the survivor and home once each", () => {
 });
 
 test("autopilot stores a carried surplus before harvesting more", () => {
-  const { h, ada, box, st } = woods({ off: 8, items: { fiber: 2025 }, rules: { ItemStackSizeMultiplier: 10 } });
+  const lines: string[] = [];
+  const { h, ada, box, st } = woods({
+    off: 8, items: { fiber: 2025 }, rules: { ItemStackSizeMultiplier: 10 }, host: { log: line => lines.push(line) },
+  });
   for (const key of ["build", "tools", "mend"]) h.say(ada, "ee auto " + key + " off");
   h.say(ada, "ee auto");
   expect(until(h, () => box.inv?.total(id("fiber")) === 2025, 10)).toBe(true);
   expect(h.host.harvest!.hits).toBe(0);
   expect(st.active && st.leading).toBe(true);
+  expect(lines.some(l => l.includes("event=start job=empty"))).toBe(true);
+  expect(until(h, () => lines.some(l => l.includes("event=finish job=empty cause=complete")), 2)).toBe(true);
   expect(h.host.items.audit()).toEqual([]);
   h.host.shutdown();
 });

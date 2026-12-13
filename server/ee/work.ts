@@ -9,6 +9,7 @@ import type { Plan } from "../plans.ts";
 import type { Client } from "../game.ts";
 import { LED_ROOTED, LED_TOOK } from "../led.ts";
 import { Autopilot, permitted, starterFloor } from "./autopilot.ts";
+import { Activity } from "./activity.ts";
 import type { Advice } from "./advice.ts";
 import { permission } from "./settings.ts";
 import type { EntityRecord } from "../records.ts";
@@ -28,6 +29,7 @@ import type { HandCraft, Production, ProductionStep, ProductionTask, Supplies } 
 interface Context extends ExpeditionContext, ProvisionsContext, Pick<JobsContext, "allowed"> {
   jobs: Jobs;
   advice?: Advice;
+  say?: (line: string) => void;
 }
 
 export interface Assignment {
@@ -92,6 +94,7 @@ export class Work {
   private readonly recovery: Recovery;
   readonly production: Production;
   readonly pilot: Autopilot;
+  readonly activity: Activity;
   readonly outings: Outings;
   readonly trips: Expeditions;
   readonly provisions: Provisions;
@@ -102,6 +105,7 @@ export class Work {
     this.ctx = ctx;
     this.production = production;
     this.pilot = new Autopilot(ctx);
+    this.activity = new Activity(ctx);
     this.outings = new Outings(ctx, production.salvage);
     this.trips = new Expeditions(ctx);
     this.provisions = new Provisions(ctx);
@@ -157,6 +161,8 @@ export class Work {
     if (why) return why;
     this.activate(st);
     jobs.drop(c, "Autopilot started");
+    this.activity.enter(c);
+    if (st.queue[0]?.auto) this.activity.begin(c, st.queue[0].auto);
     this.run(c, st, "ready");
     ee.works(c, "Checking supplies", SAY_OFF_TO, "work");
     return "";
@@ -464,6 +470,7 @@ export class Work {
   reconsider(c: Client): void {
     const r = this.running.get(c);
     if (!r?.st.active) return;
+    this.activity.end(c, "", "replan");
     if (r.phase !== "care") {
       this.leave(c, r.st);
       this.ctx.jobs.drop(c, "Rechecking the plan");
@@ -478,6 +485,7 @@ export class Work {
   }
 
   private pause(c: Client, st: EeState): void {
+    this.activity.stop(c);
     this.waiting.delete(c);
     this.recovery.forget(st);
     this.pilot.cancel(st, st.queue[0]);
@@ -510,6 +518,7 @@ export class Work {
       if (c.ent < 0) this.recovery.rise(c, w.st);
       if (c.ent < 0 || this.takeAuto(c, w.st)) continue;
       this.waiting.delete(c);
+      this.activity.enter(c);
       for (const key of ["pick", "hatchet", "empty"]) this.pilot.retry(w.st, key);
       this.run(c, w.st, "ready");
       ee.works(c, "Checking my kit", SAY_OFF_TO, "work");
@@ -523,6 +532,7 @@ export class Work {
     this.ctx.led.halt(c);
     if (r.st.queue.length) this.fail(c, r, why);
     else {
+      this.activity.end(c, why);
       this.pilot.log(r.st, "care", why);
       this.run(c, r.st, "ready");
       this.running.get(c)!.wake = this.ctx.world.tick + TICK_RATE;
@@ -543,6 +553,7 @@ export class Work {
       const own = why === LED_TOOK || why === EE_TOLD || why === EE_SENT;
       if (own) delete st.resumeAfterUpdate;
       if (!own && !c.closed && this.ctx.allowed() && (dead || c.drive < 0 && ledMayRetry(why))) {
+        this.activity.end(c, dead ? "Died" : why);
         const a = st.queue.shift();
         if (a?.auto) this.pilot.finish(c, st, a, dead ? "Died during " + a.label : why);
         st.note = dead ? "Waiting to respawn" : "Waiting to recover";
@@ -621,6 +632,7 @@ export class Work {
   private finishOuting(c: Client, r: Run, words: string, failed = false): void {
     const { st } = r, { led, ee } = this.ctx;
     if (st.active) {
+      this.activity.end(c, failed ? words : "");
       if (failed) this.pilot.log(st, "outing", words);
       this.run(c, st, "ready");
       st.note = words;
@@ -658,6 +670,7 @@ export class Work {
     if (this.waiting.size) this.checkWaits(tick);
     for (const [c, r] of this.running) {
       let a = r.st.queue[0];
+      if (r.st.active) this.activity.sample(c, tick, r.assembling && r.phase === "ready" ? "craft" : r.phase, r.st.doing);
       if (!a && !r.st.active && !r.outing || (r.st.active || r.outing || a?.mode !== "trip") && !this.ctx.allowed()) {
         this.ctx.led.release(c, "jobs are turned off");
         continue;
@@ -691,6 +704,7 @@ export class Work {
           (tick >= batch.until - 15 * TICK_RATE || !this.ctx.records.byPid.get(batch.pid)?.fire) ? cooking : undefined;
         const trip = !recovery && !collect && (this.provisions.next(c, r.st) ?? this.trips.automatic(c, r.st));
         if (trip) {
+          this.activity.begin(c, trip.label === "Stocking drinking water" ? "water" : "drops");
           r.outing = trip;
           this.outing(c, r, trip);
           continue;
@@ -707,6 +721,7 @@ export class Work {
           continue;
         }
         r.st.queue.push(choice);
+        this.activity.begin(c, choice.auto ?? "other");
         r.last = tick;
         a = choice;
         this.ctx.ee.doing(c, a.label);
@@ -788,6 +803,7 @@ export class Work {
         r.st.cooking = a;
       }
       if (a.auto === "recover") this.recovery.abandon(r.st);
+      this.activity.end(c, why);
       this.pilot.finish(c, r.st, a, why);
       this.run(c, r.st, "ready");
       r.st.note = why;
@@ -814,6 +830,7 @@ export class Work {
     if (st.active) {
       this.run(c, st, "ready");
       this.pilot.finish(c, st, finished);
+      this.activity.end(c, st.note);
       this.running.get(c)!.wake = world.tick + 1;
       return;
     }
@@ -1475,6 +1492,7 @@ export class Work {
         if (a.auto === "meals" && a.task?.pending?.fired && !r.st.cooking) {
           this.production.interrupt(c, a.task);
           r.st.cooking = r.st.queue.shift();
+          this.activity.end(c, "", "cooking");
           this.run(c, r.st, "ready");
           records.dirty.add(c.pid);
           ee.touch(c);
