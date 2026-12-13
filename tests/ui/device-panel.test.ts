@@ -3,6 +3,7 @@
 
 import { expect, test } from "bun:test";
 import "../../client/core/device-panel-late.ts";
+import "../../client/core/fields-late.ts";
 import { useWord } from "../../client/core/prompts.ts";
 import { ownKinds } from "../../client/core/readers.ts";
 import type { ClientSession } from "../../client/core/session.ts";
@@ -314,6 +315,11 @@ test("a powered Tek shield opens storage on tap and controls on hold", () => {
     h.run(300);
     const device = view.app.ui.screen<DevicePanel>("device");
     expect(device.panel?.ref).toBe(ref);
+    expect(device.mount).toMatch(/^Charging · 4:\d\d remaining$/);
+    const clock = device.mount;
+    h.run(1200);
+    expect(device.mount).not.toBe(clock);
+    expect(device.mount).toMatch(/^Charging · 4:\d\d remaining$/);
     const radius = () => device.panel!.rows.find(row => row.type === ROW_NUMBER)!;
     const before = radius();
     expect(before.label).toContain("Radius");

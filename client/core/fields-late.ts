@@ -3,6 +3,7 @@
 // moves it.
 
 import { projectileBarriers } from "../../shared/sim/field-flags.ts";
+import { TICK_RATE } from "../../shared/coords.ts";
 import { BitReader } from "../../shared/net/codec.ts";
 import { readFields } from "../../shared/net/fields.ts";
 import { fieldRadiusOf, type FieldSet } from "../../shared/sim/field-set.ts";
@@ -41,6 +42,16 @@ export class ClientFields implements SessionFields {
     if (!t || t.rows === 0) return null;
     const b = this.s.own, reg = this.s.registry;
     return bodyFields(t, b.x, b.y, b.z, reg.bodyHeight[b.kind]!, fieldRadiusOf(reg, b.kind), b.vx, b.vy, b.vz, tick, 0, this.standing);
+  }
+
+  /** The panel clock follows the same deadline as the emitter, without polling the server. */
+  chargeLeft(x: number, y: number, z: number): number {
+    const t = this.table;
+    if (t?.rows) for (let i = 0; i < t.chargeUntil.length; i++) {
+      const left = t.chargeUntil[i]! - this.s.shown;
+      if (left > 0 && t.x[i] === x && t.y[i] === y && t.z[i] === z) return Math.ceil(left / TICK_RATE);
+    }
+    return 0;
   }
 
   projectileShells(x: number, y: number, z: number, reach: number): FieldSet | null {

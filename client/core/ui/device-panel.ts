@@ -211,6 +211,11 @@ export class DevicePanel implements Screen {
     const ref=this.panel.ref, chunk=c.session?.world?.structs?.chunks?.[Math.floor(ref/65536)];
     const kind=c.registry?.ids[chunk?.kind[ref & 65535] ?? 0] ?? "";
     const id = own || kind.includes("turret") ? "turret" : kind.includes("shield") ? "shield" : kind.includes("teleport") ? "teleporter" : "device";
+    if (id === "shield" && chunk) {
+      const i = ref & 65535;
+      const left = c.session?.fields?.chargeLeft?.(chunk.x[i]!, chunk.y[i]!, chunk.z[i]!);
+      if (left) this.mount = `Charging · ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")} remaining`;
+    }
     this.draw(f, this.panel, c.inputDevice === 2, c.focus,id);
   }
 

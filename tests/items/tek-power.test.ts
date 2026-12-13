@@ -2,6 +2,8 @@
 // turns, and the content behind it.
 
 import { expect, test } from "bun:test";
+import { artTest } from "../fixtures/needs-art.ts";
+import { corePack } from "../fixtures/pack.ts";
 import { Camera } from "../../client/core/render/camera.ts";
 import { GeneratorMotes } from "../../client/core/render/generator-motes.ts";
 import { DETAIL_FLOATS, FramePacket } from "../../client/core/render/packet.ts";
@@ -356,4 +358,28 @@ test("a Tek generator lights on the seabed, where a campfire does not, and power
   const dev = h.host.devices.at(shield)!;
   const row = h.host.fieldEngine.rows().find((i) => h.host.fieldEngine.view(i)!.device === dev.id);
   expect([dev.powered, row !== undefined && h.host.fieldEngine.view(row)!.state]).toEqual([true, "up"]);
+});
+
+artTest("Tek machines and fuel keep their shape and use powered finishes up close", () => {
+  const { meshes, materials } = corePack().header;
+  const check = (id: string, lit: boolean) => {
+    const mesh = meshes.find(m => m.id === "core:" + id)!;
+    expect(mesh.flat).toBe(2);
+    expect(mesh.lods.length).toBe(4);
+    for (const [level, lod] of mesh.lods.entries()) {
+      if (level) expect(lod.indexCount).toBeLessThan(mesh.lods[level - 1]!.indexCount);
+      if (level >= mesh.flat!) expect(lod.sections).toBeUndefined();
+      else {
+        const passes = lod.sections!.filter((_, i) => i % 3 === 0).map(i => materials![i]!);
+        expect(passes.every(m => m.base >= 0 && m.normal >= 0 && m.mro >= 0)).toBe(true);
+        expect(passes.some(m => m.emissive > 0)).toBe(lit);
+      }
+    }
+  };
+  check("tek_shield", false);
+  check("tek_shield_on", true);
+  check("tek_generator", false);
+  check("tek_generator_lit", true);
+  check("element/dropped", true);
+  check("element_shard/dropped", true);
 });
