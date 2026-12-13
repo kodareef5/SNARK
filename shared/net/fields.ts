@@ -3,8 +3,8 @@
 // session's table is the server's to the bit for every tick it is asked about.
 
 import type { BitReader, BitWriter } from "./codec.ts";
-import { FIELD_FLAG_BITS } from "../sim/field-flags.ts";
-import { FIELD_LEAD, FIELD_MOST, FIELD_STEP, FieldStanding, type Fields } from "../sim/fields.ts";
+import { FIELD_FLAG_BITS, FIELD_HIDDEN } from "../sim/field-flags.ts";
+import { FIELD_CHARGING, FIELD_LEAD, FIELD_MOST, FIELD_STEP, FieldStanding, type Fields } from "../sim/fields.ts";
 
 /** Ticks before the message's tick that a settled row's `since` is told as: older ticks are never asked. */
 const SINCE_BACK = 1024;
@@ -33,6 +33,11 @@ export function writeFieldRow(w: BitWriter, f: Fields, i: number, base: number):
   w.bits(f.state[i]!, 2);
   w.bits(f.rule[i]!, 2);
   w.bits(f.flags[i]!, FIELD_FLAG_BITS);
+  if (f.state[i] === FIELD_CHARGING && !(f.flags[i]! & FIELD_HIDDEN)) {
+    const span = f.device[i]! >= 0 ? f.chargeTicks[i]! : 0;
+    w.varint(span);
+    if (span) w.varint(Math.max(0, f.chargeUntil[i]! - base));
+  }
   w.u8(f.look[i]!);
   w.bits(f.stage[i]!, 4);
   w.svarint(f.owner[i]!);
@@ -109,6 +114,9 @@ export function readFields(r: BitReader, f: Fields, s: FieldStanding, out: { cha
     f.state[i] = r.bits(2);
     f.rule[i] = r.bits(2);
     f.flags[i] = r.bits(FIELD_FLAG_BITS);
+    const span = f.state[i] === FIELD_CHARGING && !(f.flags[i]! & FIELD_HIDDEN) ? r.varint() : 0;
+    f.chargeTicks[i] = span;
+    f.chargeUntil[i] = span ? base + r.varint() : 0;
     f.look[i] = r.u8();
     f.stage[i] = r.bits(4);
     f.owner[i] = r.svarint();

@@ -4,8 +4,9 @@
 import { expect, test } from "bun:test";
 import type { ClientSession } from "../../client/core/session.ts";
 import type { ClientFields } from "../../client/core/fields-late.ts";
-import { FIELD_DRY } from "../../shared/sim/field-flags.ts";
-import { FIELD_DOWN, FIELD_MOST, FIELD_UP } from "../../shared/sim/fields.ts";
+import { TICK_RATE } from "../../shared/coords.ts";
+import { FIELD_DRY, FIELD_HIDDEN } from "../../shared/sim/field-flags.ts";
+import { FIELD_CHARGING, FIELD_DOWN, FIELD_MOST, FIELD_UP } from "../../shared/sim/fields.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { camp, survivor } from "../kit/kit.ts";
 import { fieldsModule, strangerShell } from "../fixtures/fields.ts";
@@ -40,6 +41,49 @@ test("the field feed is silent idle and a change is under 40 bytes", () => {
   expect(heard.bytes).toBeLessThan(40);
   const table = (ada.fields as ClientFields).table!;
   expect(table.r1[id]).toBe(20);
+});
+
+test("a charge keeps its deadline across a resize, a setting edit and a late join", () => {
+  const mod = fieldsModule();
+  const { h, ada, at } = camp({ host: { modules: [mod.def] } });
+  const fields = mod.heard.m!.fields;
+  const id = fields.raise(strangerShell(at.x + 30, at.y, at.z, 12, { device: 3, charge: 5 })) as number;
+  h.run(500);
+  const t = (ada.fields as ClientFields).table!;
+  const deadline = t.since[id]! + 5 * TICK_RATE;
+  expect(t.state[id]).toBe(FIELD_CHARGING);
+  expect(t.chargeUntil[id]).toBe(deadline);
+  const heard = listen(ada);
+  h.run(750);
+  expect(heard.messages).toBe(0);
+  fields.set(id, { charge: 60 });
+  fields.resize(id, 20, 0);
+  h.run(500);
+  const late = (survivor(h, "bea").fields as ClientFields).table!;
+  expect(late.chargeTicks[id]).toBe(5 * TICK_RATE);
+  expect(late.chargeUntil[id]).toBe(deadline);
+  expect(t.chargeUntil[id]).toBe(deadline);
+  expect(late.solid(id, deadline)).toBe(false);
+  h.run(4000);
+  expect(t.state[id]).toBe(FIELD_UP);
+  expect(t.chargeTicks[id]).toBe(0);
+  expect(t.chargeUntil[id]).toBe(0);
+});
+
+test("the field feed omits hidden devices' timers and forgets a removed charge", () => {
+  const mod = fieldsModule();
+  const { h, ada, at } = camp({ host: { modules: [mod.def] } });
+  const fields = mod.heard.m!.fields;
+  const id = fields.raise(strangerShell(at.x, at.y, at.z, 12, { device: 3, charge: 300, flags: FIELD_HIDDEN })) as number;
+  const other = fields.raise(strangerShell(at.x + 10, at.y, at.z, 12, { device: 4, charge: 300 })) as number;
+  h.run(500);
+  const t = (ada.fields as ClientFields).table!;
+  expect(t.chargeTicks[id]).toBe(0);
+  expect(t.chargeUntil[id]).toBe(0);
+  expect(t.chargeTicks[other]).toBe(300 * TICK_RATE);
+  fields.remove(other);
+  h.run(500);
+  expect(t.chargeUntil[other]).toBe(0);
 });
 
 test("a dry shell's flag reaches the session, whose water ends where the server's does", () => {
