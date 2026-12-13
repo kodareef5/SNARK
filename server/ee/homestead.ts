@@ -68,7 +68,8 @@ export function validSite(value: unknown): value is HomeSite {
 
 type HomeStep = ProductionStep | { kind: "box"; pid: number; words: string }
   | { kind: "blocked"; noPlot: true; words: string }
-  | { kind: "need"; item: number; amount: number; bill: { item: number; count: number }[]; words: string };
+  | { kind: "need"; item: number; amount: number; bill: { item: number; count: number }[]; words: string;
+      approach?: { x: number; y: number; z: number; reach: number } };
 
 interface Piece {
   kind: number;
@@ -749,15 +750,19 @@ export class Homestead {
     const kind = shelf ? plan.box ?? box : p.kind;
     const item = reg.pieceItem[kind]!, inv = items.inv(me);
     const name = progression.made(item);
+    const pos = this.pose(frame, p), x = pos.x / U, z = pos.z / U;
+    const flat = Math.hypot(x - ents.x[c.ent]!, z - ents.z[c.ent]!);
+    const far = Math.hypot(flat, frame.oy / U - ents.y[c.ent]!) > PLACE_REACH - 2;
     if (prefetch || !inv.total(item)) {
       const totals = this.cost(plan, box);
       const bill = [...totals].map(([item, n]) => ({ item, count: n - inv.total(item) })).filter(entry => entry.count > 0);
       const need = bill[0];
-      if (need) return { kind: "need", item: need.item, amount: need.count, bill, words: `Preparing ${progression.made(need.item)} for the house` };
+      if (need) {
+        const approach = far && flat >= 7 && !fresh ? { x, y: hf.heightAt(x, z), z, reach: 7 } : undefined;
+        return { kind: "need", item: need.item, amount: need.count, bill, approach, words: `Preparing ${progression.made(need.item)} for the house` };
+      }
     }
-    const pos = this.pose(frame, p), x = pos.x / U, z = pos.z / U;
-    const flat = Math.hypot(x - ents.x[c.ent]!, z - ents.z[c.ent]!);
-    if (Math.hypot(flat, frame.oy / U - ents.y[c.ent]!) > PLACE_REACH - 2) {
+    if (far) {
       if (flat < 5) return blocked("The house is out of vertical reach");
       return { kind: "go", x, y: hf.heightAt(x, z), z, reach: 7, words: `Approaching home to place ${name}` };
     }

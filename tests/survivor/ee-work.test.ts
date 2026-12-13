@@ -140,6 +140,20 @@ test("a new job goes first, then appends and a refused job leaves the queue alon
   expect(st.queue).toEqual([]);
 });
 
+test("Sir. EE cuts wood for a second pick while the first is crafting", () => {
+  const { h, ada, me } = camp({ place: grovePlace(), items: { hatchet: 1, stone: 2, wood: 1, thatch: 20 } });
+  put(h, ada, { x: 96, z: 99 });
+  me.engrams.push(id("engram-pick"));
+  const st = me.own(EE);
+  h.say(ada, "ee make 2 picks");
+  expect(until(h, () => !!me.jobs.length && !!st.job?.options.crafting, 3)).toBe(true);
+  expect(until(h, () => count(h, ada, "wood") > 0 && !!me.jobs.length, 4)).toBe(true);
+  expect(until(h, () => !st.leading, 16)).toBe(true);
+  expect(count(h, ada, "pick")).toBe(2);
+  expect(h.host.items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
 test("a worn hatchet pays the player repair price and keeps its quality", () => {
   const { h, ada, st, me, box } = woods({ off: 10, items: { wood: 1, thatch: 5 } });
   const { items } = h.host, inv = items.inv(me);

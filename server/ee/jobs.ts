@@ -171,6 +171,7 @@ export interface GatherOptions {
   amount?: number;
   bag?: boolean;
   starter?: boolean;
+  crafting?: { item: number; count: number };
   homeOnly?: boolean;
   /** Automatic stocking accepts the full harvest when the last hit exceeds the target. */
   bulk?: boolean;
@@ -646,6 +647,7 @@ export class Jobs implements EeJobs {
   /** The chip's words for the step he is on. */
   private words(job: Job): string {
     const k = job.kind, trip = job.st.trips + 1;
+    if (job.options.crafting && job.rec.jobs[0]?.item === job.options.crafting.item) return `${k.doing} while crafting`;
     if (job.step === JOB_OUT) return `To ${k.place} · trip ${trip}`;
     if (job.step < JOB_HOME && job.options.sweep) {
       const what = job.options.bag ? "Filling your pack" : job.step === JOB_PICK ? k.doing : job.target.doing;
@@ -694,6 +696,7 @@ export class Jobs implements EeJobs {
   /** A dangerous site can still have a safe stand within the search area. */
   private out(job: Job): void {
     if (this.full(job)) return this.unload(job);
+    if (job.options.crafting) return this.pick(job);
     this.enter(job, JOB_OUT);
     const atHome = (job.st.anchored || job.st.home) && job.x === job.st.homeX && job.z === job.st.homeZ;
     if (this.distance(job) <= (atHome ? 31 : SITE_REACH) || this.unsafe(job, job.x, job.z)) this.pick(job);
@@ -721,7 +724,8 @@ export class Jobs implements EeJobs {
     const pid = job.rec.pid, claims = this.claims, gave = job.gaveUp, sweep = job.options.sweep;
     let blocked = false, danger = false, radius = SITE_RADIUS;
     const laden = this.ctx.load(job.rec) >= (job.rec.carryWeight?.[1] ?? Infinity);
-    const x = laden ? world.ents.x[job.c.ent]! : job.x, z = laden ? world.ents.z[job.c.ent]! : job.z;
+    const local = laden || job.options.crafting;
+    const x = local ? world.ents.x[job.c.ent]! : job.x, z = local ? world.ents.z[job.c.ent]! : job.z;
     const skip = (key: number): boolean => {
       const table = harvest.field.store.chunks[key >> 8]!, slot = key & 255;
       const nx = table.x[slot]!, nz = table.z[slot]!;
@@ -733,8 +737,10 @@ export class Jobs implements EeJobs {
     for (let attempt = 0; ; attempt++) {
       if (attempt >= 8) return;
       const choice = sweep && findInSweep(this.ctx, job, JOB_KINDS, k => this.best(job.rec, k) >= 0, skip);
-      const key = sweep ? choice?.key ?? -1 : harvest.nearest(x, z, radius + Math.hypot(x - job.x, z - job.z), job.kind.gathers, skip);
+      const range = job.options.crafting ? 12 : radius + Math.hypot(x - job.x, z - job.z);
+      const key = sweep ? choice?.key ?? -1 : harvest.nearest(x, z, range, job.kind.gathers, skip);
       if (key < 0) {
+        if (job.options.crafting) return this.stop(job, SAY_ARRIVED, "");
         if (!sweep && !job.options.clear && radius < SEARCH_RADIUS) {
           radius = Math.min(radius * 2, SEARCH_RADIUS);
           continue;
@@ -903,6 +909,13 @@ export class Jobs implements EeJobs {
       if (!job.keep.some(item => next.has(item))) return this.giveUp(job);
     } else if (!next.has(job.keep[0]!)) return this.last(job, SAY_BLOCKED, "the harvest settings give none of that resource");
     delete job.portion;
+    const product = job.options.crafting;
+    if (product && job.rec.jobs[0]?.item === product.item) {
+      // The craft has already spent its ingredients. Its product must still fit after this hit.
+      const load = new Map(next);
+      load.set(product.item, (load.get(product.item) ?? 0) + product.count);
+      if (!fits(inv, items.table, load) || this.full(job, load)) return this.stop(job, SAY_ARRIVED, "");
+    }
     if (!fits(inv, items.table, next)) return this.unload(job);
     if (this.full(job, next) && !this.portion(job, next)) return this.unload(job);
     if (tool && inv.dur[slot] === 1 && job.options.intervene && this.best(job.rec, job.target, slot) < 0) {

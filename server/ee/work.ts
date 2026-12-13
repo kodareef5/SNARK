@@ -20,7 +20,7 @@ import type { HomeSite } from "./homestead.ts";
 import { STORAGE_NEAR } from "./storage.ts";
 import { nextMove } from "./organize.ts";
 import { SAY_OFF_TO } from "./lines.ts";
-import type { Production, ProductionStep, ProductionTask, Supplies } from "./production.ts";
+import type { HandCraft, Production, ProductionStep, ProductionTask, Supplies } from "./production.ts";
 
 interface Context extends AfterDeath, Pick<JobsContext, "allowed"> {
   jobs: Jobs;
@@ -69,6 +69,8 @@ interface Run {
   wake: number;
   last: number;
   attempts: number;
+  assembling?: { words: string; next: number };
+  hand?: { words: string; craft: HandCraft; wake: number };
   distance?: number;
   checkSite?: number;
   search?: { x: number; z: number; index: number; target?: { x: number; z: number } };
@@ -583,7 +585,15 @@ export class Work {
         this.ctx.led.release(c, "jobs are turned off");
         continue;
       }
-      if (tick < r.wake || this.ctx.ee.care?.busy(c)) continue;
+      if (tick < r.wake) {
+        if (r.assembling && tick >= r.assembling.next && r.phase === "ready" && !this.ctx.ee.care?.busy(c)) {
+          this.ctx.ee.doing(c, r.assembling.words + " · " + Math.ceil((r.wake - tick) / TICK_RATE) + "s");
+          r.assembling.next += TICK_RATE;
+        }
+        continue;
+      }
+      delete r.assembling;
+      if (this.ctx.ee.care?.busy(c)) continue;
       if (r.st.active && r.phase === "ready" && this.ctx.led.riding(c)) continue;
       if (!a) {
         const choice = this.recovery.next(c, r.st) ?? this.pilot.next(c, r.st);
@@ -626,6 +636,20 @@ export class Work {
       }
       if (r.phase !== "ready") continue;
       r.wake = tick + Math.ceil(TICK_RATE / 4);
+      if (r.hand) {
+        const { craft, words, wake } = r.hand;
+        delete r.hand;
+        if (wake > tick && this.ctx.records.byPid.get(c.pid)?.jobs[0]?.item === craft.item) {
+          if (this.duringCraft(c, r, a, craft, words)) {
+            if (r.st.job && craft.approach) r.hand = { words, wake, craft: { ...craft, ingredient: undefined } };
+            continue;
+          }
+          if (wake > r.wake) {
+            this.countdown(c, r, words, wake);
+            continue;
+          }
+        }
+      }
       const why = this.advance(c, r, a);
       if (why) this.fail(c, r, why);
     }
@@ -836,6 +860,7 @@ export class Work {
     const { st } = r;
     if (next.kind === "need") {
       const step = this.production.prepare(c, task, next.bill);
+      if (step.kind === "wait" && step.craft?.item === next.item) step.craft.approach = next.approach;
       return this.act(c, r, a, step);
     }
     this.production.interrupt(c, task);
@@ -1194,6 +1219,40 @@ export class Work {
     this.ctx.ee.touch(c);
   }
 
+  private countdown(c: Client, r: Run, words: string, wake: number): void {
+    this.ctx.ee.doing(c, words + " · " + Math.ceil((wake - this.ctx.world.tick) / TICK_RATE) + "s");
+    r.assembling = { words, next: this.ctx.world.tick + TICK_RATE };
+    r.last = r.wake = wake;
+  }
+
+  private duringCraft(c: Client, r: Run, a: Assignment, craft: HandCraft, words: string): boolean {
+    const { jobs, led, ee, world } = this.ctx, { ingredient, approach } = craft;
+    if (ingredient && permission(r.st, "gather")) {
+      const kind = jobs.supply(ingredient.material);
+      if (kind) {
+        r.phase = "job";
+        const why = jobs.begin(c, kind, a.x, a.z, {
+          amount: ingredient.amount, bag: true, crafting: craft, hands: true,
+          onGain: () => this.progress(c, r),
+          onDone: () => {
+            if (this.running.get(c) !== r || r.phase !== "job") return;
+            r.phase = "ready";
+            r.wake = world.tick + 1;
+          },
+        });
+        if (!why && r.st.job) return true;
+        r.phase = "ready";
+      }
+    }
+    if (!approach || !ee.safeTrip(c, approach.x, approach.z, false)) return false;
+    const { x, y, z, reach } = approach;
+    if (Math.hypot(x - world.ents.x[c.ent]!, z - world.ents.z[c.ent]!) <= reach) return false;
+    if (led.go(c, x, y, z, { reach, run: true, fly: false })) return false;
+    r.phase = "walk";
+    ee.doing(c, "Walking · " + words);
+    return true;
+  }
+
   private act(c: Client, r: Run, a: Assignment, step: ProductionStep): string {
     const { led, ee, records } = this.ctx;
     ee.doing(c, step.words);
@@ -1253,8 +1312,12 @@ export class Work {
       }
       if (step.taken) this.progress(c, r);
       if (step.wake && step.wake > r.wake) {
-        r.wake = step.wake;
-        r.last = r.wake;
+        if (step.craft && (step.craft.ingredient || step.craft.approach)) {
+          // Carry weight settles one tick after crafting spends the ingredients.
+          r.hand = { craft: step.craft, words: step.words, wake: step.wake };
+          r.wake = this.ctx.world.tick + 1;
+        } else if (step.craft || a.house?.pending || a.task?.pending) this.countdown(c, r, step.words, step.wake);
+        else r.last = r.wake = step.wake;
       }
       records.dirty.add(c.pid);
     }

@@ -11,7 +11,7 @@ import { cost, repairCostOf } from "../../shared/world/upkeep.ts";
 import { pieceBook, placePieces, planGround } from "../../shared/world/plan.ts";
 import { THATCH, WOOD, giveHammer, house, uploadParts } from "../fixtures/plans.ts";
 import { homeBox } from "../fixtures/wood-run.ts";
-import { camp, id } from "../kit/kit.ts";
+import { camp, id, pos, put, until } from "../kit/kit.ts";
 
 function workshop() {
   const { h, ada, me, at } = camp({ host: { startingCreatures: 0 } });
@@ -147,6 +147,22 @@ function commitPlan({ h, ada, at }: ReturnType<typeof workshop>, width = 2, dept
   const plan = [...h.host.plans.byId.values()][0]!;
   return plan;
 }
+
+test("the builder walks toward a plan while crafting its first piece", () => {
+  const shop = workshop(), plan = commitPlan(shop, 1);
+  const { h, ada, me, at, give } = shop;
+  me.engrams.push(id("engram-piece_foundation_thatch"));
+  give("thatch", 20);
+  give("wood", 6);
+  give("fiber", 15);
+  put(h, ada, { x: at.x - 52, z: at.z });
+  h.say(ada, "ee build " + plan.id);
+  expect(until(h, () => !!me.jobs.length && pos(h, ada).x > at.x - 50, 4)).toBe(true);
+  expect(until(h, () => !me.own(EE).leading, 20)).toBe(true);
+  expect(plan.left).toBe(0);
+  expect(h.host.items.audit()).toEqual([]);
+  h.host.shutdown();
+});
 
 test("a tribe plan consumes one real piece per fill and ends at the last cell", () => {
   const shop = workshop(), plan = commitPlan(shop);

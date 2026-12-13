@@ -80,12 +80,20 @@ export interface ProductionTask {
 
 export type Supplies = { item: number; count: number }[];
 
+export interface HandCraft {
+  item: number;
+  count: number;
+  ingredient?: { material: string; amount: number };
+  approach?: { x: number; y: number; z: number; reach: number };
+}
+
 export type ProductionStep = { words: string; progress?: number } & (
   { kind: "go"; x: number; y: number; z: number; reach: number }
   | { kind: "train"; level: number }
   | { kind: "gather"; material: string; amount: number; keep: Supplies }
   | { kind: "supply"; item: number; amount: number; keep: Supplies }
-  | { kind: "wait"; wake?: number; taken?: { item: number; count: number } } | { kind: "blocked"; approval?: number[] } | { kind: "done" }
+  | { kind: "wait"; wake?: number; taken?: { item: number; count: number }; craft?: HandCraft }
+  | { kind: "blocked"; approval?: number[] } | { kind: "done" }
 );
 
 const gather = new Map([
@@ -323,6 +331,10 @@ export class Production {
     const i = plan.order[cursor]!, p = plan.placed, kind = p.kind[i]!, item = reg.pieceItem[kind]!;
     if (!item) return blocked("The next piece has no matching item");
     const bag = items.inv(me);
+    const pose = { x: 0, y: 0, z: 0, yaw: 0, tw: 0 };
+    poseOf(planFrame(world.structs, plan), p.k0[i]!, p.k1[i]!, reg.forms, kind, pose);
+    const x = pose.x / STRUCT_UNITS, y = pose.y / STRUCT_UNITS, z = pose.z / STRUCT_UNITS;
+    const flat = Math.hypot(x - ents.x[c.ent]!, z - ents.z[c.ent]!);
     if (!bag.total(item) || task.opened) {
       const totals = new Map<number, number>();
       for (let j = cursor; j < plan.order.length; j++) {
@@ -332,16 +344,18 @@ export class Production {
         totals.set(part, (totals.get(part) ?? 0) + 1);
       }
       const bill = [...totals].map(([item, n]) => ({ item, count: n - bag.total(item) })).filter(n => n.count > 0);
-      if (!bag.total(item)) return this.prepare(c, task, bill);
+      if (!bag.total(item)) {
+        const step = this.prepare(c, task, bill);
+        if (step.kind === "wait" && step.craft?.item === item && flat > PLAN_FILL_REACH - 2) {
+          step.craft.approach = { x, y: world.hf.heightAt(x, z), z, reach: 6 };
+        }
+        return step;
+      }
       const more = this.prefetch(c, task, bill);
       if (more) return more;
       this.interrupt(c, task);
     }
-    const pose = { x: 0, y: 0, z: 0, yaw: 0, tw: 0 };
-    poseOf(planFrame(world.structs, plan), p.k0[i]!, p.k1[i]!, reg.forms, kind, pose);
-    const x = pose.x / STRUCT_UNITS, y = pose.y / STRUCT_UNITS, z = pose.z / STRUCT_UNITS;
     const name = progression.made(item);
-    const flat = Math.hypot(x - ents.x[c.ent]!, z - ents.z[c.ent]!);
     if (Math.hypot(flat, y - ents.y[c.ent]!) > PLAN_FILL_REACH - 2) {
       if (flat < 6) return blocked(`${name} is out of vertical reach`);
       return { kind: "go", x, y: world.hf.heightAt(x, z), z, reach: 6, words: `Approaching the plan for ${name}` };
@@ -618,7 +632,8 @@ export class Production {
       runs = Math.max(1, Math.min(fired ? 10 : 25, Math.ceil(short / (craft.count ?? 1)), Math.floor(pack / weight)));
       for (const n of needs) n.count *= runs;
     }
-    if (craft && !fired && runs === 1 && short > (craft.count ?? 1)) {
+    const ready = on === me && bp < 0 && needs.every(n => bag.total(n.item) >= n.count);
+    if (craft && !fired && !ready && runs === 1 && short > (craft.count ?? 1)) {
       const free = (me.carryWeight?.[1] ?? Infinity) * .8 - bag.weight(items.table);
       const kg = needs.reduce((w, n) => w + items.table.weight[n.item]! * n.count, 0);
       const units = Math.ceil(short / (craft.count ?? 1));
@@ -680,7 +695,19 @@ export class Production {
     }
     task.pending = { pid: on.pid, item, count, total: count, before, prior, until: world.tick + ticks + 15 * TICK_RATE, fired, lit: lit || task.fire === on.pid };
     delete task.fire;
-    return wait(`Making ${name}`, on.jobs[0]?.doneAt ?? world.tick + ticks);
+    const wake = on.jobs[0]?.doneAt ?? world.tick + ticks;
+    if (on !== me || bp >= 0 || fired || wake - world.tick < TICK_RATE) return wait(`Making ${name}`, wake);
+    const hand: HandCraft = { item, count };
+    if (short > count) {
+      for (const n of needs) {
+        const material = gather.get(reg.ids[n.item]!);
+        const amount = n.count - bag.total(n.item);
+        if (!material || amount <= 0 || this.supplies(c, task, n.item).length) continue;
+        hand.ingredient = { material, amount };
+        break;
+      }
+    }
+    return { kind: "wait", words: `Making ${name}`, wake, craft: hand };
   }
 
   private finish(c: Client, me: EntityRecord, task: ProductionTask, pending: Pending): ProductionStep {
