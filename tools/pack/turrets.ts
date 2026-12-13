@@ -479,17 +479,11 @@ function family(h: Turret): SourceMesh[] {
   ];
 }
 
-/** The reach's wire: latitudes' sines, meridians, the half width of a line in radians, and a line's pieces round. */
-const WIRE_LATITUDES = [-0.4, 0, 0.42, 0.77, 0.95];
 const WIRE_MERIDIANS = 12;
-const WIRE_HALF = 0.0045;
-const WIRE_STEPS = 96;
+const WIRE_HALF = 0.0035;
+const WIRE_STEPS = 64;
 
-/**
- * A turret's reach as a wire on a sphere of radius 1: rings of latitude, the one at the pivot's height twice as wide,
- * and meridians that stop short of the top. Each line is a narrow band on the sphere, both ways round, so it is light
- * drawn from within and without and never a filled tint.
- */
+/** A two-sided grid with a heavier equator and a common vertex at each pole. */
 function wireSphere(color: number): SourceLod {
   const positions: number[] = [], indices: number[] = [];
   const at = (lat: number, lon: number): number => {
@@ -499,8 +493,8 @@ function wireSphere(color: number): SourceLod {
   const band = (a0: number, a1: number, b0: number, b1: number): void => {
     indices.push(a0, b0, a1, a1, b0, b1, a0, a1, b0, a1, b1, b0);
   };
-  for (const sine of WIRE_LATITUDES) {
-    const lat = Math.asin(sine), half = sine === 0 ? 2 * WIRE_HALF : WIRE_HALF;
+  for (let j = -3; j <= 3; j++) {
+    const lat = (j * Math.PI) / 8, half = j === 0 ? 2 * WIRE_HALF : WIRE_HALF;
     let lo = -1, hi = -1;
     for (let k = 0; k <= WIRE_STEPS; k++) {
       const lon = (2 * Math.PI * k) / WIRE_STEPS, l = at(lat - half, lon), h = at(lat + half, lon);
@@ -508,15 +502,19 @@ function wireSphere(color: number): SourceLod {
       [lo, hi] = [l, h];
     }
   }
-  const from = Math.asin(WIRE_LATITUDES[0]!), to = Math.asin(0.97), steps = WIRE_STEPS / 4;
+  const south = at(-Math.PI / 2, 0), north = at(Math.PI / 2, 0), steps = WIRE_STEPS / 2;
   for (let m = 0; m < WIRE_MERIDIANS; m++) {
     const lon = (2 * Math.PI * m) / WIRE_MERIDIANS;
     let left = -1, right = -1;
-    for (let k = 0; k <= steps; k++) {
-      const lat = from + ((to - from) * k) / steps, half = WIRE_HALF / Math.cos(lat), l = at(lat, lon - half), r = at(lat, lon + half);
-      if (k > 0) band(left, l, right, r);
-      [left, right] = [l, r];
+    for (let k = 1; k < steps; k++) {
+      const lat = Math.PI * (k / steps - .5), half = WIRE_HALF / Math.cos(lat);
+      const l = at(lat, lon - half), r = at(lat, lon + half);
+      if (k === 1) indices.push(south, l, r, south, r, l);
+      else band(left, l, right, r);
+      left = l;
+      right = r;
     }
+    indices.push(left, north, right, left, right, north);
   }
   const count = positions.length / 3;
   return { positions: Float32Array.from(positions), colors: new Uint8Array(count).fill(color), indices: Uint32Array.from(indices), bones: new Uint8Array(count) };

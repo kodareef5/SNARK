@@ -4,8 +4,7 @@
 // target's middle ended by the world, and the target's body snapping back. Heads turn toward what they fire on at their
 // kind's rate and back to rest when idle (render/passes/mounts.ts draws them). The three nearest are heard shot by shot,
 // the rest as one loop (sound/mounts.ts); a mount's power coming and going after it is first seen, its head taking a
-// new target and its lens charging are heard too. The reach of the turret looked at, or of one held to be set down,
-// is shown.
+// new target and its lens charging are heard too. A placement or an explicit selection can show its reach.
 // A row whose structure has not come yet waits for it; a mount whose structure is gone, or farther than the server tells
 // rows, is forgotten, as the server forgets what it told. It is the emitter of SOURCE_MOUNT (emitters.ts): a round a head
 // fires leaves the drawn muzzle, and one seen to leave turns the head to the way it was told, which kicks back. A bullet
@@ -21,7 +20,7 @@ import { handleGen, handleIndex } from "../../shared/ids.ts";
 import { aimPoint } from "../../shared/anim/aim-point.ts";
 import { AnimState, bodySeed } from "../../shared/anim/pose.ts";
 import { youngScale } from "../../shared/sim/breeding.ts";
-import { MOUNT_EMPTY, MOUNT_FIRING, MOUNT_HOLDING, MOUNT_IDLE, SHOT_UNITS, aimMount, lead, periodUnits, shotAt, shotTick } from "../../shared/sim/mount.ts";
+import { MOUNT_RANGES, MOUNT_EMPTY, MOUNT_FIRING, MOUNT_HOLDING, MOUNT_IDLE, SHOT_UNITS, aimMount, lead, periodUnits, shotAt, shotTick } from "../../shared/sim/mount.ts";
 import { MAX_VIEW } from "../../shared/net/view.ts";
 import { SURFACE_AIR, SURFACE_BODY } from "../../shared/net/rockets.ts";
 import type { CollisionWorld } from "../../shared/world/collide.ts";
@@ -30,6 +29,7 @@ import { SOURCE_MOUNT, type Emitter, type ShotSource } from "./emitters.ts";
 import type { AppFrame, FramePart } from "./frame.ts";
 import { MOUNTS_CODE, MOUNTS_NEAR, type MountsApp } from "./mounts-load.ts";
 import { ROW_NUMBERS, takeRows } from "./mounts-told.ts";
+import { rangeGuide } from "./range-guide.ts";
 import { MountPass, pivotOf } from "./render/passes/mounts.ts";
 import type { Scene } from "./render/scene.ts";
 import { FLASH_MS, STRIKE_SHELL, type ShotLines, type Tracer } from "./shots.ts";
@@ -139,8 +139,6 @@ export function linesOf(shots: Shots): MountLines {
 
 /** Tracers of mounts' shots kept at once, by tier: low poly, medium, high, ultra. */
 export const MOUNT_LINES = { lowpoly: 8, medium: 16, high: 24, ultra: 32 } as const;
-/** The reach shown for a turret: its medium range (server/mounts.ts MOUNT_RANGES), which the client is not told. */
-export const SHOWN_REACH = 53;
 /** Radians a gun droops when its turret is empty. */
 export const EMPTY_DROOP = -0.35;
 /**
@@ -753,17 +751,27 @@ export class MountsLate implements FramePart, MountsHeard, Emitter {
     }
   }
 
-  /** The reach of the turret looked at, or of a turret piece held where it would stand. */
+  /** Placement uses the default level. Only a selected device keeps its guide after the panel closes. */
   private reach(f: AppFrame, pass: MountPass): void {
-    const g = pass.range, aimed = this.app.prompts.aimed, structs = f.world.structs, ghost = f.scene.ghost;
+    const g = pass.range, s = f.session, choice = rangeGuide(s), ghost = f.scene.ghost;
+    const held = this.facets[ghost.kind];
     g.r = 0;
-    const t = aimed >= 0 ? structs.chunks[Math.floor(aimed / 65536)] : undefined, slot = aimed & 65535;
-    const kind = t && slot < t.high ? t.kind[slot]! : 0, facet = this.facets[kind];
-    if (t && facet) pivotOf(facet, t.x[slot]!, t.y[slot]!, t.z[slot]!, (t.yaw[slot]! / 65536) * Math.PI * 2, this.p3);
-    else if (this.facets[ghost.kind]) pivotOf(this.facets[ghost.kind]!, ghost.x, ghost.y, ghost.z, (ghost.yaw / 65536) * Math.PI * 2, this.p3);
-    else return;
+    if (held) {
+      pivotOf(held, ghost.x, ghost.y, ghost.z, (ghost.yaw / 65536) * Math.PI * 2, this.p3);
+      g.r = MOUNT_RANGES[1] * s.turretRangeMultiplier;
+    } else if (choice) {
+      const t = choice.table, slot = choice.ref & 65535, facet = this.facets[choice.kind];
+      const x = t.x[slot]!, y = t.y[slot]!, z = t.z[slot]!;
+      g.r = choice.radius;
+      if (choice.level < 0) {
+        g.x = x;
+        g.y = y;
+        g.z = z;
+        return;
+      }
+      pivotOf(facet!, x, y, z, (t.yaw[slot]! / 65536) * Math.PI * 2, this.p3);
+    } else return;
     [g.x, g.y, g.z] = this.p3 as [number, number, number];
-    g.r = SHOWN_REACH;
   }
 }
 

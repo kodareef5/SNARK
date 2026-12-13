@@ -16,11 +16,12 @@ import { PACK_BAR, PACK_GEAR, PACK_KEYS, PACK_SEARCH, PACK_SORT, PACK_STORE, PAC
 import { S_FOOD, S_HEALTH, S_OXYGEN } from "../../client/core/ui/style.ts";
 import { Ui } from "../../client/core/ui/ui.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
-import { CMD_CLOSE, CMD_DROP, CMD_MOVE, CMD_STRUCT, CMD_ORDER, CMD_SADDLE, CMD_SPEND, CMD_USE, MOVE_AUTO, RESULT_NOT_YOURS, RESULT_OK, ORDER_UNSADDLE } from "../../shared/net/protocol.ts";
+import { SESSION_ALIVE, CMD_CLOSE, CMD_DROP, CMD_MOVE, CMD_STRUCT, CMD_ORDER, CMD_SADDLE, CMD_SPEND, CMD_USE, MOVE_AUTO, RESULT_NOT_YOURS, RESULT_OK, ORDER_UNSADDLE } from "../../shared/net/protocol.ts";
 import { emptyAirSupport } from "../../shared/sim/air-support.ts";
 import { FLAG_BLUEPRINT, GEAR_SLOTS, HOTBAR_SLOTS, Inventory } from "../../shared/sim/items.ts";
 import { barebackRegistry } from "../fixtures/bareback.ts";
-import { coreRegistry } from "../fixtures/world.ts";
+import { rangeGuide } from "../../client/core/range-guide.ts";
+import { flatWorld, coreRegistry } from "../fixtures/world.ts";
 
 const reg = coreRegistry();
 const STONE = reg.index.get("core:stone")!, BERRY = reg.index.get("core:berry")!, WOOD = reg.index.get("core:wood")!;
@@ -98,6 +99,26 @@ function tekBox(name: string) {
   const click = (text: string) => ui.pointer(0, button(text)!.key, 0, 0, 0, session);
   return { ...bag, build, button, click, kind, slots, element };
 }
+
+test("showing a generator range on touch spends no fuel and sends no command", () => {
+  const { ui, session, sent, kind, build, button, click } = tekBox("tek_generator");
+  ui.inputDevice = 2;
+  const world = flatWorld();
+  const ref = world.structs.add(kind, 40, 1, 40, 0, session.tribe.team, reg.maxHp[kind]!);
+  Object.assign(session, { world, registry: reg, sessionState: SESSION_ALIVE, generatorRange: 75 });
+  Object.assign(session.own, { x: 40, y: 0, z: 41 });
+  session.station = { kind, ref, out: 0, jobs: [], lanes: [] };
+  build(390 / 844);
+  click("Show range · 75 m horizontal");
+  expect(rangeGuide(session)?.radius).toBe(75);
+  build(390 / 844);
+  click("Hide range · 75 m horizontal");
+  expect(rangeGuide(session)).toBeUndefined();
+  world.structs.chunks[ref >>> 16]!.owner[ref & 65535] = session.tribe.team + 1;
+  build(390 / 844);
+  expect(button("Show range · 75 m horizontal")).toBeUndefined();
+  expect(sent).toHaveLength(0);
+});
 
 test("a generator opens beside the bag and takes one real Element before starting", () => {
   const { ui, session, sent, own, kind, element, slots, build, button, click } = tekBox("tek_generator");

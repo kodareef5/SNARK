@@ -2,6 +2,9 @@
 // ("fires since tick T"); each side finds every shot's tick from it with `shotTick`, so no shot is ever sent. Times are
 // in sixteenths of a tick, so a rate multiplier needs no float that two engines might round apart.
 
+/** The low, medium and high distances before server tuning, in metres. */
+export const MOUNT_RANGES = [20, 53, 81] as const;
+
 /** Sixteenths of a tick: the unit of a shot's time. */
 export const SHOT_UNITS = 16;
 /** A fire-rate multiplier is told in 256ths. */

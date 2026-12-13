@@ -1,4 +1,5 @@
-import { elementSlot, generatorOpen, GENERATOR_SWITCH, LOAD_ELEMENT, SHIELD_CONTROLS, BAG, BOX_ALL, BOX_HALF, BOX_SEARCH, BOX_SORT, BOX_USE, DETAILS, EMPTY, GEAR, InventoryPages, SOURCE, STORE_END, STORED, TRANSFER, storedSlot, type TameView } from "./inventory-pages.ts";
+import { elementSlot, generatorOpen, GENERATOR_RANGE, GENERATOR_SWITCH, LOAD_ELEMENT, SHIELD_CONTROLS, BAG, BOX_ALL, BOX_HALF, BOX_SEARCH, BOX_SORT, BOX_USE, DETAILS, EMPTY, GEAR, InventoryPages, SOURCE, STORE_END, STORED, TRANSFER, storedSlot, type TameView } from "./inventory-pages.ts";
+import { toggleRange } from "../range-guide.ts";
 import { PACK_ARRANGE, PACK_BAG, PACK_BELT, PACK_GEAR, PACK_GHOST, PACK_KEYS, PACK_SEARCH, PACK_SORT, PACK_STORE, PACK_STORE_ALL, PACK_TRANSFER, SurvivorPack } from "./survivor-pack.ts";
 import { SORTS } from "./stack-tools.ts";
 import { SHEET_BAG, SHEET_NAME, SHEET_NAME_INPUT, SHEET_NAME_SAVE, SHEET_SLOT, SHEET_SPAN, SpendCounter, plusOf, sheetBody, sheetPage, slotOf, survivorSheet, tameSheet } from "./stat-sheet.ts";
@@ -361,6 +362,10 @@ export class InventoryScreen implements Screen {
       if (key === LOAD_ELEMENT && c.registry && (box.deviceRef !== undefined || generatorOpen(c.session, c.registry))) {
         const slot = elementSlot(c.session, c.registry);
         if (slot >= 0) this.across(BOX_SELF, slot, c.session, 1);
+        return true;
+      }
+      if (key === GENERATOR_RANGE && c.registry && c.session.station && generatorOpen(c.session, c.registry)) {
+        toggleRange(c.session, c.session.station.ref);
         return true;
       }
       if (key === GENERATOR_SWITCH && c.registry && c.session.station && generatorOpen(c.session, c.registry)) {
