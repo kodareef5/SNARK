@@ -6,7 +6,7 @@ import { expect, test } from "bun:test";
 import { Camera } from "../../client/core/render/camera.ts";
 import type { FramePacket } from "../../client/core/render/packet.ts";
 import type { Scene } from "../../client/core/render/scene.ts";
-import { CHUNK_SIZE } from "../../shared/coords.ts";
+import { CHUNK_SIZE, chunkCount } from "../../shared/coords.ts";
 import { SETUPS, SLICE_VIEWS, censusWorld, placeOf } from "../../tools/bench/census.ts";
 import { Rasterizer } from "../../tools/snap/raster.ts";
 import { miamiSlice } from "../fixtures/cityslice.ts";
@@ -108,6 +108,10 @@ test("the Miami slice's views and a flight through it on high draw the same pict
   let draws = [0, 0], triangles = [0, 0], frames = 0, casters = 0;
   const look = (both: { scene: Scene; raster: Rasterizer }[], shadows: boolean): void => {
     const [on, off] = frame(both, cam, true);
+    for (const { scene } of both) {
+      expect(scene.layStats.left).toBe(0);
+      expect(scene.farShadow!.stats.chunks).toBeGreaterThanOrEqual(chunkCount(slice.map.dims));
+    }
     let differ = 0;
     for (let i = 0; i < both[0]!.raster.color.length; i++) if (both[0]!.raster.color[i] !== both[1]!.raster.color[i]) differ++;
     expect(differ).toBe(0);

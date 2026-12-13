@@ -206,6 +206,8 @@ export function censusWorld(map: MapData, centre: readonly [number, number], reg
     asTextured(s);
     [s.assets.tier, s.viewHeight] = [setup.tier, height];
     s.city!.makeMs = Infinity;
+    s.layOutMs = Infinity;
+    if (s.farShadow) s.farShadow.makeMs = Infinity;
     s.near!.pieces = Infinity;
     if (s.blocks) s.blocks.here = Infinity;
     return s;
