@@ -283,6 +283,7 @@ function ways(b: Belief, goal: Vec3): Way[] {
 function* dismount(ctx: SkillContext): Run<boolean> {
   const b = ctx.belief, id = b.self?.mount;
   if (!id) return true;
+  if (b.self?.status.includes("airborne")) return false;
   yield* ctx.body.settle(ctx.body.act([{ control: "interact", target: id, verb: "dismount" }], "dismount"), 2000);
   yield { until: () => !b.self?.mount, ms: 1500 };
   return !b.self?.mount;
@@ -346,7 +347,7 @@ function* travel(ctx: SkillContext, args: Record<string, unknown>): Run<SkillRes
   // How to go: asked for, or the quickest of the ways it has.
   const all = ways(b, goal);
   const asked = typeof args.by === "string" ? all.find((w) => w.id === `ride:${args.by}` || w.id === args.by) : undefined;
-  const choice = asked?.id ?? (yield* ctx.decide("travel.mode", all.map((w) => w.id), { options: all.map((w) => ({ id: w.id, how: w.how, seconds: w.seconds })) }));
+  const choice = asked?.id ?? (yield* ctx.decide("travel.mode", all.map((w) => w.id), { options: all.map((w) => ({ id: w.id, how: w.how, seconds: w.seconds, personal: !w.ride || w.ride.tags?.includes("personal") === true })) }));
   const way = all.find((w) => w.id === choice) ?? all[0]!;
   if (all.length > 1 && !p.way) ctx.note(`going ${way.how}, about ${way.seconds} s${all.length > 1 ? ` (${all.filter((w) => w !== way).map((w) => `${w.how} ${w.seconds} s`).join(", ")})` : ""}`);
   p.way = way.id;
@@ -357,7 +358,7 @@ function* travel(ctx: SkillContext, args: Record<string, unknown>): Run<SkillRes
     if (!(yield* board(ctx, way.ride, way.kind))) return { status: "blocked", summary: `I couldn't get on the ${way.ride.type}`, data: { reason: "board" } };
     costs = costsFor(way.kind);
   } else if (way.suit && !suitPilot) {
-    if (b.self?.mount) yield* dismount(ctx);
+    if (b.self?.mount && !(yield* dismount(ctx))) return { status: "blocked", summary: "I need to land before using my suit" };
     // Into the suit (if it is in the bag), and up.
     if (!b.self?.status.includes("tek_suit")) {
       const slot = b.slotOf("tek_suit");
@@ -366,7 +367,7 @@ function* travel(ctx: SkillContext, args: Record<string, unknown>): Run<SkillRes
     }
     for (let i = 0; i < 12 && (b.self?.pos[1] ?? 0) < 40; i++) yield* ctx.body.settle(ctx.body.act([{ control: "jump", hold_ms: 2000 }], "climb"), 3000);
     costs = costsFor(SUIT);
-  } else if (b.self?.mount) yield* dismount(ctx);
+  } else if (b.self?.mount && !(yield* dismount(ctx))) return { status: "blocked", summary: "I need to land before changing rides" };
   const air = way.kind?.on === "air";
   const reach = typeof args.reach === "number" ? args.reach : 3;
   let r: Arrival;
@@ -853,7 +854,7 @@ function* say(ctx: SkillContext, args: Record<string, unknown>): Run<SkillResult
 }
 
 export const SKILLS: Record<string, Skill> = {
-  drink: { name: "drink", describe: "Drink from a filled vessel or find water on the map, walk to it, drink and refill a vessel.", params: {}, body: true, run: drink },
+  drink: { name: "drink", describe: "Drink from a filled vessel or find water on the map, walk to it, drink and refill a vessel.", params: { nearby: "only use water within 64 m" }, body: true, run: drink },
   forage: { name: "forage", describe: "Gather edible berries for a meal from known bushes, avoiding danger.", params: {}, body: true, run: forage },
   eat: { name: "eat", describe: "Eat safe food from the bag while travelling or working.", params: {}, body: false, run: eat },
   walk_to: {
@@ -889,7 +890,7 @@ export const SKILLS: Record<string, Skill> = {
   },
   build: {
     name: "build", describe: "Build a base from the library (blueprint) or a layout you write (game_blueprints shows both): it checks the whole plan with the game, finds ground where it fits, crafts the pieces and places them section by section through the game's build helper. check: true only checks (fit, what is built, the bill). Stopped on a piece, it says which and why; take it up again with resume.",
-    params: { blueprint: "a library name (or one captured)", layout: "a layout object, in place of blueprint", tier: "thatch | wood | stone (default wood)", x: "number: where its middle goes (default: in front of you)", z: "number", facing: "n | e | s | w: the side its front faces (default: toward you)", base: "extend this base (its id, or any piece of it: a door you see): the layout on its grid", side: "n | e | s | w: with base, the layout goes flush against the base's side", at_cell: "[i, j]: with base, where on its grid the layout's 0, 0 goes", replace: "boolean: swap pieces of another form for the layout's", strict: "boolean: fail rather than substitute what the game or tier lacks", check: "boolean: only check", section: "pieces a step (default 30)" }, body: true, run: build,
+    params: { blueprint: "a library name (or one captured)", layout: "a layout object, in place of blueprint", tier: "thatch | wood | stone | metal (default wood)", x: "number: where its middle goes (default: in front of you)", z: "number", facing: "n | e | s | w: the side its front faces (default: toward you)", base: "extend this base (its id, or any piece of it: a door you see): the layout on its grid", side: "n | e | s | w: with base, the layout goes flush against the base's side", at_cell: "[i, j]: with base, where on its grid the layout's 0, 0 goes", replace: "boolean: upgrade matching pieces in place where supported", strict: "boolean: fail rather than substitute what the game or tier lacks", check: "boolean: only check", batch: "number of missing pieces to build before returning for more", section: "pieces a step (default 30)" }, body: true, run: build,
   },
   level_up: { name: "level_up", describe: "Spend one available survivor stat point.", params: { stat: "an attribute from game_look's progression.level_stats" }, body: false, run: levelUp },
   craft: { name: "craft", describe: "Craft items from the inventory, by the recipes the inventory screen shows.", params: { item: "item name", count: "number" }, body: false, run: craft },

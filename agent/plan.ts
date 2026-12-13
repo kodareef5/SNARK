@@ -12,7 +12,7 @@ import type { ClientSession } from "../client/core/session.ts";
 import { RISE, SPAN } from "../content/building.ts";
 import type { Building, FormSpec, Plan, PlanPiece, PieceVerdict, Side } from "../grunt/protocol.ts";
 import { STRUCT_UNITS, YAW_UNITS } from "../shared/coords.ts";
-import { LIFT_MAX, LIFT_MIN, ROLE_CEILING, ROLE_DOOR, ROLE_FOUNDATION, ROLE_PILLAR, ROLE_STAIRS, ROLE_THING, ROLE_WALL, freePose, restPose, tooHigh, type Pose } from "../shared/world/snap.ts";
+import { LIFT_MAX, LIFT_MIN, ROLE_CEILING, ROLE_DOOR, ROLE_FOUNDATION, ROLE_PILLAR, ROLE_STAIRS, ROLE_THING, ROLE_WALL, floorTop, freePose, restPose, tooHigh, type Pose } from "../shared/world/snap.ts";
 import { RESULT_OBSTRUCTED } from "../shared/net/protocol.ts";
 import { poseOf, type LatticeKey, type LatticePose } from "../shared/world/lattice/frames.ts";
 import { makeCandidates, makeVerdict, slotsNear, startBase, validate, validateFree, type Site } from "../shared/world/lattice/place.ts";
@@ -155,14 +155,14 @@ export class Planner {
         const [, form, tier] = m as unknown as [string, string, string];
         (tiers[tier] ??= {})[form] = id;
         if (!forms.has(form)) {
-          const place = placeOf(role, reg.doorway[kind] === 1);
+          const place = form === "fence_foundation" ? "edge" : placeOf(role, reg.doorway[kind] === 1);
           forms.set(form, { form, place, ...(role === ROLE_FOUNDATION ? { ground: true } : {}), ...(role === ROLE_DOOR ? { frame: "doorframe" } : {}) });
         }
       }
     }
     // Things set down on a floor (boxes, beds, fires): one form, the item says which.
     if (things.length) forms.set("thing", { form: "thing", place: "thing" });
-    return { cell: SPAN, storey: RISE, reach: 10, rate: 2, max_pieces: 120, tiers, forms: [...forms.values()], pickup_s: 30, things };
+    return { cell: SPAN, storey: RISE, reach: 11, rate: 2, max_pieces: 400, upgrade: true, tiers, forms: [...forms.values()], pickup_s: 30, things };
   }
 
   /** The structure kind a plan piece is, and its place among its item's forms: null if the game has no such. */
@@ -249,13 +249,18 @@ export class Planner {
     let dx = p.cell[0] * SPAN, dz = p.cell[1] * SPAN;
     const side = p.side ?? p.half;
     if ((place === "edge" || place === "edge_top" || place === "in_frame") && side) (dx += (OUT[side][0] * SPAN) / 2), (dz += (OUT[side][1] * SPAN) / 2);
+    const gate = p.form === "gateway" || p.form === "gate";
+    if (gate && side) {
+      if (side === "s" || side === "n") dx -= SPAN / 2;
+      else dz -= SPAN / 2;
+    }
     if (p.half && place === "floor") (dx += (OUT[p.half][0] * SPAN) * 0.62), (dz += (OUT[p.half][1] * SPAN) * 0.62);
     if (place === "corner") (dx -= SPAN / 2), (dz -= SPAN / 2);
     if (place === "thing" && p.spot && p.spot !== "c") (dx += OUT[p.spot][0] * 0.9), (dz += OUT[p.spot][1] * 0.9);
     const [x, z] = this.at(f, dx, dz);
     // Heights above the foundation's middle: a storey a wall high; a ceiling roofs its storey.
     const storey = p.level * RISE;
-    const up = p.form === "foundation" ? 0 : place === "floor" ? storey + RISE : place === "thing" ? storey + 0.6 : storey + RISE / 2;
+    const up = p.form === "foundation" || p.form === "fence_foundation" ? 0 : gate || place === "floor" ? storey + RISE : place === "thing" ? storey + 0.6 : storey + RISE / 2;
     return { x, z, up };
   }
 
@@ -413,6 +418,8 @@ export class Planner {
       const r = this.row(store, ref)!;
       const role = this.reg.role[r.kind];
       if (role !== ROLE_FOUNDATION && role !== ROLE_CEILING) continue;
+      const top = floorTop(store, this.reg, ref, Math.round(x * STRUCT_UNITS), Math.round(z * STRUCT_UNITS));
+      if (!Number.isFinite(top)) continue;
       const d = Number.isNaN(y) ? -r.y : Math.abs(r.y - y);
       if (d < bestD) (bestD = d), (best = ref);
     }
@@ -425,7 +432,7 @@ export class Planner {
     const n = store.query(x - 0.3, z - 0.3, x + 0.3, z + 0.3, this.found);
     for (let i = 0; i < n; i++) {
       const r = this.row(store, this.found.refs[i]!)!;
-      if (r.kind === kind && Math.hypot(r.x - x, r.z - z) < 0.3 && Math.abs(r.y - y) < 0.5) return this.found.refs[i]!;
+      if ((r.kind === kind || this.reg.opens[kind] === r.kind) && Math.hypot(r.x - x, r.z - z) < 0.3 && Math.abs(r.y - y) < 0.5) return this.found.refs[i]!;
     }
     return -1;
   }

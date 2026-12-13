@@ -224,6 +224,8 @@ or opens the nearest matching station within reach. It moves the missing
 ingredients from the bag. The finished items stay in the station.
 A fired recipe runs while the station burns. The grunt can open a forge, transfer
 fuel and ore into it, light it, and return for the ingots.
+A campfire exposes cooked meat the same way. A hungry worker can cook and eat
+a meal when it sees no nearby berries.
 
 The build helper (`plan`, `plan.ts`) works with a player's own place command: each
 piece of a plan is matched to a slot that pieces already standing (or planned
@@ -236,6 +238,10 @@ grid is that foundation's; any piece of it finds it. `survey` reads a base back 
 plan pieces; `remove` picks up (within the 30 s window) or demolishes; the repair
 assist mends a base's pieces as the cooldown allows, and `damaged`/`repaired`
 events come from the hp the client sees.
+
+An `upgrade` plan spends a matching stronger piece from the bag. The server
+checks the standing structure, tribe, tier, health and reach before it accepts
+a change. The client waits for the changed structure before counting the step.
 
 Emotes are the server's own (CMD_EMOTE): the control plays one, asks someone
 for a pair or joins a dance; others' emote words become `emote:` tags and

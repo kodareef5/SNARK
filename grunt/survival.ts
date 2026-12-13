@@ -1,10 +1,11 @@
+import { RECOVER } from "../shared/autopilot/worker.ts";
 import type { Belief } from "./belief.ts";
 import type { Run } from "./body.ts";
 import { DEEP, SHALLOW } from "./nav.ts";
 import type { Action, Slot, Vec3 } from "./protocol.ts";
 import { dangerCosts, harvest, lighten, type SkillContext, type SkillResult } from "./skills.ts";
 
-const FED = 0.8, HYDRATED = 0.9;
+const { food: FED, water: HYDRATED } = RECOVER;
 const FOOD = ["meat_cooked", "cooked_meat", "jerky", "berry", "berries"];
 const VESSELS = ["waterskin", "water_jar", "canteen"];
 const BULK = ["stone", "wood", "thatch", "fiber", "flint"];
@@ -73,7 +74,13 @@ function nearestWater(b: Belief, tried: Vec3[]): Vec3 | null {
   return nearest;
 }
 
-export function* drink(ctx: SkillContext): Run<SkillResult> {
+export function waterNearby(b: Belief): boolean {
+  if (b.self?.on === "water" || b.inventory?.slots.some(s => VESSELS.includes(s.item) && (s.uses?.[0] ?? 0) > 0)) return true;
+  const water = nearestWater(b, []);
+  return !!water && b.distance(water) <= 64;
+}
+
+export function* drink(ctx: SkillContext, args: Record<string, unknown> = {}): Run<SkillResult> {
   const b = ctx.belief, wet = () => b.self?.on === "water";
   const vessels = () => (b.inventory?.slots ?? []).filter((s) => VESSELS.includes(s.item));
   if (!wet() && b.vital("water") < HYDRATED) {
@@ -96,7 +103,7 @@ export function* drink(ctx: SkillContext): Run<SkillResult> {
       yield* ctx.body.readWiderMap();
       water = nearestWater(b, tried);
     }
-    if (!water) break;
+    if (!water || (args.nearby && b.distance(water) > 64)) break;
     tried.push(water);
     const target = water;
     ctx.note(`going to water on the map at ${Math.round(target[0])}, ${Math.round(target[2])} (${Math.round(b.distance(target))} m)`);

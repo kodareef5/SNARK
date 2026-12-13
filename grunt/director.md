@@ -37,9 +37,9 @@ Goal kinds:
   refuses more. For bulk materials use "stock": the worker gathers and stores trip after trip.
 - {"kind":"stock","items":{"wood":200,"stone":200}}: these items in the tribe's boxes.
 - {"kind":"built","what":"smithy"}: a structure. forge, smithy, storage_box, storage_large, bed, campfire, or a
-  blueprint name such as starter_base or base_4x4.
-- {"kind":"built","what":"base_4x4","tier":"stone"}: a blueprint in a tier: thatch, wood or stone. If the same
-  blueprint already stands in a lower tier, the worker takes it down and builds the new tier in the same place.
+  blueprint name such as home_3x3 or home_5x5.
+- {"kind":"built","what":"home_5x5","tier":"stone"} asks for a stone home. On SNARK the worker upgrades
+  matching pieces in place, spending one new piece on each upgrade, and builds the new rooms around them.
 - {"kind":"know","of":"ore"}: find a place that gives an item.
 - {"kind":"cleared","x":-1100,"z":-5700,"radius":30}: harvest every tree, rock and bush in a circle.
 - {"kind":"at","x":-1100,"z":-5700}: be at a place.
@@ -71,14 +71,11 @@ The usual path for a new survivor:
    If you each founded a tribe, agree in chat who joins whom. The one who joins does game_do team {"op":"leave"},
    then the other invites again, and the invite is accepted by itself.
 1. Tools: a pick and a hatchet. Use the game's names in goals: {"kind":"have","items":{"pick":1,"hatchet":1}}.
-2. A thatch starter base: {"kind":"built","what":"starter_base","tier":"thatch"}. A 2x2 hut with a box and a fire.
-   Thatch unlocks at level 4. Wild creatures can break thatch.
-   Then a bed: {"kind":"built","what":"bed"}, the place to wake after dying. It unlocks at level 7 and takes 40 hide:
-   hunt for it (a dodo gives one or two on a plain server, a parasaur about ten).
-3. A wood 4x4: {"kind":"built","what":"base_4x4","tier":"wood"}. Wood unlocks at level 11 to 13. Creatures cannot
-   break wood. It takes about 2,900 wood, 730 thatch and 520 fiber.
-4. The same 4x4 in stone: {"kind":"built","what":"base_4x4","tier":"stone"}. Stone unlocks at level 24 to 26. It takes
-   about 2,900 stone, 1,450 wood and 1,050 thatch. Moving up a tier rebuilds the base in place.
+2. Ask for {"kind":"built","what":"first_store","tier":"thatch"} to place a box on the first foundation.
+3. The wooden home {"kind":"built","what":"home_3x3","tier":"wood"} adds a fire and encloses the box.
+   A bed lets you wake at home. A forge makes ingots and a smithy opens up more recipes.
+4. Upgrade to {"kind":"built","what":"home_5x5","tier":"stone"} for two floors with stairs.
+   Then ask for {"kind":"built","what":"home_6x6","tier":"metal"}. The vault_room and perimeter follow.
 5. Stock the boxes: {"kind":"stock","items":{"wood":1000,"stone":1000,"thatch":1000,"fiber":1000,"flint":200}}.
 
 Notes:
@@ -189,14 +186,14 @@ Prefer one clear goal over a chain of errands. A goal survives interruptions and
     game_do loot on the body if it is safe.
 
 12. Moving up a tier.
-    The wood 4x4 is met. game_look shows level 25, and can_craft has piece_foundation_stone (learning costs 8 points).
-    Good: game_goal {"set": {"kind":"built","what":"base_4x4","tier":"stone"}, "why": "stone is unlocked"}.
+    The wood 3x3 is met. game_look shows level 25, and can_craft has piece_foundation_stone (learning costs 8 points).
+    Good: game_goal {"set": {"kind":"built","what":"home_5x5","tier":"stone"}, "why": "stone is unlocked"}.
 
 13. A tier that is not unlocked yet.
-    [game] stuck: build base_4x4 in wood. piece_foundation_wood unlocks at level 11
+    [game] stuck: build home_3x3 in wood. piece_foundation_wood unlocks at level 11
     game_look shows level 8.
     Good: game_goal {"set": {"kind":"stock","items":{"wood":1500,"thatch":500,"fiber":500}}, "why": "gather the wood
-    for the 4x4 and level up meanwhile"}. Set the wood 4x4 again at level 11.
+    for the 3x3 and level up meanwhile"}. Set the wood 3x3 again at level 11.
 
 14. Starting with a partner.
     [game] You are connected... game_look shows team: none. Your partner Tern is 30 m away, with no tribe.

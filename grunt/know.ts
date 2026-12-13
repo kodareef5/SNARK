@@ -39,7 +39,7 @@ export const ROLES: Record<"pick" | "hatchet" | "bow" | "arrow" | "food" | "berr
   hatchet: ["stone_hatchet", "hatchet", "metal_hatchet"],
   bow: ["bow", "crossbow"],
   arrow: ["arrow", "arrow_stone"],
-  food: ["berries", "berry", "meat", "cooked_meat"],
+  food: ["berries", "berry", "meat_cooked", "cooked_meat"],
   berries: ["berries", "berry"],
 };
 
@@ -79,15 +79,17 @@ export const KIT: { role: keyof typeof ROLES; count: number }[] = [
 /** Default progression, in order. */
 export const LADDER: { key: string; have?: Record<string, number>; built?: string; tier?: string }[] = [
   { key: "tools", have: { pick: 1, hatchet: 1 } },
-  { key: "a thatch shelter", built: "starter_base", tier: "thatch" },
-  // Its own rung: 40 hide is many hunts on a plain server, and it should not hold up the walls.
+  { key: "first storage", built: "first_store", tier: "wood" },
+  { key: "the wood 3x3", built: "home_3x3", tier: "wood" },
   { key: "a bed", built: "bed" },
-  { key: "the wood 4x4", built: "base_4x4", tier: "wood" },
-  { key: "the stone 4x4", built: "base_4x4", tier: "stone" },
   { key: "the forge", built: "forge" },
   { key: "the smithy", built: "smithy" },
+  { key: "the stone 5x5", built: "home_5x5", tier: "stone" },
+  { key: "the metal 6x6", built: "home_6x6", tier: "metal" },
+  { key: "the vault room", built: "vault_room", tier: "metal" },
+  { key: "the perimeter", built: "perimeter", tier: "metal" },
 ];
 /** Target counts of basic materials in tribe stores. */
-export const PAR: Record<string, number> = { wood: 1000, thatch: 1000, fiber: 1000, stone: 1000, flint: 200 };
+export { PAR } from "../shared/autopilot/worker.ts";
 /** Source items worth a tribe map pin. */
 export const PIN_WORTHY = ["ore", "obsidian", "crystal", "oil"];

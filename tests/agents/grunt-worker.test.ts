@@ -1,6 +1,7 @@
 // grunt/worker.ts on the mock world, rules only, no model.
 
 import { expect, test } from "bun:test";
+import { chosen, chooseTravel, Decider, goalMoment, needStatus, nextStage, priority, Progress } from "../../shared/autopilot/index.ts";
 import { resolve, say, type Want } from "../../grunt/goals.ts";
 import { Memory } from "../../grunt/memory.ts";
 import { Worker } from "../../grunt/worker.ts";
@@ -115,20 +116,12 @@ test("with no goal set and no model, the body is busy and side tasks run", async
   expect(h.rt.trace.of("decision").some((d) => d.point === "goal.next")).toBe(true);
 });
 
-test("with no model the worker makes tools, a thatch starter base and a bed, then works on a wood 4x4", async () => {
-  const h = await gruntOn({ ...seededField(7, { boxes: true }), me: { x: 0, z: 0 } }, { independent: true });
-  const met = (want: string) => h.rt.reports.some((r) => r.kind === "goal" && r.data?.event === "met" && r.data?.want === want);
-  h.run(10 * 60_000, () => met("build starter_base in thatch"));
-  expect(met("have 1 pick, 1 hatchet")).toBe(true);
-  expect(met("build starter_base in thatch")).toBe(true);
-  expect(["campfire", "storage_box"].every((t) => [...h.world.things.values()].some((x) => x.type === t))).toBe(true);
-  // The bed is its own rung after the hut, then the wood 4x4.
-  const fourByFour = () => h.rt.worker!.list.some((c) => c.want.kind === "built" && c.want.what === "base_4x4" && c.want.tier === "wood");
-  h.run(4 * 60_000, fourByFour);
-  expect(met("build bed") || h.rt.worker!.list.some((c) => c.want.kind === "built" && c.want.what === "bed")).toBe(true);
-  expect(fourByFour()).toBe(true);
-  // The stone 4x4 waits until the wood one stands.
-  expect(h.rt.worker!.list.some((c) => c.want.kind === "built" && c.want.tier === "stone")).toBe(false);
+test("The worker checks storage before expanding the wooden home", async () => {
+  const h = await gruntOn(camp, { independent: true });
+  h.run(5000, () => h.rt.tasks.some(t => t.skill === "build"));
+  const first = h.rt.tasks.find(t => t.skill === "build");
+  expect(first?.args).toMatchObject({ blueprint: "first_store", tier: "wood", check: true });
+  expect(worker(h).list.some(c => c.want.kind === "built" && c.want.tier === "stone")).toBe(false);
 });
 
 test("a side craft does not use items the running build needs", async () => {
@@ -195,4 +188,69 @@ test("a heavy survivor gathering the rest of a batch keeps the batch's stone", a
   // Its stone is never dropped to make room, so it is never looted back.
   expect(h.rt.tasks.filter((t) => t.skill === "loot").length).toBe(0);
   expect(h.rt.tasks.filter((t) => t.skill === "unload").length).toBeLessThanOrEqual(2);
+});
+
+test("Survivors handle danger and critical needs before a heavy pack", () => {
+  const s = { danger: true, critical: true, overloaded: true, needs: true, working: true };
+  expect(priority(s)).toBe("flee");
+  s.danger = false;
+  expect(priority(s)).toBe("critical");
+  s.critical = false;
+  expect(priority(s)).toBe("unload");
+  expect(needStatus(0.05, "critical")).toBe("critical");
+  expect(needStatus(0.06, "critical")).toBeNull();
+  expect(needStatus(0.45, "auto")).toBe("nearby");
+  expect(needStatus(0.5, "auto")).toBeNull();
+  expect(needStatus(0, "off")).toBeNull();
+});
+
+test("A survivor borrows only when the personal option costs over ten percent", () => {
+  const tribe = { id: "griffin", seconds: 50 };
+  const suit = { id: "suit", seconds: 55, personal: true };
+  expect(chooseTravel([tribe, suit])).toBe("suit");
+  expect(chooseTravel([{ ...suit, seconds: 56 }, tribe])).toBe("griffin");
+  expect(chooseTravel([{ id: "broken", seconds: NaN }])).toBeUndefined();
+});
+
+test("A failed step waits longer each time until a measured gain resets it", () => {
+  const p = new Progress();
+  expect(p.start("wood", 0, 5)).toBe(true);
+  p.cancel("wood");
+  expect(p.start("wood", 1, 5)).toBe(true);
+  expect(p.settle("wood", 1, 5, 5, "no wood arrived")).toBe(false);
+  expect(p.start("wood", 60_000, 5)).toBe(false);
+  expect(p.start("wood", 60_001, 5)).toBe(true);
+  expect(p.settle("wood", 60_001, 5, 6, "lost wood")).toBe(false);
+  expect(p.start("wood", 300_000, 5)).toBe(false);
+  expect(p.start("wood", 300_001, 5)).toBe(true);
+  expect(p.settle("wood", 300_002, 5, 4, "gathered")).toBe(true);
+  expect(p.failure("wood")).toBeUndefined();
+  expect(p.strike("wood", 300_003, "blocked")).toBe(1);
+});
+
+test("Jev drops expired and invented answers, then retries after backing off", () => {
+  const q = goalMoment([{ key: "wood", when: "low wood" }, { key: "stone", when: "low stone" }],
+    { has_tools: true, base: [], stores_low: [], next_base_step: null });
+  let now = 0, choice = "wood";
+  const d = new Decider(() => ({ goal: { type: "choice", choice, probabilities: { wood: 0.9, stone: 0.1 }, confidence: 0.8 } }),
+    { clock: () => now, ttlMs: 50 });
+  expect(chosen(d.answers(q), "goal")).toBe("wood");
+  choice = "invented";
+  expect(chosen(d.answers(q), "goal")).toBe("wood");
+  now = 51;
+  expect(d.answers(q)).toBeUndefined();
+  choice = "stone";
+  expect(d.answers(q)).toBeUndefined();
+  expect(d.stats.calls).toBe(2);
+  now += 2000;
+  expect(chosen(d.answers(q), "goal")).toBeUndefined();
+  expect(d.stats.calls).toBe(3);
+});
+
+test("An upgraded base adds a vault before the perimeter", () => {
+  const opts = { upgrade: true, expand: true };
+  expect(nextStage("stone", { ...opts, upgrade: false })).toBeUndefined();
+  expect(nextStage("metal", opts)).toBe("vault");
+  expect(nextStage("metal", { ...opts, vault: true })).toBe("compound");
+  expect(nextStage("metal", { ...opts, vault: true, compound: true })).toBeUndefined();
 });

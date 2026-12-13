@@ -281,7 +281,7 @@ export function compile(layout: Layout): Compiled {
   const seen = new Set<string>();
   const out = pieces.filter((p) => {
     const k = p.form === "thing" ? `thing,${p.item},${p.cell.join(",")},${p.level},${p.spot}`
-      : p.side ? `${edgeKey(p.cell[0], p.cell[1], p.level, p.side)},${IN_FRAME.has(p.form) ? "door" : "edge"}`
+      : p.side ? `${edgeKey(p.cell[0], p.cell[1], p.level, p.side)},${IN_FRAME.has(p.form) ? "door" : p.form === "fence_foundation" ? "footing" : "edge"}`
       : FLOORS.has(p.form) ? `${p.cell.join(",")},${floorLevel(p)},floor${p.half ?? ""}`
       : `${p.cell.join(",")},${p.level},${IN_FRAME.has(p.form) ? "door" : p.form}`;
     if (seen.has(k)) return false;

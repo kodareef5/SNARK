@@ -2,9 +2,37 @@
 // written as the Director would write one (grunt/layout.ts). The front is the south side by habit: a build turns it to
 // face where it is asked. Add to it freely; tests compile every entry.
 
+import { type BasePiece, baseLayout, compoundLayout, vaultLayout } from "../shared/autopilot/base.ts";
 import type { Layout } from "./layout.ts";
 
+export const HOME_STAGES = ["first_store", "home_3x3", "home_5x5", "home_6x6", "vault_room", "perimeter"];
+
+/** Build each wall on the way past. The frame stays just before its door. */
+function wallsInOrder(tier: "stone" | "metal") {
+  const plan = baseLayout(tier);
+  const x = tier === "stone" ? 1 : 0.5, z = x - 2;
+  const angle = (p: BasePiece) => Math.atan2(p.cell[1] - z + (p.side === "s" ? 0.5 : p.side === "n" ? -0.5 : 0),
+    p.cell[0] - x + (p.side === "e" ? 0.5 : p.side === "w" ? -0.5 : 0));
+  for (let i = 0; i < plan.length; i++) {
+    if (!plan[i]!.side) continue;
+    let end = i;
+    while (plan[end]?.side) end++;
+    plan.splice(i, end - i, ...plan.slice(i, end).sort((a, b) => angle(a) - angle(b)));
+    i = end - 1;
+  }
+  return plan;
+}
+
 export const BLUEPRINTS: Record<string, Layout> = {
+  first_store: {
+    about: "A box on the first foundation of the home.",
+    rooms: [], extra: [{ form: "foundation", cell: [0, 0], level: 0 }, { form: "thing", cell: [0, 0], item: "storage_box", level: 0 }],
+  },
+  home_3x3: { about: "A wooden home with a box and a fire.", tier: "wood", rooms: [], extra: baseLayout("wood") },
+  home_5x5: { about: "Two stone storeys with stairs in the east wing.", tier: "stone", rooms: [], extra: wallsInOrder("stone") },
+  home_6x6: { about: "A larger metal home around the original rooms.", tier: "metal", rooms: [], extra: wallsInOrder("metal") },
+  vault_room: { about: "A vault inside the original room.", tier: "metal", rooms: [], extra: vaultLayout() },
+  perimeter: { about: "A walled yard with a gate and a paved entrance.", tier: "metal", rooms: [], extra: compoundLayout() },
   hut_2x2: {
     about: "The first shelter: one room, a door at the front. Any tier, thatch included.",
     rooms: [{ at: [0, 0], size: [2, 2], doors: ["s0"] }],

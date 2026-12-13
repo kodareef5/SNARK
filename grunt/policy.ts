@@ -1,3 +1,4 @@
+import { chooseGoal, chooseTravel, type TravelOption } from "../shared/autopilot/worker.ts";
 // Decision points: narrow questions with explicit candidates, answered by a policy. Rules, a language model asked the
 // one question, a decision model: every policy answers the same way, and nothing else knows which one did.
 
@@ -70,14 +71,16 @@ export const DEFAULT_RULES: Record<string, Rule> = {
   // Pick the candidate goal with the highest score.
   "goal.next": (i) => {
     const c = (i.state.candidates as { key: string; score: number; why: string }[] | undefined) ?? [];
-    const best = [...c].sort((a, b) => b.score - a.score)[0];
+    const key = chooseGoal(c);
+    const best = c.find((o) => o.key === key);
     return best ? { choice: best.key, scores: Object.fromEntries(c.map((x) => [x.key, x.score])), why: best.why } : { choice: i.candidates[0]! };
   },
   // The quickest way; the options come timed.
   "travel.mode": (i) => {
-    const o = (i.state.options as { id: string; seconds: number }[] | undefined) ?? [];
-    const best = [...o].sort((a, b) => a.seconds - b.seconds)[0];
-    return best ? { choice: best.id, scores: Object.fromEntries(o.map((x) => [x.id, x.seconds])), why: `quickest: about ${best.seconds} s` } : { choice: i.candidates[0]! };
+    const o = (i.state.options as TravelOption[] | undefined) ?? [];
+    const id = chooseTravel(o);
+    const best = o.find((x) => x.id === id);
+    return best ? { choice: best.id, scores: Object.fromEntries(o.map((x) => [x.id, x.seconds])), why: `about ${best.seconds} s` } : { choice: i.candidates[0]! };
   },
   "threat.respond": (i) => {
     if (i.state.mounted === true && num(i.state.mount_health, 1) < 0.3) return { choice: "flee", why: "my mount is badly hurt" };

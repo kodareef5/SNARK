@@ -2,6 +2,7 @@
 // with the server's own checks, and built piece by piece with a player's place command, on a server in process.
 
 import { expect, test } from "bun:test";
+import { adapt } from "../../grunt/build.ts";
 import { BLUEPRINTS } from "../../grunt/blueprints.ts";
 import { Endpoint } from "../../grunt/endpoint.ts";
 import { compile, type Layout } from "../../grunt/layout.ts";
@@ -229,4 +230,41 @@ test("the walls of a hut show in the 2 m terrain grid from inside it", async () 
   const t = g.observe({ terrain: { radius: 8, cell: 2 } }).channels.terrain!;
   const walls = t.rows.join("").split("").filter((ch) => ch === "#").length;
   expect(walls).toBeGreaterThanOrEqual(8);
+});
+
+test("A paid upgrade preserves the foundation, its wall and its grid", async () => {
+  const g = site(2);
+  const plan = g.planOf({ rooms: [{ at: [0, 0], size: [1, 1] }] });
+  plan.pieces.length = 2;
+  const built = await g.outcome(g.act({ control: "plan", op: "build", plan }));
+  expect(built?.status).toBe("completed");
+  const base = String(built!.detail!.base), ref = Number(base.slice(1));
+  const parts = g.h.world.structs.chunks[ref >>> 16]!;
+  const stronger = { anchor: { base }, pieces: [{ ...plan.pieces[0]!, item: "piece_foundation_stone" }] };
+  const upgrade = () => g.outcome(g.act({ control: "plan", op: "upgrade", plan: stronger }));
+  expect((await upgrade())?.status).toBe("failed");
+  expect(g.h.reg.ids[parts.kind[ref & 65535]!]).toBe("core:foundation_wood");
+  g.h.say(g.s, "give piece_foundation_stone 1");
+  g.run(350);
+  expect(await upgrade()).toMatchObject({ status: "completed", detail: { placed: 1, ids: [base] } });
+  expect(g.h.reg.ids[parts.kind[ref & 65535]!]).toBe("core:foundation_stone");
+  expect(g.s.inventory!.total(g.h.reg.index.get("core:piece_foundation_stone")!)).toBe(0);
+  expect(await upgrade()).toMatchObject({ status: "completed", detail: { placed: 0 } });
+  const before = built!.detail!.ids as string[];
+  const after = await g.outcome(g.act({ control: "plan", op: "survey", plan: { anchor: { base }, pieces: [] } }));
+  expect((after?.detail?.pieces as { id: string }[]).map(p => p.id).sort()).toEqual(before.sort());
+});
+
+test("The metal home, vault and perimeter fit together on a single grid", async () => {
+  const g = site(1);
+  const layout = { rooms: [], extra: ["home_6x6", "vault_room", "perimeter"].flatMap(name => BLUEPRINTS[name]!.extra!) };
+  const { pieces, problems } = adapt(compile(layout).pieces, g.welcome.capabilities.building!, "metal", true);
+  expect(problems).toEqual([]);
+  expect(pieces.length).toBe(layout.extra.length);
+  const at = g.observe({ self: {} }).channels.self!.pos;
+  const plan = { anchor: { at: [Math.round(at[0]), Math.round(at[2]) - 12] as [number, number], turns: 0 }, pieces };
+  const answer = await g.outcome(g.act({ control: "plan", op: "check", plan }));
+  const v = answer?.detail?.verdicts as { status: string; by?: string }[];
+  const blocked = v.map((x, k) => ({ ...x, piece: pieces[k] })).filter(x => x.status !== "ok" && x.by !== "you");
+  expect(blocked.slice(0, 3)).toEqual([]);
 });
