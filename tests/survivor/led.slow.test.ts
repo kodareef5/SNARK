@@ -15,7 +15,7 @@ import { F_GROUNDED } from "../../shared/sim/entities.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { flatMap } from "../fixtures/map.ts";
 import { ground, shutIn, suitedCamp, wall, walledIn, walls } from "../fixtures/led-suit.ts";
-import { across, floor, walk, yard as gapYard } from "../fixtures/led-ways.ts";
+import { across, floor, upAndDown, walk, yard as gapYard } from "../fixtures/led-ways.ts";
 import { PIECE, pad, padCamp, stand } from "../fixtures/teleport.ts";
 import type { Harness } from "../fixtures/net.ts";
 import { camp, id, pond, pos, put, record, ride, survivor, tame, until, vehicle, type Place } from "../kit/kit.ts";
@@ -147,6 +147,21 @@ test("In the cuirass a 2 m wall put up across his way costs him under three seco
     expect(went.seconds - clear.seconds).toBeLessThan(3);
   } finally {
     h.host.shutdown();
+  }
+});
+
+test("He jumps onto a floor up to a metre over the ground with no slope, and walks off it", () => {
+  for (const top of [0.75, 1]) {
+    const { h, ada, me, at } = camp({ host: { wild: false } });
+    try {
+      const { up, down, high, low } = upAndDown(h, ada, me.team, { x: at.x, z: at.z + 8 }, top);
+      expect([top, up.refused, up.arrived, down.refused, down.arrived]).toEqual([top, "", true, "", true]);
+      expect([Math.abs(high - top) < 0.05, Math.abs(low) < 0.05]).toEqual([true, true]);
+      // He jumps as he comes to the edge: 3.5 m and no second stood there.
+      expect(Math.max(up.seconds, down.seconds)).toBeLessThan(2);
+    } finally {
+      h.host.shutdown();
+    }
   }
 });
 

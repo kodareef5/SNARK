@@ -15,8 +15,8 @@ import { BTN_JUMP, BTN_PRIMARY, BTN_SPRINT, JET_BOOST, JET_CAPACITY, MF_LADEN, M
 import { KEYS } from "../../shared/sound/cues.ts";
 import { F_GROUNDED } from "../../shared/sim/entities.ts";
 import { harvestRange, nodesOf } from "../fixtures/gather.ts";
-import { ground, suitedCamp, wall, walledIn } from "../fixtures/led-suit.ts";
-import { across, passage, walk } from "../fixtures/led-ways.ts";
+import { ground, shutIn, suitedCamp, wall, walledIn } from "../fixtures/led-suit.ts";
+import { across, passage, upAndDown, walk } from "../fixtures/led-ways.ts";
 import { ballast, boxOf, homeBox } from "../fixtures/wood-run.ts";
 import type { Harness } from "../fixtures/net.ts";
 import { MIDDLE, camp, count, pilot, pos, put, record, room, screen, survivor, tame, until, vehicle, yard } from "../kit/kit.ts";
@@ -193,6 +193,35 @@ test("a trip with no way to its end is refused before it sets out, and the playe
   expect(led(h, ada)).toBe(false);
   h.run(1000);
   expect(Math.hypot(pos(h, ada).x - at.x, pos(h, ada).z - at.z)).toBeLessThan(0.1);
+});
+
+test("He gets onto a floor half a metre up with no slope, and off it again", () => {
+  const { h, ada, me, at } = camp({ host: { wild: false } });
+  try {
+    const { up, down, high, low } = upAndDown(h, ada, me.team, { x: at.x, z: at.z + 8 }, 0.5);
+    expect([up.refused, up.arrived, down.refused, down.arrived]).toEqual(["", true, "", true]);
+    expect([Math.abs(high - 0.5) < 0.05, Math.abs(low) < 0.05]).toEqual([true, true]);
+    // 3.5 m to walk each way.
+    expect(Math.max(up.seconds, down.seconds)).toBeLessThan(2);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("A trip the stall ladder ends gives the body back with no led flag left on it", () => {
+  const { h, ada, at } = camp({ cheats: false });
+  try {
+    const c = h.client(ada)!, e = h.ent(ada);
+    expect(h.say(ada, `ee go ${at.x} ${at.z + 20}`)[0]).toStartWith("Sir. EE is walking you");
+    shutIn(h, at.x, at.z);
+    // The ladder ends the trip from the walker's own step, which writes the body's flags back after it.
+    expect(until(h, () => !led(h, ada), 4)).toBe(true);
+    expect(h.host.led.fault(c)?.code).toBe("unreachable");
+    h.run(100);
+    expect(h.world.ents.mflags[e]! & MF_LED).toBe(0);
+  } finally {
+    h.host.shutdown();
+  }
 });
 
 test("A wall put up across his way is gone round a second after he meets it", () => {
