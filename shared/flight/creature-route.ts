@@ -39,7 +39,7 @@ export interface Landing {
  */
 export function landing(w: CollisionWorld, x: number, z: number, radius: number, r: number, h: number, out: Landing): Landing {
   let top = groundUnder(w.hf, x, z, r);
-  for (let k = 0; k <= 8; k++) {
+  for (let k = 0; k <= (radius > 0 ? 8 : 0); k++) {
     const a = (k / 8) * 2 * Math.PI, d = k === 0 ? 0 : Math.min(radius, 2 * r) * 0.6;
     const px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d;
     const from = Math.min(WORLD_MAX_Y - 1, groundUnder(w.hf, px, pz, r) + LAND_LOOK);
