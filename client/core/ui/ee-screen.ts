@@ -191,7 +191,7 @@ export class EeScreen extends EeBase {
   private jobs(c: ScreenCtx, s: ClientSession, append = false): Choice[] {
     const send = (text: string) => this.send(s, EE_OP_ORDER, true, (append ? "then " : "") + text);
     const menu = (section: Section) => {
-      if (c.registry) workMenu(s, c.registry, section, page => this.push(page), send, append ? undefined : () => this.packup(s));
+      if (c.registry) workMenu(s, c.registry, section, page => this.push(page), send, append ? undefined : interior => this.packup(s, interior));
     };
     const home = eeNews(s.ee).home, pins = s.pins.length;
     const places = s.world?.tideEyes?.length ? "Obelisks · Places · Pins" : s.chartPlaces?.length ? "Places · Pins · Where I look"
@@ -205,15 +205,17 @@ export class EeScreen extends EeBase {
     ];
   }
 
-  private packup(s: ClientSession): void {
+  private packup(s: ClientSession, interior: boolean): void {
+    const command = interior ? "interior" : "packup";
+    const title = interior ? "Clear interior" : "Pack up base";
     const m = moreOf(this);
     if (m.asked) return;
     const latest = () => eeNews(s.ee).pilot?.packup;
     const previous = latest()?.token;
     const cancel = row("Cancel", "Keep this base", () => this.back());
-    const page: WorkPage = { title: "Pack up base?", lines: ["Checking the nearby base…", "Review before removing anything."], choices: [cancel] };
+    const page: WorkPage = { title: title + "?", lines: ["Checking the nearby base…", "Review before removing anything."], choices: [cancel] };
     const stop = (reason: string) => {
-      page.lines = [reason, "Open Pack up base again to retry."];
+      page.lines = [reason, "Open " + title + " again to retry."];
       page.choices = [row("Back", "Return to Build", () => this.back())];
       delete page.above;
       delete page.refresh;
@@ -223,6 +225,7 @@ export class EeScreen extends EeBase {
       if (m.said) return stop(m.said);
       const preview = latest();
       if (!preview || preview.token === previous) return;
+      if (!!preview.interior !== interior) return stop("The selected job changed.");
       if (preview.error) return stop(preview.error);
       const { count, x, z, token } = preview;
       // Never replace the base under a finger or key after showing the review.
@@ -230,17 +233,17 @@ export class EeScreen extends EeBase {
       page.lines = [`${count} ${count === 1 ? "piece" : "pieces"} · X ${Math.round(x)} · Z ${Math.round(z)}`, "Pick up or demolish for partial materials."];
       page.above = cancel;
       page.choices = [
-        row("Storage → pack", "Stops if full", () => {}, false),
-        row("Pack up now", "Cannot undo", () => {
+        interior ? row("Old walls & doors", "Keep storage", () => {}, false) : row("Storage → pack", "Stops if full", () => {}, false),
+        row(interior ? "Clear interior" : "Pack up now", "Cannot undo", () => {
           if (!current() || m.asked) return;
-          this.send(s, EE_OP_ORDER, true, "packup confirm " + token);
+          this.send(s, EE_OP_ORDER, true, command + " confirm " + token);
           stop("That preview has been used.");
         }),
       ];
       page.refresh = () => { if (!current()) stop("The preview has expired."); };
     };
     this.push(page);
-    this.send(s, EE_OP_ORDER, false, "packup preview");
+    this.send(s, EE_OP_ORDER, false, command + " preview");
   }
 
   private queue(c: ScreenCtx, s: ClientSession, list: string[]): void {

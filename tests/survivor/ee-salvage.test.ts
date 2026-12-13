@@ -160,6 +160,7 @@ test("only a fresh manual preview can pack up the selected base once", () => {
   const old = st.packup!.token;
   expect(ask("packup preview")).toBe(RESULT_OK);
   const confirm = "packup confirm " + st.packup!.token;
+  expect(ask("interior confirm " + st.packup!.token)).toBe(RESULT_DENIED);
   expect(ask("packup confirm " + old)).toBe(RESULT_DENIED);
   expect(ask("queue " + confirm)).toBe(RESULT_DENIED);
   h.say(ada, "ee " + confirm);
@@ -180,7 +181,7 @@ test("only a fresh manual preview can pack up the selected base once", () => {
 // The old two-storey stone house kept the four walls of the original room on both floors.
 function stoneHome(pickup = true) {
   const { h, ada, me, at } = camp({ rules: { AlwaysAllowStructurePickup: pickup, StructurePickupTimeAfterPlacement: 1 }, host: { wild: false } });
-  const { reg, host } = h, { structs } = h.world, { fixtures } = host;
+  const { reg, host } = h, { fixtures } = host;
   const layout = baseLayout("stone").filter(p => p.form !== "thing");
   const pieces = layout.map(({ form, side, level, cell: [x, z] }) => {
     const cell = grid(-x + Number(side === "w"), -z + Number(side === "n"));
@@ -210,17 +211,26 @@ function stoneHome(pickup = true) {
 }
 
 test("Interior clearance keeps the two floors, outer shell and home identity", () => {
-  const { h, ada, c, me, salvage, site, inside, outside, plan } = stoneHome();
+  const { h, ada, c, me, site, inside, outside, plan } = stoneHome();
   try {
     suitUp(h, ada);
     const preview = plan(inside.map(r => r.pid));
     expect(preview.keyed).toBe(148);
     expect(preview.count).toBe(24);
-    const trip = { label: "Clearing partitions", walk: true, step: () => salvage.step(c, preview) };
-    expect(h.host.ee.work!.depart(c, trip)).toBe("");
+    // The workshop can be waiting for materials while the stone shell is still complete.
+    me.own(EE).site!.tier = "metal";
+    const order = (words: string) => send(h, ada, CMD_EE, w => {
+      w.bits(EE_OP_ORDER, 4);
+      w.string(words);
+    });
+    expect(order("interior preview")).toBe(RESULT_OK);
+    const summary = me.own(EE).packup!;
+    expect(summary).toMatchObject({ interior: true, count: 24 });
+    expect(order("packup confirm " + summary.token)).toBe(RESULT_DENIED);
+    expect(order("interior confirm " + summary.token)).toBe(RESULT_OK);
+    expect(order("interior confirm " + summary.token)).toBe(RESULT_DENIED);
     expect(until(h, () => !h.host.led.has(c), 80)).toBe(true);
     h.run(300);
-    expect(preview.rows).toHaveLength(0);
     expect(h.world.structs.frames.get(site.fr)?.live).toBe(124);
     expect(me.own(EE).site).toBe(site);
     expect(site.parts.length).toBe(124);

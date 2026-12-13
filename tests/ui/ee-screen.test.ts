@@ -476,6 +476,21 @@ test("Pack up waits for a fresh review and Enter defaults to Cancel", () => {
   expect(p.sent).toHaveLength(1);
 });
 
+test("Clearing partitions cannot confirm a whole base preview", () => {
+  for (const interior of [true, false]) {
+    const p = player();
+    p.open();
+    p.choose(6, 3, 7);
+    expect(p.sent.at(-1)?.request).toBe("interior preview");
+    p.answer(P.RESULT_OK);
+    p.tell(1, "", "", null, null, undefined, { ...pilot, packup: { ...base, interior } });
+    if (interior) expect(p.rows(KEY_EE_PLACE)[1]).toContain("Keep storage");
+    p.choose(3);
+    expect(p.sent).toHaveLength(interior ? 2 : 1);
+    if (interior) expect(p.sent.at(-1)?.request).toBe("interior confirm " + base.token);
+  }
+});
+
 test("A phone sends one pack-up order for the reviewed base", () => {
   const p = player({ width: 360, height: 740 }, true);
   p.ee().show();

@@ -196,12 +196,13 @@ export class Orders {
     const rec = records.byPid.get(c.pid);
     if (!rec) return no(NO_BODY);
     if (words[0] === "pads" || words[0] === "pad") return this.pads(c, rec.own(EE), words);
-    if (name === "packup preview" && menu) {
-      work.outings.preview(c, rec.own(EE));
+    const interior = words[0] === "interior";
+    if ((name === "packup preview" || name === "interior preview") && menu) {
+      work.outings.preview(c, rec.own(EE), interior);
       return yes("Review the pieces");
     }
-    if (menu && /^packup confirm [1-9]\d*$/.test(name)) {
-      return answer(work.depart(c, work.outings.pack(c, rec.own(EE), Number(words[2]))), "Packing the base");
+    if (menu && /^(packup|interior) confirm [1-9]\d*$/.test(name)) {
+      return answer(work.depart(c, work.outings.pack(c, rec.own(EE), Number(words[2]), interior)), interior ? "Clearing the interior" : "Packing the base");
     }
     if (name === "hunt drops" || name === "check cars" || name === "collect cars") {
       const mode = name === "hunt drops" ? "drops" : name === "check cars" ? "cars" : "garage";

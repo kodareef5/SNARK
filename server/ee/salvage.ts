@@ -139,7 +139,7 @@ export class Salvage {
     const { records, world, fixtures, build } = this.ctx, { structs, ents, reg } = world;
     const me = records.byPid.get(c.pid), fr = site.fr, frame = fr && structs.frames.get(fr);
     if (!me || c.ent < 0 || me.out || me.dead || c.state !== SESSION_ALIVE || c.open) return "Stand ready near your home";
-    if (me.part(EE)?.site !== site || !site.progressive || site.starter || site.tier === "wood" || site.finished !== site.tier ||
+    if (me.part(EE)?.site !== site || !site.progressive || site.starter || !site.finished || site.finished === "wood" ||
         !site.parts || !fr || !frame ||
         frame.carrier || frame.mount || frame.team !== me.team || !me.team || frame.live > MAX_PIECES) return "Choose your finished Sir. EE home";
     if (!pids.length || pids.length > frame.live || new Set(pids).size !== pids.length) return "No spare partitions to clear";

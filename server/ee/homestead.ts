@@ -235,7 +235,7 @@ export class Homestead {
     const { world, records, fixtures } = this.ctx, { structs, reg } = world;
     const tier = site.finished, frame = site.fr && structs.frames.get(site.fr), me = records.byPid.get(c.pid);
     if (!me || !frame || frame.carrier || frame.mount || frame.team !== me.team || !site.progressive ||
-        !tier || tier === "wood" || site.tier !== tier || !site.parts?.length || site.starter) return [];
+        !tier || tier === "wood" || !site.parts?.length || site.starter) return [];
     const owned = new Set(site.parts), house = this.design(tier), start = house[0]!;
     const anchor = structs.refAt(frame.gid, start.k0, start.k1);
     if (anchor < 0 || !owned.has(fixtures.find(anchor)?.pid ?? 0) || this.missing(frame, house, site.parts)?.length !== 0) return [];

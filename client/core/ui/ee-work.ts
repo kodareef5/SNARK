@@ -100,7 +100,7 @@ export function expeditions(s: ClientSession, open: (page: WorkPage) => void, se
   });
 }
 
-export function workMenu(s: ClientSession, reg: Registry, section: Section, open: (page: WorkPage) => void, send: (text: string) => void, packup?: () => void): void {
+export function workMenu(s: ClientSession, reg: Registry, section: Section, open: (page: WorkPage) => void, send: (text: string) => void, packup?: (interior: boolean) => void): void {
   const show = (title: string, first: string, second: string, choices: Choice[]) => open({ title, lines: [first, second], choices });
   const { work, home } = eeNews(s.ee);
   const label = (item: number) => itemLabel(reg, item).replaceAll("_", " ");
@@ -222,7 +222,10 @@ export function workMenu(s: ClientSession, reg: Registry, section: Section, open
         row("Extra storage", "Extend as boxes fill", () => {}, false),
       ]);
     }));
-    if (packup) choices.push(row("Pack up base…", "Review nearby base", packup));
+    if (packup) {
+      choices.push(row("Pack up base…", "Review nearby base", () => packup(false)));
+      choices.push(row("Clear interior…", "Old partitions", () => packup(true)));
+    }
     for (const { record, x, z, placed } of plansOf(s).plans.values()) {
       const distance = Math.round(Math.hypot(x[0]! - s.own.x, z[0]! - s.own.z));
       const name = "Plan " + record.id;

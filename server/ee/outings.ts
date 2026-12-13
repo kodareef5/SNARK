@@ -36,23 +36,26 @@ export class Outings {
     this.salvage = salvage;
   }
 
-  preview(c: Client, st: EeState): void {
+  preview(c: Client, st: EeState, interior = false): void {
     const token = ++this.token, { world, ee } = this.ctx;
     this.plans.delete(c);
-    const plan = this.salvage.preview(c);
-    if (typeof plan === "string") st.packup = { token, count: 0, x: 0, z: 0, error: fitBytes(plan, EE_WHY_BYTES) };
+    const plan = !interior ? this.salvage.preview(c) : st.site?.progressive
+      ? this.salvage.interior(c, st.site, ee.work!.production.homestead.surplus(c, st.site))
+      : "Stand in a house built by autopilot";
+    if (typeof plan === "string") st.packup = { token, interior, count: 0, x: 0, z: 0, error: fitBytes(plan, EE_WHY_BYTES) };
     else {
       const { x, z, count } = plan;
-      st.packup = { token, x, z, count };
+      st.packup = { token, interior, x, z, count };
       this.plans.set(c, { token, until: world.tick + 30 * TICK_RATE, plan, owner: c.pid });
     }
     ee.touch(c);
   }
 
-  pack(c: Client, st: EeState, token: number): Outing | string {
+  pack(c: Client, st: EeState, token: number, interior = false): Outing | string {
     const p = this.plans.get(c), { world, ee, records } = this.ctx;
     const stale = "Review the nearby base again";
     if (!p || p.owner !== c.pid || p.token !== token || st.packup?.token !== token) return stale;
+    if (!!p.plan.interior !== interior || !!st.packup.interior !== interior) return stale;
     this.plans.delete(c);
     delete st.packup;
     ee.touch(c);
@@ -62,9 +65,13 @@ export class Outings {
     const home = st.site?.fr === plan.fr;
     const stores = new Set(plan.rows.filter(row => row.pid).map(row => row.pid));
     return {
-      label: "Packing the base", walk: true,
+      label: interior ? "Clearing old partitions" : "Packing the base", walk: true,
       step: () => {
         const step = this.salvage.step(c, plan);
+        if (interior) {
+          if (step.kind === "done" || step.progress) ee.touch(c);
+          return step;
+        }
         if (step.kind === "done" || step.progress) {
           st.boxes = st.boxes.filter(pid => !stores.has(pid) || records.byPid.has(pid));
           if (stores.has(st.home) && !records.byPid.has(st.home)) st.home = 0;
