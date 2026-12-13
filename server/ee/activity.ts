@@ -105,8 +105,8 @@ export class Activity {
   // A new assignment can still be stuck behind the very same wall.
   stalled(c: Client, tick: number): boolean {
     const s = this.pilots.get(c);
-    // Time stood before the trip began is not a stall of the trip.
-    if (!s || tick - Math.max(s.since, s.redirect ?? 0, s.going ?? 0) < 8 * TICK_RATE) return false;
+    // Time stood before the trip began is not a stall of the trip, nor is a trip not yet sampled.
+    if (!s || !s.moving || tick - Math.max(s.since, s.redirect ?? 0, s.going ?? 0) < 8 * TICK_RATE) return false;
     s.redirect = tick;
     return true;
   }
