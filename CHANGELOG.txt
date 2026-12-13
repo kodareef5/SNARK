@@ -3,7 +3,10 @@ v0.1.4 — 2026-12-12
 Sir. EE
 - Tap the drone or press F2, then 2. Queue up to eight jobs. Move to take over.
 - Start a job from the menu to gather, learn recipes and craft tools.
-- Fill rows of storage boxes and upgrade a 2×2 home from wood to stone to metal.
+- Build storage first. Expand from wood to stone, metal and a vault room.
+- Cook, smelt and gather in batches. Keep working while stations run.
+- Scout for prey and resume work after detours. Use `ee why` to check progress.
+- Tune needs, routes and job priorities in `SirEE.ini` during play.
 - Detour for berries and water. Use stairs, cover and suit flights to escape.
 - Travel to pins and obelisks. Rest on rooftops during long suit flights.
 
@@ -29,7 +32,13 @@ Tek
 
 Controls
 - Escape exits build mode.
+- Open Visor from the touch wheel. Tap Mode for night or heat vision.
+- Added touch icons for Build, Shop, Engrams and Tribe. Fixed Sir. EE menu taps.
 - The debug bar's Audio tab lists recent sounds and previews individual takes.
+
+Survival
+- Green beams mark your recoverable kits until emptied or expired.
+- Survivor kits last 30 minutes by default. Set `SurvivorDeathCacheMinutes` in Game.ini.
 
 Performance
 - Prioritized nearby terrain during loading. Deferred audio startup.

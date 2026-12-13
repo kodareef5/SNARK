@@ -18,12 +18,32 @@ A test reads every folder here and fails if anything in one is refused, unknown 
 effect (`tests/server/round5.test.ts`). Every setting is in the
 [settings reference](../planning/reference/settings.md), which `bun run settings` writes.
 
-## Sir. EE's numbers
+## Tuning Sir. EE during play
 
-`SirEE.ini` in a config folder holds Sir. EE's numbers: when he eats and drinks, how far he runs
-from danger, where he builds, and a score for any of his jobs. A running server reads it again
-within a second of a save and logs each line it refuses. `dev/SirEE.ini` lists every number at
-its built-in value; a server without the file uses those.
+Put `SirEE.ini` beside the active server's `Game.ini`. The [example](dev/SirEE.ini)
+lists the defaults. The server checks for changes every second and logs rejected
+lines. Omit a value to use its default. Removing the file restores all defaults.
+
+This example sends a survivor for food below 40% and gives thatch runs a higher
+score than other stock runs. A job still needs permission, tools and a valid destination.
+
+```ini
+[Numbers]
+SeekFoodBelow=0.40
+
+[Jobs]
+stock=45
+stock-thatch=55
+```
+
+Use `[Numbers]` for needs, search distances, crafting batches and retry times.
+`[Jobs]` sets scores by job or family. A specific key wins over its family.
+`[Expect]` sets replay targets only. In play, `ee why` reports current work and recent failures.
+
+Autopilot runs with the built-in planner. To enable optional Jev advice, set
+`SirEEJev=True` under `[SnarkSettings]` in `GameUserSettings.ini` and supply
+`OPENROUTER_API_KEY` in the server environment. The default hourly limits are
+6,000 requests per server and 600 per survivor.
 
 ## Tek power and shields
 
