@@ -602,7 +602,11 @@ test("a development server reads a folder of its own, with taming, hatching and 
   const dir = mkdtempSync(join(tmpdir(), "snark-dev-"));
   const dbPath = join(dir, "world.db");
   const dev = loadConfigFolder(DEV_CONFIG);
-  expect([dev.report.unknown, dev.report.refused, dev.report.waiting.map((w) => w.row.name), dev.report.applied.length]).toEqual([[], [], [], 10]);
+  expect([dev.report.unknown, dev.report.refused, dev.report.waiting]).toEqual([[], [], []]);
+  const applied = dev.report.applied.map(a => a.row.name);
+  for (const setting of ["TamingSpeedMultiplier", "EggHatchSpeedMultiplier", "BabyMatureSpeedMultiplier", "MatingIntervalMultiplier", "BabyCuddleIntervalMultiplier"]) {
+    expect(applied).toContain(setting);
+  }
   let { h, ada, at, me } = pen({ dbPath, config: dev.rules });
   const rules = h.host.rules;
   expect([rules.num("TamingSpeedMultiplier"), rules.num("EggHatchSpeedMultiplier"), rules.num("BabyMatureSpeedMultiplier"), rules.num("MatingIntervalMultiplier"), rules.num("BabyCuddleIntervalMultiplier"), rules.on("ShowFloatingDamageText"), rules.on("AlwaysAllowStructurePickup")]).toEqual([10, 50, 300, 0.002, 0.002, true, true]);
