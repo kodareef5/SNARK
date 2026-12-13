@@ -7,8 +7,13 @@ import { T_CANCEL, T_FOLLOW_ONE, T_LOWER, T_RAISE, T_RELOAD, T_SNAP } from "./to
 /** Building on foot, in play: when building's rows apply. */
 const building = (c: KeyContext): boolean => (c.builder?.active ?? false) && c.session.driving < 0 && c.ui.wantsPointerLock;
 
-// Before any screen has the key: Z takes the last piece back, where it else opens the emotes; and a finger's Cancel, which
-// presses Escape, puts the piece away. The keyboard's Escape goes on to the menu.
+/** The browser can release the mouse without passing Escape to the page. */
+export function escapeBuild(c: KeyContext): boolean {
+  if (!building(c) || c.ui.opened("emotes")) return false;
+  c.builder!.putAway(c.session);
+  return true;
+}
+
 export const BUILD_FIRST_KEYS: readonly KeyRow[] = [{
   name: "build cancel",
   keys: ["Escape", "KeyZ"],
@@ -20,8 +25,7 @@ export const BUILD_FIRST_KEYS: readonly KeyRow[] = [{
       if (down && !repeat) c.undo();
       return true;
     }
-    if (source !== 2) return undefined;
-    if (down && !repeat && !c.builder!.cancel()) c.builder!.putAway(c.session);
+    if (down && !repeat && (source !== 2 || !c.builder!.cancel())) escapeBuild(c);
     return true;
   },
 }];

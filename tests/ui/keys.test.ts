@@ -4,6 +4,7 @@ import "../../client/core/editor.ts";
 import { App } from "../../client/core/app.ts";
 import { PAD_BUILD, PAD_HOLDS, PAD_KEYS, PAD_TAPS } from "../../client/core/gamepad.ts";
 import { ANY_KEY, pressKey, type KeyRow } from "../../client/core/key-row.ts";
+import { escapeBuild } from "../../client/core/editor-keys.ts";
 import { KEY_ROWS } from "../../client/core/keys.ts";
 import { touchKey } from "../../client/core/touch.ts";
 import type { TravelScreen } from "../../client/core/ui/travel.ts";
@@ -134,6 +135,25 @@ test("at a wheel a piece in hand takes no key, so Q and R are the vehicle's", ()
   app.builder!.active = true;
   app.session.driving = 5;
   expect([press("KeyQ"), press("KeyR"), press("KeyX")]).toEqual(["body", "body", "body"]);
+});
+
+test("Escape closes the build strip and wheel before opening the menu", () => {
+  const { app, press } = playing(), b = app.builder!;
+  b.active = b.wheelOpen = true;
+  expect(press("Escape")).toBe("build cancel");
+  expect([b.active, b.wheelOpen, app.ui.screen<MenuScreen>("menu").menu]).toEqual([false, false, false]);
+  app.key("Escape", false);
+  app.key("Escape", true);
+  expect(app.ui.screen<MenuScreen>("menu").menu).toBe(true);
+});
+
+test("a browser mouse release abandons a dragged row before mouse-up", () => {
+  const { app } = playing(), b = app.builder!;
+  b.active = b.row.on = true;
+  expect(escapeBuild(app)).toBe(true);
+  expect(b.release(app.session, app.reg, 0)).toBe(0);
+  expect(escapeBuild(app)).toBe(false);
+  expect(app.ui.screen<MenuScreen>("menu").menu).toBe(false);
 });
 
 test("a finger's cancel puts the piece away, and the keyboard's Escape still opens the menu", () => {

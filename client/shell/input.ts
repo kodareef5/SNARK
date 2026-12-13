@@ -1,4 +1,5 @@
 // Forwards keys and the mouse to the app, and keeps the mouse lock in step with what the interface wants (pointer-lock.ts).
+import { escapeBuild } from "../core/editor-keys.ts";
 import type { App } from "../core/app.ts";
 import { LOCK_FREE, LOCK_TAKE, LOST_ESCAPE, LOST_TO_FIELD, LockRule } from "../core/pointer-lock.ts";
 
@@ -33,9 +34,10 @@ export function bindInput(canvas: HTMLCanvasElement, app: App): void {
   const code = (e: KeyboardEvent) => e.code || (["Enter", "Escape", "Tab"].includes(e.key) ? e.key : "");
   function key(e: KeyboardEvent, down: boolean): void {
     if (e.isComposing) return;
-    changed();
+    const dismissed = changed();
     const keyCode = code(e);
-    if (down && keyCode === "Escape" && rule.escape(wants(), locked(), e.repeat)) {
+    if (down && keyCode === "Escape" && (dismissed || rule.escape(wants(), locked(), e.repeat))) {
+      if (!e.repeat && !dismissed) escapeBuild(app);
       e.preventDefault();
       sync();
       return;
@@ -64,16 +66,19 @@ export function bindInput(canvas: HTMLCanvasElement, app: App): void {
   // After every click, on the world or on a node that closed a screen.
   addEventListener("click", sync);
   // Input can reach the page before the browser reports its change of lock.
-  function changed(): void {
+  function changed(): boolean {
     const now = locked();
-    if (now === lockedBefore) return;
+    if (now === lockedBefore) return false;
     lockedBefore = now;
-    if (now) return;
+    if (now) return false;
     const lost = rule.lost(app.ui.wantsPointerLock, app.ui.playingField);
+    // Cancel a drag before the synthetic mouse-up can place its row.
+    const dismissed = lost === LOST_ESCAPE && escapeBuild(app);
     for (const button of mouse) app.mouseButton(button, false);
     mouse.clear();
-    if (lost === LOST_ESCAPE) app.ui.debug?.escaped();
+    if (lost === LOST_ESCAPE && !dismissed) app.ui.debug?.escaped();
     if (lost !== LOST_TO_FIELD) app.blur();
+    return dismissed;
   }
   document.addEventListener("pointerlockchange", changed);
   addEventListener("mousemove", e => { if (locked() && app.ui.wantsPointerLock) app.look(e.movementX, e.movementY); });

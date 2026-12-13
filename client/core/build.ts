@@ -915,6 +915,10 @@ export class Builder {
   /** Leaves build mode, and puts away a piece in hand, as the held slot's own key does. */
   putAway(session: ClientSession): void {
     if (!this.active) return;
+    this.cancel();
+    this.strip.letGo();
+    this.wheelOpen = false;
+    this.tDownAt = -1;
     this.choice.item = 0;
     this.active = false;
     if (session.held >= 0) session.command(CMD_SELECT, (w: BitWriter) => w.u8(255));
