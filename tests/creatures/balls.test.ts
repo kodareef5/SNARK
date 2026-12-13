@@ -11,7 +11,7 @@ import { KEEP_REACH, LOOSE_REACH } from "../../server/balls.ts";
 import { createHost } from "../../server/host.ts";
 import type { EntityRecord } from "../../server/records.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
-import { BAG_TICKS, CACHE_TICKS } from "../../server/death.ts";
+import { BAG_TICKS } from "../../server/death.ts";
 import type { BitWriter } from "../../shared/net/codec.ts";
 import { BOX_OPEN, BOX_SELF, CMD_CLOSE, CMD_STRUCT, CMD_DROP, CMD_MOVE, CMD_OPEN, CMD_NAME, CMD_ORDER, CMD_SELECT, CMD_USE, CARRY_PICK_UP, CMD_CARRY, CMD_FEED, EVENT_BALL, ORDER_FOLLOW, RESULT_OK, TEXT_NOTICE } from "../../shared/net/protocol.ts";
 import { BTN_PRIMARY } from "../../shared/sim/character.ts";
@@ -712,13 +712,14 @@ test("a full ball dropped lies in a bag with its tame in it; left until the bag 
   h.host.shutdown();
 });
 
-test("a full ball on a survivor who dies lies in her cache with its tame in it, and is lost with the cache if nobody comes", () => {
+test("An unclaimed soul ball keeps its tame until the survivor's kit expires", () => {
   const { h, ada, at, me, pilot } = pen();
   const { e, rec } = tame(h, me, at.x, at.z + 3);
   lookAt(h, ada, pilot, e);
   click(h, pilot);
   expect(rec.stored).toBeGreaterThan(0);
   const clock = h.host.items.inv(me).spoilAt[h.host.items.inv(me).hotbar]!;
+  const died = h.world.tick;
   h.host.death.die(me, 1);
   h.run(300);
   const caches = (): EntityRecord[] => [...h.host.records.byPid.values()].filter((r) => r.kind === id("cache"));
@@ -728,9 +729,11 @@ test("a full ball on a survivor who dies lies in her cache with its tame in it, 
   // What she carried is in the cache: the ball names its tame still, with the charge it had, and the tame is kept still.
   expect([slot >= 0, inside.refOf(slot), inside.spoilAt[slot], h.host.items.inv(me).total(FULL), rec.stored > 0, h.host.records.byPid.has(rec.pid)]).toEqual([true, rec.pid, clock, 0, true, true]);
   expect(h.host.items.audit()).toEqual([]);
-  // Nobody comes for it in the cache's fifteen minutes.
+  expect(cache!.expiresAt).toBe(died + h.host.rules.num("SurvivorDeathCacheMinutes") * 60 * TICK_RATE);
+  h.world.tick = cache!.expiresAt - 2;
+  h.server.tick();
+  expect([caches().length, h.host.records.byPid.has(rec.pid), h.host.balls.lost]).toEqual([1, true, 0]);
   const from = ada.logVersion;
-  h.world.tick += CACHE_TICKS;
   h.run(2000);
   expect([caches().length, h.host.records.byPid.has(rec.pid), h.host.balls.lost]).toEqual([0, false, 1]);
   expect(notices(ada, from)).toContain("Bitey was lost with the soul ball that held it.");
