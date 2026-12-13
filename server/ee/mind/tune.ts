@@ -31,6 +31,8 @@ const NUMBERS = {
   HomeByWaterBeyond: [150, 0, 100000],
   // Metres around he looks for ground that takes the whole house.
   SurveyMetres: [140, 14, 140],
+  // A door whose floor is this far above the ground in front gets a ramp. The first floor is laid no higher.
+  RampOverMetres: [0.25, 0.05, 0.5],
   // Seconds a place that failed him is left alone, and a food or drink he was refused.
   BarSeconds: [300, 0, 86400], RefusedSeconds: [60, 0, 86400],
 } as const satisfies Record<string, readonly [value: number, least: number, most: number]>;
