@@ -94,7 +94,8 @@ interface Run {
   depleted?: { kind: JobKind; scans: number };
   repaired?: boolean;
   keep?: Supplies;
-  packed?: boolean;
+  /** His pack is too full to gather. "stored" once a stack has gone into a box. */
+  packed?: boolean | "stored";
   training?: { xp: number; batches: number };
 }
 
@@ -1184,12 +1185,14 @@ export class Work {
     if (r.packed) {
       const task = tool ?? a.house ?? a.task;
       const step = task && this.production.lighten(c, task, r.keep ?? []);
-      if (!step) return BAG_FULL;
-      if (step.kind === "wait") {
-        r.packed = false;
-        this.progress(c, r);
+      // He stores every spare stack before he goes out again, not one.
+      if (step) {
+        if (step.kind === "wait") r.packed = "stored";
+        return this.act(c, r, a, step);
       }
-      return this.act(c, r, a, step);
+      if (r.packed !== "stored") return BAG_FULL;
+      r.packed = false;
+      this.progress(c, r);
     }
     const learn = a.auto && (r.st.engram === undefined || r.st.engram === "auto");
     const approval = a.menu || learn ? "menu" : a.approved;
