@@ -7,11 +7,13 @@ import type { EeState } from "../ee.ts";
 import type { Jobs } from "../jobs.ts";
 import { Watch, barrier, covered, hidingPlace } from "../senses.ts";
 import type { Spot } from "./land.ts";
+import type { Tune } from "./tune.ts";
 
 export interface DangerContext {
   readonly world: ServerWorld;
   readonly behavior: Behavior;
   readonly jobs: Jobs;
+  readonly tune: Tune;
   visible(c: Client, e: number): boolean;
   pvp(): boolean;
 }
@@ -21,7 +23,6 @@ export interface Refuge extends Spot {
 }
 
 /** Metres he runs to get clear, the least room a heading must give, and how far a home box may be to run to. */
-const AWAY = 60, ROOM = 15, HOME_FAR = 150;
 /** Metres from the map's edge he runs to at the nearest. */
 const EDGE = 4;
 const TAU = Math.PI * 2;
@@ -62,6 +63,7 @@ export class Danger {
   refuge(c: Client, st: EeState, from: Spot, turn: number): Refuge {
     const { world, jobs } = this.ctx, { hf, ents } = world, e = c.ent;
     const x = ents.x[e]!, z = ents.z[e]!, watch = this.watch(c);
+    const AWAY = this.ctx.tune.FleeMetres, ROOM = this.ctx.tune.FleeRoomMetres;
     const dx = x - from.x, dz = z - from.z, gap = Math.hypot(dx, dz);
     const yaw = gap < 0.1 ? ents.yaw[e]! * TAU / 65536 : Math.atan2(dx, dz);
     const safe = (p: Spot) => !watch.unsafe(x, z, p.x, p.z, world.tick, true);
@@ -70,7 +72,7 @@ export class Danger {
     if (!turn) {
       for (const box of jobs.stores.list(c, st.home || st.anchored ? { x: st.homeX, z: st.homeZ } : { x, z })) {
         const y = box.y - world.reg.halfY[box.kind]!, d = Math.hypot(box.x - x, box.z - z);
-        if (d > 2 && d <= HOME_FAR && away(box) && safe(box) && covered(world, from, box, y, box.at)) return { x: box.x, y, z: box.z };
+        if (d > 2 && d <= this.ctx.tune.RefugeMetres && away(box) && safe(box) && covered(world, from, box, y, box.at)) return { x: box.x, y, z: box.z };
       }
       const hidden = hidingPlace(world, watch, { x, z }, from, yaw);
       if (hidden) return { ...hidden, y: NaN };

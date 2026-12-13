@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import type { ClientSession } from "../../client/core/session.ts";
+import { readFileSync } from "node:fs";
 import { EE } from "../../server/ee/ee.ts";
+import { tuneOf, tuneText } from "../../server/ee/mind/tune.ts";
 import { vesselBatch } from "../../server/ee/provisions.ts";
 import { V_FOOD, V_WATER } from "../../shared/sim/vitals.ts";
 import type { Harness } from "../fixtures/net.ts";
@@ -150,6 +152,33 @@ test("A blow from an unseen attacker sends him away from where it came", () => {
   } finally {
     h.host.shutdown();
   }
+});
+
+test("His numbers change while he walks, and a bad line is refused by name", () => {
+  const { h, ada } = walking({ items: { meat_cooked: 6 } });
+  try {
+    const tune = h.host.tune;
+    // Built to eat under three fifths; the file says a fifth.
+    expect(tune.read("EatBelow=0.2\nEatTo=2\nNoSuch=1\n[Expect]\nDeaths=1\n")).toEqual(["SirEE.ini:2 EatTo must be from 0 to 1", "SirEE.ini:3 NoSuch is not one of his numbers"]);
+    setShare(h, ada, V_FOOD, 0.3);
+    h.run(1000);
+    expect([count(h, ada, "meat_cooked"), tune.marks.Deaths]).toEqual([6, 1]);
+    // With no file he is as he was built.
+    tune.read(null);
+    h.run(1000);
+    expect([count(h, ada, "meat_cooked"), tune.marks.Deaths]).toEqual([3, 0]);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("The file scores a job by its key, or by the part before a dash", () => {
+  const tune = tuneOf("[Jobs]\nstock=99\nstock-wood=12\n");
+  expect([tune.score("stock-wood", 40), tune.score("stock-stone", 40), tune.score("meals", 86)]).toEqual([12, 99, 86]);
+});
+
+test("The example file holds every number at its built-in value", () => {
+  expect(readFileSync(new URL("../../config/dev/SirEE.ini", import.meta.url), "utf8")).toBe(tuneText());
 });
 
 function stocked(level = 30) {

@@ -20,7 +20,7 @@ import { placeFree } from "../place.ts";
 import type { EntityRecord } from "../records.ts";
 import type { ProductionContext, ProductionStep } from "./production.ts";
 
-type Context = Pick<ProductionContext, "world" | "records" | "items" | "build" | "fixtures" | "progression">;
+type Context = Pick<ProductionContext, "world" | "records" | "items" | "build" | "fixtures" | "progression" | "led" | "tune">;
 const MAX_DEPTH = Math.floor(M_MOST / 2);
 const tierOf = { wood: 1, stone: 2, metal: 3 };
 type Tier = keyof typeof tierOf;
@@ -363,6 +363,18 @@ export class Homestead {
     return true;
   }
 
+  /** Open ground beside a cell he stands in, that he can walk to: the nearest of eight places around it. */
+  private stepOff(c: Client, x: number, z: number): { x: number; y: number; z: number } | undefined {
+    const { world, led } = this.ctx, { hf, ents } = world, r = 3.2;
+    const around = Array.from({ length: 8 }, (_, i) => ({ x: x + Math.sin(i * Math.PI / 4) * r, z: z + Math.cos(i * Math.PI / 4) * r }));
+    const from = (p: { x: number; z: number }) => Math.hypot(p.x - ents.x[c.ent]!, p.z - ents.z[c.ent]!);
+    for (const p of around.sort((a, b) => from(a) - from(b))) {
+      const y = hf.heightAt(p.x, p.z);
+      if (hf.waterTop(p.x, y, p.z) >= y || !placeFree(world, p.x, y, p.z, .5, 2) || !led.reachable(c, p.x, y, p.z, .6)) continue;
+      return { x: p.x, y, z: p.z };
+    }
+  }
+
   private porch(tier: Tier): Piece[] {
     const deck = (z: number) => this.cell(tier, { form: "foundation", cell: [1, z], level: 0 });
     // A full flight rises three metres. A side slope leaves the road clear.
@@ -439,7 +451,7 @@ export class Homestead {
     if (!me || c.ent < 0) return null;
     for (let tests = 0, looks = 0; tests < 3 && looks < 24; looks++) {
       const at = surveyed[s.index++];
-      if (!at) return s.best ?? null;
+      if (!at || Math.hypot(at[0], at[1]) > this.ctx.tune.SurveyMetres + 1) return s.best ?? null;
       const x = s.x + at[0], z = s.z + at[1];
       if (x < 16 || z < 16 || x > hf.sizeX - 16 || z > hf.sizeZ - 16) continue;
       if (s.skip.some(p => Math.hypot(p.x - x, p.z - z) < SURVEY_GAP)) continue;
@@ -989,9 +1001,8 @@ export class Homestead {
     if (code === RESULT_RATE) return { kind: "wait", words: "Waiting for the next building turn" };
     if (code === RESULT_BODY && flat < 3 && (site.retries ?? 0) < 2) {
       site.retries = (site.retries ?? 0) + 1;
-      const dx = ents.x[c.ent]! - x, dz = ents.z[c.ent]! - z;
-      const sx = x + (flat ? dx / flat : 1) * 4, sz = z + (flat ? dz / flat : 0) * 4;
-      return { kind: "go", x: sx, y: hf.heightAt(sx, sz), z: sz, reach: 1, words: `Stepping clear of ${name}` };
+      const off = this.stepOff(c, x, z);
+      if (off) return { kind: "go", ...off, reach: .6, words: `Stepping clear of ${name}` };
     }
     if (code === RESULT_LIMIT) return blocked("This house has reached a building limit");
     if (code === RESULT_DAMAGED) return blocked("Choose Build → Repair before upgrading the damaged house");

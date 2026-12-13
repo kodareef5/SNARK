@@ -15,6 +15,7 @@ import { RESTART_GO, stampWire } from "../shared/net/protocol.ts";
 import { PROBE_BODY, PROBE_CREATURE } from "../shared/world/proving.ts";
 import { createHost, type Host, type HostOptions } from "./host.ts";
 import { LIVE_FILE, formatReport } from "./settings/config.ts";
+import { TUNE_FILE } from "./ee/mind/tune.ts";
 import { startupConfig } from "./events/load.ts";
 import { publicValues, type Rules } from "./settings/rules.ts";
 import type { ModuleDef } from "./api/module.ts";
@@ -78,6 +79,8 @@ export interface ServerOptions {
   map?: string;
   /** See `StoreOptions.allowMissingContent`. */
   allowMissingContent?: boolean;
+  /** Serve the client as it was built though this server's source has changed since (server/wire.ts). Only for a change that sends nothing new. */
+  keepClient?: boolean;
   dbPath?: string;
   /** With a save: skip the backups made beside it at every autosave mark. */
   noBackups?: boolean;
@@ -106,6 +109,8 @@ export interface ServerOptions {
   /** See `HostOptions.config` and `HostOptions.live`. */
   config?: Rules;
   live?: () => string | null;
+  /** See `HostOptions.eeTune`. */
+  eeTune?: () => string | null;
   /** Sees every request first, and answers it or returns null to pass it on. Only the device probe's and the map trip's servers have one (tools/device.ts, tools/map/trip.ts). */
   routes?: (req: Request, url: URL) => Response | Promise<Response> | null;
   /**
@@ -162,10 +167,10 @@ interface Socket {
   address: string;
 }
 
-/** Returns a reader of the live file in a config folder, or undefined for no folder. */
-export function liveFileOf(folder: string): (() => string | null) | undefined {
+/** Returns a reader of the live file in a config folder, or of another file there that is read as the server runs. Undefined for no folder. */
+export function liveFileOf(folder: string, file = LIVE_FILE): (() => string | null) | undefined {
   if (folder === "") return undefined;
-  const path = join(folder, LIVE_FILE);
+  const path = join(folder, file);
   return () => (existsSync(path) ? readFileSync(path, "utf8") : null);
 }
 
@@ -397,8 +402,9 @@ export function startServer(opts: ServerOptions = {}): RunningServer {
   const manifestFile = join(clientDir, "assets/manifest.json");
   if (!existsSync(manifestFile)) throw new Error(`${manifestFile} is missing: build the client first (bun run build)`);
   const manifest = parseManifest(readFileSync(manifestFile, "utf8"));
-  const { wire, stale } = serverWire(clientDir);
+  const { wire, stale } = serverWire(clientDir, undefined, opts.keepClient);
   stampWire(wire);
+  if (opts.keepClient) console.log(`client: ${clientDir} is served as it was built (--keep-client). A change to what crosses the wire still needs bun run build`);
   if (stale) console.log(`client: ${clientDir} was built from other source than this server runs, so its page is refused: bun run build`);
   const served = (file: number): Uint8Array => new Uint8Array(readFileSync(join(clientDir, "assets", manifest.files[file]!.name)));
   const pack = parsePack(served(manifest.boot));
@@ -409,7 +415,7 @@ export function startServer(opts: ServerOptions = {}): RunningServer {
   const clips = allClips(manifest, pack, served, (stored) => new Uint8Array(inflateRawSync(stored)));
   let terrain: Uint8Array<ArrayBuffer> | undefined;
   const onMapLoaded = (map: MapFile): void => void (terrain = adminTerrain(map));
-  const roles = { onMapLoaded, dev: opts.dev ?? false, clips, rigs: pack.header.rigs, ...(opts.map ? { map: opts.map } : {}), ...(opts.adminPassword ? { adminPassword: opts.adminPassword } : {}), ...(opts.clusterPassword ? { clusterPassword: opts.clusterPassword } : {}), discord: { ...opts.discord, ...(opts.publicUrl ? { page: opts.publicUrl } : {}), ...(/^https?:\/\//i.test(opts.publicUrl ?? "") ? { site: new URL(opts.publicUrl!).origin } : {}) }, ...(opts.config ? { config: opts.config } : {}), ...(opts.modules ? { modules: opts.modules } : {}), now: () => performance.now(), ...(opts.live ? { live: opts.live } : {}) };
+  const roles = { onMapLoaded, dev: opts.dev ?? false, clips, rigs: pack.header.rigs, ...(opts.map ? { map: opts.map } : {}), ...(opts.adminPassword ? { adminPassword: opts.adminPassword } : {}), ...(opts.clusterPassword ? { clusterPassword: opts.clusterPassword } : {}), discord: { ...opts.discord, ...(opts.publicUrl ? { page: opts.publicUrl } : {}), ...(/^https?:\/\//i.test(opts.publicUrl ?? "") ? { site: new URL(opts.publicUrl!).origin } : {}) }, ...(opts.config ? { config: opts.config } : {}), ...(opts.modules ? { modules: opts.modules } : {}), now: () => performance.now(), ...(opts.live ? { live: opts.live } : {}), ...(opts.eeTune ? { eeTune: opts.eeTune } : {}) };
   const host = createHost(registry, opts.probeScene ? { ...roles, startingCreatures: 0, wakeRadius: -1 } : { ...roles, ...(opts.dbPath ? { dbPath: opts.dbPath, keeper: "worker" as const, survivorLog: { mode: "worker" as const }, backups: !opts.noBackups, backupClock: () => Date.now(), store: { allowMissingContent: opts.allowMissingContent ?? false } } : {}), wild: true });
   log.tick = () => host.world.tick;
   // Settings problems are logged at startup and do not stop the server.
@@ -913,9 +919,10 @@ if (import.meta.main) {
     play: resolve(import.meta.dir, "../var/play"),
     reports: value("--reports") ?? (dev ? resolve(import.meta.dir, "../var/reports") : undefined),
     config: rules,
-    ...(live ? { live } : {}),
+    ...(live ? { live, eeTune: liveFileOf(folder, TUNE_FILE)! } : {}),
     map: value("--map"),
     allowMissingContent: args.includes("--allow-missing-content"),
+    keepClient: args.includes("--keep-client"),
     dbPath: value("--db"),
     noBackups: args.includes("--no-backups"),
     directory: args.includes("--directory"),

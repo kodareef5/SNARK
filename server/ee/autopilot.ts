@@ -8,13 +8,14 @@ import type { Client } from "../game.ts";
 import type { EntityRecord } from "../records.ts";
 import type { Advice } from "./advice.ts";
 import type { EeState } from "./ee.ts";
+import type { Tune } from "./mind/tune.ts";
 import { SITE_RADIUS, type Jobs, type JobsContext } from "./jobs.ts";
 import { freshBatch, spareSlot } from "./production.ts";
 import { vesselBatch } from "./provisions.ts";
 import { shore, type Source } from "./senses.ts";
 import type { Assignment } from "./work.ts";
 
-type Context = Pick<JobsContext, "world" | "records" | "items" | "ee"> & { jobs: Jobs; advice?: Advice };
+type Context = Pick<JobsContext, "world" | "records" | "items" | "ee"> & { jobs: Jobs; advice?: Advice; tune: Tune };
 interface Candidate {
   key: string;
   when: string;
@@ -225,7 +226,7 @@ export class Autopilot {
       if (!permitted({ ...action, auto: key }, p) || st.proposal?.order.auto === key) return;
       const weight = memory.barred(key, now) ? memory.retryWeight(key, now) : 1;
       if (!weight) return;
-      const candidate = { key, score: score * weight, when, action, remaining: remaining ?? this.left(c, st, action, me) };
+      const candidate = { key, score: this.ctx.tune.score(key, score) * weight, when, action, remaining: remaining ?? this.left(c, st, action, me) };
       if (weight < 1) {
         retries.push(candidate);
         return;

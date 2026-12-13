@@ -25,6 +25,7 @@ import type { HomeSite, Survey } from "./homestead.ts";
 import { STORAGE_NEAR } from "./storage.ts";
 import { nextMove } from "./organize.ts";
 import { SAY_JOB_YOURS, SAY_OFF_TO, tally } from "./lines.ts";
+import type { Tune } from "./mind/tune.ts";
 import type { HandCraft, Production, ProductionStep, ProductionTask, Supplies } from "./production.ts";
 
 interface Context extends ExpeditionContext, Pick<JobsContext, "allowed"> {
@@ -37,6 +38,7 @@ interface Context extends ExpeditionContext, Pick<JobsContext, "allowed"> {
   harm: MindContext["harm"];
   distress: MindContext["distress"];
   pvp(): boolean;
+  tune: Tune;
   advice?: Advice;
   say?: (line: string) => void;
 }
@@ -110,11 +112,14 @@ export class Work {
   readonly outings: Outings;
   readonly trips: Expeditions;
   readonly mind: Mind;
+  /** His numbers, which the server reads again from SirEE.ini as it runs. */
+  readonly tune: Tune;
   readonly advice?: Advice;
   private readonly ctx: Context;
 
   constructor(ctx: Context, production: Production) {
     this.ctx = ctx;
+    this.tune = ctx.tune;
     this.production = production;
     this.pilot = new Autopilot(ctx);
     this.activity = new Activity(ctx);
@@ -1202,7 +1207,11 @@ export class Work {
         if (step.kind === "wait") r.packed = "stored";
         return this.act(c, r, a, step);
       }
-      if (r.packed !== "stored") return BAG_FULL;
+      if (r.packed !== "stored") {
+        // Nothing is spare: the load he keeps is all he can carry, so he works with it.
+        if (!task || !r.keep?.length || this.production.laden.has(task)) return BAG_FULL;
+        this.production.laden.add(task);
+      }
       r.packed = false;
       this.progress(c, r);
     }

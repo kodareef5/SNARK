@@ -33,10 +33,12 @@ export function builtWire(clientDir: string): number | null {
 
 /**
  * The version a server serving `clientDir` speaks: its own source's, or without source the client's. `stale` says its
- * client was built from other source, so its page will be refused.
+ * client was built from other source, so its page will be refused. With `keep` it speaks its client's version though
+ * its own source has changed since: for work on server code that sends nothing new, as Sir. EE's decisions.
  */
-export function serverWire(clientDir: string, root?: string): { wire: number; stale: boolean } {
+export function serverWire(clientDir: string, root?: string, keep = false): { wire: number; stale: boolean } {
   const own = sourceWire(root), built = builtWire(clientDir);
   if (own === null && built === null) throw new Error(`no source to read and no build.json in ${clientDir} to take the wire version from: bun run build`);
+  if (keep && built !== null) return { wire: built, stale: false };
   return { wire: own ?? built!, stale: own !== null && built !== null && built !== own };
 }

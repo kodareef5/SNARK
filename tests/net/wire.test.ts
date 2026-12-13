@@ -199,6 +199,8 @@ test("a server without its source takes its client's wire version", () => {
   expect(serverWire(client, root)).toEqual({ wire: own, stale: false });
   writeFileSync(join(client, "build.json"), JSON.stringify({ commit: "abc", wire: own + 1 }));
   expect(serverWire(client, root)).toEqual({ wire: own, stale: true });
+  // Told to keep its client, it speaks the client's version.
+  expect(serverWire(client, root, true)).toEqual({ wire: own + 1, stale: false });
   expect(serverWire(client, dir)).toEqual({ wire: own + 1, stale: false });
   writeFileSync(join(client, "build.json"), JSON.stringify({ commit: "abc", wire: own }));
   expect(serverWire(client, root)).toEqual({ wire: own, stale: false });
