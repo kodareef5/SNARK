@@ -209,7 +209,32 @@ const KEPT = 8, KEPT_TICKS = 2 * TICK_RATE;
  */
 const REFUSED = 16, REFUSED_TICKS = 10 * TICK_RATE;
 
-export const WAY_NONE = 0, WAY_FOUND = 1, WAY_BARRED = 2;
+export const WAY_NONE = 0, WAY_FOUND = 1, WAY_BARRED = 2, WAY_UNSAFE = 3;
+
+/** A hunter's range, which a led body's way keeps out of: its middle and the metres round it. */
+export interface LedThreat {
+  x: number;
+  z: number;
+  radius: number;
+}
+
+/** Metres behind where he stands in a range that stay open to him: his own cell, and the cells beside it. */
+const BEHIND = 1;
+/** Within this of a range's middle no side of it is away from it, and none of it is closed. */
+const IN_JAWS = 1;
+/** Metres between the places of a way that are looked at for a range moved onto it. */
+const RANGE_STEP = 1;
+const NO_THREATS: readonly LedThreat[] = [];
+
+/** A range as one search has it. From inside it the side away from its middle is open, past the line `from` along (ux, uz). */
+interface Range {
+  threat: LedThreat;
+  r2: number;
+  inside: boolean;
+  ux: number;
+  uz: number;
+  from: number;
+}
 
 /**
  * Where a led body stands at each place: on the ground, afloat, or on a floor built within LIFT of the ground. Where it
@@ -345,6 +370,8 @@ interface Kept {
   reach: number;
   cell: number;
   stamp: number;
+  /** The ranges it kept out of then, as one number. */
+  ranges: number;
   tick: number;
   yes: boolean;
 }
@@ -359,6 +386,8 @@ interface Refused {
   /** The tallest ledge the body jumped then, and whether it walked the floors over walkable ground. */
   jump: number;
   up: boolean;
+  /** The ranges it kept out of then, as one number. */
+  ranges: number;
   stamp: number;
   tick: number;
   code: number;
@@ -384,6 +413,12 @@ export class LedWays {
   /** Plans made and the cells their searches expanded, for measurement. */
   plans = 0;
   cells = 0;
+  /** The threats a session's body knows of now, or null: its ways keep out of their ranges. */
+  threats: ((c: Client) => readonly LedThreat[]) | null = null;
+  /** The ranges closed to the search under way, and a number that is the same while they are. */
+  private ranges: Range[] = [];
+  private rangeKey = 0;
+  private readonly keepOut = (x: number, z: number): boolean => this.rangeAt(x, z) !== null;
   private readonly world: ServerWorld;
   private readonly rights: DoorRights | null;
   private readonly mine: Search;
@@ -453,6 +488,11 @@ export class LedWays {
     this.doors.length = this.doorAt.length = 0;
     this.partial = this.blind = false;
     this.aim(c, e, gx, gy, gz, closed);
+    this.beware(c, e);
+    this.fence();
+    // A place inside a range has no safe way, from however near.
+    const at = this.threatAt(c, gx, gz);
+    if (at) return this.unsafe(at);
     if (Math.hypot(gx - x, gz - z) <= reach) return this.straight(e, x, z);
     // Standing on a roof or a rock the search takes for a wall, it walks straight and is planned for again once down.
     if (this.lost(e)) {
@@ -464,7 +504,7 @@ export class LedWays {
     const cell = Math.floor(x) * 65536 + Math.floor(z);
     const stamp = plain ? shapeStamp(world, Math.min(x, gx) - 16, Math.min(z, gz) - 16, Math.max(x, gx) + 16, Math.max(z, gz) + 16) : 0;
     for (const k of plain ? this.refused : []) {
-      if (k.c !== c || k.x !== gx || k.z !== gz || !Object.is(k.y, gy) || k.reach !== reach || k.cell !== cell || k.jump !== floors.jump || k.up !== floors.up) continue;
+      if (k.c !== c || k.x !== gx || k.z !== gz || !Object.is(k.y, gy) || k.reach !== reach || k.cell !== cell || k.jump !== floors.jump || k.up !== floors.up || k.ranges !== this.rangeKey) continue;
       if (k.stamp !== stamp || world.tick - k.tick > REFUSED_TICKS || world.tick < k.tick) continue;
       this.fault = { ...k.fault };
       return k.code;
@@ -473,11 +513,96 @@ export class LedWays {
     let found = this.from(e, x, z, ents.y[e]!, gx, gy, gz, near);
     // It is never refused for where it stands: from a nook the way begins with its own steps out.
     if (found === WAY_NONE && this.nook) found = this.out(e, gx, gy, gz, near);
+    // With no way, one that the ranges alone close says so: it is searched for once more with them open.
+    if (found !== WAY_FOUND && this.ranges.length > 0) {
+      const fault = this.fault, ranges = this.ranges;
+      this.ranges = [];
+      this.fence();
+      let open = this.from(e, x, z, ents.y[e]!, gx, gy, gz, near);
+      if (open === WAY_NONE && this.nook) open = this.out(e, gx, gy, gz, near);
+      this.ranges = ranges;
+      this.fence();
+      if (open === WAY_FOUND) found = this.unsafe((this.enters(x, z, this.x, this.z, 1, this.count, gx, gz) ?? ranges[0]!).threat);
+      else this.fault = fault;
+      this.count = 0;
+      this.doors.length = this.doorAt.length = 0;
+      this.partial = false;
+    }
     if (plain && found !== WAY_FOUND) {
-      this.refused[this.refusedNext] = { c, x: gx, y: gy, z: gz, reach, cell, jump: floors.jump, up: floors.up, stamp, tick: world.tick, code: found, fault: { ...this.fault } };
+      this.refused[this.refusedNext] = { c, x: gx, y: gy, z: gz, reach, cell, jump: floors.jump, up: floors.up, ranges: this.rangeKey, stamp, tick: world.tick, code: found, fault: { ...this.fault } };
       this.refusedNext = (this.refusedNext + 1) % REFUSED;
     }
     return found;
+  }
+
+  /** The ranges `c`'s body `e` keeps out of, for the searches that follow: all of each, but the side away from its middle of one it stands in. */
+  private beware(c: Client, e: number): void {
+    const { ents } = this.world, x = ents.x[e]!, z = ents.z[e]!, list = this.threats?.(c) ?? NO_THREATS;
+    this.ranges = [];
+    let key = list.length;
+    for (const t of list) {
+      const dx = x - t.x, dz = z - t.z, d = Math.hypot(dx, dz), inside = d < t.radius;
+      key = (Math.imul(key, 31) + Math.round(t.x * 4) * 7 + Math.round(t.z * 4) * 13 + Math.round(t.radius * 4) + (inside ? Math.round(dx * 4) * 3 + Math.round(dz * 4) * 5 : 0)) | 0;
+      if (d < IN_JAWS) continue;
+      this.ranges.push({ threat: t, r2: t.radius * t.radius, inside, ux: dx / d, uz: dz / d, from: d - BEHIND });
+    }
+    this.rangeKey = key;
+  }
+
+  /** Closes the ranges to both searches, or opens them where there are none. */
+  private fence(): void {
+    this.mine.finder.avoids = this.any.finder.avoids = this.ranges.length > 0 ? this.keepOut : undefined;
+  }
+
+  /** The range that closes (x, z) to the search under way, or null. */
+  private rangeAt(x: number, z: number): Range | null {
+    for (const k of this.ranges) {
+      const dx = x - k.threat.x, dz = z - k.threat.z;
+      if (dx * dx + dz * dz >= k.r2 || (k.inside && dx * k.ux + dz * k.uz >= k.from)) continue;
+      return k;
+    }
+    return null;
+  }
+
+  private unsafe(t: LedThreat): number {
+    this.fault = { code: "unsafe", x: t.x, z: t.z };
+    return WAY_UNSAFE;
+  }
+
+  /** The threat of `c`'s whose range (x, z) is in, `pad` metres added to it, or null. */
+  threatAt(c: Client, x: number, z: number, pad = 0): LedThreat | null {
+    for (const t of this.threats?.(c) ?? NO_THREATS) if (Math.hypot(x - t.x, z - t.z) < t.radius + pad) return t;
+    return null;
+  }
+
+  /**
+   * Whether the way `c`'s body `e` walks now goes into a range: from where it stands by the points (x, z) from `next`
+   * on, to (tx, tz). A range it stands in is open on the side away from its middle, as for a search.
+   */
+  threatened(c: Client, e: number, x: readonly number[], z: readonly number[], next: number, count: number, tx: number, tz: number): boolean {
+    if (!this.threats || this.threats(c).length === 0) return false;
+    const { ents } = this.world;
+    this.beware(c, e);
+    return this.enters(ents.x[e]!, ents.z[e]!, x, z, next, count, tx, tz) !== null;
+  }
+
+  /** The first range the line from (ax, az) by the points (x, z) from `next` on to (tx, tz) goes into, or null. */
+  private enters(ax: number, az: number, x: readonly number[], z: readonly number[], next: number, count: number, tx: number, tz: number): Range | null {
+    for (let i = next; i <= count; i++) {
+      const bx = i < count ? x[i]! : tx, bz = i < count ? z[i]! : tz, n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / RANGE_STEP));
+      for (let k = 1; k <= n; k++) {
+        const on = this.rangeAt(ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n);
+        if (on) return on;
+      }
+      ax = bx;
+      az = bz;
+    }
+    return null;
+  }
+
+  /** No search is under way: neither finder keeps a range closed. */
+  private fence0(): void {
+    this.mine.finder.avoids = this.any.finder.avoids = undefined;
   }
 
   /**
@@ -689,8 +814,10 @@ export class LedWays {
     const world = this.world, { ents } = world, x = ents.x[e]!, z = ents.z[e]!;
     const cell = Math.floor(x) * 65536 + Math.floor(z);
     const stamp = shapeStamp(world, Math.min(x, gx) - 16, Math.min(z, gz) - 16, Math.max(x, gx) + 16, Math.max(z, gz) + 16);
+    this.beware(c, e);
+    const ranges = this.rangeKey;
     for (const k of this.kept) {
-      if (k.c === c && k.x === gx && k.z === gz && Object.is(k.y, gy) && k.reach === reach && k.cell === cell && k.stamp === stamp && world.tick - k.tick <= KEPT_TICKS && world.tick >= k.tick) return k.yes;
+      if (k.c === c && k.x === gx && k.z === gz && Object.is(k.y, gy) && k.reach === reach && k.cell === cell && k.stamp === stamp && k.ranges === ranges && world.tick - k.tick <= KEPT_TICKS && world.tick >= k.tick) return k.yes;
     }
     const was = { x: this.x.slice(0, this.count), y: this.y.slice(0, this.count), z: this.z.slice(0, this.count), doors: [...this.doors], doorAt: [...this.doorAt], partial: this.partial, blind: this.blind, fault: this.fault };
     const yes = this.plan(c, e, gx, gy, gz, reach) === WAY_FOUND;
@@ -705,7 +832,7 @@ export class LedWays {
     this.partial = was.partial;
     this.blind = was.blind;
     this.fault = was.fault;
-    this.kept[this.keptNext] = { c, x: gx, y: gy, z: gz, reach, cell, stamp, tick: world.tick, yes };
+    this.kept[this.keptNext] = { c, x: gx, y: gy, z: gz, reach, cell, stamp, ranges, tick: world.tick, yes };
     this.keptNext = (this.keptNext + 1) % KEPT;
     return yes;
   }
@@ -757,6 +884,8 @@ export class LedWays {
   /** Sets both searches for `c`'s body and a place: its moves, its jump, its doors, and which level it walks. */
   private aim(c: Client, e: number, gx: number, gy: number, gz: number, closed: ReadonlySet<number> | undefined): void {
     const { ents, reg } = this.world, p = reg.tamedMove[ents.kind[e]!]!;
+    // Only `plan` keeps out of threats' ranges: every other search walks all the ground.
+    this.fence0();
     this.who = c;
     this.closed = closed;
     this.yes.clear();

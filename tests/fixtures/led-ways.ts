@@ -81,6 +81,20 @@ export function across(h: Harness, x: number, z: number, wide: number, top = 3):
 }
 
 /**
+ * Two rooms walled all round, south and north of (x, z + 15), `wide` metres across and 30 m deep each, joined by one gap
+ * `gap` metres wide in the wall between them at (x, z + 15).
+ */
+export function pen(h: Harness, x: number, z: number, wide = 36, gap = 6): void {
+  const y = h.world.hf.heightAt(x, z) + 1.5, half = wide / 2;
+  for (let o = -15 + 1.5; o < 45; o += 3) for (const side of [-1, 1]) add(h, "wall", x + side * (half + 0.1), y, z + o, QUARTER, 0);
+  across(h, x, z - 15, wide);
+  across(h, x, z + 45, wide);
+  const part = (wide - gap) / 2;
+  for (const side of [-1, 1]) across(h, x + side * (gap / 2 + part / 2), z + 15, part);
+  h.run(100);
+}
+
+/**
  * A passage running `long` metres north from (x, z) and shut at its north end, `wide` metres between its walls: room for
  * a survivor, and under the 1.3 m the search for a way wants. With `shut` its south end is walled too.
  */
