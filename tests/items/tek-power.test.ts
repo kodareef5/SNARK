@@ -2,21 +2,29 @@
 // turns, and the content behind it.
 
 import { expect, test } from "bun:test";
+import { Camera } from "../../client/core/render/camera.ts";
+import { GeneratorMotes } from "../../client/core/render/generator-motes.ts";
+import { DETAIL_FLOATS, FramePacket } from "../../client/core/render/packet.ts";
+import { generatorSound } from "../../client/core/sound/generator.ts";
+import type { OwnedLoop } from "../../client/core/sound/sounds.ts";
+import { soundView } from "../../client/core/sound/view.ts";
+import { generatorNear } from "../../client/core/tek-near.ts";
 import type { ClientSession } from "../../client/core/session.ts";
 import { starterBook } from "../../content/supply/starter.ts";
 import { TICK_RATE, STRUCT_UNITS as U } from "../../shared/coords.ts";
 import type { ItemDef, StructureDef } from "../../shared/content/defs.ts";
-import { BOX_OPEN, BOX_SELF, CMD_MOVE, CMD_PLACE, CMD_STRUCT, MOVE_AUTO, RESULT_INVALID, RESULT_OK, RESULT_SHORT } from "../../shared/net/protocol.ts";
+import { BOX_OPEN, BOX_SELF, CMD_MOVE, CMD_PLACE, CMD_STRUCT, MOVE_AUTO, OWN_TEK_HUM, RESULT_INVALID, RESULT_OK, RESULT_SHORT, S_OWN } from "../../shared/net/protocol.ts";
 import { writeNew } from "../../shared/net/place.ts";
 import { tableKey } from "../../shared/supply/book.ts";
 import { NO_PIN, STRUCT_DEMOLISH, STRUCT_LIGHT, STRUCT_USE } from "../../shared/world/upkeep.ts";
 import { takeInHand } from "../fixtures/gather.ts";
+import { house } from "../fixtures/house.ts";
 import type { Harness } from "../fixtures/net.ts";
 import { start } from "../fixtures/slots.ts";
 import { coreRegistry } from "../fixtures/world.ts";
 import tekshield from "../../modules/tekshield.ts";
 import { setDown } from "../fixtures/device-kinds.ts";
-import { camp, id, restart, send, survivor, type CampOptions } from "../kit/kit.ts";
+import { camp, id, put, restart, send, survivor, type CampOptions } from "../kit/kit.ts";
 import { pond } from "../kit/places.ts";
 
 /** Hours an element burns in these tests: 36 s. */
@@ -43,6 +51,19 @@ function told(h: Harness): [number, boolean][] {
   const out: [number, boolean][] = [];
   h.host.tekPower.onPower.on((dev, on) => void out.push([dev, on]));
   return out;
+}
+
+function humChanges(h: Harness, s: ClientSession): boolean[] {
+  const conn = h.client(s)!.conn, write = conn.send.bind(conn);
+  const bits: boolean[] = [];
+  conn.send = (ch, bytes) => {
+    if (bytes[0] === S_OWN && bytes[1] === OWN_TEK_HUM) {
+      expect(bytes.length).toBe(3);
+      bits.push(bytes[2] !== 0);
+    }
+    write(ch, bytes);
+  };
+  return bits;
 }
 
 /** The server alone, ticking. */
@@ -95,6 +116,7 @@ test("an element burns its hours whether its generator is read every tick or nev
   }
   const recs = refs.map((ref) => h.host.fixtures.ensure(ref));
   for (const rec of recs) h.host.items.mint(rec, id("element"), 3);
+  const changes = humChanges(h, ada);
   const lit = new Map<number, number>();
   const out = new Map<number, number>();
   h.host.stations.onSwap((rec, t, _from, to) => void (h.world.reg.burning[to] === 1 ? lit : out).set(rec.at, t));
@@ -102,6 +124,7 @@ test("an element burns its hours whether its generator is read every tick or nev
   expect(h.host.tekPower.count).toBe(2);
   // The first is opened every tick, the path a player looking at it takes; the second only by its deadline.
   skip(h, 3 * BURN + 2 * TICK_RATE, () => void h.host.items.inv(recs[0]!));
+  expect(changes).toEqual([true, false]);
   expect(refs.map((ref) => out.get(ref)! - lit.get(ref)!)).toEqual([3 * BURN, 3 * BURN]);
   expect([recs.map((r) => r.inv!.total(id("element"))), h.host.tekPower.count, me.team !== 0]).toEqual([[0, 0], 0, true]);
 });
@@ -122,6 +145,96 @@ test("a lit generator powers its tribe within reach; burnt out, it powers none",
   skip(h, BURN + TICK_RATE);
   expect([h.host.tekPower.powered(near), h.host.tekPower.count]).toEqual([false, 0]);
   expect(heard).toEqual([[near, true], [near, false]]);
+});
+
+test("a stranger hears a generator on arrival and loses it on leaving or power off", () => {
+  const { h, ada, ref, at } = generator();
+  const near = { x: at.x + 2, z: at.z };
+  const bob = survivor(h, "bob", { at: near });
+  const bits = humChanges(h, bob);
+  expect(bob.tekHum).toBe(false);
+  expect(light(h, ada, ref)).toBe(RESULT_OK);
+  h.run(200);
+  expect(bob.tekHum).toBe(true);
+  put(h, bob, { x: at.x + 45, z: at.z });
+  h.run(200);
+  expect(bob.tekHum).toBe(false);
+  put(h, bob, near);
+  h.run(200);
+  expect(bob.tekHum).toBe(true);
+  expect(light(h, ada, ref)).toBe(RESULT_OK);
+  h.run(200);
+  expect(bob.tekHum).toBe(false);
+  expect(bits).toEqual([true, false, true, false]);
+  h.host.shutdown();
+});
+
+test("a room closing strips location from both the hum and motes in the same frame", () => {
+  const { h, ada, at } = camp();
+  h.client(ada)!.admin = false;
+  const gx = at.x, gz = at.z + 12, team = 999_005, kind = id("tek_generator");
+  const b = house(h.world.structs, 0, gx - 4.5, gz - 4.5, team);
+  b.room(0, 0, 3, { s: k => k === 1 ? "doorframe_stone" : null });
+  const door = b.put("door_stone", 3, 0, 0, 0);
+  const floor = 2 * h.reg.halfY[id("foundation_stone")]!;
+  const ref = h.world.structs.add(kind, gx, floor + h.reg.halfY[kind]!, gz, 0, team, 100);
+  h.host.items.mint(h.host.fixtures.ensure(ref), id("element"), 2);
+  expect(h.host.stations.toggle(ref)).toBe(RESULT_OK);
+  h.run(1000);
+  const table = () => ada.world!.structs.chunks[Math.floor(ref / 65536)];
+  expect(ada.tekHum).toBe(true);
+  expect(table()?.kind[ref & 65535] ?? 0).toBe(0);
+  expect(soundView(ada).generator?.placed).toBe(false);
+  h.world.structs.remove(door);
+  const open = b.put("door_open_stone", 3, 0, 0, 0);
+  h.run(1000);
+  const cam = new Camera(), packet = new FramePacket(), motes = new GeneratorMotes();
+  cam.x = at.x; cam.y = ada.own.y + 1; cam.z = at.z; cam.update();
+  const frame = (lit: boolean) => {
+    const view = soundView(ada);
+    const fires: number[] = [];
+    view.lit!(gx, gz, 10, fires);
+    expect(fires).toEqual([]);
+    const loops: Parameters<OwnedLoop>[] = [];
+    generatorSound(view.generator, cam.x, cam.y, cam.z, 1, (...args) => void loops.push(args));
+    motes.build(ada, cam, 700, lit);
+    packet.detailCount = 0;
+    motes.write(packet);
+    for (let i = 0; i < motes.count; i++) {
+      const a = i * DETAIL_FLOATS;
+      const d = cam.depth(packet.details[a]!, packet.details[a + 1]!, packet.details[a + 2]!);
+      expect(d).toBeGreaterThan(cam.near);
+      expect(d).toBeLessThan(cam.near + 0.02);
+    }
+    return loops;
+  };
+  const visible = frame(true);
+  expect(visible.length).toBe(2);
+  expect(visible[0]![3]).toBe(gx);
+  expect(visible[0]![5]).toBe(gz);
+  expect(visible[0]![7]).toBe(true);
+  expect(motes.count).toBeGreaterThan(8);
+  h.world.structs.remove(open);
+  b.put("door_stone", 3, 0, 0, 0);
+  let withdrawn = false;
+  h.run(800, () => {
+    const spot = generatorNear(ada);
+    if (!withdrawn && table()?.concealed?.has(ref & 65535)) {
+      expect(spot?.placed).toBe(false);
+      withdrawn = true;
+    }
+  });
+  expect(withdrawn).toBe(true);
+  const hidden = frame(false);
+  expect(motes.count).toBeGreaterThan(0);
+  expect(motes.count).toBeLessThanOrEqual(4);
+  for (const row of hidden) expect(row.slice(3, 6)).toEqual([cam.x, cam.y, cam.z]);
+  expect(soundView(ada).generator).toMatchObject({ placed: false, x: 0, y: 0, z: 0 });
+  expect(h.host.stations.toggle(ref)).toBe(RESULT_OK);
+  h.run(200);
+  for (const row of frame(true)) expect(row[7]).toBe(false);
+  expect(motes.count).toBe(0);
+  h.host.shutdown();
 });
 
 test("another tribe's device beside a lit generator is not powered", () => {

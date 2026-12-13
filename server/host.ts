@@ -1421,6 +1421,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   wirePower(world, stations, progression);
   // Lit Tek Generators power their tribe's devices; the saved world's lit ones are found here.
   const tekPower = new TekPower(world, rules, stations, fixtures, bus);
+  tekPower.listen(game);
   progression.onNotice = (pid, text) => notice(pid, text);
   // A preserving bin keeps food longer only while lit: its clocks are rescaled at the tick it swaps.
   wirePreserve(stations, items);

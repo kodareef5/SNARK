@@ -6,6 +6,9 @@
 // structure.owner), delivered before the end of the tick they happen in.
 
 import type { StructureDef } from "../shared/content/defs.ts";
+import { OWN_TEK_HUM, SESSION_ALIVE } from "../shared/net/protocol.ts";
+import { BodyGrid } from "./bodies.ts";
+import type { GameServer } from "./game.ts";
 import type { Bus } from "./events/bus.ts";
 import type { Fixtures } from "./fixtures.ts";
 import { rowOf } from "./settings/catalog.ts";
@@ -27,6 +30,10 @@ interface Watched {
 
 /** Each lit generator takes four numbers for its owner, x, z and reach squared. */
 const STRIDE = 4;
+const EARSHOT = 25;
+
+// Even a listener tracing the boundary can locate only an eight metre cell.
+const centre = (m: number) => Math.floor(m / 8) * 8 + 4;
 
 export class TekPower {
   /** A watched device's power may have turned: its id and whether it is powered now. */
@@ -37,6 +44,8 @@ export class TekPower {
   private readonly rules: Rules;
   /** Refs of the lit generators. */
   private readonly lit = new Set<number>();
+  private readonly hum: BodyGrid;
+  private readonly sources: number[] = [];
   private readonly byTeam = new Map<number, number[]>();
   private readonly watched = new Map<number, Watched>();
   /** The TekGeneratorRange the lists were made with. */
@@ -44,6 +53,7 @@ export class TekPower {
 
   constructor(world: ServerWorld, rules: Rules, stations: Stations, fixtures: Fixtures, bus: Bus) {
     this.world = world;
+    this.hum = new BodyGrid(world.dims, 32);
     this.rules = rules;
     world.trust.alliances.changed.on(() => this.recompute());
     world.structs.onFrameMoved.on((_gid, refs) => {
@@ -73,6 +83,19 @@ export class TekPower {
       if (this.litGenerator(ref)) this.lit.add(ref);
     });
     this.recompute();
+  }
+
+  /** Everybody can hear a running generator, even through a closed enemy room. */
+  listen(game: GameServer): void {
+    const e = this.world.ents;
+    game.own.group(OWN_TEK_HUM, (c) => {
+      const i = c.ent;
+      const on = this.hum.count > 0 && i >= 0 && c.state === SESSION_ALIVE && this.audible(e.x[i]!, e.y[i]!, e.z[i]!);
+      if (on === (c.sent[OWN_TEK_HUM] === true)) return;
+      game.beginOwn(OWN_TEK_HUM).bool(on);
+      game.endOwn(c);
+      c.sent[OWN_TEK_HUM] = on;
+    });
   }
 
   /** Lit generators in the world. */
@@ -127,6 +150,8 @@ export class TekPower {
     this.range = this.rules.num("TekGeneratorRange");
     const scale = this.range / (rowOf("TekGeneratorRange")!.def as number);
     this.byTeam.clear();
+    this.hum.clear();
+    this.sources.length = 0;
     for (const ref of this.lit) {
       if (!this.litGenerator(ref)) {
         this.lit.delete(ref);
@@ -134,6 +159,9 @@ export class TekPower {
       }
       const t = structs.chunks[Math.floor(ref / 65536)]!;
       const slot = ref & 0xffff;
+      const x = centre(t.x[slot]!), z = centre(t.z[slot]!);
+      this.hum.add(this.sources.length, x, z);
+      this.sources.push(x, centre(t.y[slot]!), z);
       const team = t.owner[slot]!;
       // A generator of nobody's powers nothing.
       if (team === 0) continue;
@@ -154,6 +182,16 @@ export class TekPower {
       w.on = on;
       this.onPower.emit(id, on);
     }
+  }
+
+  private audible(x: number, y: number, z: number): boolean {
+    const n = this.hum.near(x, z, EARSHOT);
+    for (let i = 0; i < n; i++) {
+      const a = this.hum.found[i]!;
+      const dx = this.sources[a]! - x, dy = this.sources[a + 1]! - y, dz = this.sources[a + 2]! - z;
+      if (dx * dx + dy * dy + dz * dz <= EARSHOT * EARSHOT) return true;
+    }
+    return false;
   }
 
   private generator(kind: number): boolean {
