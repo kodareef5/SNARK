@@ -117,4 +117,4 @@ The first two levels use textured rigid shells. Far levels use palette geometry.
 
 ## Release checks still worth doing
 
-Test simultaneous carriers, repeated border turns near large bases, latency and reconnects, multiple powered rooms, abandoned mounts, tribe transfers and the largest permitted loose-device load on representative hardware. The safety envelope is deliberately conservative around roofs and pedestrians. Exercise cliffs and water before allowing natural spawns. Review fuel economy, tame stats, spawn policy and artwork rights with the owners before a live release.
+Test simultaneous carriers, repeated border turns near large bases, latency and reconnects, multiple powered rooms, abandoned mounts, tribe transfers and the largest permitted loose-device load on representative hardware. The safety envelope is deliberately conservative around roofs and pedestrians. Exercise cliffs and water before allowing natural spawns. Review fuel economy, tame stats and spawn policy before a live release. The model, rig, animations and textures are original SNARK art.
