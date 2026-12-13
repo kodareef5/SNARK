@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { EE } from "../../server/ee/ee.ts";
-import { Homestead, type HomeSite } from "../../server/ee/homestead.ts";
+import { Homestead, type HomeSite, validSite } from "../../server/ee/homestead.ts";
 import { pieceBook } from "../../shared/world/plan.ts";
 import { Found } from "../../shared/world/structures.ts";
 import { boxOf, woods, type Woods } from "../fixtures/wood-run.ts";
@@ -337,7 +337,10 @@ test("stock counts both indoor boxes and builds only for the shortfall", () => {
   h.host.shutdown();
 });
 
-test("a starter grows into a gated metal base with a working vault", () => {
+test("a starter grows into a gated metal base with a vault and outpost", () => raiseCompound(false));
+test("a stone outpost keeps its road when the house grows into a metal compound", () => raiseCompound(true));
+
+function raiseCompound(earlyYard: boolean) {
   const { h, ada, at, me } = camp({ host: { startingCreatures: 0 }, god: true });
   const { items, records, led } = h.host, { structs } = h.world;
   const c = h.client(ada)!, home = new Homestead(h.host);
@@ -397,6 +400,7 @@ test("a starter grows into a gated metal base with a working vault", () => {
   expect(stores).toHaveLength(4);
   const early = [...site.parts!];
   expect(early).toHaveLength(5);
+  const yardParts = new Set<number>();
   for (const tier of ["wood", "stone", "metal"] as const) {
     site.tier = tier;
     finish();
@@ -405,11 +409,27 @@ test("a starter grows into a gated metal base with a working vault", () => {
     expect(site.fr).toBe(frame);
     for (const pid of early) expect(records.byPid.get(pid)?.kind).toBe(id("foundation_" + tier));
     expect(site.boxes).toEqual(stores);
-    const rows = site.parts!.map(pid => h.reg.ids[records.byPid.get(pid)!.kind]!);
+    const rows = site.parts!.filter(pid => !yardParts.has(pid)).map(pid => h.reg.ids[records.byPid.get(pid)!.kind]!);
     const width = tier === "wood" ? 3 : tier === "stone" ? 5 : 6;
     expect(rows.filter(s => s === "core:foundation_" + tier)).toHaveLength(width * width);
     expect(rows.filter(s => s === "core:ceiling_" + tier)).toHaveLength(width === 3 ? 9 : 2 * width * width - 1);
     expect(rows.every(s => s.endsWith("_" + tier))).toBe(true);
+    if (tier === "stone" && earlyYard) {
+      site.project = "outpost";
+      expect(home.status(c, { ...site, parts: [] }).blocked).toContain("starter floor");
+      const floor = id("foundation_thatch");
+      const enemy = structs.add(floor, at.x, at.y + h.reg.halfY[floor]!, at.z - 65, 0, me.team + 1, 1000);
+      expect(home.status(c, site).blocked).toContain("Clear");
+      expect(home.bill(c, site).size).toBe(0);
+      expect(structs.remove(enemy)).toBe(true);
+      const n = site.parts!.length;
+      finish();
+      expect(site.outpost).toBe(true);
+      expect(site.finished).toBe("stone");
+      expect(validSite(site)).toBe(true);
+      for (const pid of site.parts!.slice(n)) yardParts.add(pid);
+      delete site.project;
+    }
     if (tier === "wood") {
       fillShelves(true);
       expect(stores).toHaveLength(8);
@@ -440,6 +460,19 @@ test("a starter grows into a gated metal base with a working vault", () => {
   expect(home.status(c, site).ready).toBe(true);
   expect(home.bill(c, site).size).toBe(0);
   expect(site.parts!.map(pid => records.byPid.get(pid)?.kind)).toContain(id("gate_metal"));
+  site.project = "outpost";
+  if (earlyYard) expect(home.bill(c, site).size).toBe(0);
+  finish();
+  expect(site.outpost).toBe(true);
+  expect(site.fr).toBe(frame);
+  expect(validSite(site)).toBe(true);
+  expect(home.status(c, site).ready).toBe(true);
+  expect(home.bill(c, site).size).toBe(0);
+  const gate = (kind: string) => site.parts!.map(pid => records.byPid.get(pid)!).find(rec => rec.kind === id(kind))!;
+  const road = gate("gateway_metal"), yard = gate("gateway_stone");
+  const dx = yard.x - road.x, dz = yard.z - road.z;
+  expect(Math.hypot(dx, dz)).toBeCloseTo(9);
+  walk({ x: yard.x + dx * .5, z: yard.z + dz * .5, y: at.y, reach: 1.5 });
   for (const pid of site.boxes) {
     const box = records.byPid.get(pid)!;
     if (box !== vault) expect(boxOf(h, box)).toEqual({ fiber: 37 });
@@ -451,8 +484,10 @@ test("a starter grows into a gated metal base with a working vault", () => {
     h.host.containers.close(c);
   }
   expect(home.next(c, { ...site, boxes: [vault.pid] })).toMatchObject({ kind: "box", pid: vault.pid });
+  expect(gate("gate_stone")).toBeDefined();
+  expect(gate("gate_metal")).toBeDefined();
   expect(items.audit()).toEqual([]);
-});
+}
 
 test("Autopilot builds its workshop to finish a metal upgrade", () => {
   const { h, me, ada, at } = camp({
