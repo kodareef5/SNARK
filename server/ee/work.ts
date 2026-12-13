@@ -16,7 +16,9 @@ import type { EntityRecord } from "../records.ts";
 import { Recovery } from "./recovery.ts";
 import { Outings, type Outing } from "./outings.ts";
 import { Expeditions, type ExpeditionContext } from "./expeditions.ts";
-import { Provisions, type ProvisionsContext } from "./provisions.ts";
+import type { ProvisionsContext } from "./provisions.ts";
+import { Mind } from "./mind/mind.ts";
+import type { Progression } from "../progression.ts";
 import { EE, EE_SENT, EE_TOLD, type EeState } from "./ee.ts";
 import { BAG_FULL, JOB_KINDS, type GatherOptions, type JobKind, type Jobs, type JobsContext, type Relay } from "./jobs.ts";
 import { starterGrove, sweepResources, type Sweep } from "./foraging.ts";
@@ -28,6 +30,9 @@ import type { HandCraft, Production, ProductionStep, ProductionTask, Supplies } 
 
 interface Context extends ExpeditionContext, ProvisionsContext, Pick<JobsContext, "allowed"> {
   jobs: Jobs;
+  progression: Progression;
+  /** One drink from the water he stands in. */
+  drink(c: Client): boolean;
   advice?: Advice;
   say?: (line: string) => void;
 }
@@ -35,7 +40,7 @@ interface Context extends ExpeditionContext, ProvisionsContext, Pick<JobsContext
 export interface Assignment {
   auto?: string;
   project?: HomeSite["project"];
-  mode: "trip" | "gather" | "pack" | "clear" | "make" | "build" | "stock" | "keep" | "haul" | "repair" | "settle" | "empty" | "sort" | "storage";
+  mode: "trip" | "gather" | "pack" | "clear" | "make" | "take" | "build" | "stock" | "keep" | "haul" | "repair" | "settle" | "empty" | "sort" | "storage";
   label: string;
   x: number;
   z: number;
@@ -99,7 +104,7 @@ export class Work {
   readonly activity: Activity;
   readonly outings: Outings;
   readonly trips: Expeditions;
-  readonly provisions: Provisions;
+  readonly mind: Mind;
   readonly advice?: Advice;
   private readonly ctx: Context;
 
@@ -110,7 +115,7 @@ export class Work {
     this.activity = new Activity(ctx);
     this.outings = new Outings(ctx, production.salvage);
     this.trips = new Expeditions(ctx);
-    this.provisions = new Provisions(ctx);
+    this.mind = new Mind(ctx);
     this.recovery = new Recovery(ctx);
     this.advice = ctx.advice;
   }
@@ -442,6 +447,18 @@ export class Work {
     }
   }
 
+  /** A more urgent act takes the body. The act it interrupts waits behind it with its load kept. */
+  private preempt(c: Client, r: Run, a: Assignment): void {
+    const { st } = r;
+    this.leave(c, st);
+    this.ctx.jobs.drop(c, a.label);
+    this.ctx.led.halt(c);
+    st.queue.unshift(a);
+    this.run(c, st, "ready");
+    if (st.active) this.activity.begin(c, a.auto ?? "other");
+    this.ctx.ee.doing(c, a.label);
+  }
+
   suspend(c: Client): void {
     const r = this.running.get(c);
     if (r) {
@@ -557,7 +574,8 @@ export class Work {
       if (!own && !c.closed && this.ctx.allowed() && (dead || c.drive < 0 && ledMayRetry(why))) {
         this.activity.end(c, dead ? "Died" : why);
         const a = st.queue.shift();
-        if (a?.auto) this.pilot.finish(c, st, a, dead ? "Died during " + a.label : why);
+        if (this.mind.owns(a)) this.mind.finish(c, a!, why);
+        else if (a?.auto) this.pilot.finish(c, st, a, dead ? "Died during " + a.label : why);
         st.note = dead ? "Waiting to respawn" : "Waiting to recover";
         this.waiting.set(c, { st, wake: world.tick + TICK_RATE });
       } else {
@@ -616,6 +634,11 @@ export class Work {
       return true;
     }
     if (r.phase === "trip") {
+      if (this.mind.owns(r.st.queue[0])) {
+        r.phase = "ready";
+        r.wake = r.last = this.ctx.world.tick + 1;
+        return true;
+      }
       if (r.st.active) {
         this.complete(c, r, "Home");
         return true;
@@ -671,6 +694,11 @@ export class Work {
   step(tick: number): void {
     if (this.waiting.size) this.checkWaits(tick);
     for (const [c, r] of this.running) {
+      const urgent = this.mind.tend(c, r.st, tick);
+      if (urgent && r.phase !== "care" && (r.st.active || r.st.queue.length)) {
+        this.preempt(c, r, urgent);
+        continue;
+      }
       let a = r.st.queue[0];
       if (r.st.active) this.activity.sample(c, tick, r.assembling && r.phase === "ready" ? "craft" : r.phase, r.st.doing);
       if (!a && !r.st.active && !r.outing || (r.st.active || r.outing || a?.mode !== "trip") && !this.ctx.allowed()) {
@@ -711,9 +739,9 @@ export class Work {
         const cooking = r.st.cooking, batch = cooking?.task?.pending;
         const collect = !recovery && batch && cooking && this.pilot.canCollect(r.st) && permitted(cooking, r.st.policy ?? EE_DEFAULTS) &&
           (tick >= batch.until - 15 * TICK_RATE || !this.ctx.records.byPid.get(batch.pid)?.fire) ? cooking : undefined;
-        const trip = !recovery && !collect && (this.provisions.next(c, r.st) ?? this.trips.automatic(c, r.st));
+        const trip = !recovery && !collect && this.trips.automatic(c, r.st);
         if (trip) {
-          this.activity.begin(c, trip.label === "Stocking drinking water" ? "water" : "drops");
+          this.activity.begin(c, "drops");
           r.outing = trip;
           this.outing(c, r, trip);
           continue;
@@ -799,6 +827,15 @@ export class Work {
 
   private fail(c: Client, r: Run, why: string): void {
     const { led, ee } = this.ctx;
+    if (this.mind.owns(r.st.queue[0])) {
+      const a = r.st.queue.shift()!;
+      this.leave(c, r.st);
+      this.mind.finish(c, a, why);
+      if (r.st.active) this.activity.end(c, why);
+      this.run(c, r.st, "ready");
+      this.running.get(c)!.wake = this.ctx.world.tick + 1;
+      return;
+    }
     if (r.st.active) {
       if (why === BAG_FULL) {
         const bag = this.ctx.records.byPid.get(c.pid)?.inv;
@@ -836,6 +873,13 @@ export class Work {
     const { ee, led, world } = this.ctx, st = r.st;
     this.leave(c, st);
     const finished = st.queue.shift()!;
+    if (this.mind.owns(finished)) {
+      this.mind.finish(c, finished);
+      if (st.active) this.activity.end(c, "");
+      this.run(c, st, "ready");
+      this.running.get(c)!.wake = world.tick + 1;
+      return;
+    }
     if (st.active) {
       this.run(c, st, "ready");
       this.pilot.finish(c, st, finished);
@@ -1151,6 +1195,15 @@ export class Work {
       a.house.approved = approval;
       return this.house(c, r, a, a.house);
     }
+    if (this.mind.owns(a)) {
+      const turn = this.mind.dwell(c, r.st, a);
+      if (turn === "stay" || turn === "done") {
+        r.last = world.tick;
+        if (turn === "done") this.complete(c, r, a.label);
+        return "";
+      }
+      if (turn !== "go") return turn;
+    }
     if (a.mode === "trip") {
       if (!ee.safeTrip(c, a.x, a.z, a.fly)) {
         if (a.auto) return "Destination unsafe";
@@ -1189,6 +1242,21 @@ export class Work {
         const box = jobs.stores.box(c, step.pid);
         if (box) jobs.stores.remember(c, box);
         this.complete(c, r, step.words);
+        return "";
+      }
+      return this.act(c, r, a, step);
+    }
+    if (a.mode === "take") {
+      const before = this.bag(c, item), left = (a.amount ?? 1) - (a.done ?? 0);
+      const step = left > 0 ? this.production.store(c, task, a.target!, item, left, true) : undefined;
+      const moved = this.bag(c, item) - before;
+      if (moved > 0) {
+        a.done = (a.done ?? 0) + moved;
+        this.progress(c, r);
+      }
+      if (!step || a.done && step.kind === "blocked" || (a.done ?? 0) >= (a.amount ?? 1)) {
+        this.production.interrupt(c, task);
+        this.complete(c, r, a.label);
         return "";
       }
       return this.act(c, r, a, step);

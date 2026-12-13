@@ -3153,6 +3153,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     say: opts.log ?? (opts.dev && !opts.wild && !opts.dbPath ? undefined : say),
     supply, progression, urban, vehicles, allowed: () => rules.on("SirEEJobs"),
     use: (c, slot, item) => useSlot(own, c, slot, item),
+    drink: (c) => use.drink(c),
     visible: (c, e) => skySight.maySee(c, e) && creatures.mind.sees(c.ent, e),
   }, production);
   ee.work = work;

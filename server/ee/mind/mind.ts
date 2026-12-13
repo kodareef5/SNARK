@@ -1,0 +1,142 @@
+// One mind for the survivor. Four times a second it reads him, does what costs no body time, and says whether
+// something more urgent than his act has come up. Work runs the act it names with the same hands as any order.
+
+import { TICK_RATE } from "../../../shared/coords.ts";
+import { MODE_SWIM } from "../../../shared/sim/character.ts";
+import { V_FOOD } from "../../../shared/sim/vitals.ts";
+import type { Client } from "../../game.ts";
+import type { Led } from "../../led.ts";
+import type { Records } from "../../records.ts";
+import type { Ee, EeState } from "../ee.ts";
+import type { Jobs } from "../jobs.ts";
+import { carrier, safeFood } from "../senses.ts";
+import { STORAGE_NEAR } from "../storage.ts";
+import type { Assignment } from "../work.ts";
+import { carried, meals, read, vessels, type Facts } from "./facts.ts";
+import { Land } from "./land.ts";
+import { CRITICAL, DRINK_TO, EAT_TO, sideActs, type SideContext } from "./side.ts";
+
+export interface MindContext extends SideContext {
+  readonly records: Records;
+  readonly led: Led;
+  readonly ee: Ee;
+  readonly jobs: Jobs;
+}
+
+/** He sets out for water or food below these shares, with none of it carried. */
+const SEEK_WATER = 0.4, SEEK_FOOD = 0.35;
+/** Metres he goes for water on a player's own order, and at the most. */
+const ORDER_RANGE = 250, WATER_RANGE = 8000;
+const TURN = Math.ceil(TICK_RATE / 4);
+/** Seconds a target that failed is passed over. */
+const BAR_SECONDS = 300;
+/** Berries for a kit: two meals of them. */
+const BERRIES = 40;
+
+/** The acts the mind adds on its own, by their key. */
+const OWN = new Set(["drink", "pantry", "forage"]);
+
+interface Head {
+  wake: number;
+  /** Targets that failed him, and the tick each may be tried again. */
+  bars: Map<string, number>;
+}
+
+const cell = (x: number, z: number): string => `${Math.round(x / 16)},${Math.round(z / 16)}`;
+
+export class Mind {
+  readonly land: Land;
+  private readonly ctx: MindContext;
+  private readonly heads = new WeakMap<Client, Head>();
+
+  constructor(ctx: MindContext) {
+    this.ctx = ctx;
+    this.land = new Land(ctx.world);
+  }
+
+  private head(c: Client): Head {
+    let h = this.heads.get(c);
+    if (!h) this.heads.set(c, h = { wake: 0, bars: new Map() });
+    return h;
+  }
+
+  private barred(h: Head, key: string, tick: number): boolean {
+    const until = h.bars.get(key);
+    if (until === undefined) return false;
+    if (until > tick) return true;
+    h.bars.delete(key);
+    return false;
+  }
+
+  /** Whether `a` is an act the mind added, which it alone ends. */
+  owns(a: Assignment | undefined): boolean {
+    return !!a?.auto && OWN.has(a.auto);
+  }
+
+  /** His turn. Does the side acts, and returns an act that must take the body now, if there is one. */
+  tend(c: Client, st: EeState, tick: number): Assignment | undefined {
+    const h = this.head(c);
+    if (tick < h.wake) return;
+    h.wake = tick + TURN;
+    const { records, world, led, ee } = this.ctx, me = records.byPid.get(c.pid);
+    if (!me || me.dead || c.ent < 0 || c.closed || !led.has(c)) return;
+    const f = read(world, c, st, me);
+    sideActs(this.ctx, f);
+    if (ee.care?.busy(c) || this.owns(st.queue[0])) return;
+    // In the saddle, in the air or in deep water the body is not his to turn.
+    if (led.riding(c) || led.flying(c) || carrier(world, c) >= 0 || !f.grounded && world.ents.mode[c.ent] !== MODE_SWIM) return;
+    return this.thirst(f, h) ?? this.hunger(f, h);
+  }
+
+  private thirst(f: Facts, h: Head): Assignment | undefined {
+    const { world, items, ee } = this.ctx, mode = f.policy.water;
+    if (mode === "off" || f.depth > 0 || f.water > (f.auto && mode === "auto" ? SEEK_WATER : CRITICAL)) return;
+    if (f.policy.inventory && vessels(world, items.inv(f.me)).wet) return;
+    const spot = this.land.water(f.x, f.z, f.auto ? WATER_RANGE : ORDER_RANGE,
+      (x, z) => this.barred(h, "water@" + cell(x, z), f.tick) || !ee.safeTrip(f.c, x, z));
+    if (!spot) return;
+    return { auto: "drink", mode: "trip", x: spot.x, y: world.hf.heightAt(spot.x, spot.z), z: spot.z, reach: 1.5, fly: true, label: "Water" };
+  }
+
+  private hunger(f: Facts, h: Head): Assignment | undefined {
+    const { world, items, jobs, ee } = this.ctx, mode = f.policy.food, { st, c } = f;
+    if (mode === "off" || !f.policy.inventory || f.food > (f.auto && mode === "auto" ? SEEK_FOOD : CRITICAL)) return;
+    if (meals(world, items.inv(f.me)) > 0) return;
+    const home = st.home || st.anchored ? { x: st.homeX, z: st.homeZ } : { x: f.x, z: f.z };
+    const range = f.auto ? STORAGE_NEAR : ORDER_RANGE;
+    if (f.policy.stores) for (const box of jobs.stores.list(c, home)) {
+      if (!box.inv || Math.hypot(box.x - f.x, box.z - f.z) > Math.max(range, Math.hypot(home.x - f.x, home.z - f.z) + STORAGE_NEAR)) continue;
+      if (this.barred(h, "box@" + box.pid, f.tick) || !ee.safeTrip(c, box.x, box.z)) continue;
+      for (const { slot, item, def } of carried(world, box.inv)) {
+        if (!safeFood(def)) continue;
+        const want = Math.max(1, Math.ceil((2 * EAT_TO - f.food) * (f.me.vitals?.max[V_FOOD] ?? 100) / (def.eat!.food ?? 1)));
+        return { auto: "pantry", mode: "take", x: box.x, z: box.z, target: box.pid, item: world.reg.ids[item]!,
+          amount: Math.min(want, box.inv.count[slot]!), label: "Taking food from the box" };
+      }
+    }
+    if (!f.policy.berries || !f.policy.gather || this.barred(h, "berries@" + cell(f.x, f.z), f.tick)) return;
+    const kind = jobs.kind("berries");
+    if (!kind || jobs.depleted(c, kind, f.x, f.z)) return;
+    return { auto: "forage", mode: "pack", x: f.x, z: f.z, material: "berries", item: "core:berry", amount: BERRIES, label: "Picking berries to eat" };
+  }
+
+  /** An act of the mind's own has its turn: go on to its place, stay there, or it is done. Else what is wrong, in words. */
+  dwell(c: Client, st: EeState, a: Assignment): "go" | "stay" | "done" | string {
+    const { records, world } = this.ctx, me = records.byPid.get(c.pid);
+    if (!me || c.ent < 0) return "You need a living survivor";
+    const f = read(world, c, st, me);
+    if (a.auto !== "drink") return "go";
+    if (f.water >= DRINK_TO) return "done";
+    if (f.depth > 0) return "stay";
+    return Math.hypot(a.x - f.x, a.z - f.z) <= (a.reach ?? 1) + 1 ? "No water to stand in here" : "go";
+  }
+
+  /** An act of the mind's own ended. A failure bars its target for a while, never the need. */
+  finish(c: Client, a: Assignment, why?: string): void {
+    if (!why) return;
+    const h = this.head(c), until = this.ctx.world.tick + BAR_SECONDS * TICK_RATE;
+    if (a.auto === "drink") h.bars.set("water@" + cell(a.x, a.z), until);
+    else if (a.auto === "pantry") h.bars.set("box@" + a.target, until);
+    else if (a.auto === "forage") h.bars.set("berries@" + cell(a.x, a.z), until);
+  }
+}
