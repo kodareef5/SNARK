@@ -156,6 +156,19 @@ test("each source is stronger than the one before it: default, files, command li
   expect([rules.num("TamingSpeedMultiplier"), rules.sourceOf(rowOf("TamingSpeedMultiplier")!)]).toEqual([20, "console"]);
 });
 
+test("Death cache minutes accept fractions in Game.ini and live changes", () => {
+  const key = "SurvivorDeathCacheMinutes";
+  expect(loadConfig({ gus: "", game: "" }).rules.num(key)).toBe(30);
+  const { rules, report } = loadConfig({ gus: "", game: `[/script/shootergame.shootergamemode]\n${key}=2.5\nbUseCorpseLocator=False` });
+  expect([rules.num(key), rules.on("bUseCorpseLocator")]).toEqual([2.5, false]);
+  applyLive(rules, `${key}=0.5`, report);
+  expect([report.refused, report.unknown]).toEqual([[], []]);
+  expect(rules.timers()[key]).toBe(0.5);
+  applyLive(rules, `${key}=0`, report);
+  expect(report.refused.map((r) => r.key)).toEqual([key]);
+  expect(rules.num(key)).toBe(0.5);
+});
+
 test("a live file read again with nothing changed is not a change, lists and all; a value or an entry that differs is one", () => {
   const live = (taming: number, wood: number): string => `TamingSpeedMultiplier=${taming}\nShowFloatingDamageText=True\nHarvestResourceItemAmountClassMultipliers=(ClassName="core:wood",Multiplier=${wood})\nHarvestResourceItemAmountClassMultipliers=(ClassName="core:stone",Multiplier=3)\n`;
   const { rules, report } = loadConfig({ gus: "[ServerSettings]\nXPMultiplier=2\n", live: live(8, 2) }, ["-UseDynamicConfig"]);
