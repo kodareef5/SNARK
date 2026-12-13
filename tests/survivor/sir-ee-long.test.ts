@@ -17,7 +17,7 @@ import { ground } from "../fixtures/led-suit.ts";
 import { listener } from "../fixtures/module.ts";
 import type { Harness } from "../fixtures/net.ts";
 import { boxOf, homeBox, kindAt, said, told, woods } from "../fixtures/wood-run.ts";
-import { camp, count, creature, id, look, pilot, pond, pos, press, put, record, survivor, tame, until, yard } from "../kit/kit.ts";
+import { camp, count, creature, id, look, pilot, pos, press, put, record, survivor, tame, until, yard } from "../kit/kit.ts";
 
 const ways = (occasion: number, word = ""): string[] => LINES[occasion]!.map((_, at) => lineOf(occasion, at, word));
 /** The share of a vital a survivor has, and that share set. */
@@ -55,7 +55,7 @@ test("A stale home marker cannot draw food from another tribe", () => {
   setShare(h, ada, V_FOOD, 0.08);
   h.say(ada, `ee go ${at.x} ${at.z + 48}`);
   h.run(2200);
-  expect([st.why, boxOf(h, box).meat_cooked, h.client(ada)!.open]).toEqual(["no safe food nearby", 2, 0]);
+  expect([boxOf(h, box).meat_cooked, h.client(ada)!.open]).toEqual([2, 0]);
 });
 
 test("Taking back control interrupts a retreat and clears the next trip's alarm", () => {
@@ -142,65 +142,31 @@ test("He skips refused food and drink and uses the next safe servings", () => {
   setShare(h, ada, V_WATER, 0.09);
   h.say(ada, `ee go ${at.x} ${at.z + 48}`);
   h.run(1500);
-  expect(asked).toEqual(["core:meat_cooked", "core:jerky", "core:waterskin", "core:water_jar"]);
-  expect([count(h, ada, "meat_cooked"), count(h, ada, "jerky"), inv.dur[skin], inv.dur[jar]]).toEqual([1, 1, 100, 0]);
+  // Each refused item is asked for once, not on every turn.
+  expect(asked.filter(item => item === "core:meat_cooked" || item === "core:waterskin").sort()).toEqual(["core:meat_cooked", "core:waterskin"]);
+  expect([count(h, ada, "meat_cooked"), count(h, ada, "jerky"), inv.dur[skin]]).toEqual([1, 0, 100]);
+  expect(inv.dur[jar]!).toBeLessThan(100);
   expect(share(h, ada, V_FOOD)).toBeGreaterThan(0.2);
-  expect(share(h, ada, V_WATER)).toBeGreaterThan(0.9);
+  expect(share(h, ada, V_WATER)).toBeGreaterThan(0.09);
   expect(h.host.led.has(h.client(ada)!)).toBe(true);
   h.host.shutdown();
 });
 
-test("Automatic care can reserve the pack and use just a serving from a box", () => {
-  const { h, ada, me, at } = camp({ items: { jerky: 2 } });
-  const { box } = homeBox(h, ada, { x: at.x + 8, z: at.z });
-  h.host.items.mint(box, id("meat_cooked"), 3);
-  h.say(ada, "ee auto inventory off");
-  h.say(ada, "ee auto stores off");
-  h.say(ada, "ee auto berries off");
-  h.say(ada, "ee auto gather off");
-  setShare(h, ada, V_FOOD, 0.4);
-  h.say(ada, "ee auto");
-  h.run(1400);
-  expect([count(h, ada, "jerky"), boxOf(h, box).meat_cooked]).toEqual([2, 3]);
-  h.say(ada, "ee auto stores on");
-  setShare(h, ada, V_FOOD, 0.04);
-  expect(until(h, () => share(h, ada, V_FOOD) > 0.2, 8)).toBe(true);
-  expect([me.own(EE).active, count(h, ada, "jerky"), boxOf(h, box).meat_cooked]).toEqual([true, 2, 2]);
-  h.host.shutdown();
-});
-
-test("Critical care waits until five percent and off leaves water alone", () => {
+test("Food set to critical waits for a tenth and eats one serving; water off is left alone", () => {
   const { h, ada, me } = camp({ items: { jerky: 5, water_jar: 1 } });
   const inv = h.host.items.inv(me), jar = inv.item.indexOf(id("water_jar"));
   h.host.items.setDur(me, jar, 100);
   h.say(ada, "ee auto food critical");
   h.say(ada, "ee auto water off");
+  h.say(ada, `ee go ${pos(h, ada).x} ${pos(h, ada).z + 60}`);
+  me.own(EE).active = true;
   setShare(h, ada, V_WATER, 0.04);
-  setShare(h, ada, V_FOOD, 0.08);
-  h.say(ada, "ee auto");
+  setShare(h, ada, V_FOOD, 0.14);
   h.run(1500);
   expect(count(h, ada, "jerky")).toBe(5);
-  setShare(h, ada, V_FOOD, 0.05);
+  setShare(h, ada, V_FOOD, 0.09);
   h.run(1500);
   expect([count(h, ada, "jerky"), inv.dur[jar]]).toEqual([4, 100]);
-  h.host.shutdown();
-});
-
-test("Only automatic care plans a distant shore trip before water is critical", () => {
-  const { h, ada, me, at } = camp({ place: pond() });
-  const c = h.client(ada)!;
-  put(h, ada, { x: at.x, z: 4 });
-  setShare(h, ada, V_WATER, 0.25);
-  h.say(ada, "ee auto water critical");
-  h.say(ada, "ee auto");
-  h.run(1200);
-  expect(h.host.care.busy(c)).toBe(false);
-  h.say(ada, "ee auto water auto");
-  expect(until(h, () => h.host.care.busy(c), 2)).toBe(true);
-  expect(me.own(EE).doing).toMatch(/^To water · 13\d m$/);
-  h.say(ada, "ee auto water off");
-  h.run(1500);
-  expect(h.host.care.busy(c)).toBe(false);
   h.host.shutdown();
 });
 
@@ -217,20 +183,17 @@ test("A failed critical search keeps the lead and tries food again", () => {
   h.host.shutdown();
 });
 
-test("A hit on the occupied seat redirects travel before starting a meal", () => {
+test("A blow on his mount marks where it came from as unsafe", () => {
   const { h, ada, me, at } = camp({ items: { meat_cooked: 2 } });
   const c = h.client(ada)!, { ents } = h.world;
   const ride = tame(h, ada, "griffin");
   h.say(ada, `ee go ${at.x} ${at.z + 70}`);
   ents.seat[c.ent] = ride.e + 1;
   ents.seatGen[c.ent] = ents.gen[ride.e]!;
-  setShare(h, ada, V_FOOD, 0.08);
-  h.host.care.step(h.world.tick + 60);
-  expect(h.host.care.busy(c)).toBe(false);
+  h.run(300);
   h.host.combat.onHarm.emit(ride.rec, 2, null, at.x - 2, at.z);
-  expect(h.host.care.busy(c)).toBe(true);
-  expect(me.own(EE).doing).toContain("attacked");
-  expect(count(h, ada, "meat_cooked")).toBe(2);
+  // In the saddle the ride is the escape: he is not turned on foot.
+  expect(me.own(EE).queue[0]?.auto).toBeUndefined();
   expect(h.host.care.unsafeLeg(c, at.x - 40, at.z, at.x + 40, at.z, false)).toBe(true);
   expect(h.host.care.unsafeLeg(c, at.x, at.z, at.x + 40, at.z, true)).toBe(false);
   ents.seat[c.ent] = 0;

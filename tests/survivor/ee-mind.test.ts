@@ -1,0 +1,242 @@
+import { expect, test } from "bun:test";
+import type { ClientSession } from "../../client/core/session.ts";
+import { readFileSync } from "node:fs";
+import { EE } from "../../server/ee/ee.ts";
+import { tuneOf, tuneText } from "../../server/ee/mind/tune.ts";
+import { vesselBatch } from "../../server/ee/provisions.ts";
+import { V_FOOD, V_WATER } from "../../shared/sim/vitals.ts";
+import type { Harness } from "../fixtures/net.ts";
+import { homeBox } from "../fixtures/wood-run.ts";
+import { camp, count, creature, id, pond, pos, record, until, type CampOptions } from "../kit/kit.ts";
+
+/** The share of a vital a survivor has, and that share set. */
+const share = (h: Harness, s: ClientSession, vital: number): number => h.host.survival.value(record(h, s), vital) / (record(h, s).vitals!.max[vital]! / 1e6);
+const setShare = (h: Harness, s: ClientSession, vital: number, to: number): void => h.host.survival.add(record(h, s), vital, (to - share(h, s, vital)) * (record(h, s).vitals!.max[vital]! / 1e6));
+
+/** A survivor walking on a player's order, far enough to last the test. `auto` makes it the autopilot's walk. */
+function walking(o: CampOptions & { auto?: boolean; dz?: number } = {}) {
+  const made = camp(o), { h, ada, me, at } = made;
+  const c = h.client(ada)!, st = me.own(EE);
+  h.say(ada, `ee go ${at.x} ${at.z + (o.dz ?? 70)}`);
+  h.run(300);
+  if (o.auto) st.active = true;
+  return { ...made, c, st, head: () => st.queue[0]?.auto ?? st.queue[0]?.mode };
+}
+
+const skin = id("waterskin"), jar = id("water_jar");
+
+test("He eats carried food up to the mark in one turn and walks on", () => {
+  const { h, ada, c } = walking({ items: { meat_cooked: 6 } });
+  try {
+    setShare(h, ada, V_FOOD, 0.3);
+    const from = pos(h, ada).z;
+    h.run(1000);
+    expect(share(h, ada, V_FOOD)).toBeGreaterThan(0.8);
+    // He stops at the mark: the rest of the meat is kept.
+    expect(count(h, ada, "meat_cooked")).toBe(3);
+    expect(h.host.led.has(c)).toBe(true);
+    expect(pos(h, ada).z - from).toBeGreaterThan(2);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("He drinks from a carried skin before he is thirsty", () => {
+  const { h, ada, me, c } = walking({ items: { waterskin: 1 } });
+  try {
+    const inv = me.inv!, slot = inv.item.indexOf(skin), holds = (h.world.reg.defs[skin] as { use: { holds: { water: number } } }).use.holds.water;
+    inv.dur[slot] = holds;
+    setShare(h, ada, V_WATER, 0.5);
+    h.run(1000);
+    expect(share(h, ada, V_WATER)).toBeGreaterThan(0.5);
+    expect(inv.dur[slot]!).toBeLessThan(holds);
+    expect(h.host.led.has(c)).toBe(true);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("On a player's order he leaves for water only when it is critical", () => {
+  const { h, ada, c, head } = walking({ place: pond(), dz: -60 });
+  try {
+    setShare(h, ada, V_WATER, 0.3);
+    h.run(1500);
+    expect(head()).toBe("trip");
+    setShare(h, ada, V_WATER, 0.05);
+    expect(until(h, () => head() === "drink", 2)).toBe(true);
+    expect(until(h, () => share(h, ada, V_WATER) > 0.9, 60)).toBe(true);
+    // The order he was on goes on after.
+    expect(until(h, () => head() === "trip", 3)).toBe(true);
+    expect(h.host.led.has(c)).toBe(true);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("On autopilot he leaves for water at two fifths and fills his skins there", () => {
+  const { h, ada, me, head } = walking({ place: pond(), dz: -60, auto: true, items: { waterskin: 2 } });
+  try {
+    setShare(h, ada, V_WATER, 0.5);
+    h.run(1500);
+    expect(head()).not.toBe("drink");
+    setShare(h, ada, V_WATER, 0.38);
+    expect(until(h, () => head() === "drink", 2)).toBe(true);
+    expect(until(h, () => share(h, ada, V_WATER) > 0.9, 60)).toBe(true);
+    const inv = me.inv!, holds = (h.world.reg.defs[skin] as { use: { holds: { water: number } } }).use.holds.water;
+    const full = () => [...inv.item.keys()].filter(s => inv.item[s] === skin && inv.dur[s]! >= holds).length;
+    expect(until(h, () => full() === 2, 5)).toBe(true);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("With no food carried he takes a meal from his box", () => {
+  const made = camp({ host: { wild: false } }), { h, ada, me, at } = made;
+  try {
+    const { box } = homeBox(h, ada, { x: at.x + 3, z: at.z });
+    h.host.items.mint(box, id("meat_cooked"), 10);
+    const st = me.own(EE);
+    h.say(ada, `ee go ${at.x} ${at.z + 30}`);
+    h.run(300);
+    st.active = true;
+    setShare(h, ada, V_FOOD, 0.3);
+    expect(until(h, () => st.queue[0]?.auto === "pantry", 2)).toBe(true);
+    expect(until(h, () => share(h, ada, V_FOOD) > 0.6, 40)).toBe(true);
+    // He takes meals for now and for the road, not the whole shelf.
+    expect(h.host.items.inv(box).total(id("meat_cooked"))).toBeGreaterThan(0);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("On autopilot stat points are spent as they come, most on weight", () => {
+  const { h, me } = walking({ level: 30, auto: true });
+  try {
+    h.run(1000);
+    const spent = me.genome!.tamed;
+    expect(h.host.progression.statPoints(me)).toBe(0);
+    expect(spent[5]!).toBeGreaterThan(spent[0]!);
+    expect(spent[0]!).toBeGreaterThan(spent[1]!);
+    expect(spent[1]!).toBeGreaterThan(0);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("A hunter in sight makes him run, and he walks on when it is gone", () => {
+  const { h, ada, c, head } = walking({ dz: 120 });
+  try {
+    const at = pos(h, ada), raptor = creature(h, "raptor", { x: at.x + 10, z: at.z + 4 });
+    h.host.creatures.mind.stay(raptor.e, h.world.tick + 12_000);
+    const gap = () => Math.hypot(pos(h, ada).x - raptor.rec.x, pos(h, ada).z - raptor.rec.z);
+    expect(until(h, () => head() === "flee", 2)).toBe(true);
+    const near = gap();
+    h.run(3000);
+    expect(gap()).toBeGreaterThan(near + 6);
+    h.host.discardCreature(raptor.rec);
+    // No waiting it out: the order is his again within two seconds.
+    expect(until(h, () => head() === "trip", 2)).toBe(true);
+    expect(h.host.led.has(c)).toBe(true);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("A blow from an unseen attacker sends him away from where it came", () => {
+  const { h, ada, me, st, head } = walking({ dz: 120 });
+  try {
+    const at = pos(h, ada);
+    h.host.combat.onHarm.emit(me, 2, null, at.x - 5, at.z);
+    expect(until(h, () => head() === "flee", 1)).toBe(true);
+    expect(st.queue[0]!.x).toBeGreaterThan(at.x);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("His numbers change while he walks, and a bad line is refused by name", () => {
+  const { h, ada } = walking({ items: { meat_cooked: 6 } });
+  try {
+    const tune = h.host.tune;
+    // Built to eat under three fifths; the file says a fifth.
+    expect(tune.read("EatBelow=0.2\nEatTo=2\nNoSuch=1\n[Expect]\nDeaths=1\n")).toEqual(["SirEE.ini:2 EatTo must be from 0 to 1", "SirEE.ini:3 NoSuch is not one of his numbers"]);
+    setShare(h, ada, V_FOOD, 0.3);
+    h.run(1000);
+    expect([count(h, ada, "meat_cooked"), tune.marks.Deaths]).toEqual([6, 1]);
+    // With no file he is as he was built.
+    tune.read(null);
+    h.run(1000);
+    expect([count(h, ada, "meat_cooked"), tune.marks.Deaths]).toEqual([3, 0]);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("The file scores a job by its key, or by the part before a dash", () => {
+  const tune = tuneOf("[Jobs]\nstock=99\nstock-wood=12\n");
+  expect([tune.score("stock-wood", 40), tune.score("stock-stone", 40), tune.score("meals", 86)]).toEqual([12, 99, 86]);
+});
+
+test("The example file holds every number at its built-in value", () => {
+  expect(readFileSync(new URL("../../config/dev/SirEE.ini", import.meta.url), "utf8")).toBe(tuneText());
+});
+
+function stocked(level = 30) {
+  const made = camp({ level, place: pond(), host: { wild: false } });
+  const { h, ada, me, at } = made;
+  const { box } = homeBox(h, ada, { x: at.x + 3, z: at.z });
+  const batch = () => vesselBatch(h.world, me, [box], h.host.ee.work!.production.learning);
+  return { ...made, st: me.own(EE), box, batch };
+}
+
+test("The skin order fits existing stock and affordable hand recipes", () => {
+  const { h, me, box, st, batch } = stocked();
+  try {
+    const { items } = h.host;
+    items.mint(box, id("hide"), 12);
+    items.mint(me, id("fiber"), 24);
+    expect(batch()).toEqual({ item: "core:waterskin", amount: 2 });
+    items.mint(me, id("fiber"), 24);
+    expect(batch()).toEqual({ item: "core:waterskin", amount: 3 });
+    st.site = { tier: "wood", progressive: true, x: box.x, z: box.z, boxes: [box.pid] };
+    expect(batch()?.amount).toBe(2);
+    st.site.finished = "wood";
+    items.mint(box, skin, 1);
+    expect(batch()?.amount).toBe(2);
+    items.mint(me, skin, 2);
+    expect(batch()).toBeUndefined();
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("A skin comes first and a jar waits for materials and a level", () => {
+  const { h, me, box, batch } = stocked();
+  try {
+    const { items } = h.host;
+    expect(batch()).toBeUndefined();
+    items.mint(box, id("hide"), 8);
+    items.mint(me, id("fiber"), 12);
+    expect(batch()?.item).toBe("core:waterskin");
+    items.mint(me, skin, 1);
+    expect(batch()?.item).toBe("core:waterskin");
+    items.mint(box, id("crystal"), 2);
+    items.mint(box, id("paste"), 7);
+    expect(batch()?.item).toBe("core:water_jar");
+    items.mint(box, jar, 1);
+    expect(batch()).toBeUndefined();
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("A new survivor waits for the waterskin engram level", () => {
+  const { h, me, batch } = stocked(1);
+  try {
+    h.host.items.mint(me, id("fiber"), 12);
+    h.host.items.mint(me, id("hide"), 4);
+    expect(batch()).toBeUndefined();
+  } finally {
+    h.host.shutdown();
+  }
+});

@@ -1,0 +1,125 @@
+// Sir. EE's numbers, the order of his jobs and the marks a replay holds him to. A server reads SirEE.ini in its config
+// folder again within a second of a save, so he is tuned while he plays, with no build and no restart.
+
+export const TUNE_FILE = "SirEE.ini";
+
+/** Each number: its value unless the file says, then the least and the most it takes. Shares run from 0 to 1. */
+const NUMBERS = {
+  // He eats from the pack under the first share of food, up to the second.
+  EatBelow: [0.6, 0, 1], EatTo: [0.85, 0, 1],
+  // He drinks from a skin under the first share of water, and standing in water up to the second.
+  SipBelow: [0.55, 0, 1], DrinkTo: [0.95, 0, 1],
+  // Under this share of health he eats what heals.
+  HealBelow: [0.8, 0, 1],
+  // A player's own order, or a need set to critical, is interrupted at this share.
+  Critical: [0.1, 0, 1],
+  // On autopilot he sets out for water or food under these shares, with none carried.
+  SeekWaterBelow: [0.4, 0, 1], SeekFoodBelow: [0.35, 0, 1],
+  // Water FarWaterMetres off raises SeekWaterBelow by SeekWaterFar, and nearer water by less.
+  SeekWaterFar: [0.3, 0, 1], FarWaterMetres: [1200, 1, 100000],
+  // The farthest he goes for water on autopilot, and on a player's own order.
+  WaterRangeMetres: [8000, 0, 100000], OrderRangeMetres: [250, 0, 100000],
+  // Berries he picks when he has no food.
+  Berries: [40, 1, 1000],
+  // The parts of his stat points that go to weight, health and stamina.
+  StatWeight: [0.5, 0, 1], StatHealth: [0.3, 0, 1], StatStamina: [0.2, 0, 1],
+  // Metres he runs from a threat, the open ground a heading needs, and how far a box may be to shelter behind.
+  FleeMetres: [60, 10, 500], FleeRoomMetres: [15, 1, 100], RefugeMetres: [150, 0, 1000],
+  // Seconds between his calls to the tribe.
+  CallSeconds: [30, 0, 86400],
+  // With water farther than this he builds his home beside the water.
+  HomeByWaterBeyond: [150, 0, 100000],
+  // Metres around he looks for ground that takes the whole house.
+  SurveyMetres: [140, 14, 140],
+  // Seconds a place that failed him is left alone, and a food or drink he was refused.
+  BarSeconds: [300, 0, 86400], RefusedSeconds: [60, 0, 86400],
+} as const satisfies Record<string, readonly [value: number, least: number, most: number]>;
+
+/** Replay targets have no effect on live play. */
+const MARKS = {
+  // A first box by this second, and no pause this long.
+  FirstBoxSeconds: 180, LongestPauseSeconds: 20,
+  // The most of his time in pauses of five seconds and more.
+  StillShare: 0.02,
+  Deaths: 0,
+  // Food and water never under these shares.
+  LeastFood: 0.25, LeastWater: 0.25,
+  // Seconds of the run with a stat point unspent.
+  PointsUnspentSeconds: 60,
+} as const;
+
+export type Knob = keyof typeof NUMBERS;
+export type Mark = keyof typeof MARKS;
+
+export interface Tune extends Readonly<Record<Knob, number>> {
+  readonly marks: Readonly<Record<Mark, number>>;
+  /** Rises with each read that changed him. */
+  readonly version: number;
+  /** Reads the file's text over the built-in values; null is no file. Returns a line for each thing it refused. */
+  read(text: string | null): string[];
+  /** The score of a job: the file's for its key, or for the part of its key before a dash, else the job's own. */
+  score(key: string, own: number): number;
+}
+
+const named = <T extends string>(names: readonly T[]): Map<string, T> => new Map(names.map(n => [n.toLowerCase(), n]));
+const KNOBS = named(Object.keys(NUMBERS) as Knob[]), MARK_NAMES = named(Object.keys(MARKS) as Mark[]);
+
+export function tuneOf(text: string | null = null): Tune {
+  const values = {} as Record<Knob, number>, marks = {} as Record<Mark, number>;
+  let jobs = new Map<string, number>(), last: string | null | undefined, version = 0;
+  const tune = {
+    marks,
+    get version() { return version; },
+    read(text: string | null): string[] {
+      if (text === last) return [];
+      last = text;
+      version++;
+      for (const [, name] of KNOBS) values[name] = NUMBERS[name][0];
+      for (const [, name] of MARK_NAMES) marks[name] = MARKS[name];
+      jobs = new Map();
+      const refused: string[] = [];
+      if (text === null) return refused;
+      let section = "";
+      for (const [i, raw] of text.split(/\r?\n/).entries()) {
+        const line = raw.trim(), eq = line.indexOf("=");
+        if (line === "" || line.startsWith(";")) continue;
+        if (line.startsWith("[")) {
+          section = line.replace(/[\[\]]/g, "").trim().toLowerCase();
+          continue;
+        }
+        const name = line.slice(0, Math.max(0, eq)).trim(), key = name.toLowerCase(), word = line.slice(eq + 1).trim();
+        const where = `${TUNE_FILE}:${i + 1} ${name || line}`, n = eq > 0 && word !== "" ? Number(word) : NaN;
+        if (Number.isNaN(n)) refused.push(`${where} is not a Name=number line`);
+        else if (section === "jobs") jobs.set(key, n);
+        else if (section === "expect") {
+          const mark = MARK_NAMES.get(key);
+          if (mark) marks[mark] = n;
+          else refused.push(`${where} is not a mark: ${[...MARK_NAMES.values()].join(", ")}`);
+        } else {
+          const knob = KNOBS.get(key);
+          if (!knob) refused.push(`${where} is not one of his numbers`);
+          else if (n < NUMBERS[knob][1] || n > NUMBERS[knob][2]) refused.push(`${where} must be from ${NUMBERS[knob][1]} to ${NUMBERS[knob][2]}`);
+          else values[knob] = n;
+        }
+      }
+      return refused;
+    },
+    score(key: string, own: number): number {
+      const k = key.toLowerCase();
+      return jobs.get(k) ?? jobs.get(k.split("-")[0]!) ?? own;
+    },
+  };
+  for (const [, name] of KNOBS) Object.defineProperty(tune, name, { get: () => values[name], enumerable: true });
+  tune.read(text);
+  return tune as typeof tune & Record<Knob, number>;
+}
+
+/** The file with every number at its built-in value, for a config folder. */
+export function tuneText(): string {
+  const lines = [`; Sir. EE's numbers. A running server reads this file again within a second of a save.`, `; A line that is left out takes the value written here.`, ``, `[Numbers]`];
+  for (const [name, [value]] of Object.entries(NUMBERS)) lines.push(`${name}=${value}`);
+  lines.push(``, `; A job's score, by its key or the part of its key before a dash (stock, hunt). The highest score that can start goes first.`, `; Keys: empty, storage, extra-vault, pick, hatchet, repair, wood, stone, metal, compound, vault, outpost, meals, vessel,`, `; hunt, scout, crystal, stock, home. An empty section leaves his own order.`, `[Jobs]`);
+  lines.push(``, `; Replay targets have no effect on live play.`, `[Expect]`);
+  for (const [name, value] of Object.entries(MARKS)) lines.push(`${name}=${value}`);
+  return lines.join("\n") + "\n";
+}

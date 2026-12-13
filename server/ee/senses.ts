@@ -12,7 +12,7 @@ import type { ServerWorld } from "../world.ts";
 import type { CareContext } from "./care.ts";
 
 const SIGHT = 72;
-const MEMORY_TICKS = 180 * TICK_RATE;
+const MEMORY_TICKS = 45 * TICK_RATE;
 const CLEAR_TICKS = 30 * TICK_RATE;
 const MAX_THREATS = 8;
 const TAU = Math.PI * 2;
@@ -98,7 +98,7 @@ export class Watch {
   }
 
   /** Give a moving hunter room to turn before it spots prey. Only active attacks count for other players. */
-  scan(ctx: CareContext, c: Client): Spot | null {
+  scan(ctx: Pick<CareContext, "world" | "mind" | "visible" | "pvp">, c: Client): Spot | null {
     const { world, mind } = ctx, { ents, dims, trust, reg, tick } = world, me = c.ent;
     const x = ents.x[me]!, z = ents.z[me]!, ride = carrier(world, c);
     const lo = (v: number): number => Math.max(0, Math.floor((v - SIGHT) / CHUNK_SIZE));

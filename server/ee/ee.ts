@@ -309,7 +309,6 @@ export interface EeCare {
   supply?(c: Client, item: number): boolean;
   unsafe(c: Client, x: number, z: number): boolean;
   unsafeLeg(c: Client, x: number, z: number, tx: number, tz: number, escaping: boolean): boolean;
-  guard(c: Client): void;
   /** A trip of `c`'s ended. Whether it was one he took it to safety by, whose lead then ends. */
   tripped(c: Client, arrived: boolean, why: string): boolean;
   /** A retreat may have a final report. */

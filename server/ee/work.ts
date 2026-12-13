@@ -16,18 +16,29 @@ import type { EntityRecord } from "../records.ts";
 import { Recovery } from "./recovery.ts";
 import { Outings, type Outing } from "./outings.ts";
 import { Expeditions, type ExpeditionContext } from "./expeditions.ts";
-import { Provisions, type ProvisionsContext } from "./provisions.ts";
+import { Mind, type MindContext } from "./mind/mind.ts";
+import type { Progression } from "../progression.ts";
 import { EE, EE_SENT, EE_TOLD, type EeState } from "./ee.ts";
 import { BAG_FULL, JOB_KINDS, type GatherOptions, type JobKind, type Jobs, type JobsContext, type Relay } from "./jobs.ts";
 import { starterGrove, sweepResources, type Sweep } from "./foraging.ts";
-import type { HomeSite } from "./homestead.ts";
+import type { HomeSite, Survey } from "./homestead.ts";
 import { STORAGE_NEAR } from "./storage.ts";
 import { nextMove } from "./organize.ts";
-import { SAY_OFF_TO } from "./lines.ts";
+import { SAY_JOB_YOURS, SAY_OFF_TO, tally } from "./lines.ts";
+import type { Tune } from "./mind/tune.ts";
 import type { HandCraft, Production, ProductionStep, ProductionTask, Supplies } from "./production.ts";
 
-interface Context extends ExpeditionContext, ProvisionsContext, Pick<JobsContext, "allowed"> {
+interface Context extends ExpeditionContext, Pick<JobsContext, "allowed"> {
   jobs: Jobs;
+  use(c: Client, slot: number, item: number): number;
+  progression: Progression;
+  /** One drink from the water he stands in. */
+  drink(c: Client): boolean;
+  behavior: MindContext["behavior"];
+  harm: MindContext["harm"];
+  distress: MindContext["distress"];
+  pvp(): boolean;
+  tune: Tune;
   advice?: Advice;
   say?: (line: string) => void;
 }
@@ -35,7 +46,7 @@ interface Context extends ExpeditionContext, ProvisionsContext, Pick<JobsContext
 export interface Assignment {
   auto?: string;
   project?: HomeSite["project"];
-  mode: "trip" | "gather" | "pack" | "clear" | "make" | "build" | "stock" | "keep" | "haul" | "repair" | "settle" | "empty" | "sort" | "storage";
+  mode: "trip" | "gather" | "pack" | "clear" | "make" | "take" | "build" | "stock" | "keep" | "haul" | "repair" | "settle" | "empty" | "sort" | "storage";
   label: string;
   x: number;
   z: number;
@@ -80,13 +91,14 @@ interface Run {
   distance?: number;
   moved?: { x: number; z: number; tick: number };
   checkSite?: number;
-  search?: { x: number; z: number; index: number; target?: { x: number; z: number } };
+  search?: Survey;
   grove?: ReturnType<typeof starterGrove>;
   destination?: { x: number; z: number };
   depleted?: { kind: JobKind; scans: number };
   repaired?: boolean;
   keep?: Supplies;
-  packed?: boolean;
+  /** His pack is too full to gather. "stored" once a stack has gone into a box. */
+  packed?: boolean | "stored";
   training?: { xp: number; batches: number };
 }
 
@@ -99,18 +111,21 @@ export class Work {
   readonly activity: Activity;
   readonly outings: Outings;
   readonly trips: Expeditions;
-  readonly provisions: Provisions;
+  readonly mind: Mind;
+  /** His numbers, which the server reads again from SirEE.ini as it runs. */
+  readonly tune: Tune;
   readonly advice?: Advice;
   private readonly ctx: Context;
 
   constructor(ctx: Context, production: Production) {
     this.ctx = ctx;
+    this.tune = ctx.tune;
     this.production = production;
     this.pilot = new Autopilot(ctx);
     this.activity = new Activity(ctx);
     this.outings = new Outings(ctx, production.salvage);
     this.trips = new Expeditions(ctx);
-    this.provisions = new Provisions(ctx);
+    this.mind = new Mind(ctx);
     this.recovery = new Recovery(ctx);
     this.advice = ctx.advice;
   }
@@ -442,6 +457,20 @@ export class Work {
     }
   }
 
+  /** A more urgent act takes the body. The act it interrupts waits behind it with its load kept. */
+  private preempt(c: Client, r: Run, a: Assignment): void {
+    const { st } = r;
+    this.leave(c, st);
+    this.ctx.jobs.drop(c, a.label);
+    this.ctx.led.halt(c);
+    // A new escape takes the place of the one he was on.
+    if (st.queue[0]?.auto === a.auto && this.mind.owns(a)) st.queue.shift();
+    st.queue.unshift(a);
+    this.run(c, st, "ready");
+    if (st.active) this.activity.begin(c, a.auto ?? "other");
+    this.ctx.ee.doing(c, a.label);
+  }
+
   suspend(c: Client): void {
     const r = this.running.get(c);
     if (r) {
@@ -549,6 +578,11 @@ export class Work {
     r.outing?.cancel?.();
     this.leave(c, r.st);
     this.running.delete(c);
+    // An act of the mind's own does not outlive the lead: the mind names it again when the need is still there.
+    if (this.mind.owns(r.st.queue[0]) && !r.st.active) {
+      r.st.queue.shift();
+      if (why === LED_TOOK || why === EE_TOLD || why === EE_SENT) this.ctx.ee.speak(c, SAY_JOB_YOURS, "", tally(r.st.trips, r.st.stored));
+    }
     if (r.st.active) {
       const st = r.st, { world, records } = this.ctx;
       const dead = records.byPid.get(c.pid)?.dead;
@@ -557,7 +591,8 @@ export class Work {
       if (!own && !c.closed && this.ctx.allowed() && (dead || c.drive < 0 && ledMayRetry(why))) {
         this.activity.end(c, dead ? "Died" : why);
         const a = st.queue.shift();
-        if (a?.auto) this.pilot.finish(c, st, a, dead ? "Died during " + a.label : why);
+        if (this.mind.owns(a)) this.mind.finish(c, a!, why);
+        else if (a?.auto) this.pilot.finish(c, st, a, dead ? "Died during " + a.label : why);
         st.note = dead ? "Waiting to respawn" : "Waiting to recover";
         this.waiting.set(c, { st, wake: world.tick + TICK_RATE });
       } else {
@@ -604,6 +639,10 @@ export class Work {
     }
     if (!arrived) {
       if (r.phase !== "walk" && r.phase !== "trip") return false;
+      if (this.mind.owns(r.st.queue[0])) {
+        this.fail(c, r, why);
+        return true;
+      }
       if (r.phase === "walk" && r.search?.target) {
         delete r.search.target;
         r.phase = "ready";
@@ -616,6 +655,11 @@ export class Work {
       return true;
     }
     if (r.phase === "trip") {
+      if (this.mind.owns(r.st.queue[0])) {
+        r.phase = "ready";
+        r.wake = r.last = this.ctx.world.tick + 1;
+        return true;
+      }
       if (r.st.active) {
         this.complete(c, r, "Home");
         return true;
@@ -671,7 +715,18 @@ export class Work {
   step(tick: number): void {
     if (this.waiting.size) this.checkWaits(tick);
     for (const [c, r] of this.running) {
+      const urgent = this.mind.tend(c, r.st, tick);
+      if (urgent && r.phase !== "care" && (r.st.active || r.st.queue.length)) {
+        this.preempt(c, r, urgent);
+        continue;
+      }
       let a = r.st.queue[0];
+      // The need is met on the way: the danger is gone, or he drank in passing.
+      if (a && r.phase === "trip" && this.mind.owns(a) && this.mind.over(c, r.st, a)) {
+        this.ctx.led.halt(c);
+        r.phase = "ready";
+        r.wake = tick;
+      }
       if (r.st.active) this.activity.sample(c, tick, r.assembling && r.phase === "ready" ? "craft" : r.phase, r.st.doing);
       if (!a && !r.st.active && !r.outing || (r.st.active || r.outing || a?.mode !== "trip") && !this.ctx.allowed()) {
         this.ctx.led.release(c, "jobs are turned off");
@@ -711,9 +766,9 @@ export class Work {
         const cooking = r.st.cooking, batch = cooking?.task?.pending;
         const collect = !recovery && batch && cooking && this.pilot.canCollect(r.st) && permitted(cooking, r.st.policy ?? EE_DEFAULTS) &&
           (tick >= batch.until - 15 * TICK_RATE || !this.ctx.records.byPid.get(batch.pid)?.fire) ? cooking : undefined;
-        const trip = !recovery && !collect && (this.provisions.next(c, r.st) ?? this.trips.automatic(c, r.st));
+        const trip = !recovery && !collect && this.trips.automatic(c, r.st);
         if (trip) {
-          this.activity.begin(c, trip.label === "Stocking drinking water" ? "water" : "drops");
+          this.activity.begin(c, "drops");
           r.outing = trip;
           this.outing(c, r, trip);
           continue;
@@ -799,6 +854,15 @@ export class Work {
 
   private fail(c: Client, r: Run, why: string): void {
     const { led, ee } = this.ctx;
+    if (this.mind.owns(r.st.queue[0])) {
+      const a = r.st.queue.shift()!;
+      this.leave(c, r.st);
+      this.mind.finish(c, a, why);
+      if (r.st.active) this.activity.end(c, why);
+      this.run(c, r.st, "ready");
+      this.running.get(c)!.wake = this.ctx.world.tick + 1;
+      return;
+    }
     if (r.st.active) {
       if (why === BAG_FULL) {
         const bag = this.ctx.records.byPid.get(c.pid)?.inv;
@@ -836,6 +900,13 @@ export class Work {
     const { ee, led, world } = this.ctx, st = r.st;
     this.leave(c, st);
     const finished = st.queue.shift()!;
+    if (this.mind.owns(finished)) {
+      this.mind.finish(c, finished);
+      if (st.active) this.activity.end(c, "");
+      this.run(c, st, "ready");
+      this.running.get(c)!.wake = world.tick + 1;
+      return;
+    }
     if (st.active) {
       this.run(c, st, "ready");
       this.pilot.finish(c, st, finished);
@@ -861,6 +932,14 @@ export class Work {
       st.ending = EE_END_ARRIVED;
       led.release(c, words);
     }
+  }
+
+  /** The way is unsafe. The autopilot takes other work; a player's own order waits and looks again. */
+  private unsafe(c: Client, r: Run): string {
+    if (r.st.active) return "Destination unsafe";
+    r.wake = this.ctx.world.tick + 2 * TICK_RATE;
+    this.ctx.ee.doing(c, "Waiting for the way to clear");
+    return "";
   }
 
   private plot(st: EeState, a: Assignment, tier: HomeSite["tier"]): HomeSite {
@@ -926,40 +1005,56 @@ export class Work {
     this.ctx.ee.touch(c);
   }
 
-  private findSite(c: Client, r: Run, site: HomeSite): string {
-    const { ee, led, world } = this.ctx, { ents } = world;
-    r.search ??= { x: ents.x[c.ent]!, z: ents.z[c.ent]!, index: 0 };
-    const search = r.search;
-    const target = this.production.homestead.scout(c, site, search);
-    if (target === null) return "No clear home site nearby";
-    ee.doing(c, "Looking for unclaimed ground");
-    if (!target || !ee.safeTrip(c, target.x, target.z, false)) return "";
-    const distance = Math.hypot(target.x - ents.x[c.ent]!, target.z - ents.z[c.ent]!);
-    ee.doing(c, "To a clear home site · " + Math.round(distance) + " m");
-    r.phase = "walk";
-    search.target = target;
-    const why = led.go(c, target.x, target.y, target.z, { reach: 2, run: true, fly: false });
-    if (why) {
-      delete search.target;
-      r.phase = "ready";
+  /** Before the first piece he looks for ground that takes the whole ladder, and walks there. Nothing once settled. */
+  private findSite(c: Client, r: Run, a: Assignment, task: ProductionTask, site: HomeSite): string | undefined {
+    const { ee, led, world } = this.ctx, { ents } = world, x = ents.x[c.ent]!, z = ents.z[c.ent]!;
+    if (!r.search) {
+      const from = this.mind.homeland(x, z);
+      ee.doing(c, "Looking for ground to build on");
+      if (!from) return "";
+      r.search = { ...from, index: 0, skip: [] };
     }
+    const s = r.search;
+    if (s.target) {
+      if (Math.hypot(x - s.target.x, z - s.target.z) <= 3) {
+        site.x = a.x = s.target.x;
+        site.z = a.z = s.target.z;
+        site.surveyed = true;
+        task.anchor = { x: site.x, z: site.z };
+        delete r.search;
+        this.progress(c, r);
+        return;
+      }
+      // The walk ended short of it. He looks for other ground.
+      s.skip.push(s.target);
+      delete s.target;
+      delete s.best;
+      s.index = 0;
+    }
+    const found = this.production.homestead.survey(c, site, s);
+    if (found === null) {
+      site.surveyed = true;
+      delete r.search;
+      return;
+    }
+    ee.doing(c, "Looking for ground to build on");
+    if (!found) return "";
+    s.target = found;
+    const distance = Math.hypot(found.x - x, found.z - z);
+    if (distance <= 3) return "";
+    if (!ee.safeTrip(c, found.x, found.z, false)) return "";
+    ee.doing(c, "To clear ground for the house · " + Math.round(distance) + " m");
+    r.phase = "walk";
+    if (led.go(c, found.x, found.y, found.z, { reach: 2, run: true, fly: false })) r.phase = "ready";
     return "";
   }
 
   private house(c: Client, r: Run, a: Assignment, task: ProductionTask): string {
     const { st } = r, site = st.site;
     if (!site) return "Choose a home site to continue";
-    if (r.search) {
-      const { target } = r.search, { ents } = this.ctx.world;
-      if (!target || Math.hypot(ents.x[c.ent]! - target.x, ents.z[c.ent]! - target.z) > 3) {
-        delete r.search.target;
-        return this.findSite(c, r, site);
-      }
-      site.x = a.x = target.x;
-      site.z = a.z = target.z;
-      task.anchor = { x: site.x, z: site.z };
-      delete r.search;
-      this.progress(c, r);
+    if (a.auto && site.progressive && site.starter && !site.surveyed && !site.fr && !st.home && !st.anchored && !site.boxes.length) {
+      const looking = this.findSite(c, r, a, task, site);
+      if (looking !== undefined) return looking;
     }
     task.home = st.home;
     task.stores = site.boxes;
@@ -999,10 +1094,7 @@ export class Work {
       if (more) return this.act(c, r, a, more);
       this.production.interrupt(c, task);
     }
-    const next = home.next(c, site, false, box);
-    if ("noPlot" in next && a.auto && site.progressive && site.starter && !site.fr &&
-        !st.home && !st.anchored && !site.boxes.length) return this.findSite(c, r, site);
-    return this.place(c, r, a, task, next);
+    return this.place(c, r, a, task, home.next(c, site, false, box));
   }
 
   private place(c: Client, r: Run, a: Assignment, task: ProductionTask, next: ReturnType<Production["homestead"]["next"]>): string {
@@ -1092,10 +1184,7 @@ export class Work {
       if (watch.scans < 5 && jobs.depleted(c, watch.kind, a.x, a.z)) {
         const box = jobs.home(c, r.st), { ents, reg } = world;
         if (typeof box !== "string" && watch.scans === 0 && Math.hypot(box.x - ents.x[c.ent]!, box.z - ents.z[c.ent]!) > 2.5) {
-          if (!ee.safeTrip(c, box.x, box.z)) {
-            ee.care?.guard(c);
-            return "";
-          }
+          if (!ee.safeTrip(c, box.x, box.z)) return this.unsafe(c, r);
           ee.doing(c, "Going home until supplies regrow");
           r.phase = "walk";
           return led.go(c, box.x, box.y - reg.halfY[box.kind]!, box.z, { reach: 1.6, run: true, fly: true });
@@ -1113,12 +1202,18 @@ export class Work {
     if (r.packed) {
       const task = tool ?? a.house ?? a.task;
       const step = task && this.production.lighten(c, task, r.keep ?? []);
-      if (!step) return BAG_FULL;
-      if (step.kind === "wait") {
-        r.packed = false;
-        this.progress(c, r);
+      // He stores every spare stack before he goes out again, not one.
+      if (step) {
+        if (step.kind === "wait") r.packed = "stored";
+        return this.act(c, r, a, step);
       }
-      return this.act(c, r, a, step);
+      if (r.packed !== "stored") {
+        // Nothing is spare: the load he keeps is all he can carry, so he works with it.
+        if (!task || !r.keep?.length || this.production.laden.has(task)) return BAG_FULL;
+        this.production.laden.add(task);
+      }
+      r.packed = false;
+      this.progress(c, r);
     }
     const learn = a.auto && (r.st.engram === undefined || r.st.engram === "auto");
     const approval = a.menu || learn ? "menu" : a.approved;
@@ -1151,15 +1246,21 @@ export class Work {
       a.house.approved = approval;
       return this.house(c, r, a, a.house);
     }
-    if (a.mode === "trip") {
-      if (!ee.safeTrip(c, a.x, a.z, a.fly)) {
-        if (a.auto) return "Destination unsafe";
-        ee.care?.guard(c);
+    if (this.mind.owns(a)) {
+      const turn = this.mind.dwell(c, r.st, a);
+      if (turn === "stay" || turn === "done") {
+        r.last = world.tick;
+        if (turn === "done") this.complete(c, r, a.label);
         return "";
       }
+      if (turn !== "go") return turn;
+    }
+    if (a.mode === "trip") {
+      const flight = a.auto === "flee";
+      if (!flight && !ee.safeTrip(c, a.x, a.z, a.fly)) return this.unsafe(c, r);
       r.phase = "trip";
-      ee.doing(c, "To " + a.label);
-      return led.go(c, a.x, a.y ?? NaN, a.z, { reach: a.reach, run: true, fly: a.fly });
+      ee.doing(c, flight ? a.label : "To " + a.label);
+      return led.go(c, a.x, a.y ?? NaN, a.z, { reach: a.reach, run: true, fly: a.fly, urgent: flight });
     }
     if (a.mode === "gather" || a.mode === "clear" || a.mode === "pack") {
       const left = a.amount && a.amount - (a.done ?? 0);
@@ -1189,6 +1290,21 @@ export class Work {
         const box = jobs.stores.box(c, step.pid);
         if (box) jobs.stores.remember(c, box);
         this.complete(c, r, step.words);
+        return "";
+      }
+      return this.act(c, r, a, step);
+    }
+    if (a.mode === "take") {
+      const before = this.bag(c, item), left = (a.amount ?? 1) - (a.done ?? 0);
+      const step = left > 0 ? this.production.store(c, task, a.target!, item, left, true) : undefined;
+      const moved = this.bag(c, item) - before;
+      if (moved > 0) {
+        a.done = (a.done ?? 0) + moved;
+        this.progress(c, r);
+      }
+      if (!step || a.done && step.kind === "blocked" || (a.done ?? 0) >= (a.amount ?? 1)) {
+        this.production.interrupt(c, task);
+        this.complete(c, r, a.label);
         return "";
       }
       return this.act(c, r, a, step);
@@ -1454,10 +1570,7 @@ export class Work {
     }
     if (step.kind === "done") this.complete(c, r, step.words);
     if (step.kind === "go") {
-      if (!ee.safeTrip(c, step.x, step.z)) {
-        ee.care?.guard(c);
-        return "";
-      }
+      if (!ee.safeTrip(c, step.x, step.z)) return this.unsafe(c, r);
       r.phase = "walk";
       return led.go(c, step.x, step.y, step.z, { reach: step.reach, run: true, fly: true });
     }

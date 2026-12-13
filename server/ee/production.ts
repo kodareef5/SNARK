@@ -16,6 +16,7 @@ import type { Fixtures } from "../fixtures.ts";
 import type { Client } from "../game.ts";
 import type { Items } from "../items.ts";
 import type { Led } from "../led.ts";
+import type { Tune } from "./mind/tune.ts";
 import type { Plan, Plans } from "../plans.ts";
 import type { Progression } from "../progression.ts";
 import type { EntityRecord, Records } from "../records.ts";
@@ -32,6 +33,7 @@ import type { JobKind, JobsContext } from "./jobs.ts";
 
 export interface ProductionContext {
   readonly world: ServerWorld;
+  readonly tune: Tune;
   readonly records: Records;
   readonly items: Items;
   readonly led: Led;
@@ -507,6 +509,9 @@ export class Production {
     return { kind: "wait", words: `${take ? "Taking" : "Loading"} ${name}`, taken };
   }
 
+  /** Tasks whose pack took all it could of a load: he crafts with what he has before he gathers again. */
+  readonly laden = new WeakSet<ProductionTask>();
+
   // Only store loose resources. Leave the hotbar and the next recipe intact.
   lighten(c: Client, task: ProductionTask, keep: Supplies, inReach = false): ProductionStep | undefined {
     const { items, records, world, stores } = this.ctx, me = records.byPid.get(c.pid);
@@ -555,6 +560,12 @@ export class Production {
       return { kind: "supply", item, amount: n, keep, words: `Looking for ${n} more ${name}` };
     }
     return this.make(c, me, task, item, path, n);
+  }
+
+  /** What he must go out for comes first. What a box holds is taken last, so he leaves with an empty pack. */
+  private afield(c: Client, task: ProductionTask, needs: Supplies): Supplies {
+    const boxed = (item: number) => this.supplies(c, task, item).length ? 1 : 0;
+    return [...needs].sort((a, b) => boxed(a.item) - boxed(b.item));
   }
 
   private fuelLeft(on: EntityRecord): number {
@@ -689,13 +700,19 @@ export class Production {
       const units = Math.ceil(short / (craft.count ?? 1));
       const loads = Math.max(1, Math.min(units, kg > 0 ? Math.floor(free / kg) : units,
         ...needs.map(n => Math.floor((bag.total(n.item) + bag.room(n.item, 0, items.table)) / n.count))));
-      // Gather a packful, then use the normal single craft so a pause cannot spend the rest.
-      if (loads > 1) for (const n of needs) {
+      // Gather a packful, then use the normal single craft so a pause cannot spend the rest. He goes out for what the
+      // boxes lack before he takes what they hold: a pack loaded from the box has no room for the next harvest.
+      const load = needs.map(n => ({ item: n.item, count: n.count * loads }));
+      if (loads > 1) for (const take of [false, true]) for (const n of load) {
         const have = bag.total(n.item) + (on === me ? 0 : inv.total(n.item));
-        const missing = n.count * loads - have;
-        if (missing <= 0 || !gather.has(reg.ids[n.item]!)) continue;
-        if (have >= n.count && path.length) continue;
-        return this.source(c, me, task, n.item, missing, [...path, item], needs);
+        const missing = n.count - have, name = reg.ids[n.item]!;
+        if (missing <= 0 || !gather.has(name)) continue;
+        if (have >= n.count / loads && path.length) continue;
+        const boxed = this.supplies(c, task, n.item).reduce((total, box) => total + box.inv!.total(n.item), 0);
+        if (take && boxed > 0) return this.source(c, me, task, n.item, Math.min(missing, boxed), [...path, item], load);
+        if (!take && missing > boxed && !this.laden.has(task)) {
+          return { kind: "gather", material: gather.get(name)!, amount: missing - boxed, keep: load, words: `Gathering ${missing - boxed} more ${progression.made(n.item)}` };
+        }
       }
     }
     const ticks = runs * (craft ? Math.max(1, Math.round(craft.seconds * TICK_RATE)) : reg.cookTicks[raw]!);
@@ -724,7 +741,7 @@ export class Production {
       if (lack > available) return blocked(`I need ${lack - available} more ${progression.made(n.item)} in my pack or home box`);
     }
     path.push(item);
-    for (const n of needs) {
+    for (const n of this.afield(c, task, needs)) {
       const missing = n.count - inv.total(n.item);
       if (missing <= 0) continue;
       if (on !== me && bag.total(n.item)) return this.transfer(c, me, task, on, n.item, missing, false);
@@ -749,6 +766,7 @@ export class Production {
         if (lit && !on.jobs.length && on.fire) this.act(c, on.at, STRUCT_LIGHT);
         return blocked(`The ${name} recipe was refused`);
       }
+      this.laden.delete(task);
     }
     task.pending = { pid: on.pid, item, count, total: count, before, prior, until: world.tick + ticks + 15 * TICK_RATE, fired, lit: lit || task.fire === on.pid };
     if (charcoal) task.pending.charcoal = charcoal;

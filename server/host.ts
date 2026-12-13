@@ -179,6 +179,7 @@ import { CATALOG, extendModules, fixedWhy, rowOf } from "./settings/catalog.ts";
 import { KeptSettings, rowNamed } from "./settings/kept.ts";
 import { Lists } from "./settings/lists.ts";
 import { LIVE_FILE, applyLive, emptyReport, formatReport } from "./settings/config.ts";
+import { TUNE_FILE, tuneOf, type Tune } from "./ee/mind/tune.ts";
 import { difficultyOf, tuningOf, wildLevel } from "./settings/tune.ts";
 import { deriveRegistry, tuningText, type Tuning } from "../shared/content/tuning.ts";
 import { withSurfaces } from "../shared/world/structures.ts";
@@ -315,6 +316,8 @@ export interface HostOptions {
    * AutoSavePeriodMinutes and on the forceupdatedynamicconfig command.
    */
   live?: () => string | null;
+  /** Returns the text of Sir. EE's numbers (SirEE.ini), or null if there is none. The host reads it every second. */
+  eeTune?: () => string | null;
   /** How the survivor log beside the save is written and read (server/survivor-log/log.ts). */
   survivorLog?: SurvivorLogOptions;
 }
@@ -345,6 +348,8 @@ export interface Host {
   readonly led: Led;
   /** Sir. EE for each player: whether he is out, and what he says (server/ee/ee.ts). */
   readonly ee: Ee;
+  /** Sir. EE's numbers (server/ee/mind/tune.ts). */
+  readonly tune: Tune;
   /** Work, care and orders for Sir. EE. */
   readonly jobs: Jobs;
   readonly care: Care;
@@ -2880,6 +2885,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       const online = game.clients.filter((c): c is Client => !!c?.active && !c.closed);
       for (const c of discord.sweep(online, (c) => c.key)) game.sessions.reject(c, REJECT_SIGNIN);
     }
+    if (tick % TICK_RATE === 0) readTune();
     // The report is logged only when the live file changed a rule.
     if (opts.live && tick % liveEvery === 0 && rules.flag("UseDynamicConfig") === true) {
       const before = rules.version;
@@ -3147,12 +3153,32 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     load: (rec) => inventoryEffectiveWeight(world.reg, rec, items.table),
   });
   ee.jobs = jobs;
-  const production = new Production({ world, records, items, containers, fixtures, build, plans, progression, led, stores, move: moveForEe });
+  const tune = tuneOf();
+  const readTune = (): void => {
+    if (!opts.eeTune) return;
+    const before = tune.version, refused = tune.read(opts.eeTune());
+    if (tune.version !== before) console.log([`${TUNE_FILE} read: ${refused.length} refused`, ...refused.map(line => "  " + line)].join("\n"));
+  };
+  readTune();
+  const production = new Production({ world, records, items, containers, fixtures, build, plans, progression, led, stores, tune, move: moveForEe });
+  // His tribe hears where he is when something has him.
+  const distress = (c: Client, why: string): void => {
+    const me = records.byPid.get(c.pid);
+    if (!me || !tribes.of(me) || c.ent < 0) return;
+    const x = Math.round(world.ents.x[c.ent]!), z = Math.round(world.ents.z[c.ent]!);
+    for (const to of game.clients) {
+      if (to?.active && !to.closed && to !== c && records.byPid.get(to.pid)?.team === me.team) {
+        game.sendText(to, TEXT_NOTICE, `Sir. EE needs help at ${x}, ${z} for ${me.name || "a tribemate"}. ${why}`);
+      }
+    }
+  };
   const work = new Work({
     world, records, items, led, ee, jobs, beds, containers, move: moveForEe, advice: new Advice(rules, undefined, Date.now, say),
     say: opts.log ?? (opts.dev && !opts.wild && !opts.dbPath ? undefined : say),
     supply, progression, urban, vehicles, allowed: () => rules.on("SirEEJobs"),
     use: (c, slot, item) => useSlot(own, c, slot, item),
+    drink: (c) => use.drink(c),
+    behavior: creatures.mind, harm: combat.onHarm, pvp: () => !rules.on("serverPVE"), distress, tune,
     visible: (c, e) => skySight.maySee(c, e) && creatures.mind.sees(c.ent, e),
   }, production);
   ee.work = work;
@@ -3171,16 +3197,6 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     close: (c) => containers.close(c),
     suspend: (c) => work.suspend(c),
     resume: (c) => work.resume(c),
-    distress(c, why) {
-      const me = records.byPid.get(c.pid);
-      if (!me || !tribes.of(me) || c.ent < 0) return;
-      const x = Math.round(world.ents.x[c.ent]!), z = Math.round(world.ents.z[c.ent]!);
-      for (const to of game.clients) {
-        if (to?.active && !to.closed && to !== c && records.byPid.get(to.pid)?.team === me.team) {
-          game.sendText(to, TEXT_NOTICE, `Sir. EE needs help at ${x}, ${z} for ${me.name || "a tribemate"}. ${why}`);
-        }
-      }
-    },
     harm: combat.onHarm,
     use: (c, slot, expect) => useSlot(own, c, slot, expect),
     drink: (c) => use.drink(c),
@@ -3848,6 +3864,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     flight,
     led,
     ee,
+    tune,
     jobs,
     care,
     eeOrders,

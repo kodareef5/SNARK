@@ -8,13 +8,14 @@ import type { Client } from "../game.ts";
 import type { EntityRecord } from "../records.ts";
 import type { Advice } from "./advice.ts";
 import type { EeState } from "./ee.ts";
+import type { Tune } from "./mind/tune.ts";
 import { SITE_RADIUS, type Jobs, type JobsContext } from "./jobs.ts";
 import { freshBatch, spareSlot } from "./production.ts";
 import { vesselBatch } from "./provisions.ts";
 import { shore, type Source } from "./senses.ts";
 import type { Assignment } from "./work.ts";
 
-type Context = Pick<JobsContext, "world" | "records" | "items" | "ee"> & { jobs: Jobs; advice?: Advice };
+type Context = Pick<JobsContext, "world" | "records" | "items" | "ee"> & { jobs: Jobs; advice?: Advice; tune: Tune };
 interface Candidate {
   key: string;
   when: string;
@@ -40,6 +41,7 @@ export function permitted(a: Assignment, p: EePolicy): boolean {
       if (a.auto?.startsWith("workshop-")) return p.stock && p.inventory && p.stores && p.process && p.build && p.expand;
       return p.stock && (a.item === "core:meat_cooked" ? p.inventory && p.process && p.stores && p.food === "auto" : p.gather);
     case "pack": return p.gather;
+    case "take": return p.stores && p.inventory;
     case "make": return a.auto === "vessel" ? p.tools && p.stock && p.stores && p.inventory && p.water === "auto"
       : a.target ? p.tools && p.stores : a.task?.slot !== undefined ? p.mend : p.tools;
     case "trip": return a.auto !== "scout" || p.build && p.hunt && p.stores && p.inventory && p.stock;
@@ -224,7 +226,7 @@ export class Autopilot {
       if (!permitted({ ...action, auto: key }, p) || st.proposal?.order.auto === key) return;
       const weight = memory.barred(key, now) ? memory.retryWeight(key, now) : 1;
       if (!weight) return;
-      const candidate = { key, score: score * weight, when, action, remaining: remaining ?? this.left(c, st, action, me) };
+      const candidate = { key, score: this.ctx.tune.score(key, score) * weight, when, action, remaining: remaining ?? this.left(c, st, action, me) };
       if (weight < 1) {
         retries.push(candidate);
         return;
