@@ -28,7 +28,7 @@ export function available(job: Job, item: number): number {
   let count = 0;
   for (let s = 0; s < inv.bag; s++) if (inv.item[s] === item && !(inv.flags[s]! & FLAG_BLUEPRINT)) count += inv.count[s]!;
   const spare = Math.min(count, Math.max(0, inv.total(item) - (job.reserve.get(item) ?? 0)));
-  return item === job.keep[0] ? Math.max(0, Math.min(job.remaining - staged(job, item), spare)) : spare;
+  return item === job.keep[0] && !job.options.bulk ? Math.max(0, Math.min(job.remaining - staged(job, item), spare)) : spare;
 }
 
 /** Save only what still needs to move. A partial transfer already credited its accepted units. */

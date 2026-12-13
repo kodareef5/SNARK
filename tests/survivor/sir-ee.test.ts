@@ -9,7 +9,7 @@ import type { ClientSession } from "../../client/core/session.ts";
 import { PATH_TICK_CELLS } from "../../server/behavior.ts";
 import { dress } from "../../server/commands/combat.ts";
 import { EE, EE_QUIET_TICKS } from "../../server/ee/ee.ts";
-import { LINES, SAY_ARRIVED, SAY_BLOCKED, SAY_BOX_FULL, SAY_CALLED, SAY_DISMISSED, SAY_HURT, SAY_JOB_YOURS, SAY_NO_BOX, SAY_NO_JOBS, SAY_NO_TOOL, SAY_NO_TREE, SAY_OFF_TO, SAY_SETTING, SAY_YOURS, SAY_SPENT, SAY_BROUGHT, SAY_NO_FOOD, SAY_DOOR, SAY_WELCOME, SAY_WELCOME_OVER, URGENT, inHisWords, lineOf, pick, tally } from "../../server/ee/lines.ts";
+import { LINES, SAY_ARRIVED, SAY_BAG_FULL, SAY_BLOCKED, SAY_BOX_FULL, SAY_CALLED, SAY_DISMISSED, SAY_HURT, SAY_JOB_YOURS, SAY_NO_BOX, SAY_NO_JOBS, SAY_NO_TOOL, SAY_NO_TREE, SAY_OFF_TO, SAY_SETTING, SAY_YOURS, SAY_SPENT, SAY_BROUGHT, SAY_NO_FOOD, SAY_DOOR, SAY_WELCOME, SAY_WELCOME_OVER, URGENT, inHisWords, lineOf, pick, tally } from "../../server/ee/lines.ts";
 import { canHaul, fits } from "../../server/ee/loads.ts";
 import { SAVED } from "../../server/saved.ts";
 import { CUE_DOWN, CUE_EE_LEADS, CUE_EE_OUT } from "../../shared/anim/pose.ts";
@@ -412,6 +412,82 @@ test("A pack without greaves refuses the same heavy harvest", () => {
   expect(until(h, () => !!reason, 12)).toBe(true);
   expect(reason).toContain("your bag is too full");
   expect([h.host.harvest!.hits, count(h, ada, "flint"), h.host.items.audit()]).toEqual([0, 0, []]);
+  h.host.shutdown();
+});
+
+function stockFiber(bulk: boolean, amount: number) {
+  const { h, ada, c, site, box, st } = woods({
+    off: 8, items: { fiber: 17, berry: 7 }, rules: { HarvestAmountMultiplier: 50, ItemStackSizeMultiplier: 10 },
+  });
+  const { jobs } = h.host;
+  let result: string | undefined, delivered = 0;
+  const why = jobs.begin(c, jobs.kind("fiber")!, site.x, site.z, {
+    amount, homeOnly: true, bulk, onGain: n => delivered += n, onDone: reason => result = reason,
+  });
+  expect(why).toBe("");
+  rested(h, ada);
+  expect(until(h, () => result !== undefined, 40)).toBe(true);
+  if (!bulk) expect(said(ada).some(line => ways(SAY_BAG_FULL).includes(line))).toBe(false);
+  const stored = boxOf(h, box);
+  expect([result, st.trips, stored.fiber, count(h, ada, "berry")]).toEqual(["", 1, delivered, 7]);
+  expect(stored.berry).toBeGreaterThan(0);
+  expect(h.host.items.audit()).toEqual([]);
+  const report = { delivered, packed: count(h, ada, "fiber"), hits: h.host.harvest!.hits };
+  h.host.shutdown();
+  return report;
+}
+
+test("Automatic stock brings the whole fiber batch and its berries home", () => {
+  const { delivered, packed, hits } = stockFiber(true, 251);
+  expect(hits).toBeGreaterThan(1);
+  expect(delivered).toBeGreaterThan(251);
+  expect(packed).toBe(17);
+});
+
+test("A manual stock order stores exactly the requested fiber at 50×", () => {
+  const { delivered, packed, hits } = stockFiber(false, 60);
+  expect([delivered, hits]).toEqual([60, 1]);
+  expect(packed).toBeGreaterThan(17);
+});
+
+test("Automatic stock goes straight to the box that can hold the whole load", () => {
+  const { h, ada, c, site, box, st } = woods({
+    off: 8, rules: { HarvestAmountMultiplier: 50, ItemStackSizeMultiplier: 10 },
+  });
+  const { jobs, items } = h.host;
+  const second = jobs.stores.at(c, setBox(h, ada, { x: box.x + 5, z: box.z }))!;
+  const fiber = id("fiber"), held = items.inv(box).room(fiber, 0, items.table) - 5;
+  expect(items.mint(box, fiber, held)).toBe(held);
+  let result: string | undefined;
+  expect(jobs.begin(c, jobs.kind("fiber")!, site.x, site.z, {
+    amount: 60, homeOnly: true, bulk: true, onDone: reason => result = reason,
+  })).toBe("");
+  expect(until(h, () => result !== undefined, 40)).toBe(true);
+  expect([result, h.host.harvest!.hits, st.trips, boxOf(h, box).fiber]).toEqual(["", 1, 1, held]);
+  const got = boxOf(h, second);
+  expect(got.fiber).toBeGreaterThan(60);
+  expect(got.berry).toBeGreaterThan(0);
+  expect([count(h, ada, "fiber"), items.audit()]).toEqual([0, []]);
+  h.host.shutdown();
+});
+
+test("Greaves can haul a large wood yield when all of it will be stored", () => {
+  const { h, ada, c, site, box, st } = woods({
+    off: 8, rules: { HarvestAmountMultiplier: 50, ItemStackSizeMultiplier: 10 },
+  });
+  h.say(ada, "armor meridian");
+  ballast(h, ada, 66);
+  const { jobs } = h.host;
+  let result: string | undefined;
+  expect(jobs.begin(c, jobs.kind("wood")!, site.x, site.z, {
+    amount: 60, homeOnly: true, bulk: true, onDone: reason => result = reason,
+  })).toBe("");
+  expect(until(h, () => result !== undefined, 40)).toBe(true);
+  const got = boxOf(h, box);
+  expect([result, h.host.harvest!.hits, st.trips, count(h, ada, "wood")]).toEqual(["", 1, 1, 0]);
+  expect(got.wood).toBeGreaterThan(60);
+  expect(got.thatch).toBeGreaterThan(0);
+  expect(h.host.items.audit()).toEqual([]);
   h.host.shutdown();
 });
 

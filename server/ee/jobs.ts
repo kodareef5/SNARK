@@ -171,6 +171,8 @@ export interface GatherOptions {
   amount?: number;
   bag?: boolean;
   homeOnly?: boolean;
+  /** Automatic stocking accepts the full harvest when the last hit exceeds the target. */
+  bulk?: boolean;
   hands?: boolean;
   grow?: boolean;
   repaired?: boolean;
@@ -993,10 +995,15 @@ export class Jobs implements EeJobs {
   /** A full, missing or inaccessible box can leave a partial load for a carrier. */
   private homeward(job: Job, occasion = SAY_NO_BOX, why = ""): void {
     const c = job.c, st = job.st;
-    const item = pending(job).keys().next().value;
+    const load = pending(job), item = load.keys().next().value;
     let box = this.stores.box(c, job.haulTo);
     if (!box || job.triedStores.has(box.pid) || item && !this.ctx.items.inv(box).room(item, 0, this.ctx.items.table)) {
-      box = this.stores.list(c, job, item).find(b => !job.triedStores.has(b.pid));
+      const boxes = this.stores.list(c, job, item).filter(b => !job.triedStores.has(b.pid));
+      box = boxes[0];
+      if (job.options.bulk && boxes.length > 1) {
+        const { items } = this.ctx;
+        box = boxes.find(b => fits(items.inv(b), items.table, load) && !this.unsafe(job, b.x, b.z)) ?? box;
+      }
     }
     if (item !== undefined && !job.options.homeOnly && !job.options.relay?.stacks.length) {
       const spare = this.nearby(c, job.rec, st, job.triedStores, item, job.backup);
@@ -1042,10 +1049,10 @@ export class Jobs implements EeJobs {
     job.destination = box.pid;
     job.carried = job.options.sweep ? [...pending(job).values()].reduce((n, v) => n + v, 0) : available(job, job.keep[0]!);
     this.enter(job, JOB_HOME);
-    const heavy = this.ctx.load(job.rec) >= (job.rec.carryWeight?.[1] ?? Infinity);
+    const kg = this.ctx.load(job.rec), limit = job.rec.carryWeight?.[1] ?? Infinity, heavy = kg >= limit;
     if (box.at >= 0) {
       if (this.unsafe(job, box.x, box.z)) return this.guard(job);
-      this.ctx.ee.speak(c, SAY_BAG_FULL);
+      if (kg >= LOAD_SHARE * limit) this.ctx.ee.speak(c, SAY_BAG_FULL);
       const y = box.y - world.reg.halfY[box.kind]!;
       const refused = led.go(c, box.x, y, box.z, { run: true, reach: this.stores.reach(c, box), fly: !heavy, pad: true });
       if (refused) this.reroute(job, SAY_BLOCKED, refused);
@@ -1236,7 +1243,7 @@ export class Jobs implements EeJobs {
     const load = pending(job);
     if (next) for (const [item, n] of next) load.set(item, (load.get(item) ?? 0) + n);
     const item = job.keep[0]!;
-    if ((load.get(item) ?? 0) > job.remaining) load.set(item, job.remaining);
+    if (!job.options.bulk && (load.get(item) ?? 0) > job.remaining) load.set(item, job.remaining);
     if (after - kilograms(items.table, load) >= limit) return true;
     const safe = (box: EntityRecord) => fits(items.inv(box), items.table, load) && !this.unsafe(job, box.x, box.z) &&
       canHaul(world, job.c.ent, box, this.stores.reach(job.c), ref => this.ctx.led.mayPass(job.c, ref), undefined, job, this.ctx.mind);
