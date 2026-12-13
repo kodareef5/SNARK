@@ -2,7 +2,7 @@
 
 import { TICK_RATE } from "../shared/coords.ts";
 import { outlineBox } from "../shared/world/lattice/forms.ts";
-import { castWorld, HIT_STRUCTURE, rayHit } from "../shared/world/ray.ts";
+import { castWorld, HIT_STRUCTURE, HIT_TERRAIN, rayHit } from "../shared/world/ray.ts";
 import { Found } from "../shared/world/structures.ts";
 import type { Client } from "./game.ts";
 import type { Lead } from "./led.ts";
@@ -33,6 +33,8 @@ export class Passage {
   x = 0;
   y = 0;
   z = 0;
+  sill = 0;
+  readonly floors = new Map<number, number>();
   nx = 0;
   nz = 1;
   side = 1;
@@ -76,7 +78,7 @@ export class LedDoors {
   private readonly rights: DoorRights;
   private readonly legs: DoorLegs;
   private readonly found = new Found(64);
-  private readonly at = { x: 0, y: 0, z: 0 };
+  private readonly at = { x: 0, y: 0, z: 0, sill: 0 };
 
   constructor(world: ServerWorld, rights: DoorRights, legs: DoorLegs) {
     this.world = world;
@@ -86,16 +88,9 @@ export class LedDoors {
 
   /** Approach a usable door if one is nearby. */
   begin(l: Lead): boolean {
-    const ref = this.find(l);
-    if (ref < 0) return false;
-    const { ents, structs } = this.world, e = l.e, t = structs.chunks[ref >>> 16]!, slot = ref & 0xffff;
-    const p = new Passage(ref, t.kind[slot]!), yaw = (t.yaw[slot]! / 65536) * 2 * Math.PI;
-    this.middle(ref, p.shut);
-    p.x = this.at.x;
-    p.y = this.at.y;
-    p.z = this.at.z;
-    p.nx = Math.sin(yaw);
-    p.nz = Math.cos(yaw);
+    const p = this.find(l);
+    if (!p) return false;
+    const { ents } = this.world, e = l.e, ref = p.ref;
     // Near the goal, approach from outside its room.
     const body = (ents.x[e]! - p.x) * p.nx + (ents.z[e]! - p.z) * p.nz, place = (l.gx - p.x) * p.nx + (l.gz - p.z) * p.nz;
     p.side = (Math.hypot(l.gx - p.x, l.gz - p.z) <= DOOR_ROUND ? place < 0 : body >= 0) ? 1 : -1;
@@ -127,6 +122,7 @@ export class LedDoors {
   /** Wait for a press to take effect before retrying. */
   turn(l: Lead, tick: number): void {
     const p = l.door!;
+    if (p.step !== DOOR_SHUT && !this.supported(l, p)) return this.knock(l, p, DOOR_SHUT);
     if (tick < p.wake || (p.step !== DOOR_OPEN && p.step !== DOOR_SHUT)) return;
     const t = this.world.structs.chunks[p.ref >>> 16], slot = p.ref & 0xffff, kind = t && slot < t.high ? t.kind[slot]! : 0;
     // A replacement piece can reuse this slot.
@@ -167,6 +163,7 @@ export class LedDoors {
   /** Aim at the leaf as it stands now. */
   private knock(l: Lead, p: Passage, step: number): void {
     const t = this.world.structs.chunks[p.ref >>> 16], slot = p.ref & 0xffff, kind = t && slot < t.high ? t.kind[slot]! : 0;
+    if (step === DOOR_OPEN && !this.supported(l, p)) return this.over(l);
     if (step === DOOR_SHUT && p.step !== DOOR_SHUT) p.tries = 0;
     p.step = step;
     p.tries++;
@@ -179,10 +176,10 @@ export class LedDoors {
   }
 
   /** Of the usable doors near the body or goal, choose the shortest detour. */
-  private find(l: Lead): number {
+  private find(l: Lead): Passage | null {
     const { ents, structs } = this.world, e = l.e, found = this.found;
     const bx = ents.x[e]!, by = ents.y[e]!, bz = ents.z[e]!;
-    let best = -1, least = Infinity;
+    let best: Passage | null = null, least = Infinity;
     this.barred = false;
     for (let k = 0; k < 2; k++) {
       const cx = k === 0 ? bx : l.gx, cz = k === 0 ? bz : l.gz;
@@ -207,10 +204,44 @@ export class LedDoors {
         if (way >= least) continue;
         // The outer door may still be behind an inner wall.
         if (d > .1 && castWorld(this.world, bx, by + 1, bz, dx / d, dy / d, dz / d, d, true) === HIT_STRUCTURE && rayHit.ref !== ref) way += DOOR_ROUND;
-        if (way < least) (best = ref), (least = way);
+        if (way >= least) continue;
+        const p = new Passage(ref, t.kind[slot]!);
+        p.x = this.at.x;
+        p.y = this.at.y;
+        p.z = this.at.z;
+        p.sill = this.at.sill;
+        p.nx = nx;
+        p.nz = nz;
+        if (this.footing(l, p)) (best = p), (least = way);
       }
     }
     return best;
+  }
+
+  /** Probe again only if a floor on this short crossing changed. */
+  private supported(l: Lead, p: Passage): boolean {
+    for (const [ref, mod] of p.floors) {
+      const t = this.world.structs.chunks[ref >>> 16], s = ref & 65535;
+      if (!t?.kind[s] || t.mod[s] !== mod) return this.footing(l, p);
+    }
+    return true;
+  }
+
+  /** Follow both sides out from the sill in quarter-metre steps, including a stair descending from it. */
+  private footing(l: Lead, p: Passage): boolean {
+    const { reg, ents, structs } = this.world;
+    const body = reg.tamedMove[ents.kind[l.e]!]!, step = body.stepUp + .05;
+    p.floors.clear();
+    for (let side = -1; side <= 1; side += 2) {
+      let y = p.sill;
+      for (let d = .25; d <= PAST; d += .25) {
+        const hit = castWorld(this.world, p.x + p.nx * side * d, y + step, p.z + p.nz * side * d, 0, -1, 0, 2 * step, true, p.ref);
+        if ((hit !== HIT_TERRAIN && hit !== HIT_STRUCTURE) || !rayHit.t || rayHit.ny < body.slopeCos) return false;
+        y += step - rayHit.t;
+        if (hit === HIT_STRUCTURE) p.floors.set(rayHit.ref, structs.chunks[rayHit.ref >>> 16]!.mod[rayHit.ref & 65535]!);
+      }
+    }
+    return true;
   }
 
   /** Only full upright leaves swing across a doorway. */
@@ -230,6 +261,7 @@ export class LedDoors {
     const lx = (f.plane === "across" ? off : along) - f.at[0], lz = (f.plane === "across" ? along : off) - f.at[2];
     const yaw = (t.yaw[slot]! / 65536) * 2 * Math.PI, c = Math.cos(yaw), s = Math.sin(yaw);
     at.x += lx * c + lz * s;
+    at.sill = at.y + v0 - f.at[1];
     at.y += (v0 + v1) / 2 - f.at[1];
     at.z += -lx * s + lz * c;
   }
