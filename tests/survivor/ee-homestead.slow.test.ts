@@ -706,9 +706,12 @@ test("Autopilot builds its workshop to finish a metal upgrade", () => {
   h.say(ada, "ee auto build on");
   site.project = "outpost";
   h.say(ada, "ee auto");
-  expect(until(h, () => !!st.job?.options.returnAt, 60)).toBe(true);
-  expect(st.queue[0]?.house?.pending?.item).toBe(id("ingot"));
-  expect(until(h, () => h.host.harvest!.hits > 0, 35)).toBe(true);
+  const smelting = () => st.aside?.find(a => a.auto === "metal")?.house?.pending;
+  expect(until(h, () => !!smelting()?.fired, 60)).toBe(true);
+  expect(smelting()!.item).toBe(id("ingot"));
+  const hits = h.host.harvest!.hits;
+  expect(until(h, () => h.host.harvest!.hits > hits, 120)).toBe(true);
+  expect(smelting()!.until).toBeGreaterThan(h.world.tick);
   expect(until(h, () => st.site?.finished === "metal" || !!st.failures?.length, 2200)).toBe(true);
   expect(st.failures ?? []).toEqual([]);
   expect(items.inv(box).total(id("ore"))).toBe(0);
