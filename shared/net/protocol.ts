@@ -1441,3 +1441,8 @@ export const EVENT_COLLECT = eventKind();
 
 /** Upgrade a piece in place. Structure ref, expected kind and new kind as varints. */
 export const CMD_UPGRADE = command();
+/** Creative tool mode u8 and the look at the press, yaw u16 and pitch s16 in input units. */
+export const CMD_ADMIN_GUN = command();
+/** Only the user sees the reply, command sequence u16 and the lines for the HUD. */
+export const S_ADMIN_GUN = serverKind();
+export const GUN_TEXT_BYTES = 240;

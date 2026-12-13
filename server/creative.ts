@@ -1,14 +1,15 @@
-// Creative mode (bShowCreativeMode): the rule that gives the game's menu its Creative entry, the admin role CreativeForAll
-// gives with what else a connection stands at, and the sundial's command. Each tool on the Creative screen is one admin
-// action checked here; no creative state is kept for a session beyond the admin role it already has.
+// Creative mode grants the role and checks each use of the sundial and admin gun.
 
+import { GUN_BLINK, GUN_DESTROY, GUN_INSPECT, gunName } from "../shared/admin-gun.ts";
+import { chainedEmote } from "../shared/anim/emote.ts";
 import { TICK_RATE } from "../shared/coords.ts";
-import type { BitReader } from "../shared/net/codec.ts";
-import { RESULT_DENIED, RESULT_INVALID, RESULT_OK, SESSION_SPECTATING, TEXT_NOTICE } from "../shared/net/protocol.ts";
+import { fitBytes, type BitReader } from "../shared/net/codec.ts";
+import { GUN_TEXT_BYTES, PITCH_LIMIT, RESULT_DENIED, RESULT_INVALID, RESULT_OK, RESULT_RATE, SESSION_ALIVE, SESSION_SPECTATING, S_ADMIN_GUN, TEXT_NOTICE } from "../shared/net/protocol.ts";
 import { MODE_FLY, MODE_GHOST, MODE_WALK } from "../shared/sim/character.ts";
 import { CLOCK_SHARES, formatHour, hourOfShare, offsetForHour } from "../shared/sim/clock.ts";
 import { RANK_OPEN, RANK_STAFF } from "../shared/ranks.ts";
 import { sessionActor, type Acts } from "./acts.ts";
+import { useAdminGun } from "./admin-gun.ts";
 import type { Buffs } from "./buffs.ts";
 import { event, type Bus } from "./events/bus.ts";
 import type { Client, GameServer } from "./game.ts";
@@ -61,6 +62,7 @@ interface Turn {
 export class Creative {
   /** The sundial turns under way, by session: the hour last set and the tick it was set at. */
   private readonly turns = new Map<Client, Turn>();
+  private readonly scanned = new WeakMap<Client, number>();
   private seen = -1;
   /** Whether everyone had the role at the last look, so a switch either way is seen. */
   private wasForAll = false;
@@ -155,6 +157,32 @@ export class Creative {
     }
     if (this.turns.size === 0) return;
     for (const [c, t] of this.turns) if (c.closed || tick - t.at >= TURN_IDLE) this.end(c, t);
+  }
+
+  /** The client picks a mode and a direction. The server finds the target anew on every use. */
+  gun(host: Host, c: Client, r: BitReader, seq: number): number {
+    const mode = r.u8(), yaw = r.u16(), pitch = r.sbits(16);
+    if (r.overflow || mode < GUN_BLINK || mode > GUN_DESTROY || Math.abs(pitch) > PITCH_LIMIT) return RESULT_INVALID;
+    if (!this.shown || !c.admin || c.state !== SESSION_ALIVE || c.ent < 0) return RESULT_DENIED;
+    const e = c.ent, ents = this.world.ents;
+    if (c.drive >= 0 || c.led || ents.seat[e] || ents.glide[e] || chainedEmote(ents.emote[e]!) || host.falls.isDown(e)) return RESULT_DENIED;
+    if (host.carry.holding(c) >= 0 || host.carry.held(e) || host.heavy.holding(c) || host.impale.held(c.pid) || host.urban.boardingNpc(e)) return RESULT_DENIED;
+    if (mode === GUN_INSPECT) {
+      if (this.world.tick - (this.scanned.get(c) ?? -Infinity) < 3) return RESULT_RATE;
+      this.scanned.set(c, this.world.tick);
+    }
+    // A group on another map may have taken back the role since this connection last used it.
+    if (!this.forAll && !c.passwordCheats && (!host.freshStanding(c) || !this.groups(c).every)) return RESULT_DENIED;
+    const command = { byPid: c.pid, name: "admin-gun", line: `admin-gun ${gunName(mode).toLowerCase()}`, source: "session" };
+    const refused = this.bus.before(COMMAND, { ...command });
+    const reply = refused ? { code: RESULT_DENIED, text: refused } : useAdminGun(host, c, mode, yaw, pitch);
+    if (reply.log) this.acts.write(sessionActor(c, this.records), reply.log);
+    if (!refused) this.bus.after(COMMAND_RAN, command);
+    const w = this.game.begin(S_ADMIN_GUN);
+    w.u16(seq);
+    w.string(fitBytes(reply.text, GUN_TEXT_BYTES));
+    this.game.endOwn(c);
+    return reply.code;
   }
 
   /** CMD_CLOCK: the hour is set for everyone at once, and a turn is one `settime` to the journal and to modules. */

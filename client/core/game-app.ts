@@ -436,7 +436,7 @@ export class GameApp {
       this.scene.details.nodeBreak(nodeSpot.kind, chunk * 256 + index, nodeSpot.x, nodeSpot.y, nodeSpot.z,
         session.renderClock - session.remoteDelay, field.forms.size[form]! / 64);
     };
-    this.ui.screen<InventoryScreen>("inventory").onDeploy = slot => this.vehiclePlacement.begin(slot);
+    this.ui.screen<InventoryScreen>("inventory").onDeploy = slot => { session.adminGun?.stow(); this.vehiclePlacement.begin(slot); };
     session.onResult = (seq, code) => {
       // The answer to an undo; else a placement the server never judged, whose predicted piece goes.
       const undone = this.predict.result(seq, code, this.nowMs);
@@ -645,13 +645,20 @@ export class GameApp {
   /** Returns true if the page should not also act on the key. The rows of keys.ts say what each key does, first row first. */
   key(code: string, down: boolean, repeat = false, source = 0): boolean {
     if (down && !repeat) this.ui.inputDevice = source;
-    if (down && !repeat && code === "KeyR" && this.ui.playingField && this.reg.sportBall[this.session.own.held]) this.sportCycle = true;
+    if (down && !repeat && code === "KeyR" && !this.session.adminGun?.mode && this.ui.playingField && this.reg.sportBall[this.session.own.held]) this.sportCycle = true;
     return pressKey(KEY_ROWS, this, code, down, repeat, source);
   }
 
   mouseButton(button: number, down: boolean, source = 0): void {
     if (down && source !== 1) this.ui.inputDevice = source;
     if (source === 0 && button === 0 && down && this.ui.wantsPointerLock && this.ui.fieldPress(0, 0.5, 0.5)) return;
+    const field = source === 2 ? this.ui.playingField : this.ui.wantsPointerLock;
+    const gun = this.session.adminGun;
+    if (gun?.mode && (button === 0 || button === 2)) {
+      if (down && field) gun.press(this.session, button, this.cam, this.nowMs);
+      if (!down) this.controls.mouseButton(button, false, source);
+      return;
+    }
     // The first press with a piece or the hammer in hand, before the editor has come, is given to it once it has.
     if (button === 0 && (this.earlyTap !== 0 || this.editorComing())) {
       if (down) [this.earlyTap, this.earlySource] = [1, source];
@@ -659,7 +666,6 @@ export class GameApp {
       return;
     }
     const builder = this.builder, hammer = this.hammer;
-    const field = source === 2 ? this.ui.playingField : this.ui.wantsPointerLock;
     const building = !!builder?.active && this.session.driving < 0 && field;
     // The middle button holds a helmet's visor up (visor.ts). With a piece in hand it picks the built piece looked at.
     if (button === 1) {
@@ -1167,6 +1173,11 @@ export class GameApp {
     this.prompts.pulse(c);
     this.sight.hold(nowMs, c);
     f.holding = this.holding = this.heldInArms();
+    if (session.adminGun?.mode) {
+      session.adminGun.step(f);
+      this.choice.item = 0;
+      this.orbit.cut();
+    }
     const flyer = this.flyerKeys();
     f.airFrom = this.airFrom;
     this.director.airControls(f);
@@ -1549,7 +1560,7 @@ export class GameApp {
     const v = this.vehiclePlacement;
     if (!this.builder) this.wantEditor(session);
     const b = this.builder, h = this.hammer;
-    if (f.alive && session.driving < 0) {
+    if (f.alive && session.driving < 0 && !session.adminGun?.mode) {
       lookDirection(Math.round((c.yaw / TAU) * 65536) & 0xffff, Math.round((c.pitch / (PI / 2)) * 16384), this.dir);
       b?.update(session, world, this.reg, session.own.x, session.own.y + eyeNow, session.own.z, this.dir[0]!, this.dir[1]!, this.dir[2]!, c.yaw, nowMs);
       v.update(session, world, this.reg, session.own.x, session.own.y + eyeNow, session.own.z, this.dir[0]!, this.dir[1]!, this.dir[2]!, c.yaw, nowMs);

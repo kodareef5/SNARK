@@ -286,7 +286,8 @@ export class Draws {
       p.dropped++;
       return;
     }
-    let lod = this.drawable(mesh, wanted, flags);
+    // A negative layer paints the whole mesh in one palette colour.
+    let lod = this.drawable(mesh, wanted, flags, layer < 0);
     if (lod < 0) {
       p.skipped++;
       return;
@@ -366,7 +367,7 @@ export class Draws {
       p.drawGlow[d * 4 + 3] = this.glow[3]!;
       p.drawDigit.set(this.digit, d * 4);
       p.drawDigitBall.set(this.digitBall, d * 4);
-      p.drawTint[d * 2] = this.tint;
+      p.drawTint[d * 2] = layer < 0 ? -layer : this.tint;
       p.drawTint[d * 2 + 1] = this.fade;
       p.drawLayer[d] = layer > 0 && material >= 0 && this.assets.layered(material) ? layer % WEAR_KEY : 0;
       p.drawWear[d] = p.drawLayer[d]! > 0 ? Math.floor(layer / WEAR_KEY) : 0;
@@ -458,9 +459,9 @@ export class Draws {
    * is drawn flat, and so is an orb's screen. An instrument's light is drawn with its strip where it has one, which says where on the light a
    * point is (programs.ts drawProgram). Sets `ready`.
    */
-  drawable(mesh: number, wanted: number, flags: number): number {
+  drawable(mesh: number, wanted: number, flags: number, flat = false): number {
     const held = this.assets.level(mesh, wanted);
-    const textured = (flags & (DRAW_BLEND | DRAW_SKYLINE | DRAW_ORB)) === 0 ? this.assets.texturedLevel(mesh, wanted, held) : -1;
+    const textured = !flat && (flags & (DRAW_BLEND | DRAW_SKYLINE | DRAW_ORB)) === 0 ? this.assets.texturedLevel(mesh, wanted, held) : -1;
     this.ready = textured >= 0;
     return this.ready ? textured : held;
   }

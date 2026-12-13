@@ -284,6 +284,12 @@ export class CityBreaks {
     return health < was ? was - health : was;
   }
 
+  /** An admin clears the city piece in one go, including anything held there. */
+  removeByAdmin(ref: number): void {
+    const t = this.ctx.world.structs.chunks[ref >>> 16]!, slot = ref & 0xffff;
+    this.fell(null, ref, false, t.x[slot]!, t.y[slot]!, t.z[slot]!, t.hp[slot]!);
+  }
+
   /** The piece is out of health. It falls to its heap or to nothing if `heaps`, else it is gone: now, or with the blast being gathered. */
   private fell(by: EntityRecord | null, ref: number, heaps: boolean, x: number, y: number, z: number, was: number): number {
     this.spend(by);

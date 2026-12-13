@@ -253,7 +253,7 @@ function downwardBallArm(b: PoseBuilder, move: Move, pitch: number): void {
  * any. The eye is `eyeY` over the body's origin and `ahead` of it, pitched `pitch` radians up; `phase` and `speed` are
  * its gait's.
  */
-export function ownArms(pose: Pose, st: AnimState, tick: number, eyeY: number, ahead: number, pitch: number, phase: number, speed: number, guard?: PunchGuard, rest = HUMAN.rest, halfFov = 35 * Math.PI / 180, aspect = 16 / 9, tool?: ToolCarry, contact?: StrikeContact): boolean {
+export function ownArms(pose: Pose, st: AnimState, tick: number, eyeY: number, ahead: number, pitch: number, phase: number, speed: number, guard?: PunchGuard, rest = HUMAN.rest, halfFov = 35 * Math.PI / 180, aspect = 16 / 9, tool?: ToolCarry, contact?: StrikeContact, grip?: Move): boolean {
   const act = st.action & 7, hold = st.action >>> 3;
   const bare = hold === HOLD_HANDS;
   const fist = bare && !(st.jet && st.jetMode === JET_FIST);
@@ -266,7 +266,7 @@ export function ownArms(pose: Pose, st: AnimState, tick: number, eyeY: number, a
     return true;
   }
   const ball = holdsBall(st);
-  if (!canPose || (!fist && hold !== HOLD_TOOL && !ball)) return false;
+  if (!grip && (!canPose || (!fist && hold !== HOLD_TOOL && !ball))) return false;
   const hit = hasContact(st, tick, contact) ? contact : null;
   const e = actElapsed(st, hit ? caughtStrikeTick(tick, hit) : tick);
   // A ball's swing is its cast, played over the whole act.
@@ -276,7 +276,7 @@ export function ownArms(pose: Pose, st: AnimState, tick: number, eyeY: number, a
   const left = wind ? (guard?.step(tick, true, SWING_TICKS), 1) : fist ? (guard?.step(tick, !!swing, e) ?? k) : k;
   const right = bare ? left : act === ACT_EQUIP ? smooth(e / EQUIP_TICKS) : 1;
   if (right <= 0 && left <= 0) return false;
-  const move = swing ?? (fist ? strikeMove(HOLD_HANDS, false, false)! : ball ? BALL_CARRY_MOVE : CARRY_MOVE);
+  const move = grip ?? swing ?? (fist ? strikeMove(HOLD_HANDS, false, false)! : ball ? BALL_CARRY_MOVE : CARRY_MOVE);
   sampleMove(move, swing ? at : 0, sample);
   if (hold === HOLD_TOOL) {
     tool?.apply(sample, phase, 1 - k);

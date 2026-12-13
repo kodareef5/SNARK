@@ -23,6 +23,7 @@ export const PROMPT: HudWidget<PromptModel> = {
   },
   build(f, m, at) {
     const { W, H, touch } = at;
+    if (m.adminGun) return;
     if (!m.crosshair && m.actionKind !== ACTION_PULL && m.actionKind !== ACTION_PULLED) return;
     // The helm panel already carries the exit control; repeating it over the centre overlaps portrait instruments.
     const exitInPanel = m.vehicle?.active && (m.vehicle.boat || m.vehicle.board && !touch) && m.prompt === "E  exit vehicle";

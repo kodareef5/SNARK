@@ -354,6 +354,14 @@ export const KEY_ROWS: readonly KeyRow[] = [
     name: "jet lift fan", keys: ["KeyN", "KeyX"], when: c => c.controls.onJet,
     press: (c, code, down, _repeat, source) => code === "KeyN" || source === 2 ? c.controls.key("KeyN", down, source) : undefined,
   },
+  {
+    name: "admin gun", keys: ["KeyR", "KeyG", "KeyK"], touch: { KeyR: T_RELOAD }, pad: { KeyR: 2 },
+    when: c => !!c.session.adminGun?.mode && c.ui.playingField,
+    press(c, code, down, repeat) {
+      if (code === "KeyR" && down && !repeat) c.session.adminGun?.stow();
+      return true;
+    },
+  },
   ...SIGHT_KEYS,
   ...GLASS_KEYS,
   ...VISOR_KEYS,

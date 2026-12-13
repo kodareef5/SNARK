@@ -204,9 +204,12 @@ export class MenuScreen implements Screen {
     }
     if (!this.menu) return kind === 0 && !!page && page.settingsClick(key, c.settings, c.hear);
     if (kind === 2 && interactive) c.hover(key);
-    if (this.creative && session && (kind !== 0 || button === 0) && this.creativeScreen?.pointer(kind, key, x, y, session)) {
-      if (kind === 0 && interactive) c.focusTo(key);
-      return true;
+    if (this.creative && session && (kind !== 0 || button === 0)) {
+      const page = this.creativeScreen, tab = page?.tab;
+      const used = page?.pointer(kind, key, x, y, session);
+      if (used === "resume") this.close();
+      else if (used && kind === 0 && interactive) c.focusTo(page && tab !== page.tab ? page.first(session) : key);
+      if (used) return true;
     }
     if (kind !== 0 || button !== 0) return true;
     if (interactive) c.focusTo(key);
@@ -293,7 +296,7 @@ export class MenuScreen implements Screen {
       if (!code) waiting(this.help ? "controls" : "creative", this.help ? "the controls" : "Creative");
       else if (this.help) code.buildControls(f, this.helpDevice, c.focus, this.helpGroup, c.settings.padGlyphs, c.inputDevice === 2);
       else if (creative && session) {
-        creative.build(f, session, hud, c.focus);
+        creative.build(f, session, hud, c.focus, c.inputDevice);
         // The password's field gives way to the tools once the server has given the role.
         if (!f.find(c.focus)?.interactive && !c.focusPending) c.focusTo(creative.first(session));
       }

@@ -2,6 +2,7 @@ import { makeHandle } from "../../../shared/ids.ts";
 import { copySkateMotion, type SkateMotionState } from "../../../shared/sim/skate-state.ts";
 import type { SkateBlend } from "../../../shared/anim/skate-rig.ts";
 import type { StrikeMaterial } from "./strike-contact.ts";
+import type { Move } from "../../../shared/anim/strikes.ts";
 import type { PunchGuard, ToolCarry } from "./own-arms.ts";
 import { ARM_POSES } from "./arm-poses.ts";
 import { ImpactSprings } from "./impact-springs.ts";
@@ -644,6 +645,8 @@ export class Characters {
   ownRounds = -1;
   /** The viewer’s body in either camera mode. */
   ownBodyId = -1;
+  /** A local tool can set the solid colour and first-person grip of the held mesh. */
+  ownTool: { tint: number; move: Move } | null = null;
   /** Each active transfer groups travellers by the plane cutting their meshes and shadows. */
   sweep: { group(id: number, x: number, y: number, z: number): number; readonly heights: Float32Array } | null = null;
   /** The meshes of a glider's two wings, -1 for one not there, or null where no glider has any. */
@@ -2942,7 +2945,7 @@ export class Characters {
       this.ballGrip[2] = set.rest[knuckle + 2]! - 0.006;
     }
     if (inHand && !(st.sportGrip && (st.action & 7) === ACT_COOL) && !(ball && castAway(st, tick) && this.ballFlown?.(id) === true)) {
-      this.queuePart(inHand.mesh, tint, tintAt, inHand.bone, unseen, 0, ball ? this.ballGrip : undefined);
+      this.queuePart(inHand.mesh, tint, tintAt, inHand.bone, unseen, 0, ball ? this.ballGrip : undefined, id === this.ownBodyId ? this.ownTool?.tint : 0);
     }
     if (!unseen) this.noteBall(p, st, tick, inHand?.item ?? 0, ball ? inHand.bone : -1, first, stand, id, yaw, x, y, z);
     if (inHand && inHand.has !== 0 && !rigid) this.holding(p, inHand, st, tick, set.rest, first, id, own, unseen, x, y, z);
@@ -3163,7 +3166,7 @@ export class Characters {
       const guard = g.punchGuard ??= new arms.PunchGuard();
       const tool = st.action >>> 3 === HOLD_TOOL ? g.toolCarry ??= new arms.ToolCarry() : undefined;
       tool?.step(st, tick, g.speed, yaw, this.eye.pitch, this.eye.verticalSpeed);
-      if (arms.ownArms(this.pose, st, tick, -this.eyeDrop, ahead, this.eye.pitch, g.phase, g.speed, guard, g.armRest.pos, this.eye.half, this.eye.aspect, tool, this.eye)) solve(HUMAN, this.pose, solved, set.rest, scales, this.joints);
+      if (arms.ownArms(this.pose, st, tick, -this.eyeDrop, ahead, this.eye.pitch, g.phase, g.speed, guard, g.armRest.pos, this.eye.half, this.eye.aspect, tool, this.eye, this.ownTool?.move)) solve(HUMAN, this.pose, solved, set.rest, scales, this.joints);
     } else g.punchGuard?.lower();
     if (st.sportGrip && onFoot && st.stance !== STANCE_PRONE && !st.dead && !st.out && !st.emote) {
       const eye = upright ? { y: -this.eyeDrop, ahead: this.eyeRoom(solved, set.rest, this.eyeDrop), pitch: this.eye.pitch } : undefined;
@@ -3199,7 +3202,7 @@ export class Characters {
    * Queues mesh `m` of the survivor `add` is adding, tinted from `tint` at `tintAt`, hung on `bone` for a held item, and
    * for its shadow `only`, its skin zones `hide` left undrawn. It casts whole.
    */
-  private queuePart(m: number, tint: Uint8Array | null, tintAt: number, bone: number, only: boolean, hide = 0, centerAt?: Float64Array): void {
+  private queuePart(m: number, tint: Uint8Array | null, tintAt: number, bone: number, only: boolean, hide = 0, centerAt?: Float64Array, solid = 0): void {
     const part = this.part;
     // Only the zones this level holds split its draw, and a mesh hidden whole is drawn into the shadows alone.
     if (hide !== 0) {
@@ -3211,8 +3214,10 @@ export class Characters {
       }
     }
     const n = this.count++;
-    if (!only) this.assets.wantTextured(m, part.lod, part.far);
-    const key = this.keyOf(m * this.levels + part.lod, 0, part.stand, only ? 0 : hide, part.sweep, only ? 0 : part.made);
+    if (!only && solid) this.assets.want(m, part.lod, part.far);
+    else if (!only) this.assets.wantTextured(m, part.lod, part.far);
+    // A negative layer groups a solid mesh apart from other instances that keep their materials.
+    const key = this.keyOf(m * this.levels + part.lod, -solid, part.stand, only ? 0 : hide, part.sweep, only ? 0 : part.made);
     this.key[n] = key < 0 ? 0 : key;
     this.firstBone[n] = part.first;
     this.region0[n] = part.color;

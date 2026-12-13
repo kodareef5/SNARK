@@ -21,6 +21,15 @@ import { Signal, Veto } from "./signal.ts";
 /** Metres from the eye. */
 export const REACH = 3.5;
 
+/** The end of a look, with the ref of the first structure if nothing nearer hid it. */
+export interface TargetPoint {
+  x: number;
+  y: number;
+  z: number;
+  distance: number;
+  ref: number;
+}
+
 export interface ContainersContext {
   readonly world: ServerWorld;
   /** Its sessions, and what a session is told: a refusal's words, a result code, a module's leave to open. */
@@ -220,7 +229,7 @@ export class Containers {
   }
 
   /** Index of the entity the body looks at within `reach`, or -1. World geometry nearer than the entity hides it. */
-  target(c: Client, reach: number, yaw = c.heldYaw, pitch = c.heldPitch): number {
+  target(c: Client, reach: number, yaw = c.heldYaw, pitch = c.heldPitch, point?: TargetPoint): number {
     const world = this.ctx.world;
     const ents = world.ents;
     const reg = world.reg;
@@ -269,6 +278,13 @@ export class Containers {
           }
         }
       }
+    }
+    if (point) {
+      point.x = ox + d[0]! * best;
+      point.y = oy + d[1]! * best;
+      point.z = oz + d[2]! * best;
+      point.distance = best;
+      point.ref = hit < 0 ? this.struck : -1;
     }
     return hit;
   }

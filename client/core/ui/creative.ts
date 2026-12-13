@@ -1,6 +1,6 @@
 // The Creative screen, opened from the game's menu while the server shows creative mode (RULE_CREATIVE). An admin finds a
 // tab for each tool; anyone else finds the admin password asked, which is sent as `enablecheats` and counted as it counts
-// wrong guesses. A tool is one admin action the server checks, and the client keeps no creative state of its own.
+// wrong guesses. The server checks each use of a tool.
 
 import { CHEAT_GUESSES, WRONG_PASSWORD } from "../../../shared/console.ts";
 import { TICK_RATE } from "../../../shared/coords.ts";
@@ -11,6 +11,7 @@ import { K_BUTTON, K_PANEL, K_SECRET, fitText, wrapText, type UiFrame } from "./
 import { KEY_CREATIVE_PASSWORD, KEY_MENU_BACK, smallButton } from "./menu.ts";
 import { finishPanel, panelBox, panelField } from "./panel-layout.ts";
 import { S_HUD_HIT, S_ICE, S_INPUT, S_MENU_HEADING, S_MENU_NOTE, S_MENU_WARN } from "./style.ts";
+import { GUN_TOOL } from "./admin-tool.ts";
 import { Sundial } from "./sundial.ts";
 
 export const KEY_CREATIVE_PANEL = 7000;
@@ -29,13 +30,13 @@ export interface CreativeTool {
   /** The node focused as the tool opens. */
   readonly first: number;
   /** `hud` has the hour the sky shows and the screen's scale. */
-  build(f: UiFrame, x: number, y: number, w: number, h: number, session: ClientSession, hud: HudModel, focus: number): void;
-  /** `kind` 0 for a press, 1 for a release, 2 for a move. True if the event was the tool's. */
-  pointer(kind: number, key: number, x: number, y: number, session: ClientSession): boolean;
+  build(f: UiFrame, x: number, y: number, w: number, h: number, session: ClientSession, hud: HudModel, focus: number, device: number): void;
+  /** A tool returns true to take the event or "resume" to return to the world. */
+  pointer(kind: number, key: number, x: number, y: number, session: ClientSession): boolean | "resume";
   /** Arrow keys and the pad's left and right on the focused node; `coarse` with Shift. True if the tool used them. */
-  adjust(key: number, by: number, coarse: boolean): boolean;
+  adjust?(key: number, by: number, coarse: boolean): boolean;
   /** Each frame, open or not, so that a tool can finish what it sends. */
-  pump(session: ClientSession, open: boolean): void;
+  pump?(session: ClientSession, open: boolean): void;
 }
 
 const WORDS = ["No", "One", "Two", "Three", "Four", "Five"];
@@ -59,7 +60,7 @@ export class CreativeScreen {
   /** `hold` keeps the sundial's held hour. */
   constructor(hold?: { hour: number }) {
     this.sundial = new Sundial(hold);
-    this.tools = [this.sundial];
+    this.tools = [this.sundial, GUN_TOOL];
   }
 
   get tool(): CreativeTool {
@@ -73,6 +74,7 @@ export class CreativeScreen {
 
   /** Reads the server's answers since the last frame, counting wrong passwords whether they were sent from here or the console. */
   absorb(session: ClientSession): void {
+    if (!session.admin) this.tab = 0;
     if (session !== this.session) {
       this.session = session;
       this.seen = -1;
@@ -110,8 +112,8 @@ export class CreativeScreen {
     this.askedAt = session.serverTick;
   }
 
-  pointer(kind: number, key: number, x: number, y: number, session: ClientSession): boolean {
-    if (kind === 0 && key >= KEY_CREATIVE_TAB && key < KEY_CREATIVE_TAB + this.tools.length) {
+  pointer(kind: number, key: number, x: number, y: number, session: ClientSession): boolean | "resume" {
+    if (session.admin && kind === 0 && key >= KEY_CREATIVE_TAB && key < KEY_CREATIVE_TAB + this.tools.length) {
       this.tab = key - KEY_CREATIVE_TAB;
       return true;
     }
@@ -123,33 +125,34 @@ export class CreativeScreen {
   }
 
   adjust(key: number, by: number, coarse: boolean): boolean {
-    return !!this.session?.admin && this.tool.adjust(key, by, coarse);
+    return !!this.session?.admin && !!this.tool.adjust?.(key, by, coarse);
   }
 
   pump(session: ClientSession, open: boolean): void {
     this.absorb(session);
-    for (const t of this.tools) t.pump(session, open && t === this.tool && session.admin);
+    for (const t of this.tools) t.pump?.(session, open && t === this.tool && session.admin);
   }
 
   /** A left-hand glass field, as the menu is, so the world and its sky stay in view beside it. */
-  build(f: UiFrame, session: ClientSession, hud: HudModel, focus: number): void {
+  build(f: UiFrame, session: ClientSession, hud: HudModel, focus: number, device = 0): void {
     const start = f.count;
-    const {x,y,w} = panelBox(f, 500, true, 24);
+    const { x, y, w } = panelBox(f, Math.max(500, 320 * f.unit), true, 24);
     const h = session.admin ? 570 : 340;
     panelField(f, KEY_CREATIVE_PANEL,x,y,w,109,true);
     const body = panelField(f,KEY_CREATIVE_LINE+16,x,y+109,w,h-109);
     f.text(KEY_CREATIVE_TITLE, x + 24, y + 20, w - 120, S_MENU_HEADING, "Creative");
     smallButton(f, KEY_MENU_BACK, x + w - 80, y + 16, 56, 36, "Back", "Back", focus === KEY_MENU_BACK);
     const inner = w - 48, tabW = Math.min(132, inner / this.tools.length);
-    this.tools.forEach((t, i) => smallButton(f, KEY_CREATIVE_TAB + i, x + 24 + i * tabW, y + 64, tabW - 8, 34, t.name, t.name, i === this.tab));
+    if (session.admin) this.tools.forEach((t, i) => smallButton(f, KEY_CREATIVE_TAB + i, x + 24 + i * tabW, y + 64, tabW - 8, 34, t.name, t.name, i === this.tab));
     f.add(KEY_CREATIVE_LINE + 15, K_PANEL, x + 24, y + 104, inner, 1, S_ICE).alpha = 0.18;
     const top = y + 120, room = y + h - 18 - top;
-    if (session.admin) this.tool.build(f, x + 24, top, inner, room, session, hud, focus);
+    if (session.admin) this.tool.build(f, x + 24, top, inner, room, session, hud, focus, device);
     else this.gate(f, x + 24, top, inner, focus);
     let bottom = top;
     for (let i=start+2;i<f.count;i++) bottom=Math.max(bottom,f.nodes[i]!.y+f.nodes[i]!.h);
     body.h=bottom+18-body.y;
-    finishPanel(f,session.admin?"sundial":"creative","Creative",start,body.y+body.h,false);
+    const page = session.admin ? this.tool.name.toLowerCase().replaceAll(" ", "-") : "creative";
+    finishPanel(f, page, "Creative", start, body.y + body.h, device === 2);
   }
 
   /** What anyone without the admin role is shown: why, the password, and how many wrong guesses are left before the server ends the connection. */

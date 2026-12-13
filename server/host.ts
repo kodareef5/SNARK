@@ -71,7 +71,7 @@ import { Carry } from "./carry.ts";
 import { Heavy } from "./heavy.ts";
 import { Corpses } from "./corpses.ts";
 import { CorpseReplication } from "./corpse-motion.ts";
-import { CMD_AIR_SUPPORT, CMD_CLOCK, CMD_CORPSE, CMD_EYE, CMD_RADIO, RESULT_RATE, IMPACT_BLAST, IMPACT_SHOT, OWN_COMPANION, OWN_PEOPLE } from "../shared/net/protocol.ts";
+import { CMD_ADMIN_GUN, CMD_AIR_SUPPORT, CMD_CLOCK, CMD_CORPSE, CMD_EYE, CMD_RADIO, RESULT_RATE, IMPACT_BLAST, IMPACT_SHOT, OWN_COMPANION, OWN_PEOPLE } from "../shared/net/protocol.ts";
 import { PeopleStore } from "./people/store.ts";
 import { Creative, NO_GROUPS } from "./creative.ts";
 import { Balls } from "./balls.ts";
@@ -3963,6 +3963,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     if (r.overflow || ref < 0 || !from || world.structs.chunks[ref >>> 16]?.kind[ref & 65535] !== from) return RESULT_INVALID;
     return build.upgradeAt(c, ref, to);
   });
+  game.handle(CMD_ADMIN_GUN, (c, r, seq) => creative.gun(host, c, r, seq));
   game.handle(CMD_PLACE, (c, r, seq) => build.place(c, r, seq));
   game.handle(CMD_PLAN_PART, (c, r) => plans.part(c, r));
   game.handle(CMD_PLAN_COMMIT, (c, r, seq) => plans.commit(c, r, seq));

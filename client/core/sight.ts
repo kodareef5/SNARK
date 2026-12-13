@@ -204,7 +204,8 @@ export class Sight implements FramePart {
     const session = f.session, hud = f.hud, shown = f.sight, c = f.controls, cam = f.cam, reg = f.reg, view = f.view, world = f.world, nowMs = f.nowMs, dt = f.dt;
     // A camera away from the body, a drone's or the view from the sky, raises no sight.
     const sky = SKY_CODE.open(session);
-    const alive = f.alive && !session.airCamera.id && !sky, a = session.alpha, passenger = f.passenger, move = f.move;
+    const tool = !!session.adminGun?.mode;
+    const alive = f.alive && !session.airCamera.id && !sky && !tool, a = session.alpha, passenger = f.passenger, move = f.move;
     // The view turns with the kick and, through a scope, with the sway, as a shot does (shared/sim/aim.ts), so the middle of
     // the view is where the next shot is pointed. The look the input sends stays the player's own.
     const gun = alive && session.weaponsAllowed ? (reg.weapon[session.own.held] ?? null) : null;
@@ -251,7 +252,7 @@ export class Sight implements FramePart {
     const visorUp = this.visor.step(this.visorOptic, canUseVisor && !orbiting && hud.banner === "");
     const zoom = glassUp ? this.glass.zoom(this.glassOptic!) : visorUp ? this.visor.zoom : this.sightOptic ? this.sightZoom : sightOptic ? opticZoom(sightOptic) : 0;
     let want = glassUp || visorUp ? zoomed(base, zoom) : sighting ? (zoom > 0 ? zoomed(base, zoom) : base * AIM_FOV) : base;
-    view.atEye = ((sighting && forcesEye(zoom)) || visorUp || glassUp) && !passenger;
+    view.atEye = (tool || (sighting && forcesEye(zoom)) || visorUp || glassUp) && !passenger;
     if (glassUp) {
       // The hand shakes it, less crouched, least lying down; the view turns with it, the look sent does not.
       this.glass.shake(nowMs, session.own.stance, this.shook);

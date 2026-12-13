@@ -19,7 +19,9 @@ import { loadConfig } from "../../server/settings/config.ts";
 import { Rules } from "../../server/settings/rules.ts";
 import { idText } from "../../server/survivor-ids.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
-import { CMD_CLOCK, REJECT_DENIED, RESULT_DENIED, RESULT_INVALID, RESULT_OK } from "../../shared/net/protocol.ts";
+import { GUN_BLINK, GUN_DESTROY, GUN_INSPECT } from "../../shared/admin-gun.ts";
+import { camp, id, send, survivor } from "../kit/kit.ts";
+import { CMD_ADMIN_GUN, CMD_CLOCK, REJECT_DENIED, RESULT_DENIED, RESULT_INVALID, RESULT_OK } from "../../shared/net/protocol.ts";
 import { CLOCK_SHARES, UNIT_CLOCK, hourOfDay, shareOfHour } from "../../shared/sim/clock.ts";
 import { listener } from "../fixtures/module.ts";
 import { Harness, asShipped } from "../fixtures/net.ts";
@@ -323,4 +325,35 @@ test("a server as it comes gives a stranger cheats and the Creative entry as it 
   expect(strict.h.say(strict.s, "enablecheats")).toEqual(["cheats are disabled on this server"]);
   const off = stranger(rulesOf(["bShowCreativeMode=False"]));
   expect([off.s.admin, off.s.creative]).toEqual([false, false]);
+});
+
+test("the admin gun checks access and aim before it can affect the world", () => {
+  const gate = listener("gate", ["command"]);
+  const { h, ada, at } = camp({ rules: { bShowCreativeMode: true }, host: { modules: [gate.def], log: () => {} } });
+  const bob = survivor(h, "bob", { cheats: false, at: { x: at.x + 6, z: at.z } });
+  const shoot = (s: ClientSession, mode: number, pitch = 0) =>
+    send(h, s, CMD_ADMIN_GUN, w => { w.u8(mode); w.u16(0); w.sbits(pitch, 16); });
+  bob.admin = true;
+  expect(shoot(bob, GUN_BLINK)).toBe(RESULT_DENIED);
+  expect(shoot(bob, GUN_INSPECT)).toBe(RESULT_DENIED);
+  expect(shoot(bob, GUN_DESTROY)).toBe(RESULT_DENIED);
+  expect(shoot(ada, 0)).toBe(RESULT_INVALID);
+  expect(shoot(ada, GUN_BLINK, 30000)).toBe(RESULT_INVALID);
+  expect(send(h, ada, CMD_ADMIN_GUN, w => w.u8(GUN_DESTROY))).toBe(RESULT_INVALID);
+  const ref = h.world.structs.add(id("wall_wood"), at.x, 1.5, at.z + 4, 0, 7, 100);
+  const piece = () => h.world.structs.chunks[ref >>> 16]!.kind[ref & 65535];
+  gate.heard.each = e => { if (e.data.name === "admin-gun") e.refuse("The arena is closed."); };
+  expect(shoot(ada, GUN_DESTROY)).toBe(RESULT_DENIED);
+  expect(piece()).toBe(id("wall_wood"));
+  gate.heard.each = null;
+  expect(shoot(ada, GUN_INSPECT)).toBe(RESULT_OK);
+  expect(h.host.acts.recentWithOpen().some(a => a.what.startsWith("admin-gun"))).toBe(false);
+  expect(shoot(ada, GUN_DESTROY)).toBe(RESULT_OK);
+  expect(piece()).toBe(0);
+  const last = h.host.acts.recentWithOpen().at(-1)!;
+  expect(last.name).toBe("ada");
+  expect(last.what).toContain(`admin-gun destroy core:wall_wood #${ref}`);
+  expect(h.host.setSetting("bShowCreativeMode", "False")).toBe("");
+  expect(shoot(ada, GUN_BLINK)).toBe(RESULT_DENIED);
+  expect(h.world.ents.z[h.ent(ada)]).toBe(at.z);
 });

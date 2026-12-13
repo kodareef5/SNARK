@@ -25,6 +25,7 @@ export function remember(recent: number[], item: number): void {
 /** Builds `item` from now. A hand that holds anything else is emptied, so the hotbar lights no other piece. */
 export function chooseBuild(choice: BuildChoice, session: ClientSession, item: number): void {
   const inv = session.inventory;
+  session.adminGun?.stow();
   choice.item = item;
   remember(choice.recent, item);
   if (inv && session.held >= 0 && inv.item[inv.hotbar + session.held] !== item) session.command(CMD_SELECT, (w) => w.u8(255));

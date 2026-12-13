@@ -15,6 +15,7 @@ import { atDoor, IMPALE_SLOT, seatIndexOf } from "../../shared/sim/seats.ts";
 // One client's connection, with no DOM, clock or socket. The shell or a test supplies a Connection and calls update().
 // It runs ahead of the server so input T arrives before tick T, and steers its tick clock to keep the reported margin small and positive.
 
+import type { AdminGun } from "./admin-gun.ts";
 import type { PredictedTrees } from "./vehicle-trees.ts";
 import { DRIVE_CODE } from "./vehicle-load.ts";
 import { messages, ownKinds, type Readers } from "./readers.ts";
@@ -858,6 +859,7 @@ export class ClientSession {
   readonly name: string;
   /** Cheats enabled. */
   admin = false;
+  adminGun: AdminGun | null = null;
   ownLook: Uint8Array | null = null;
   /** The own survivor's hair clock start (OWN_LOOK), -1 for none, and how fast every head grows (shared/people/hair.ts). */
   ownHairFrom = -1;
@@ -1314,7 +1316,10 @@ export class ClientSession {
       return 0;
     }
     this.commandSeq = seq;
-    if (op === CMD_SELECT) this.handSeq = seq;
+    if (op === CMD_SELECT) {
+      this.adminGun?.stow();
+      this.handSeq = seq;
+    }
     this.send(CH_RELIABLE, C_COMMAND, op);
     return seq;
   }
@@ -2217,6 +2222,7 @@ export class ClientSession {
           else s.farAsked = -1;
           s.askAt = s.lastNow + ASK_AGAIN_MS;
         }
+        s.adminGun?.result(seq, code);
         s.play.result(seq, code);
         s.onResult?.(seq, code);
       },
@@ -2491,6 +2497,7 @@ export class ClientSession {
           s.choosing = CHOOSE_DIED;
         }
         s.admin = admin;
+        if (!admin || state !== SESSION_ALIVE || handle !== s.ownHandle) s.adminGun = null;
         if (handle !== s.ownHandle) {
           s.ownStride = 0;
           s.ownEmote = 0;
@@ -2706,6 +2713,7 @@ export class ClientSession {
         s.mapLocation = (flags & RULE_MAP_LOCATION) !== 0;
         s.corpseLocator = (flags & RULE_CORPSE_LOCATOR) !== 0;
         s.creative = (flags & RULE_CREATIVE) !== 0;
+        if (!s.creative) s.adminGun = null;
         s.pve = (flags & RULE_PVE) !== 0;
         s.survivorsPass = (flags & RULE_SURVIVORS_PASS) !== 0;
         s.searchStreet = (flags & RULE_SEARCH_STREET) !== 0;
@@ -3128,6 +3136,7 @@ export class ClientSession {
     this.arms.now = null; this.arms.warned = 0;
     this.play.reset();
     this.platformBrake = 0;
+    this.adminGun = null;
     this.hasCompanion = false;
     this.tekHum = false;
     this.crashes.clear();

@@ -7,6 +7,7 @@
 export { installMobileArt } from "./mobile-art.ts";
 export { protectPlay, TouchBack } from "../touch-guard.ts";
 
+import { gunName } from "../../../shared/admin-gun.ts";
 import type { HudModel } from "../hud.ts";
 import { KEY_TOUCH_BUTTON, KEY_ZONE_LOOK, KEY_ZONE_MOVE, T_AIM, T_ATTACK, T_CANCEL, T_DOWN, T_FOLLOW, T_FOLLOW_ONE, T_HOLD, T_JUMP, T_LOWER, T_MELEE, T_MIC, T_MORE, T_ORBIT, T_PACK, T_PULSE, T_RAISE, T_RELOAD, T_ROLL, T_ROTATE, T_SHIFT, T_SIC, T_SNAP, T_STANCE, T_STAY, T_STAY_ONE, T_USE, T_VIEW, T_VISOR, type TouchPlay } from "../touch.ts";
 import { usePrompt } from "./use-prompt.ts";
@@ -216,7 +217,7 @@ export function touchControls(f: UiFrame, t: TouchPlay, m: HudModel, situation: 
   if (situation === "building") bottom = Math.min(bottom, touchDock.stripRow(f, t.padRadius).y - GAP);
   t.rim = !driving;
   t.aloft = !driving && m.jetGear !== 0 && !m.jetGrounded;
-  t.worldAction = !driving;
+  t.worldAction = !driving && !m.adminGun;
   touchContacts(f, t, m.hotbar[m.held]?.id);
   if (!controlsVisible) return 0;
   const ax = right - ATTACK / 2, ay = bottom - ATTACK / 2;
@@ -236,6 +237,13 @@ export function touchControls(f: UiFrame, t: TouchPlay, m: HudModel, situation: 
     else shown |= button(f, t, b, ax + out * Math.cos(angle), ay - out * Math.sin(angle), d, P_ROUND, icon, label, lit, caption);
   };
   const corner = (b: number, icon: number, label: string, caption = v?.board): void => { shown |= button(f, t, b, ax, ay, ATTACK, P_ROUND, icon, label, false, caption); };
+  if (m.adminGun) {
+    corner(T_ATTACK, I_ATTACK, gunName(m.adminGun.mode), true);
+    at(T_PULSE, 2, BUTTON, I_ROTATE, "Mode", false, true);
+    at(T_RELOAD, 1, BUTTON, I_CANCEL, "Stow", false, true);
+    if (t.tools) at(T_JUMP, 0, BUTTON, I_JUMP, "Jump");
+    return shown;
+  }
   if (v?.board) {
     // The stick picks each trick's variant as it is pressed; in the air it spins the rider.
     corner(T_JUMP, I_JUMP, "Ollie");

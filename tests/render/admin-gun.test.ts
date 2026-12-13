@@ -1,0 +1,67 @@
+import { expect, test } from "bun:test";
+import { AdminGun } from "../../client/core/admin-gun.ts";
+import { tierOf } from "../../client/core/assets/tiers.ts";
+import type { AppFrame } from "../../client/core/frame.ts";
+import { Camera } from "../../client/core/render/camera.ts";
+import { DRAW_NEAR, DRAW_TEXTURED } from "../../client/core/render/packet.ts";
+import { Scene } from "../../client/core/render/scene.ts";
+import { RemoteSample } from "../../client/core/session.ts";
+import { Director } from "../../client/core/view/director.ts";
+import { GUN_BLINK, GUN_DESTROY, GUN_INSPECT } from "../../shared/admin-gun.ts";
+import { Body } from "../../shared/sim/character.ts";
+import { GEAR_HELD } from "../../shared/sim/entities.ts";
+import { HOLD_HANDS, HOLD_PISTOL } from "../../shared/sim/weapon.ts";
+import { Rasterizer } from "../../tools/snap/raster.ts";
+import { corePack } from "../fixtures/pack.ts";
+import { flatWorld } from "../fixtures/world.ts";
+
+test("the admin sees the mode colour on the tool alone, in either view", () => {
+  const world = flatWorld(4), reg = world.reg, pack = corePack();
+  const cam = new Camera(), scene = new Scene(world, reg, pack), director = new Director();
+  const raster = new Rasterizer(160, 90, pack, world.hf);
+  scene.assets.tier = tierOf("high");
+  cam.x = 100; cam.y = 1.62; cam.z = 100;
+  const remote = new RemoteSample(), pistol = reg.index.get("core:pistol_plasma")!;
+  const gun = new AdminGun();
+  const own = new Body();
+  own.kind = reg.index.get("core:survivor")!;
+  own.grounded = true;
+  const session = { own, ownKind: own.kind, ownHandle: 8, adminGun: gun, tickClock: 100, driving: -1, registry: reg };
+  const frame = { session, scene, reg, remote, controls: { yaw: 0, pitch: 0 }, bx: 100, by: 0, bz: 100, alive: true, holding: -1 } as unknown as AppFrame;
+  remote.count = 1;
+  remote.tick = 100;
+  remote.id[0] = 9; remote.kind[0] = own.kind; remote.flags[0] = 1;
+  remote.x[0] = 102; remote.z[0] = 104; remote.gear[GEAR_HELD] = pistol;
+  const mesh = pack.header.meshes.findIndex(m => m.id === "core:pistol_plasma");
+  const draw = (mode: number, third = false, pitch = 0) => {
+    gun.mode = mode;
+    frame.third = third;
+    cam.pitch = frame.controls.pitch = pitch;
+    cam.z = third ? 96 : 100;
+    director.body.step(frame);
+    expect([frame.body.gear[GEAR_HELD], frame.body.state.action >>> 3, own.held]).toEqual([mode ? pistol : 0, mode ? HOLD_PISTOL : HOLD_HANDS, 0]);
+    const p = scene.build(cam, remote);
+    const draws = Array.from({ length: p.drawCount }, (_, i) => i);
+    const coloured = draws.filter(d => p.drawTint[d * 2] !== 0);
+    if (!pitch) expect(draws.some(d => p.drawMesh[d] === mesh && p.transientIds[p.drawFirst[d]!] === 9 && p.drawTint[d * 2] === 0)).toBe(true);
+    expect(coloured.length).toBe(mode ? 1 : 0);
+    if (!mode) return [];
+    const d = coloured[0]!;
+    expect([p.drawMesh[d], p.drawInstances[d], p.transientIds[p.drawFirst[d]!]]).toEqual([mesh, 1, 8]);
+    expect(p.drawFlags[d]! & (DRAW_NEAR | DRAW_TEXTURED)).toBe(third ? 0 : DRAW_NEAR);
+    if (!third) {
+      raster.render(p);
+      expect(raster.pickDraw.filter(i => i === d).length).toBeGreaterThan(200);
+      expect(raster.pickDraw[45 * 160 + 80]).not.toBe(d);
+    }
+    const at = (p.drawTint[d * 2]! - 1) * 4;
+    return pack.palette.slice(at, at + 3);
+  };
+  const [r, g, b] = draw(GUN_BLINK);
+  expect(b! > g! && g! > r!).toBe(true);
+  const yellow = draw(GUN_INSPECT, false, -1.25);
+  expect(Math.min(yellow[0]!, yellow[1]!)).toBeGreaterThan(yellow[2]! * 2);
+  const red = draw(GUN_DESTROY, true);
+  expect(red[0]!).toBeGreaterThan(Math.max(red[1]!, red[2]!) * 2);
+  draw(0);
+});

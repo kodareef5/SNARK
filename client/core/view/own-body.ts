@@ -105,6 +105,8 @@ export function ownBody(d: Director, f: AppFrame): void {
   body.state.setCoast(moves != null && suitCoasting(session.own, moves));
   // The action comes from the prediction, so a swing shows the moment it is asked for. Arms full hold what is in them.
   body.state.setAction(session.own.act, f.holding >= 0 ? HOLD_CARRY : poseHold(reg.weapon[session.own.held] ?? FISTS), session.simTick - session.own.actTicks, session.own.sportGrip, session.own.sportPower);
+  const gun = session.adminGun;
+  f.scene.characters.ownTool = gun?.mode && alive && !passenger && session.driving < 0 && f.holding < 0 ? gun.look.pose(gun.mode, f, body) : null;
   body.state.setWind(session.own.jetCharge, session.simTick);
   body.state.seed = bodySeed(body.id);
   body.state.stride = session.driving < 0 && (!session.own.seat || atDoor(session.own.seatSlot)) ? predictedStride(session.ownStride, body.state) : -1;

@@ -5,6 +5,8 @@ import { HELD_MUZZLE } from "../../../shared/content/kinds/weapons.ts";
 import { saddleDirection } from "../../../shared/sim/aim.ts";
 import { MODE_WALK } from "../../../shared/sim/character.ts";
 import { GEAR_WORN } from "../../../shared/sim/entities.ts";
+import type { AdminGun } from "../admin-gun.ts";
+import { menuPages } from "../ui/screens-load.ts";
 import type { ShotSource } from "../emitters.ts";
 import { SOURCE_SADDLE } from "../shot-kinds.ts";
 import { handleIndex } from "../../../shared/ids.ts";
@@ -15,6 +17,7 @@ import { S_CROSS } from "../ui/style.ts";
 import { band, type HudFill, type HudFrame, type HudWidget } from "./widget.ts";
 
 export const KEY_CROSS = 30;
+export const KEY_GUN_MODE = 17680;
 export const KEY_NODE_HEALTH = 17678;
 /** Four strokes about the crosshair at the held weapon's cone. */
 export const KEY_CONE = 24;
@@ -23,6 +26,8 @@ const CONE_STROKE = 6;
 const CONE_MIN = 5;
 
 export interface CrosshairModel {
+  adminGun: AdminGun | null;
+  gunDevice: number;
   /** The orbit camera is in use: the middle of the screen is not where the body aims, so no crosshair is drawn there. */
   orbit: boolean;
   /** The view is from behind a body on foot: a shot goes along the eye's line, not through the middle of the screen, so no crosshair is drawn. */
@@ -102,10 +107,12 @@ function holoTint(c: HudFill, f: HudFrame): number {
 
 export const CROSSHAIR: HudWidget<CrosshairModel> = {
   name: "crosshair",
-  bands: [band(KEY_CONE, 4), band(KEY_CROSS, 1), band(KEY_NODE_HEALTH, 1)],
-  make: () => ({ orbit: false, behind: false, cone: -1, holo: false, crossTint: -1 }),
+  bands: [band(KEY_CONE, 4), band(KEY_CROSS, 1), band(KEY_NODE_HEALTH, 1), band(KEY_GUN_MODE, 12)],
+  make: () => ({ adminGun: null, gunDevice: 0, orbit: false, behind: false, cone: -1, holo: false, crossTint: -1 }),
   fill(m, c) {
-    const f = c.frame;
+    const f = c.frame, session = c.session;
+    m.adminGun = session.admin && session.creative && session.adminGun?.mode && !m.banner ? session.adminGun : null;
+    m.gunDevice = f?.device ?? 0;
     if (!f) return;
     saddleSight(m, c, f);
     const s = f.sight;
@@ -113,6 +120,7 @@ export const CROSSHAIR: HudWidget<CrosshairModel> = {
     m.crossTint = f.alive && s.holo ? holoTint(c, f) : -1;
   },
   build(f, m, at) {
+    if (m.adminGun) return menuPages.code?.gunSight(f, m, at);
     const { W, H } = at;
     // Through a scope its reticle (built under the rest) stands in for the crosshair. A holo-scope's crosshair shows whatever
     // the rules say of the crosshair, coloured by what it is on.
