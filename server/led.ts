@@ -250,7 +250,8 @@ export class Led implements CourseOwner {
           keys.yaw = l.route.jumpYaw;
           buttons = tick === l.route.jumpAt && (ents.flags[e]! & F_GROUNDED) ? BTN_JUMP : 0;
         }
-        if ((ents.mflags[e]! & MF_LADEN) !== 0) {
+        // Swimming needs no greaves charge, and waiting underwater cannot refill it.
+        if ((ents.mflags[e]! & MF_LADEN) !== 0 && ents.mode[e] !== MODE_SWIM) {
           const suit = world.reg.tamedMove[ents.kind[e]!]!.suit ?? SUIT_STEP_DEFAULT;
           const spent = ents.jetSpent[e]!;
           l.charging = l.charging ? JET_CAPACITY - spent < JET_CAPACITY * (l.urgent ? LOW_RESERVE : RESTED) : spent + suit.haulCost > JET_CAPACITY;
@@ -265,6 +266,8 @@ export class Led implements CourseOwner {
         keys.buttons = buttons;
       },
       stepped(l, dx, dz, p) {
+        // Counting a recharge as six steps in place sends the walker on a needless detour.
+        if (l.charging) return;
         mind.moved(l.e, dx, dz, p.walkSpeed * (ents.speedQ[l.e]! / 1000) * TICK_DT, stepOut.wallInto, stepOut.wallNx, stepOut.wallNz);
       },
       stop(l) {

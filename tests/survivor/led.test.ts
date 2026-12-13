@@ -11,11 +11,12 @@ import { LED_GOING, LED_IDLE, STALL_TICKS } from "../../server/led.ts";
 import { AnimState } from "../../shared/anim/pose.ts";
 import { EE_DEFAULTS } from "../../shared/net/ee.ts";
 import { EE_END_ARRIVED, TEXT_LOCAL } from "../../shared/net/protocol.ts";
-import { BTN_JUMP, BTN_PRIMARY, BTN_SPRINT, JET_BOOST, JET_CAPACITY, MF_LADEN, MF_LED, STAMINA_UNITS } from "../../shared/sim/character.ts";
+import { BTN_JUMP, BTN_PRIMARY, BTN_SPRINT, JET_BOOST, JET_CAPACITY, MF_LADEN, MF_LED, MODE_SWIM, STAMINA_UNITS } from "../../shared/sim/character.ts";
 import { KEYS } from "../../shared/sound/cues.ts";
 import { F_GROUNDED } from "../../shared/sim/entities.ts";
 import { harvestRange, nodesOf } from "../fixtures/gather.ts";
 import { ground, suitedCamp, wall, walledIn } from "../fixtures/led-suit.ts";
+import { ballast, boxOf, homeBox } from "../fixtures/wood-run.ts";
 import type { Harness } from "../fixtures/net.ts";
 import { MIDDLE, camp, count, pilot, pos, put, record, room, screen, survivor, tame, until, vehicle, yard } from "../kit/kit.ts";
 
@@ -103,6 +104,60 @@ test("A tired traveler walks to recover before sprinting again unless in danger"
     h.run(500);
     expect(pace(.15)).toBe(true);
   } finally {
+    h.host.shutdown();
+  }
+});
+
+test("Sir. EE turns and walks a heavy load to storage in Meridian greaves", () => {
+  const rules = { SirEEStorageReach: 0, SuitHaulSeconds: 1, SuitRechargeSeconds: .5 };
+  const { h, ada, me, at } = suitedCamp({ place: ground([]), rules });
+  try {
+    const { box } = homeBox(h, ada, { x: at.x + 8, z: at.z - 3 });
+    put(h, ada, at);
+    ballast(h, ada, 206 - me.carryWeight![0]);
+    expect(me.carryWeight![0]).toBeCloseTo(206, 0);
+    expect(me.carryWeight![1]).toBe(150);
+    const c = h.client(ada)!, e = c.ent, { ents } = h.world;
+    expect(ents.mflags[e]! & MF_LADEN).toBeTruthy();
+    expect(ents.jetSpent[e]).toBe(0);
+    h.say(ada, "ee auto build off");
+    h.say(ada, "ee auto");
+    let jumped = false, spent = 0, rested = false, resumed = false;
+    const stored = until(h, () => {
+      const keys = c.led;
+      if (keys && (keys.buttons & BTN_JUMP)) jumped = true;
+      if (keys && !keys.moveZ && ents.jetSpent[e]! < spent) rested = true;
+      if (rested && keys?.moveZ && (keys.buttons & BTN_SPRINT)) resumed = true;
+      spent = Math.max(spent, ents.jetSpent[e]!);
+      return !!boxOf(h, box).stone;
+    }, 8);
+    expect([stored, resumed, jumped]).toEqual([true, true, false]);
+    expect(spent).toBeGreaterThan(.9 * JET_CAPACITY);
+    expect(Math.hypot(pos(h, ada).x - box.x, pos(h, ada).z - box.z)).toBeLessThan(3);
+    expect(h.host.items.audit()).toEqual([]);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("A loaded swimmer comes up for air with an empty greaves reserve", () => {
+  const { h, ada, me, at } = suitedCamp({ place: ground([]) });
+  const { ents, hf } = h.world, sea = hf.seaLevel, lead = h.host.led, c = h.client(ada)!, e = c.ent;
+  try {
+    ballast(h, ada, 206 - me.carryWeight![0]);
+    expect(ents.mflags[e]! & MF_LADEN).toBeTruthy();
+    hf.seaLevel = at.y + 5;
+    h.run(100);
+    expect(ents.mode[e]).toBe(MODE_SWIM);
+    ents.jetSpent[e] = JET_CAPACITY;
+    expect(lead.take(c)).toBe("");
+    expect(lead.go(c, at.x, NaN, at.z + 16, { run: true, fly: false })).toBe("");
+    h.run(1400);
+    expect(ents.y[e]!).toBeGreaterThan(at.y + 1);
+    expect(ents.z[e]!).toBeGreaterThan(at.z + 1);
+    expect(ents.jetSpent[e]).toBe(JET_CAPACITY);
+  } finally {
+    hf.seaLevel = sea;
     h.host.shutdown();
   }
 });
