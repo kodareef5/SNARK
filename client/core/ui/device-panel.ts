@@ -294,7 +294,10 @@ export class DevicePanel implements Screen {
     }
     // A label on the left and its control on the right.
     const half = Math.floor(inner * 0.45), cx = x + half + gap, cw = inner - half - gap;
-    f.text(next(row, -1), x, y + (rowH - labelH) / 2, half, S_LABEL, fitText(r.label, half, S_LABEL));
+    // The panel sends whole decimetres to preserve half-metre steps.
+    const metres = r.type === ROW_NUMBER && r.label === "Radius, dm";
+    const label = metres ? "Radius (m)" : r.label;
+    f.text(next(row, -1), x, y + (rowH - labelH) / 2, half, S_LABEL, fitText(label, half, S_LABEL));
     if (r.type === ROW_SWITCH) {
       const b = button(next(row, OP_PRESS), cx, y, cw, r.on ? "On" : "Off");
       b.label = `${r.label}: ${r.on ? "on" : "off"}`;
@@ -302,12 +305,12 @@ export class DevicePanel implements Screen {
       return;
     }
     const step = Math.min(rowH + 8, Math.floor(cw / 4));
-    const value = r.type === ROW_CHOICE ? (r.options[r.at] ?? "") : String(r.value);
+    const value = r.type === ROW_CHOICE ? (r.options[r.at] ?? "") : String(metres ? r.value / 10 : r.value);
     const lessLive = r.type === ROW_CHOICE ? r.options.length > 1 : r.value > r.min;
     const moreLive = r.type === ROW_CHOICE ? r.options.length > 1 : r.value < r.max;
-    button(next(row, OP_LESS), cx, y, step, r.type === ROW_CHOICE ? "<" : "-", lessLive).label = `${r.label}: less`;
+    button(next(row, OP_LESS), cx, y, step, r.type === ROW_CHOICE ? "<" : "-", lessLive).label = `${label}: less`;
     const shown = f.add(next(row, -1), K_BUTTON, cx + step + 2, y, cw - step * 2 - 4, rowH, S_INPUT);
     shown.text = fitText(value, cw - step * 2 - 12, S_INPUT);
-    button(next(row, OP_MORE), cx + cw - step, y, step, r.type === ROW_CHOICE ? ">" : "+", moreLive).label = `${r.label}: more`;
+    button(next(row, OP_MORE), cx + cw - step, y, step, r.type === ROW_CHOICE ? ">" : "+", moreLive).label = `${label}: more`;
   }
 }

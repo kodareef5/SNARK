@@ -271,6 +271,7 @@ export class StructMenu extends StructBase {
     const bar = f.add(KEY_STRUCT_BAR, K_BAR, x + inset, contentY + titleH + labelH + 3, titleW, 3, hp < max ? S_HEALTH : S_STAMINA);
     bar.value = max > 0 ? hp / max : 0;
     if (falling > 0) f.text(KEY_STRUCT_FALLS, x, contentY + titleH + labelH + 11, inner, S_MENU_WARN, `${falling === FALL_MOST ? `${falling} or more` : falling} ${falling === 1 ? "piece" : "pieces"} would fall with it`);
+    const generator = reg.ids[reg.stationBase[kind]!] === "core:tek_generator";
     const said: Record<number, [string, string]> = {
       [STRUCT_PICKUP]: ["Take it back", hp < max ? "not while it is damaged" : ""],
       [STRUCT_REPAIR]: ["Mend it", repairCostOf(reg, kind, hp) ? listed(reg, "costs", cell - 8) : "it is whole"],
@@ -280,7 +281,9 @@ export class StructMenu extends StructBase {
       [STRUCT_LOCK]: ["Lock it", "for your tribe alone"],
       [STRUCT_UNLOCK]: ["Unlock it", "for anyone"],
       [STRUCT_PIN]: ["Give it a PIN", "four digits let others in"],
-      [STRUCT_LIGHT]: reg.burning[kind] === 1 ? ["Put it out", "what is half cooked starts again"] : ["Light it", "it burns what fuel lies on it"],
+      [STRUCT_LIGHT]: generator
+        ? reg.burning[kind] ? ["Turn off", "loses the current Element"] : ["Turn on", "load Element in inventory"]
+        : reg.burning[kind] === 1 ? ["Put it out", "what is half cooked starts again"] : ["Light it", "it burns what fuel lies on it"],
       [STRUCT_NAME]: ["Name it", "as its tribe sees it on the map"],
       [STRUCT_SIT]: reg.seat[kind] != null ? ["Sit", "close it or move to get up"] : ["Sit on edge", "move to get up"],
       [STRUCT_REST]: ["Lie down", "move to get up"],

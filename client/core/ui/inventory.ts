@@ -1,4 +1,4 @@
-import { BAG, BOX_ALL, BOX_HALF, BOX_SEARCH, BOX_SORT, BOX_USE, DETAILS, EMPTY, GEAR, InventoryPages, SOURCE, STORE_END, STORED, TRANSFER, storedSlot, type TameView } from "./inventory-pages.ts";
+import { elementSlot, generatorOpen, GENERATOR_SWITCH, LOAD_ELEMENT, SHIELD_CONTROLS, BAG, BOX_ALL, BOX_HALF, BOX_SEARCH, BOX_SORT, BOX_USE, DETAILS, EMPTY, GEAR, InventoryPages, SOURCE, STORE_END, STORED, TRANSFER, storedSlot, type TameView } from "./inventory-pages.ts";
 import { PACK_ARRANGE, PACK_BAG, PACK_BELT, PACK_GEAR, PACK_GHOST, PACK_KEYS, PACK_SEARCH, PACK_SORT, PACK_STORE, PACK_STORE_ALL, PACK_TRANSFER, SurvivorPack } from "./survivor-pack.ts";
 import { SORTS } from "./stack-tools.ts";
 import { SHEET_BAG, SHEET_NAME, SHEET_NAME_INPUT, SHEET_NAME_SAVE, SHEET_SLOT, SHEET_SPAN, SpendCounter, plusOf, sheetBody, sheetPage, slotOf, survivorSheet, tameSheet } from "./stat-sheet.ts";
@@ -12,7 +12,7 @@ import { hotbarCell, hotbarLeft, hotbarTop } from "../hud/layout.ts";
 // A click picks a stack up or puts it down, a middle click picks up half, and a right click eats, uses or puts on.
 
 import { CARD, EquipmentCard } from "./equipment-card.ts";
-import { STATION_WORK_BANDS, StationWork } from "./station-work.ts";
+import { lightStation, STATION_WORK_BANDS, StationWork } from "./station-work.ts";
 import { KEY_WRECK_HEADER, KEY_WRECK_STACK, WreckCard, wreckSlot } from "./wreck-card.ts";
 import { ContainerVisit } from "./container-visit.ts";
 import { inventoryDock } from "./bag-dock.ts";
@@ -27,7 +27,8 @@ import { makeHandle } from "../../../shared/ids.ts";
 import type { ItemDef } from "../../../shared/content/defs.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
 import type { Screen, ScreenCtx } from "./screen.ts";
-import { RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_FULL, RESULT_NO_SUPPORT, RESULT_NOT_YOURS, RESULT_OBSTRUCTED, RESULT_OK, RESULT_SHORT, BOX_OPEN, BOX_SELF, CMD_ATTACH, CMD_CLOSE, CMD_DETACH, CMD_DROP, CMD_LOAD, CMD_MOVE, CMD_NAME, CMD_SPEND, MAX_NAME_BYTES, MOVE_AUTO, CMD_REPAIR, CMD_UNLOAD, CMD_FEED, CMD_ORDER, CMD_SADDLE, ORDER_FOLLOW, ORDER_LEVEL, ORDER_MATE, ORDER_RETRACT, ORDER_EMERGE, ORDER_STANCE, ORDER_STAY, ORDER_UNMATE, ORDER_UNSADDLE, ORDER_WANDER, ORDER_YOURS, CMD_USE, CMD_CRAFT_BLUEPRINT, CMD_VEHICLE, VEHICLE_REFUEL, VEHICLE_REPAIR, VEHICLE_RECOVER, VEHICLE_FLIP, VEHICLE_PULL } from "../../../shared/net/protocol.ts";
+import { writeDeviceAct } from "../../../shared/net/panel.ts";
+import { CMD_STRUCT, RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_FULL, RESULT_NO_SUPPORT, RESULT_NOT_YOURS, RESULT_OBSTRUCTED, RESULT_OK, RESULT_SHORT, BOX_OPEN, BOX_SELF, CMD_ATTACH, CMD_CLOSE, CMD_DETACH, CMD_DROP, CMD_LOAD, CMD_MOVE, CMD_NAME, CMD_SPEND, MAX_NAME_BYTES, MOVE_AUTO, CMD_REPAIR, CMD_UNLOAD, CMD_FEED, CMD_ORDER, CMD_SADDLE, ORDER_FOLLOW, ORDER_LEVEL, ORDER_MATE, ORDER_RETRACT, ORDER_EMERGE, ORDER_STANCE, ORDER_STAY, ORDER_UNMATE, ORDER_UNSADDLE, ORDER_WANDER, ORDER_YOURS, CMD_USE, CMD_CRAFT_BLUEPRINT, CMD_VEHICLE, VEHICLE_REFUEL, VEHICLE_REPAIR, VEHICLE_RECOVER, VEHICLE_FLIP, VEHICLE_PULL } from "../../../shared/net/protocol.ts";
 import { VEHICLE_FUEL_PER_GASOLINE, VEHICLE_REPAIR_BILL, VEHICLE_REPAIR_STEP } from "../../../shared/sim/vehicle-maintenance.ts";
 import { ARMOR_SLOTS, FLAG_BLUEPRINT, FLAG_ON, HOTBAR_SLOTS, QUALITY_MUL, QUALITY_NAMES, WARDROBE_NAMES, WARDROBE_SLOTS, blueprintCost, fitsSlot, type Inventory } from "../../../shared/sim/items.ts";
 import { joins } from "../../../shared/sim/item-moves.ts";
@@ -351,6 +352,21 @@ export class InventoryScreen implements Screen {
     }
     const box = this.visit.visible(c.session.open);
     if (kind === 0 && button === 0 && box && !this.card.depth) {
+      if (key === SHIELD_CONTROLS && box.deviceRef !== undefined) {
+        const ref = box.deviceRef;
+        c.session.command(CMD_STRUCT, w => writeDeviceAct(w, ref, 0, 0, ""));
+        return true;
+      }
+      if (key === LOAD_ELEMENT && c.registry && (box.deviceRef !== undefined || generatorOpen(c.session, c.registry))) {
+        const slot = elementSlot(c.session, c.registry);
+        if (slot >= 0) this.across(BOX_SELF, slot, c.session, 1);
+        return true;
+      }
+      if (key === GENERATOR_SWITCH && c.registry && c.session.station && generatorOpen(c.session, c.registry)) {
+        const { kind, ref } = c.session.station;
+        if (c.registry.burning[kind] || box.inventory.total(c.registry.index.get("core:element")!)) lightStation(c.session, ref);
+        return true;
+      }
       if (key === SOURCE || key === BAG || key === DETAILS || key === GEAR) {
         const side = key === BAG || key === GEAR ? BOX_SELF : BOX_OPEN;
         if (side !== this.scope.side || this.scope.details !== (key === DETAILS) || this.scope.gear !== (key === GEAR)) c.hear("tab");
@@ -945,7 +961,7 @@ export class InventoryScreen implements Screen {
     const stationBox = this.visit.visible(session?.open ?? null);
     if (this.open && session?.station && session.inventory && stationBox && c.registry) {
       this.work.bind(stationBox);
-      if (!this.work.storage) {
+      if (!this.work.storage && !generatorOpen(session, c.registry)) {
         this.registry = c.registry;
         this.taking.update(session);
         this.work.draw(f, session, c.registry, this.station.liveRows(session, c.registry), this.touch);

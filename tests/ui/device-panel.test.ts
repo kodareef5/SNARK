@@ -140,6 +140,17 @@ test("a switch that is on sends 0, and a number stops at its ends", () => {
   expect(sent.map((s) => [s.action, s.arg])).toEqual([[3, 0], [5, 0], [5, 3]]);
 });
 
+test("shield radius reads in metres while a step sends decimetres", () => {
+  const { draw, panel, ctx, sent } = opened({ ...PANEL, rows: [
+    { type: ROW_NUMBER, action: 2, label: "Radius, dm", value: 75, min: 60, max: 375, step: 15 },
+  ] });
+  const nodes = draw();
+  expect(node(nodes, "Radius (m)").interactive).toBe(false);
+  expect(node(nodes, "7.5").interactive).toBe(false);
+  panel.pointer(0, node(nodes, "Radius (m): more").key, 0, 0, 0, ctx);
+  expect(sent.map(s => [s.action, s.arg])).toEqual([[2, 90]]);
+});
+
 test("the field takes typing up to its most and Enter sends it", () => {
   const { draw, panel, ctx, sent } = opened();
   const field = draw().find((n) => n.kind === K_INPUT)!;

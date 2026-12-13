@@ -6,7 +6,8 @@ import { itemLabel, kilograms } from "./item-words.ts";
 import { K_INPUT, type UiFrame } from "./nodes.ts";
 import { finishPanel, panelBox, panelButton, panelField, panelWords } from "./panel-layout.ts";
 import { S_INPUT, S_LABEL } from "./style.ts";
-import { KEY_STATION_VIEW } from "./station.ts";
+import { TICK_RATE } from "../../../shared/coords.ts";
+import { clockWords, KEY_STATION_VIEW } from "./station.ts";
 import {
   KEY_INV_HALF,
   KEY_INV_USE,
@@ -43,6 +44,22 @@ export const BOX_SEARCH = STORE_KEYS + 15,
   BOX_ALL = STORE_KEYS + 16,
   BOX_SORT = STORE_KEYS + 17,
   GEAR = STORE_KEYS + 18;
+export const LOAD_ELEMENT = STORE_KEYS + 19, GENERATOR_SWITCH = STORE_KEYS + 20, SHIELD_CONTROLS = STORE_KEYS + 21;
+
+export function generatorOpen(s: ClientSession, reg: Registry): boolean {
+  return !!s.station && reg.ids[reg.stationBase[s.station.kind]!] === "core:tek_generator";
+}
+
+/** The first whole Element that fits, leaving blueprints and equipped slots alone. */
+export function elementSlot(s: ClientSession, reg: Registry): number {
+  const box = s.open, bag = s.inventory, element = reg.index.get("core:element");
+  if (!box || box.takeOnly || !bag || !element) return -1;
+  for (let i = bag.item.indexOf(element); i >= 0 && i < bag.bag; i = bag.item.indexOf(element, i + 1)) {
+    if (bag.flags[i]! & FLAG_BLUEPRINT) continue;
+    if (box.inventory.room(element, bag.quality[i]!, reg, bag.flags[i]!, bag.editionOf(i), bag.dyeOf(i)) > 0) return i;
+  }
+  return -1;
+}
 const readable = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export interface Service {
@@ -132,7 +149,8 @@ export class InventoryPages {
     const creature = !!subject && !!tame && !service && !board,
       vehicle = !!service || !!board;
     const id = station ? "station-inventory" : vehicle ? (this.details ? "service" : "cargo") : creature ? "tame" : corpse ? "corpse" : "storage";
-    const category = station ? "Crafting station" : vehicle ? "Vehicle systems" : creature ? "Creature inventory" : corpse ? "Recovery" : "Field storage";
+    const generator = station && generatorOpen(s, reg), shield = source.deviceRef !== undefined;
+    const category = generator ? "Power generator" : shield ? "Tek shield" : station ? "Crafting station" : vehicle ? "Vehicle systems" : creature ? "Creature inventory" : corpse ? "Recovery" : "Field storage";
     const title = readable(source.name || (corpse ? "Lost equipment" : kind?.split(":")[1]?.replaceAll("_", " ") || "Storage"));
     const compact = f.width * f.unit < 640;
     const top = Math.max(RAIL_BAND + 8, f.height * f.unit < 550 ? 12 : compact ? 54 : Math.min(160, f.height * f.unit * 0.16));
@@ -177,7 +195,7 @@ export class InventoryPages {
       const tabs: [number, string, boolean, boolean][] = [[SOURCE, vehicle ? "Cargo" : "Contents", true, this.side === BOX_OPEN && !(vehicle && this.details)]];
       if (!beside) tabs.push([BAG, "My bag", !source.takeOnly, this.side === BOX_SELF && !this.gear]);
       if (!beside && gear) tabs.push([GEAR, "Gear", true, this.gear]);
-      if (station || vehicle) tabs.push([station ? KEY_STATION_VIEW : DETAILS, station ? "Crafting" : "Service", true, !station && this.details]);
+      if ((station && !generator) || vehicle) tabs.push([station ? KEY_STATION_VIEW : DETAILS, station ? "Crafting" : "Service", true, !station && this.details]);
       const headH = (tabs.length > 1 ? 124 : 76) * u;
       panelField(f, STORE_KEYS + 10, x, y, w, headH, true);
       field = panelField(f, STORE_KEYS + 11, x, y + headH, w, 1);
@@ -198,6 +216,25 @@ export class InventoryPages {
       panelButton(f, b, right - cell, cy, cell, 44 * u, bw, be);
       cy += 49 * u;
     };
+    if (generator || shield) {
+      const stock = source.inventory.total(reg.index.get("core:element")!);
+      if (generator) {
+        const lit = !!reg.burning[s.station!.kind], remaining = s.station!.out - s.serverTick;
+        const state = lit ? (remaining > 0 ? "On · " + clockWords(remaining / TICK_RATE) + " left" : "On") : stock ? "Off · Ready" : "Off · Needs Element";
+        label(left, cy, inner, state);
+        cy += 26 * u;
+        if (lit) {
+          label(left, cy, inner, "Stopping wastes the current Element.", true);
+          cy += 26 * u;
+        }
+      } else {
+        label(left, cy, inner, "Shield fuel · " + stock + " Element stored");
+        cy += 26 * u;
+      }
+      pair(LOAD_ELEMENT, "Load 1 Element", generator ? GENERATOR_SWITCH : SHIELD_CONTROLS,
+        generator ? (reg.burning[s.station!.kind] ? "Turn off" : "Turn on") : "Shield controls",
+        elementSlot(s, reg) >= 0, shield || !!reg.burning[s.station!.kind] || stock > 0);
+    }
     if (vehicle && this.details && this.side === BOX_OPEN) {
       if (board) label(left, cy, inner, board);
       if (service) {

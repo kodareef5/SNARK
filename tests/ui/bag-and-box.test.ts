@@ -3,6 +3,7 @@
 // The bag alone has the survivor's sheet beside it, and an open tame's sheet takes a middle column where three fit.
 import { expect, test } from "bun:test";
 import { hotbarCell, hotbarLeft, hotbarTop } from "../../client/core/hud/layout.ts";
+import { STRUCT_DEVICE, STRUCT_LIGHT } from "../../shared/world/upkeep.ts";
 import { HudModel } from "../../client/core/hud.ts";
 import type { ClientSession } from "../../client/core/session.ts";
 import { BOX_ALL, BOX_HALF, BOX_SEARCH, BOX_SORT, GEAR, STORED, STORE_BAR, STORE_KEYS } from "../../client/core/ui/inventory-pages.ts";
@@ -15,9 +16,9 @@ import { PACK_BAR, PACK_GEAR, PACK_KEYS, PACK_SEARCH, PACK_SORT, PACK_STORE, PAC
 import { S_FOOD, S_HEALTH, S_OXYGEN } from "../../client/core/ui/style.ts";
 import { Ui } from "../../client/core/ui/ui.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
-import { CMD_DROP, CMD_MOVE, CMD_ORDER, CMD_SADDLE, CMD_SPEND, CMD_USE, MOVE_AUTO, ORDER_UNSADDLE } from "../../shared/net/protocol.ts";
+import { CMD_CLOSE, CMD_DROP, CMD_MOVE, CMD_STRUCT, CMD_ORDER, CMD_SADDLE, CMD_SPEND, CMD_USE, MOVE_AUTO, ORDER_UNSADDLE } from "../../shared/net/protocol.ts";
 import { emptyAirSupport } from "../../shared/sim/air-support.ts";
-import { GEAR_SLOTS, HOTBAR_SLOTS, Inventory } from "../../shared/sim/items.ts";
+import { FLAG_BLUEPRINT, GEAR_SLOTS, HOTBAR_SLOTS, Inventory } from "../../shared/sim/items.ts";
 import { barebackRegistry } from "../fixtures/bareback.ts";
 import { coreRegistry } from "../fixtures/world.ts";
 
@@ -78,6 +79,84 @@ test("a wide window puts the bag left of the box, each scrolling apart; a narrow
   expect(f.sidePage!.foot).toBe(f.panelPage!.foot!);
   ui.build(4 / 3, new HudModel(), session);
   expect([ui.frame.panelPage?.id, ui.frame.sidePage]).toEqual(["storage", null]);
+});
+
+function tekBox(name: string) {
+  const bag = opened();
+  const { ui, session, own } = bag;
+  const kind = reg.index.get("core:" + name)!;
+  const element = reg.index.get("core:element")!;
+  const slots = new Inventory(reg.structSlots[kind]!);
+  session.open = { name: "Main deck", inventory: slots, kind, takeOnly: false };
+  own.set(3, element, 1, 0, 0, 0, FLAG_BLUEPRINT);
+  own.set(4, reg.index.get("core:element_shard")!, 20, 0, 0, 0);
+  const build = (aspect = 16 / 9) => {
+    ui.build(aspect, new HudModel(), session);
+    return ui.frame;
+  };
+  const button = (text: string) => ui.frame.nodes.slice(0, ui.frame.count).find(n => n.text === text);
+  const click = (text: string) => ui.pointer(0, button(text)!.key, 0, 0, 0, session);
+  return { ...bag, build, button, click, kind, slots, element };
+}
+
+test("a generator opens beside the bag and takes one real Element before starting", () => {
+  const { session, sent, own, kind, element, slots, build, button, click } = tekBox("tek_generator");
+  session.station = { kind, ref: 23, out: 0, jobs: [], lanes: [] };
+  const f = build();
+  expect([f.panelPage?.id, f.sidePage?.id]).toEqual(["bag", "station-inventory"]);
+  expect(button("Crafting")).toBeUndefined();
+  expect(button("Load 1 Element")!.interactive).toBe(false);
+  expect(button("Turn on")!.interactive).toBe(false);
+  own.set(5, element, 8, 0, 0, 0);
+  slots.set(0, element, 1, 0, 0, 0, FLAG_BLUEPRINT);
+  build();
+  expect(button("Turn on")!.interactive).toBe(false);
+  expect(button("Load 1 Element")!.interactive).toBe(true);
+  click("Load 1 Element");
+  expect(sent[0]!.op).toBe(CMD_MOVE);
+  expect(move(sent[0]!.bytes)).toEqual([BAG, 5, BOX, MOVE_AUTO, 1, element]);
+  expect(button("Turn on")!.interactive).toBe(false);
+  slots.set(1, element, 1, 0, 0, 0);
+  build();
+  expect(button("Turn on")!.interactive).toBe(true);
+  click("Turn on");
+  expect(sent[1]!.op).toBe(CMD_STRUCT);
+  const r = new BitReader(sent[1]!.bytes);
+  expect([r.u32(), r.u8()]).toEqual([23, STRUCT_LIGHT]);
+  session.station.kind = reg.index.get("core:tek_generator_lit")!;
+  session.station.out = session.serverTick + 900;
+  slots.remove(1, 1);
+  build(4 / 3);
+  expect(button("My bag")!.interactive).toBe(true);
+  expect(button("Turn off")!.interactive).toBe(true);
+  expect(button("On · 30 s left")).toBeDefined();
+  expect(button("Crafting")).toBeUndefined();
+});
+
+test("shield storage opens controls for its own piece even at reference zero", () => {
+  const { session, sent, build, button, click } = tekBox("tek_shield_on");
+  session.open!.deviceRef = 0;
+  build(4 / 3);
+  expect(button("Shield controls")!.interactive).toBe(true);
+  expect(button("My bag")!.interactive).toBe(true);
+  click("Shield controls");
+  expect(sent.map(s => s.op)).toEqual([CMD_STRUCT]);
+  const r = new BitReader(sent[0]!.bytes);
+  expect([r.u32(), r.u8(), r.u8(), r.svarint(), r.string(32)]).toEqual([0, STRUCT_DEVICE, 0, 0, ""]);
+  expect(r.overflow).toBe(false);
+  session.open = { name: "Tek shield", kind: 0, inventory: new Inventory(4), takeOnly: false };
+  build();
+  expect(button("Shield controls")).toBeUndefined();
+  expect(button("Load 1 Element")).toBeUndefined();
+});
+
+test("the first close leaves a generator without visiting the crafting page", () => {
+  const { ui, session, kind, sent, build } = tekBox("tek_generator");
+  session.station = { kind, ref: 12, out: 0, jobs: [], lanes: [] };
+  build();
+  ui.key("Escape", true, false, session);
+  expect(sent.map(s => s.op)).toEqual([CMD_CLOSE]);
+  expect(ui.screen<InventoryScreen>("inventory").isOpen()).toBe(false);
 });
 
 test("stat rows round large values and keep tenths for smaller ones", () => {
