@@ -349,9 +349,32 @@ test("a starter grows into a gated metal base with a working vault", () => {
     const p = pos(h, ada);
     if (Math.hypot(p.x - step.x, p.z - step.z) > step.reach + .5) throw new Error(`Stopped at ${p.x},${p.z} going to ${step.x},${step.z}`);
   };
+  const stores: number[] = [];
+  const fillShelves = () => {
+    for (let turns = 0; turns < 20 && home.hasShelf(c, site); turns++) {
+      const step = home.extra(c, site)!;
+      if (step.kind === "blocked") throw new Error(step.words);
+      if (step.kind === "go") walk(step);
+      if (step.kind === "need") {
+        expect(step.item).toBe(id("piece_storage_large"));
+        items.mint(me, step.item, 1);
+      }
+      if (step.kind === "box") {
+        const box = records.byPid.get(step.pid)!;
+        expect(box.kind).toBe(id("storage_large"));
+        stores.push(box.pid);
+        items.mint(box, id("fiber"), 37);
+      }
+      h.run(100);
+    }
+  };
   const finish = () => {
     const bill = home.bill(c, site);
     for (let i = 0; i < 650; i++) {
+      if (site.tier === "wood" && site.parts?.length === 9 && stores.length === 1) {
+        fillShelves();
+        expect(stores).toHaveLength(4);
+      }
       const step = home.next(c, site);
       if (step.kind === "blocked") throw new Error(`${step.words} on piece ${site.parts?.length} of ${site.project ?? site.tier}`);
       if (step.kind === "need") {
@@ -371,13 +394,20 @@ test("a starter grows into a gated metal base with a working vault", () => {
   finish();
   const first = site.boxes[0]!, frame = site.fr!;
   items.mint(records.byPid.get(first)!, id("fiber"), 37);
+  stores.push(first);
+  me.xp = h.host.progression.most(me);
+  me.own(EE).engram = "auto";
   for (const tier of ["wood", "stone", "metal"] as const) {
     site.tier = tier;
     finish();
     expect(home.status(c, site)).toEqual({ ready: true, missing: 0 });
     expect(site.finished).toBe(tier);
     expect(site.fr).toBe(frame);
-    expect(site.boxes).toEqual([first]);
+    if (tier === "stone") {
+      fillShelves();
+      expect(stores).toHaveLength(8);
+    }
+    expect(site.boxes).toEqual(stores);
     const rows = site.parts!.map(pid => h.reg.ids[records.byPid.get(pid)!.kind]!);
     const width = tier === "wood" ? 3 : tier === "stone" ? 5 : 6;
     expect(rows.filter(s => s === "core:foundation_" + tier)).toHaveLength(width * width);
@@ -394,6 +424,7 @@ test("a starter grows into a gated metal base with a working vault", () => {
         }
         if (result.kind !== "wait") throw new Error(result.words);
         expect(structs.deck.at(h.host.build.last)?.fr).toBe(frame);
+        expect(home.approach(c, site, h.host.fixtures.find(h.host.build.last)!)).toBeDefined();
         h.run(100);
       }
     }
@@ -402,7 +433,7 @@ test("a starter grows into a gated metal base with a working vault", () => {
   finish();
   const vault = records.byPid.get(site.vault!)!;
   expect(vault.kind).toBe(id("vault"));
-  expect(site.boxes).toEqual([first, vault.pid]);
+  expect(site.boxes).toEqual([...stores, vault.pid]);
   expect(home.status(c, site).ready).toBe(true);
   site.project = "compound";
   finish();
@@ -410,7 +441,17 @@ test("a starter grows into a gated metal base with a working vault", () => {
   expect(home.status(c, site).ready).toBe(true);
   expect(home.bill(c, site).size).toBe(0);
   expect(site.parts!.map(pid => records.byPid.get(pid)?.kind)).toContain(id("gate_metal"));
-  expect(boxOf(h, records.byPid.get(first)!)).toEqual({ fiber: 37 });
+  for (const pid of site.boxes) {
+    const box = records.byPid.get(pid)!;
+    if (box !== vault) expect(boxOf(h, box)).toEqual({ fiber: 37 });
+    walk({ x: box.x, y: box.y - h.reg.halfY[box.kind]!, z: box.z, reach: 1.5 });
+    expect(led.take(c)).toBe("");
+    led.face(c, box.x, box.y, box.z);
+    led.use(c, box.at, box.kind);
+    expect(until(h, () => c.open === box.pid, 1)).toBe(true);
+    h.host.containers.close(c);
+  }
+  expect(home.next(c, { ...site, boxes: [vault.pid] })).toMatchObject({ kind: "box", pid: vault.pid });
   expect(items.audit()).toEqual([]);
 });
 

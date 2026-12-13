@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { EE } from "../../server/ee/ee.ts";
 import { Homestead, validSite, type HomeSite } from "../../server/ee/homestead.ts";
 import { RESULT_DAMAGED, RESULT_DENIED, RESULT_FAR, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OK, RESULT_SHORT } from "../../shared/net/protocol.ts";
 import { pieceBook } from "../../shared/world/plan.ts";
@@ -281,4 +282,57 @@ test("the first room reuses its starter box and prices the missing shell", () =>
   const bob = survivor(h, "bob", { at: { x: at.x + 3, z: at.z } });
   expect(home.status(h.client(bob)!, site).blocked).toContain("ours");
   expect(items.audit()).toEqual([]);
+});
+
+test("the starter chooses a box it can make before taking another load", () => {
+  const { h, ada, at, me } = camp({
+    host: { startingCreatures: 0 }, level: 16,
+    items: { stone: 180, wood: 49, thatch: 350, fiber: 100 },
+    rules: { HarvestAmountMultiplier: 50, ItemStackSizeMultiplier: 10 },
+  });
+  const c = h.client(ada)!, home = new Homestead(h.host), { items } = h.host;
+  const site: HomeSite = { progressive: true, starter: true, tier: "wood", x: at.x, z: at.z, boxes: [] };
+  const st = me.own(EE);
+  st.engram = "auto";
+  const large = id("piece_storage_large"), small = id("piece_storage_box");
+  expect(items.inv(me).weight(items.table)).toBeGreaterThan(me.carryWeight![1]);
+  expect(home.bill(c, site).get(small)).toBe(1);
+  items.mint(me, id("wood"), 1);
+  expect(home.bill(c, site).get(large)).toBe(1);
+  st.engram = "never";
+  expect(home.bill(c, site).get(small)).toBe(1);
+  me.engrams.push(id("engram-piece_storage_large"));
+  expect(home.bill(c, site).get(large)).toBe(1);
+  items.mint(me, id("piece_foundation_thatch"), 1);
+  expect(home.next(c, site).kind).toBe("wait");
+  expect(home.next(c, site)).toMatchObject({ kind: "need", item: large });
+  items.mint(me, large, 1);
+  expect(home.next(c, site).kind).toBe("box");
+  expect(home.hasShelf(c, site)).toBe(false);
+  expect(home.extra(c, site)).toBeUndefined();
+  expect(home.bill(c, site).has(small)).toBe(false);
+  expect(home.bill(c, site).has(large)).toBe(false);
+  expect(items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+test("extra storage respects the owner and the one-box limit on a floor", () => {
+  const { h, ada, at, me } = camp({ host: { startingCreatures: 0 } });
+  const c = h.client(ada)!, home = new Homestead(h.host), { items, build } = h.host;
+  const bob = survivor(h, "bob", { at: { x: at.x - 3, z: at.z } });
+  const floor = raise(h, house(h.reg, 2, 2, 1).slice(0, 1), me.team, at.x, at.z + 4);
+  const site: HomeSite = { progressive: true, fr: floor.fr, tier: "wood", x: at.x, z: at.z, boxes: [] };
+  expect(home.hasShelf(c, site)).toBe(true);
+  expect(home.hasShelf(h.client(bob)!, site)).toBe(false);
+  let blocked = true;
+  build.keepClear.on(() => blocked ? "Reserved" : "");
+  expect(home.hasShelf(c, site)).toBe(false);
+  blocked = false;
+  items.mint(me, id("piece_storage_box"), 1);
+  expect(home.storage(c, { x: at.x, z: at.z + 5 }).kind).toBe("box");
+  expect(home.hasShelf(c, site)).toBe(false);
+  expect(home.extra(c, site)).toBeUndefined();
+  expect(site.boxes).toEqual([]);
+  expect(items.audit()).toEqual([]);
+  h.host.shutdown();
 });

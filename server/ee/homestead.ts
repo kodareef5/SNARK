@@ -4,13 +4,14 @@ import { STRUCT_UNITS as U, YAW_UNITS } from "../../shared/coords.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { writeJoin, writeNew, writeRest } from "../../shared/net/place.ts";
 import { RESULT_BODY, RESULT_DAMAGED, RESULT_ENEMY_NEAR, RESULT_LIMIT, RESULT_OK, RESULT_RATE } from "../../shared/net/protocol.ts";
+import { EE } from "./ee.ts";
 import { Learning, type EngramPolicy } from "./learning.ts";
 import { groundUnder } from "../../shared/world/collide.ts";
 import { Frame, baseOrigin, poseOf } from "../../shared/world/lattice/frames.ts";
 import { M_MOST, key0, key1 } from "../../shared/world/lattice/module.ts";
 import { PLACE_REACH, makeVerdict, validateFree, validatePlan } from "../../shared/world/lattice/place.ts";
 import { GID_UNMADE, pieceBook, type PieceBook } from "../../shared/world/plan.ts";
-import { ROLE_CEILING, ROLE_FOUNDATION, freePose, restPose } from "../../shared/world/snap.ts";
+import { ROLE_CEILING, ROLE_FOUNDATION, floorTop, freePose, restPose } from "../../shared/world/snap.ts";
 import { Found } from "../../shared/world/structures.ts";
 import { ENEMY_FOUNDATION, ENEMY_PILLAR } from "../build.ts";
 import type { Client } from "../game.ts";
@@ -83,6 +84,7 @@ interface HomePlan {
   depth: number;
   missing: Piece[];
   shelf: Piece | null;
+  box?: number;
   existingBox?: number;
   campfire?: number;
 }
@@ -101,6 +103,12 @@ const workshop = new Map([
   ["core:fabricator", { row: 2, side: -.8, along: 6 }],
   ["core:campfire", { row: 1, side: .8, along: 3 }],
 ]);
+
+// One box per floor. The offsets leave room for the fire, benches and their approaches.
+const shelves = [
+  [0, 0, 0, 0], [0, -1, 0, 1], [2, -1, .55, -1], [2, -2, .55, -1],
+  [-1, 1, .55, -.8], [-1, -3, .55, .8], [2, -3, 0, .8], [0, -3, 0, .8],
+] as const;
 
 const blocked = (words: string): ProductionStep => ({ kind: "blocked", words });
 
@@ -321,7 +329,7 @@ export class Homestead {
     return "";
   }
 
-  storage(c: Client, spot: { x: number; z: number; y?: number }, kind = this.ctx.world.reg.index.get("core:storage_box")!): HomeStep {
+  storage(c: Client, spot: { x: number; z: number; y?: number }, kind = this.ctx.world.reg.index.get("core:storage_box")!, aside = -1.8): HomeStep {
     const { world, records, items, build, fixtures } = this.ctx, { reg, ents } = world;
     const me = records.byPid.get(c.pid), where = this.floor(c, spot, kind);
     if (!where || !me) return blocked("The marked floor is gone or occupied");
@@ -331,7 +339,7 @@ export class Homestead {
     const flat = Math.hypot(dx, dz);
     if (flat < 1.1) {
       const yaw = where.yaw * Math.PI * 2 / YAW_UNITS;
-      return { kind: "go", x: x - Math.cos(yaw) * 1.8, y: where.y, z: z + Math.sin(yaw) * 1.8, reach: .4, words: "Stepping aside for the box" };
+      return { kind: "go", x: x + Math.cos(yaw) * aside, y: where.y, z: z - Math.sin(yaw) * aside, reach: .4, words: "Stepping aside for the box" };
     }
     if (Math.hypot(flat, where.y - ents.y[c.ent]!) > PLACE_REACH - 1) {
       return { kind: "go", x, y: where.y, z, reach: 3, words: "Approaching the marked floor" };
@@ -484,8 +492,11 @@ export class Homestead {
       return !!r && r.at >= 0 && (r.kind === kind || reg.stationBase[r.kind] === kind) && fixtures.find(r.at) === r
         && structs.deck.at(r.at)?.fr === frame.gid && build.keeps(c, r.at);
     };
-    const vault = site.project === "vault", box = reg.index.get(vault ? "core:vault" : "core:storage_box")!;
-    const existingBox = vault ? (present(site.vault, box) ? site.vault : undefined) : site.boxes.find(pid => present(pid, box));
+    const vault = site.project === "vault", vaultKind = reg.index.get("core:vault")!;
+    const large = reg.index.get("core:storage_large")!, small = reg.index.get("core:storage_box")!;
+    const existingBox = present(site.vault, vaultKind) ? site.vault : vault ? undefined
+      : site.boxes.find(pid => present(pid, large) || present(pid, small) || present(pid, vaultKind));
+    const box = existingBox ? 0 : vault ? vaultKind : this.container(c, undefined, !!site.starter);
     const fire = reg.index.get("core:campfire")!;
     const campfire = !site.starter && !present(site.campfire, fire) ? fire : undefined;
     let shelf: Piece | null = null;
@@ -494,7 +505,7 @@ export class Homestead {
       shelf = this.shelf(frame, [{ ...p, storage: true }], false, box);
       if (!shelf) return vault ? "Clear the vault space inside the first room" : "Clear space for the starter box";
     }
-    return { frame, depth: site.tier === "wood" ? 3 : site.tier === "stone" ? 5 : 6, missing, shelf, existingBox, campfire };
+    return { frame, depth: site.tier === "wood" ? 3 : site.tier === "stone" ? 5 : 6, missing, shelf, box, existingBox, campfire };
   }
 
   private plan(c: Client, site: HomeSite, team: number, box?: number): HomePlan | string {
@@ -531,7 +542,7 @@ export class Homestead {
   }
 
   private cost(plan: HomePlan, box?: number): Map<number, number> {
-    const bill = this.totals(plan.missing, plan.existingBox ? 0 : box);
+    const bill = this.totals(plan.missing, plan.box ?? box);
     if (plan.campfire) bill.set(this.ctx.world.reg.pieceItem[plan.campfire]!, 1);
     return bill;
   }
@@ -547,37 +558,74 @@ export class Homestead {
   bill(c: Client, site: HomeSite, box?: number): Map<number, number> {
     const me = this.ctx.records.byPid.get(c.pid);
     if (!me) return new Map();
-    if (site.progressive) box = this.ctx.world.reg.index.get(site.project === "vault" ? "core:vault" : "core:storage_box");
-    else if (site.starter && !site.fr && this.spareFloor(c, site, me.team, box)) return this.totals([], box);
+    if (!site.progressive && site.starter && !site.fr && this.spareFloor(c, site, me.team, box)) return this.totals([], box);
     const plan = this.plan(c, { ...site }, me.team, box);
     return typeof plan === "string" ? new Map() : this.cost(plan, box);
   }
 
-  container(c: Client, policy?: EngramPolicy): number {
-    const { records, world, progression, items } = this.ctx, { reg } = world;
-    const me = records.byPid.get(c.pid), large = reg.index.get("core:storage_large");
-    if (me && large) {
-      const item = reg.pieceItem[large]!;
-      if (items.inv(me).total(item) || !new Learning({ world, progression }).quote(me, [item], policy).why) return large;
+  container(c: Client, policy?: EngramPolicy, starter = false): number {
+    const { records, world, progression } = this.ctx, { reg } = world;
+    const me = records.byPid.get(c.pid), large = reg.index.get("core:storage_large"), small = reg.index.get("core:storage_box")!;
+    if (!me || !large) return small;
+    const item = reg.pieceItem[large]!, basic = reg.pieceItem[small]!, bag = me.inv;
+    if (bag?.total(item)) return large;
+    if (starter && bag?.total(basic)) return small;
+    const learning = new Learning({ world, progression });
+    policy ??= me.part(EE)?.engram;
+    if (learning.quote(me, [item], policy).why) return small;
+    // Unload now if the first box is ready and the larger one would take another trip.
+    if (starter && bag) {
+      const ready = (id: number) => {
+        const def = reg.defs[id];
+        return def?.type === "item" && def.craft?.needs.every(n => bag.total(reg.index.get(n.item)!) >= n.count);
+      };
+      if (!ready(item) && ready(basic) && !learning.quote(me, [basic], policy).why) return small;
     }
-    return reg.index.get("core:storage_box")!;
+    return large;
+  }
+
+  private spareShelf(c: Client, site: HomeSite, kind: number) {
+    const { records, world, build } = this.ctx, { structs, reg, hf, claims } = world;
+    const frame = site.fr && structs.frames.get(site.fr), me = records.byPid.get(c.pid);
+    if (!site.progressive || !frame || frame.carrier || !me || c.ent < 0 || frame.team !== me.team) return;
+    const yaw = frame.yaw * Math.PI * 2 / YAW_UNITS, cos = Math.cos(yaw), sin = Math.sin(yaw);
+    const y = frame.oy / U;
+    for (const [col, row, side, along] of shelves) {
+      const tile = this.cell(site.tier, { form: "foundation", cell: [col, row], level: 0 });
+      const floor = structs.refAt(frame.gid, tile.k0, tile.k1);
+      if (floor < 0 || !build.keeps(c, floor)) continue;
+      const p = this.pose(frame, tile);
+      const x = p.x / U + cos * side + sin * along, z = p.z / U - sin * side + cos * along;
+      if (hf.waterTop(x, y, z) >= y || claims.enemyNear(frame.team, x, z, ENEMY_FOUNDATION, ENEMY_PILLAR)) continue;
+      if (clearFault(world, kind, x, y + reg.halfY[kind]!, z, frame.yaw) || build.keepClear.ask(x, z)) continue;
+      if (this.floor(c, { x, y, z }, kind)?.floor !== floor) continue;
+      // An older or hand-placed box can be off centre on this same foundation.
+      let occupied = false;
+      for (const ref of structs.deck.of(frame.gid).keys()) {
+        const t = structs.chunks[ref >>> 16]!, s = ref & 65535, def = reg.defs[t.kind[s]!];
+        if (def?.type !== "structure" || def.class !== "container" || t.y[s]! - reg.halfY[t.kind[s]!]! > y + .1) continue;
+        if (Number.isFinite(floorTop(structs, reg, floor, t.x[s]! * U, t.z[s]! * U))) {
+          occupied = true;
+          break;
+        }
+      }
+      if (!occupied) return { x, y, z, aside: col >= 2 ? 1.8 : -1.8 };
+    }
+  }
+
+  hasShelf(c: Client, site: HomeSite): boolean {
+    return !!site.progressive && !!site.fr && !!this.spareShelf(c, site, this.container(c));
   }
 
   extra(c: Client, site: HomeSite, policy?: EngramPolicy): HomeStep | undefined {
     const frame = site.fr && this.ctx.world.structs.frames.get(site.fr);
     if (!frame) return;
     if (site.progressive) {
-      const box = this.container(c, policy);
-      for (const cell of [[0, 0], [-1, 0], [-1, -2], [2, -3], [0, -3]] as [number, number][]) {
-        const tile = this.cell(site.tier, { form: "foundation", cell, level: 0 });
-        const shelf = this.shelf(frame, [{ ...tile, storage: true }], true, box);
-        if (!shelf) continue;
-        const p = this.pose(frame, shelf);
-        const step = this.storage(c, { x: p.x / U, y: frame.oy / U, z: p.z / U }, box);
-        if (step.kind === "box") site.boxes.push(step.pid);
-        return step;
-      }
-      return;
+      const box = this.container(c, policy), spot = this.spareShelf(c, site, box);
+      if (!spot) return;
+      const step = this.storage(c, spot, box, spot.aside);
+      if (step.kind === "box") site.boxes.push(step.pid);
+      return step;
     }
     if (site.finished) {
       const wing = { ...site, tier: site.finished };
@@ -621,8 +669,7 @@ export class Homestead {
     const { reg, structs, ents, hf } = world;
     const me = records.byPid.get(c.pid);
     if (!me || c.ent < 0) return blocked("I need a survivor to build");
-    if (site.progressive) box = reg.index.get(site.project === "vault" ? "core:vault" : "core:storage_box")!;
-    else if (site.starter && !site.fr) {
+    if (!site.progressive && site.starter && !site.fr) {
       const spot = this.spareFloor(c, site, me.team, box);
       if (spot) {
         const step = this.storage(c, spot, box);
@@ -647,7 +694,7 @@ export class Homestead {
     }
     const p = missing[0] ?? shelf;
     if (!p) return blocked("No clear floor left inside the house");
-    const kind = shelf ? box : p.kind;
+    const kind = shelf ? plan.box ?? box : p.kind;
     const item = reg.pieceItem[kind]!, inv = items.inv(me);
     const name = progression.made(item);
     if (prefetch || !inv.total(item)) {
