@@ -389,7 +389,7 @@ export class Homestead {
     const pose = { x: 0, y: 0, z: 0, yaw: 0 }, origin = { ox: 0, oy: 0, oz: 0 };
     const step = reg.move[reg.index.get("core:survivor")!]!.stepUp;
     const ground = (x: number, z: number) => groundUnder(hf, x, z, .55);
-    const porchParts = site.progressive ? this.porch(site.tier) : undefined;
+    const porchParts = site.progressive ? this.porch(site.tier) : undefined, ramp = this.ctx.tune.RampOverMetres;
     const entry = site.progressive ? this.cell(site.tier, { cell: [1, 0], form: "foundation", level: 0 }) : pieces[0]!;
     const starter = site.progressive && site.starter ? [this.cell("thatch", { cell: [0, 0], form: "foundation", level: 0 })] : undefined;
     let fallback: Plot | null = null, single: Plot | null = null;
@@ -409,13 +409,15 @@ export class Homestead {
         frame.oy = origin.oy + lift * LIFT_STEP;
         const floor = frame.oy / U;
         // A separate cache can serve a cramped site while we look for the house.
-        if (!single && !fallback && starter && Math.abs(floor - ground(x - dx * 2, z - dz * 2)) <= step &&
+        const beside = ground(x - dx * 2, z - dz * 2);
+        // He walks onto the first floor: it has no ramp of its own.
+        if (!single && !fallback && starter && floor - beside <= ramp && beside - floor <= step &&
             this.space(frame, starter) && placeFree(this.ctx.world, x - dx * 2, floor, z - dz * 2, .5, 2)) {
           single = new Frame(GID_UNMADE, origin.ox, frame.oy, origin.oz, pose.yaw, team);
           single.lift = lift;
           single.standalone = true;
         }
-        const porch = floor - front > step - .05;
+        const porch = floor - front > (site.progressive ? ramp : step - .05);
         if (front - floor > step || porch && !site.progressive) continue;
         if (porch) {
           const px = ax - dx * 6 - dz * 4.5, pz = az - dz * 6 + dx * 4.5;

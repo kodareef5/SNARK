@@ -464,6 +464,23 @@ test("a raised floor clears a curb and saves an entrance with a slope", () => {
   h.host.shutdown();
 });
 
+test("A floor a little over the ground gets a ramp at its door, by the file's number", () => {
+  const ramped = (over: number) => {
+    const { h, ada, at, me } = camp({ level: 4 });
+    h.host.tune.read(`RampOverMetres=${over}\n`);
+    const home = new Homestead(h.host), c = h.client(ada)!;
+    const site: HomeSite = { starter: true, progressive: true, tier: "wood", x: at.x, z: at.z, boxes: [] };
+    // A curb a hand high lifts the floor a little.
+    const curb = id("ceiling_wood");
+    h.world.structs.add(curb, at.x, at.y + .1 - h.reg.halfY[curb]!, at.z + 4, 0, 0, 1000);
+    h.host.items.mint(me, id("piece_foundation_thatch"), 1);
+    expect(home.next(c, site)).toMatchObject({ kind: "wait" });
+    h.host.shutdown();
+    return !!site.porch;
+  };
+  expect([ramped(.25), ramped(.5)]).toEqual([true, false]);
+});
+
 test("one legal floor is enough for storage when a house will not fit", () => {
   const { h, ada, at, me } = camp({ level: 4 });
   const home = new Homestead(h.host), c = h.client(ada)!;
