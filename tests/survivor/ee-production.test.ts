@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { EE } from "../../server/ee/ee.ts";
-import type { ProductionTask } from "../../server/ee/production.ts";
+import { freshBatch, type ProductionTask } from "../../server/ee/production.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { makePlanCommit, writePlanCommit } from "../../shared/net/plan.ts";
 import { CMD_PLAN_COMMIT, CMD_SELECT } from "../../shared/net/protocol.ts";
@@ -113,6 +113,126 @@ test("a campfire cooks a meal and leaves the previous meal inside", () => {
   expect(next(task)).toMatchObject({ kind: "done", progress: 1 });
   expect(items.inv(fire).total(task.item)).toBe(1);
   expect(items.inv(me).total(task.item)).toBe(1);
+  expect(items.audit()).toEqual([]);
+});
+
+test("a pantry run lights a batch, walks away and comes back for its meals", () => {
+  const { h, c, ada, at, me, make, next, give, station, items, production } = workshop();
+  const fire = station("campfire"), task = make("meat_cooked", 40), raw = id("meat");
+  task.autopilot = true;
+  items.mint(fire, task.item, 2);
+  items.mint(fire, id("wood"), 3);
+  give("meat", 40);
+  give("wood", 25);
+  const count = freshBatch({ world: h.world, items }, raw);
+  expect(count).toBe(29);
+  const ticks = h.reg.cookTicks[raw]! * count, fuel = Math.ceil(ticks / h.reg.fuelTicks[id("wood")]!);
+  for (let i = 0; i < 2; i++) expect(next(task).kind).toBe("wait");
+  expect(next(task)).toMatchObject({ kind: "wait", wake: h.world.tick + ticks });
+  expect(task.pending).toMatchObject({ pid: fire.pid, count, total: count, fired: true });
+  expect(items.inv(me).total(raw)).toBe(40 - count);
+  expect(items.inv(me).total(id("wood"))).toBe(28 - fuel);
+  production.interrupt(c, task);
+  expect(c.open).toBe(0);
+  put(h, ada, { ...at, x: at.x - 10 });
+  h.world.tick += 2 * h.reg.cookTicks[raw]!;
+  expect(next(task).kind).toBe("wait");
+  expect(items.inv(fire).total(task.item)).toBe(4);
+  expect(items.inv(me).total(task.item)).toBe(0);
+  h.world.tick += ticks;
+  expect(next(task).kind).toBe("go");
+  expect(fire.fire).toBeNull();
+  put(h, ada, at);
+  expect(next(task)).toMatchObject({ kind: "done", progress: count });
+  expect(items.inv(fire).total(task.item)).toBe(2);
+  expect(items.inv(me).total(task.item)).toBe(count);
+  expect(items.inv(me).total(id("charcoal"))).toBeGreaterThan(0);
+  expect(next(task)).toMatchObject({ kind: "done", progress: count });
+  expect(items.inv(me).total(task.item)).toBe(count);
+  expect(items.audit()).toEqual([]);
+});
+
+test("a campfire uses the wood on hand and stays ready for another batch", () => {
+  const { h, me, make, next, give, station, items } = workshop();
+  const fire = station("campfire");
+  give("meat", 6);
+  for (const left of [6, 3]) {
+    const task = make("meat_cooked", left);
+    task.autopilot = true;
+    give("wood", 2);
+    for (let i = 0; i < 4 && !task.pending; i++) expect(next(task).kind).toBe("wait");
+    expect(task.pending?.count).toBe(3);
+    h.world.tick += 60 * TICK_RATE;
+    expect(next(task)).toMatchObject({ kind: "done", progress: 3 });
+    expect(items.inv(fire).used()).toBe(0);
+  }
+  expect(items.inv(me).total(id("meat_cooked"))).toBe(6);
+  expect(items.audit()).toEqual([]);
+});
+
+test("a pantry run draws the missing ingredients from approved storage", () => {
+  const { h, me, make, next, give, station, items } = workshop();
+  const fire = station("campfire"), box = station("storage_box", -2), task = make("meat_cooked", 6);
+  task.autopilot = true;
+  task.home = box.pid;
+  items.mint(box, id("meat"), 20);
+  items.mint(box, id("wood"), 20);
+  give("meat", 1);
+  for (let i = 0; i < 8 && !task.pending; i++) expect(next(task).kind).toBe("wait");
+  expect(task.pending?.count).toBe(6);
+  expect(items.inv(box).total(id("meat"))).toBe(15);
+  expect(items.inv(box).total(id("wood"))).toBe(16);
+  h.world.tick += 120 * TICK_RATE;
+  expect(next(task)).toMatchObject({ kind: "done", progress: 6 });
+  expect(items.inv(me).total(task.item)).toBe(6);
+  expect(items.inv(fire).total(task.item)).toBe(0);
+  expect(items.audit()).toEqual([]);
+});
+
+test("an old piece spoiling during cooking shortens the pantry delivery", () => {
+  const { h, me, make, next, give, station, items } = workshop();
+  const fire = station("campfire"), task = make("meat_cooked", 6);
+  task.autopilot = true;
+  items.mint(fire, task.item, 2);
+  give("meat", 6);
+  h.world.tick += items.table.spoilTicks[id("meat")]! - TICK_RATE;
+  give("wood", 4);
+  for (let i = 0; i < 4 && !task.pending; i++) expect(next(task).kind).toBe("wait");
+  h.world.tick += 120 * TICK_RATE;
+  expect(next(task)).toMatchObject({ kind: "done", progress: 5 });
+  expect(items.inv(me).total(task.item)).toBe(5);
+  expect(items.inv(fire).total(task.item)).toBe(2);
+  expect(items.audit()).toEqual([]);
+});
+
+test("a crowded campfire takes neither fuel nor meat without output space", () => {
+  const { me, make, next, give, station, items } = workshop();
+  const fire = station("campfire"), task = make("meat_cooked", 6);
+  task.autopilot = true;
+  items.mint(fire, id("stone"), 1);
+  give("meat", 6);
+  give("wood", 4);
+  expect(next(task).kind).toBe("blocked");
+  expect(items.inv(me).total(id("meat"))).toBe(6);
+  expect(items.inv(me).total(id("wood"))).toBe(4);
+  expect(items.inv(fire).used()).toBe(1);
+  expect(items.audit()).toEqual([]);
+});
+
+test("a pantry run leaves another cook's burning batch alone", () => {
+  const { h, me, next, give, make, station, items } = workshop();
+  const fire = station("campfire"), task = make("meat_cooked", 4);
+  task.autopilot = true;
+  items.mint(fire, id("wood"), 4);
+  items.mint(fire, id("meat"), 3);
+  h.host.stations.toggle(fire.at);
+  give("meat", 4);
+  give("wood", 4);
+  expect(next(task).kind).toBe("blocked");
+  expect(items.inv(me).total(id("meat"))).toBe(4);
+  h.world.tick += 60 * TICK_RATE;
+  expect(items.inv(fire).total(task.item)).toBe(3);
+  expect(fire.fire).toBeTruthy();
   expect(items.audit()).toEqual([]);
 });
 
