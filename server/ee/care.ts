@@ -34,12 +34,14 @@ export { safeFood } from "./senses.ts";
 export const HUNGRY = 0.5, FED = 0.6, SPENT = 0.1;
 const ENOUGH = 0.3;
 const DETOUR = 24;
+const WATER_TRIP = 0.3;
 const RETRY_TICKS = 20 * TICK_RATE;
 export const CLEAR_TICKS = 30 * TICK_RATE;
 const REPLAN_TICKS = 60 * TICK_RATE;
 const SEARCH_TICKS = 120 * TICK_RATE;
-/** Ticks between two meals, or two drinks. */
+/** Ticks between servings from the pack. */
 export const MEAL_TICKS = 3 * TICK_RATE;
+const SIP_TICKS = Math.ceil(TICK_RATE / 2);
 /** After a hit he needs room to escape. He ignores beds beyond a short run. */
 export const REFUGE_NEAR = 15, BED_FAR = 300, AWAY = 60;
 /** A minute without input counts as away. */
@@ -361,6 +363,7 @@ export class Care implements EeCare {
         this.close(w);
         return this.search(w, missing);
       }
+      if (t.source.kind === "shore" && !t.arrived) ee.doing(c, this.toWater(w, t.source));
       if (t.arrived && !(t.need === w.food ? food : water)) this.gather(w, t);
       return;
     }
@@ -416,14 +419,21 @@ export class Care implements EeCare {
     const policy = w.st.policy ?? EE_DEFAULTS;
     if (this.status(w, need)) need.on = true;
     else if (this.recovered(w, need) || w.st.active && (food ? policy.food : policy.water) === "off") need.on = need.told = false;
-    if (!need.on || tick - need.at < MEAL_TICKS) return true;
+    if (!need.on || tick - need.at < (food ? MEAL_TICKS : SIP_TICKS)) return true;
     const carried = permission(w.st, "inventory");
     if (!food && this.ctx.drink(w.c)) {
+      if (w.task?.kind === "search" && w.task.source.kind === "shore") {
+        if (!w.task.arrived) this.ctx.led.halt(w.c);
+        w.task.arrived = true;
+        w.wake = Math.min(w.wake, tick + SIP_TICKS);
+        this.ctx.ee.doing(w.c, `Drinking · ${Math.round(100 * this.share(w, need))}%`);
+      }
       if (this.ctx.world.ents.mode[w.c.ent] !== MODE_SWIM) {
         this.drinks.set(w.c, this.at(w));
       }
       if (carried) this.fill(w);
     } else {
+      if (tick - need.at < MEAL_TICKS) return true;
       let s = this.portion(w.rec, need, w.c, carried ? undefined : need.serving ?? 0);
       if (s < 0 && !w.task && w.c.open && permission(w.st, "stores")) {
         const box = this.ctx.jobs.stores.box(w.c, w.c.open);
@@ -508,16 +518,20 @@ export class Care implements EeCare {
     const critical = this.status(w, need) === "critical", nearby = w.st.active && !critical;
     const radius = nearby ? DETOUR : w.st.active ? 250 : 45;
     const unsafe = (x: number, z: number): boolean => (nearby && Math.hypot(x - origin.x, z - origin.z) > radius) || this.unsafe(w.c, x, z);
+    let water: Source | null = null;
     if (need === w.water) {
-      const water = shore(this.ctx.world, w.c.ent, origin, tried, unsafe, this.drinks.get(w.c), nearby ? radius : 250);
-      if (water) return water;
+      const range = nearby && this.share(w, need) > WATER_TRIP ? DETOUR : 250;
+      water = shore(this.ctx.world, w.c.ent, origin, tried, (x, z) => this.unsafe(w.c, x, z), this.drinks.get(w.c), range);
+      if (water && Math.hypot(water.x - origin.x, water.z - origin.z) <= DETOUR) return water;
     }
+    const boxRange = water ? DETOUR : radius;
     const stores = permission(w.st, "stores");
     if (stores) for (const box of this.ctx.jobs.stores.list(w.c, origin)) {
-      if (!box.inv || this.portion(box, need) < 0 || Math.hypot(box.x - origin.x, box.z - origin.z) > radius ||
+      if (!box.inv || this.portion(box, need) < 0 || Math.hypot(box.x - origin.x, box.z - origin.z) > boxRange ||
           tried.some(t => t.kind === "box" && t.key === box.pid) || unsafe(box.x, box.z)) continue;
       return { kind: "box", x: box.x, y: box.y - this.ctx.world.reg.halfY[box.kind]!, z: box.z, key: box.pid };
     }
+    if (water) return water;
     if (stores && critical && !tried.some(t => t.kind === "box") && (w.st.home || w.st.anchored)) {
       const { homeX: x, homeZ: z } = w.st;
       if (Math.hypot(x - origin.x, z - origin.z) <= radius && !unsafe(x, z)) {
@@ -626,6 +640,11 @@ export class Care implements EeCare {
     this.ctx.distress(c, why);
   }
 
+  private toWater(w: Ward, shore: Spot): string {
+    const here = this.at(w);
+    return `To water · ${Math.round(Math.hypot(here.x - shore.x, here.z - shore.z))} m`;
+  }
+
   private walk(w: Ward, t: Search): void {
     const { led, ee } = this.ctx, s = t.source;
     t.arrived = false;
@@ -637,7 +656,7 @@ export class Care implements EeCare {
       return this.cook(w, t, t.meal);
     }
     const words = s.kind === "box" ? `Checking home for ${t.need === w.food ? "food" : "water"}` :
-      s.kind === "plant" ? "Looking for berries" : "Heading to shallow water";
+      s.kind === "plant" ? "Looking for berries" : this.toWater(w, s);
     if (this.status(w, t.need) === "critical") ee.alarm(w.c, words);
     else ee.doing(w.c, words);
     const y = s.kind === "box" ? s.y : NaN;
@@ -695,7 +714,8 @@ export class Care implements EeCare {
     if (t.meal) return this.cook(w, t, t.meal);
     if (s.kind === "shore") {
       if (t.attempts++ > 0) return this.next(w, t);
-      return ee.doing(c, "Drinking and filling water");
+      w.wake = this.ctx.world.tick + 1;
+      return;
     }
     if (permission(w.st, "inventory") && this.portion(w.rec, t.need) >= 0) {
       if (t.attempts > 0) this.stop(w, "he could not use the supplies you carry");

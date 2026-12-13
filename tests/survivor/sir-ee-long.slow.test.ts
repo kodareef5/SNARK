@@ -9,10 +9,10 @@ import { LINES, SAY_DOOR, SAY_HURT, SAY_NO_FOOD, SAY_SPENT, SAY_WELCOME, SAY_WEL
 import { DOOR_THROUGH } from "../../server/led-doors.ts";
 import { REJECT_KICKED } from "../../shared/net/protocol.ts";
 import { V_FOOD, V_HEALTH, V_WATER } from "../../shared/sim/vitals.ts";
-import { ground, wall } from "../fixtures/led-suit.ts";
+import { ground, suitedCamp, wall } from "../fixtures/led-suit.ts";
 import { harvestRange } from "../fixtures/gather.ts";
 import type { Harness } from "../fixtures/net.ts";
-import { ballast, boxOf, hut, kindAt, said, told, woods } from "../fixtures/wood-run.ts";
+import { ballast, boxOf, homeBox, hut, kindAt, said, told, woods } from "../fixtures/wood-run.ts";
 import { camp, count, creature, id, pilot, pond, pos, put, record, survivor, tame, until, yard } from "../kit/kit.ts";
 
 const ways = (occasion: number, word = ""): string[] => LINES[occasion]!.map((_, at) => lineOf(occasion, at, word));
@@ -244,7 +244,7 @@ test("He walks to the campfire to cook raw meat, eats it and resumes", () => {
   h.host.shutdown();
 });
 
-test("He finds a hidden pond and remembers the shore beyond map search range", () => {
+test("He finds a hidden pond and remembers the shore beyond sight", () => {
   const { h, ada, at } = camp({ place: pond() });
   const c = h.client(ada)!, hf = h.world.hf;
   for (let i = 0; i < hf.nx; i++) hf.setSample(i, (at.z + 4) / hf.cell, 1.8);
@@ -447,6 +447,27 @@ test("A hungry traveller picks a meal off route before the last third", () => {
   expect(until(h, () => share(h, ada, V_FOOD) > 0.46, 5)).toBe(true);
   expect(until(h, () => !h.host.led.has(c), 45)).toBe(true);
   expect(Math.hypot(pos(h, ada).x - at.x, pos(h, ada).z - at.z + 55)).toBeLessThan(2.5);
+  expect(h.host.items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+test("A loaded pilot drinks at a distant shore and brings the stone home", () => {
+  const { h, ada, at, me } = suitedCamp({ place: pond(), rules: { SirEEStorageReach: 0 } });
+  const { box } = homeBox(h, ada, { x: at.x + 6, z: 44 });
+  put(h, ada, { x: at.x, z: 44 });
+  ballast(h, ada, 206 - me.carryWeight![0]);
+  const st = me.own(EE), c = h.client(ada)!;
+  setShare(h, ada, V_WATER, 0.24);
+  h.say(ada, "ee auto build off");
+  h.say(ada, "ee auto");
+  expect(until(h, () => st.doing.startsWith("To water"), 2)).toBe(true);
+  expect(until(h, () => st.doing.startsWith("Drinking"), 55)).toBe(true);
+  const p = pos(h, ada);
+  expect(p.y).toBeLessThan(h.world.hf.waterTop(p.x, p.y, p.z));
+  expect(until(h, () => !h.host.care.busy(c), 6)).toBe(true);
+  expect(share(h, ada, V_WATER)).toBeGreaterThan(0.89);
+  expect(until(h, () => !!boxOf(h, box).stone, 55)).toBe(true);
+  expect(st.active && st.leading).toBe(true);
   expect(h.host.items.audit()).toEqual([]);
   h.host.shutdown();
 });

@@ -217,7 +217,7 @@ export function shore(world: ServerWorld, e: number, origin: Spot, tried: Source
     const { x, z } = remembered, y = hf.heightAt(x, z);
     if (hf.waterTop(x, y, z) > y) known = { kind: "shore", x, y, z, key: -1 };
   }
-  for (let r = 2; r <= Math.min(128, radius); r += r < 24 ? 1 : 2) {
+  for (let r = 2; r <= radius; r += r < 24 ? 1 : 2) {
     for (let i = 0; i < 32; i++) {
       const a = i * TAU / 32, x = origin.x + Math.sin(a) * r, z = origin.z + Math.cos(a) * r;
       if (x < 1 || z < 1 || x > hf.sizeX - 1 || z > hf.sizeZ - 1) continue;

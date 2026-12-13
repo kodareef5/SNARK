@@ -13,7 +13,7 @@ import { V_FOOD, V_HEALTH, V_WATER } from "../../shared/sim/vitals.ts";
 import { listener } from "../fixtures/module.ts";
 import type { Harness } from "../fixtures/net.ts";
 import { boxOf, homeBox, said, told, woods } from "../fixtures/wood-run.ts";
-import { camp, count, creature, id, look, pilot, pos, press, put, record, survivor, tame, until, yard } from "../kit/kit.ts";
+import { camp, count, creature, id, look, pilot, pond, pos, press, put, record, survivor, tame, until, yard } from "../kit/kit.ts";
 
 const ways = (occasion: number, word = ""): string[] => LINES[occasion]!.map((_, at) => lineOf(occasion, at, word));
 /** The share of a vital a survivor has, and that share set. */
@@ -179,6 +179,24 @@ test("Critical care waits until five percent and off leaves water alone", () => 
   setShare(h, ada, V_FOOD, 0.05);
   h.run(1500);
   expect([count(h, ada, "jerky"), inv.dur[jar]]).toEqual([4, 100]);
+  h.host.shutdown();
+});
+
+test("Only automatic care plans a distant shore trip before water is critical", () => {
+  const { h, ada, me, at } = camp({ place: pond() });
+  const c = h.client(ada)!;
+  put(h, ada, { x: at.x, z: 4 });
+  setShare(h, ada, V_WATER, 0.25);
+  h.say(ada, "ee auto water critical");
+  h.say(ada, "ee auto");
+  h.run(1200);
+  expect(h.host.care.busy(c)).toBe(false);
+  h.say(ada, "ee auto water auto");
+  expect(until(h, () => h.host.care.busy(c), 2)).toBe(true);
+  expect(me.own(EE).doing).toMatch(/^To water · 13\d m$/);
+  h.say(ada, "ee auto water off");
+  h.run(1500);
+  expect(h.host.care.busy(c)).toBe(false);
   h.host.shutdown();
 });
 
