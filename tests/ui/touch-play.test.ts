@@ -397,7 +397,7 @@ test("each situation has its own cluster on the same arcs, at every window", () 
     ["the second page", (d) => { d.ui.settings.playControls = d.ui.touchPlay!.more = true; }, ...SECOND_PAGE],
     ["a visor", (d) => {
       d.ui.settings.playControls = d.hud.visorReady = d.hud.visor = d.hud.zooming = true;
-    }, [T_ATTACK, T_JUMP, T_STANCE, T_MORE, T_AIM, T_RAISE, T_LOWER, T_VISOR], [T_RELOAD]],
+    }, [T_ATTACK, T_JUMP, T_STANCE, T_MORE, T_RAISE, T_LOWER, T_VISOR], [T_RELOAD, T_AIM]],
     ["a scope", (d) => {
       d.ui.settings.playControls = d.hud.scope = d.hud.zooming = true;
       d.hud.ammo = "1 / 5";
@@ -431,8 +431,14 @@ test("a touch visor cycles plain, night and heat without losing zoom", () => {
     run(300);
   }
   expect(mode()).toBeNull();
+  expect(app.ui.frame.find(KEY_TOUCH_BUTTON + T_AIM)).toBeNull();
+  app.touch.more = true;
+  tapLabel(app, "Field menus", run);
+  run(450);
   tapLabel(app, "Visor", run);
+  run(450);
   const start = app.visor.zoom;
+  expect(app.touch.more).toBe(false);
   expect(app.hud.visorLabel).toBe("PLAIN");
   tapLabel(app, "Zoom in", run);
   const zoom = app.visor.zoom;
@@ -446,8 +452,18 @@ test("a touch visor cycles plain, night and heat without losing zoom", () => {
   }
   tapLabel(app, "Zoom out", run);
   expect(app.visor.zoom).toBeCloseTo(start);
+  tapLabel(app, "Field menus", run);
+  run(450);
   tapLabel(app, "Visor", run);
+  run(450);
   expect([app.visor.up, mode()]).toEqual([false, null]);
+  tapLabel(app, "Field menus", run);
+  run(450);
+  tapLabel(app, "Visor", run);
+  expect(app.visor.up).toBe(true);
+  app.blur();
+  run(100);
+  expect(app.visor.up).toBe(false);
 });
 
 test("More turns the cluster's page and back, a way of going is held on by its button, and the stick's rim sprints only on foot", () => {
@@ -521,8 +537,7 @@ test("a whole client's chat by touch: the welcome, the box, and Send says it", (
   const f = app.ui.frame;
   expect([chatLog(f), f.find(KEY_CHAT_PANEL)], name).toEqual([["Welcome to SNARK. Type /help"], null]);
   expect([app.ui.typing, f.find(KEY_CHAT_SEND)], name).toEqual([false, null]);
-  tapLabel(app, "Field menus", run);
-  tapLabel(app, "Chat", run);
+  tapLabel(app, "Open chat", run);
   expect([app.ui.chat.open, app.ui.typing], name).toEqual([true, true]);
   chatBoxFits(f, window);
   app.textInput(KEY_CHAT_INPUT, "anyone near the docks?");

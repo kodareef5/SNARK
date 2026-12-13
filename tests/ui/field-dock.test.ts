@@ -223,7 +223,7 @@ test("Pressing a command and releasing elsewhere leaves the order unissued", () 
   expect(commands).toEqual(["KeyU"]);
 });
 
-test("The field menu lists each screen that names a way in, in rank order", () => {
+test("The touch wheel leaves Chat, Survivor and Settings to their other buttons", () => {
   const labels = (phone: boolean) => {
     const { app, run } = survivor(phone);
     if (phone) app.pointer(0, KEY_FIELD_HUB, 0, 0, 0, 1), app.pointer(1, KEY_FIELD_HUB, 0, 0, 0, 1);
@@ -234,7 +234,7 @@ test("The field menu lists each screen that names a way in, in rank order", () =
     return out;
   };
   expect(labels(false)).toEqual(["Build · Needs a building piece (unavailable)", "Sir. EE · Autopilot", "Inventory", "Craft", "Survivor", "Engrams", "Tribe", "Map", "Radio", "Settings"]);
-  expect(labels(true)).toEqual(["Build (unavailable)", "Sir. EE", "Inventory", "Craft", "Survivor", "Engrams", "Tribe", "Map", "Chat", "Settings", "Menu"]);
+  expect(labels(true)).toEqual(["Build (unavailable)", "Sir. EE", "Inventory", "Craft", "Engrams", "Tribe", "Map", "Menu"]);
 });
 
 test("A press on the world shuts the dock, by mouse and by finger", () => {
@@ -310,6 +310,7 @@ test("The touch menu eases out as a whole wheel and the two rims are painted gla
   const painted = f.nodes.slice(0, f.count).filter(n => n.kind === K_IMAGE && f.images[n.image]?.paint).map(n => n.image);
   expect(new Set(painted).size).toBeGreaterThanOrEqual(3);
   const disc = () => f.nodes.slice(0, f.count).find(n => n.label === "Turn the menu wheel" && n.round)!;
+  expect(point(KEY_FIELD_HUB).x * f.unit).toBeGreaterThan(40);
   tap(KEY_FIELD_HUB);
   const opening = disc().x;
   run(600);

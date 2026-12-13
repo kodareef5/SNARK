@@ -296,7 +296,7 @@ export function touchControls(f: UiFrame, t: TouchPlay, m: HudModel, situation: 
     at(T_JUMP, 1, SMALL, I_JUMP, "Jump");
   } else if (m.playButton) {
     at(T_RELOAD, 0, BUTTON, I_ROTATE, m.playButton);
-  } else if (auxiliary || m.visorReady) {
+  } else if (auxiliary || m.visor) {
     if (auxiliary) {
       corner(T_ATTACK, I_ATTACK, sword?.[0] || says?.[0] || "Attack", sword !== null);
       at(T_MORE, 3, SMALL, I_MORE, t.more ? "Back" : "More", t.more);
@@ -331,9 +331,7 @@ export function touchControls(f: UiFrame, t: TouchPlay, m: HudModel, situation: 
       } else {
         if (auxiliary) at(T_STANCE, 1, BUTTON, I_CROUCH, "Stance");
         const armed = m.ammo !== "" || m.cone >= 0 || m.scope || m.holo || m.glassHeld;
-        const helmet = m.visor || (!armed && m.visorReady);
-        t.aimButton = helmet ? 1 : 2;
-        if (helmet || (auxiliary && armed) || t.aiming) at(T_AIM, 2, BUTTON, I_AIM, helmet ? "Visor" : "Aim", t.aiming, helmet);
+        if ((auxiliary && armed && !m.visor) || t.aiming) at(T_AIM, 2, BUTTON, I_AIM, "Aim", t.aiming);
         // More keeps its own place when a sight opens.
         if (m.zooming && (auxiliary || m.visor)) {
           at(T_RAISE, 4, BUTTON, I_UP, "Zoom in");

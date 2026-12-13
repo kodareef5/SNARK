@@ -564,7 +564,8 @@ export class TouchRims {
     const safeL = f.left * u, safeR = f.right * u, safeT = f.top * u, safeB = f.bottom * u;
     const r = this.r = Math.max(60, Math.min(185, (H - safeT - safeB) * .38, W * (W > H ? .21 : .369), (W - safeL - safeR) * .43));
     const cy = this.cy = clamp(H * .556, safeT + r + 8, H - safeB - r - 8);
-    const resting = Math.max(-r * .50, safeL + 22 - r * .745), raised = r + Math.max(14, W * .017, safeL + 6);
+    // A thumb can tap the portrait clear of the browser's swipe edge.
+    const resting = Math.max(-r * .50, Math.max(40, safeL + 22) - r * .745), raised = r + Math.max(20, W * .017, safeL + 6);
     const cx = this.cx = resting + (raised - resting) * clamp(this.reveal, -.035, 1.034);
     const open = this.mode === "left", shown = clamp(this.reveal, 0, 1), dim = this.mode && !open ? .30 : 1;
     const selected = wrap(Math.round(this.phase), count), keys = h.rims;

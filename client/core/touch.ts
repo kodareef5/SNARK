@@ -118,12 +118,6 @@ export class TouchPlay {
   private readonly slid = new Uint8Array(T_COUNT);
   /** Aim stays on from one press to the next, and so do the cluster's second page and the way of going that Shift holds. */
   aiming = false;
-  /**
-   * The mouse button the aim toggle holds: the secondary (2), or with no weapon to aim and a helmet's visor to raise, the
-   * middle (1), which holds the visor up (client/core/visor.ts). The layout sets it; a toggle keeps the one it began with.
-   */
-  aimButton = 2;
-  private aimedWith = 2;
   more = false;
   shifted = false;
   /** Whether the stick's rim sprints: on foot and on a mount, not at a wheel or a helm, where Shift means something else. */
@@ -244,7 +238,7 @@ export class TouchPlay {
       this.lookLong = true;
       t.longPress?.(this.actionX, this.actionY);
     }
-    if (this.aiming && (shown & (1 << T_AIM)) === 0) t.mouse(this.aimedWith, (this.aiming = false));
+    if (this.aiming && (shown & (1 << T_AIM)) === 0) t.mouse(2, (this.aiming = false));
     if (this.shifted && (shown & (1 << T_SHIFT)) === 0) t.key("ShiftLeft", (this.shifted = false));
     if (this.more && (shown & (1 << T_MORE)) === 0) this.more = false;
     // Jump pressed or let go with the thumb at the rim, or the body taking off or landing.
@@ -278,10 +272,8 @@ export class TouchPlay {
       if (b === T_JUMP) this.rimShift(t);
     }
     else if (gone) return;
-    else if (b === T_AIM) {
-      if (!this.aiming) this.aimedWith = this.aimButton;
-      t.mouse(this.aimedWith, (this.aiming = !this.aiming));
-    } else if (b === T_MORE) this.more = !this.more;
+    else if (b === T_AIM) t.mouse(2, (this.aiming = !this.aiming));
+    else if (b === T_MORE) this.more = !this.more;
     else if (b === T_SHIFT) t.key("ShiftLeft", (this.shifted = !this.shifted));
     else if (TAPS[b]) { t.key(TAPS[b]!, true); t.key(TAPS[b]!, false); }
     else if (b === T_STANCE && !this.long[b]) { t.key("KeyC", true); t.key("KeyC", false); }
