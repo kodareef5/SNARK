@@ -10,6 +10,10 @@ import { applyLive, emptyReport, formatReport, loadConfig, loadConfigFolder } fr
 import { timersOf } from "../../server/settings/rules.ts";
 import type { SpeciesDef } from "../../shared/content/defs.ts";
 import { TEXT_NOTICE } from "../../shared/net/protocol.ts";
+import { BTN_USE } from "../../shared/sim/character.ts";
+import { flatGround } from "../fixtures/arena.ts";
+import { setBox } from "../fixtures/wood-run.ts";
+import { id, press, survivor } from "../kit/kit.ts";
 import { Harness } from "../fixtures/net.ts";
 import { adminLines } from "../fixtures/acts.ts";
 import { listener } from "../fixtures/module.ts";
@@ -314,4 +318,50 @@ test("a setting that is not secret still shows and logs its value", () => {
   expect(notices()).toContain("ada: setting EggHatchSpeedMultiplier 80");
   for (const event of ["command:", "command.ran:"]) expect(heard.filter((l) => l.startsWith(event) && l.includes("setting EggHatchSpeedMultiplier 80"))).not.toEqual([]);
   expect(journalled(h, db)).toContain("ada\tsetting EggHatchSpeedMultiplier 80");
+});
+
+test("Invalid storage sizes leave each capacity at its default", () => {
+  const { rules } = loadConfig({ gus: "[SnarkSettings]\nStorageBoxSlots=0\nLargeStorageBoxSlots=2.5\nVaultSlots=513" });
+  expect([rules.num("StorageBoxSlots"), rules.num("LargeStorageBoxSlots"), rules.num("VaultSlots")]).toEqual([15, 45, 350]);
+});
+
+test("Storage sizes change on restart and keep every occupied slot", () => {
+  const dbPath = join(dir, "capacity.db");
+  const start = (sizes = "") => {
+    const config = loadConfig({ gus: "[SnarkSettings]\n" + sizes }).rules;
+    return new Harness({}, 1, 60, { dev: true, dbPath, config });
+  };
+  const small = id("storage_box"), large = id("storage_large"), vault = id("vault"), stone = id("stone");
+  let h = start("StorageBoxSlots=22\nLargeStorageBoxSlots=65\nVaultSlots=512");
+  const ada = survivor(h, "ada"), { x, z } = flatGround(h, 18, 12);
+  const sizes = ada.registry.structSlots;
+  expect([sizes[small], sizes[large], sizes[vault]]).toEqual([22, 65, 512]);
+  expect(h.host.setSetting("VaultSlots", "370")).toContain("when the server starts");
+  const place = (name: string, dx: number) => h.host.fixtures.ensure(setBox(h, ada, { x: x + dx, z: z + 6 }, name));
+  const box = place("storage_box", 4), big = place("storage_large", 8), safe = place("vault", 12);
+  const { items } = h.host;
+  expect([items.inv(box).bag, items.inv(big).bag, items.inv(safe).bag]).toEqual([22, 65, 512]);
+  expect(items.mintAt(box, 18, stone, 7)).toBe(7);
+  expect(items.mintAt(big, 3, stone, 8)).toBe(8);
+  expect(items.mint(safe, stone, 51200)).toBe(51200);
+  press(h, ada, BTN_USE);
+  expect(ada.open?.inventory.used()).toBe(512);
+  expect(ada.open?.inventory.count[511]).toBe(100);
+  h.host.shutdown();
+
+  h = start("StorageBoxSlots=8\nLargeStorageBoxSlots=90\nVaultSlots=350");
+  const loaded = (pid: number) => h.host.items.inv(h.host.records.byPid.get(pid)!);
+  expect([loaded(box.pid).bag, loaded(box.pid).count[18]]).toEqual([19, 7]);
+  expect([loaded(big.pid).bag, loaded(big.pid).count[3]]).toEqual([90, 8]);
+  expect([loaded(safe.pid).bag, loaded(safe.pid).total(stone)]).toEqual([512, 51200]);
+  expect(h.host.items.audit()).toEqual([]);
+  const old = h.host.records.byPid.get(box.pid)!;
+  expect(h.host.items.move(old, 18, old, 0, 7)).toBe(7);
+  h.host.shutdown();
+
+  h = start();
+  expect([loaded(box.pid).bag, loaded(big.pid).bag, h.world.reg.structSlots[vault]]).toEqual([15, 45, 350]);
+  expect([loaded(box.pid).count[0], loaded(big.pid).count[3], loaded(safe.pid).count[511]]).toEqual([7, 8, 100]);
+  expect(h.host.items.audit()).toEqual([]);
+  h.host.shutdown();
 });

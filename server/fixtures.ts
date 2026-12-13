@@ -2,6 +2,7 @@
 // something to remember. Whoever removes a structure asks here for its record and decides what becomes of it.
 
 import type { Rules } from "./settings/rules.ts";
+import { STORAGE_ROWS } from "./settings/tune.ts";
 import type { ItemDef } from "../shared/content/defs.ts";
 import type { Lane } from "../shared/sim/station.ts";
 import type { Items } from "./items.ts";
@@ -54,7 +55,14 @@ export class Fixtures {
       if (this.kindAt(rec.at) === 0 || this.byRef.has(rec.at)) {
         if (rec.inv) this.items.burnAll(rec);
         this.records.delete(rec.pid);
-      } else this.byRef.set(rec.at, rec.pid);
+      } else {
+        this.byRef.set(rec.at, rec.pid);
+        const { reg } = this.world, slots = reg.structSlots[rec.kind]!;
+        if (rec.inv && rec.inv.bag !== slots && Object.hasOwn(STORAGE_ROWS, reg.ids[rec.kind]!)) {
+          // Spoilage clocks still belong to the settings the save was written under.
+          this.items.resize(rec, slots, true);
+        }
+      }
     }
   }
 

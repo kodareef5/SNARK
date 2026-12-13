@@ -1,7 +1,7 @@
 // The catalogue rows for GameUserSettings.ini and the command line. Names, defaults and meanings are ARK's, from its server
 // configuration reference (planning/reference/round5-settings.md). Where the reference gives no default, the row's note says so.
 
-import { DRAG_MOST, GRIP_MOST, ROLLING_MOST } from "../../shared/content/tuning.ts";
+import { DRAG_MOST, GRIP_MOST, ROLLING_MOST, STORAGE_SLOTS_MAX } from "../../shared/content/tuning.ts";
 import { GONE_RADIUS } from "../../shared/world/gone.ts";
 import { FAR_RADIUS } from "../../shared/world/tactical.ts";
 import { ASPHALT, GRAVEL, MUD, OFFROAD, PAVING, SAND } from "../../shared/world/vehicle-surface.ts";
@@ -331,6 +331,9 @@ new Sheet(SERVER_ROWS, "snark", "Transfers")
   .i("TravelTicketSeconds", 600, "Seconds a survivor that left has to arrive. Past them it goes back to the server it left.", live({ live: true, min: 10, max: 86400, note: "Ours. ARK has no ticket: an upload waits in the cluster." }));
 
 new Sheet(SERVER_ROWS, "snark", "Structures")
+  .i("StorageBoxSlots", 15, "Slots in a storage box. Saved boxes keep every occupied slot on restart.", live({ public: true, min: 1, max: STORAGE_SLOTS_MAX }))
+  .i("LargeStorageBoxSlots", 45, "Slots in a large storage box. Saved boxes keep every occupied slot on restart.", live({ public: true, min: 1, max: STORAGE_SLOTS_MAX }))
+  .i("VaultSlots", 350, "Slots in a vault. Saved vaults keep every occupied slot on restart.", live({ public: true, min: 1, max: STORAGE_SLOTS_MAX }))
   .i("MaxStructuresPerChunk", 12000, "Up to 12,000 built pieces by default in each 64 m square, across all tribes. 0 turns this limit off. A chunk has 65,535 slots in total, including those kept for the map.", live({ live: true, note: "Ours." }));
 
 new Sheet(SERVER_ROWS, "snark", "Damage")
