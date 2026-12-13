@@ -1,5 +1,6 @@
 // What a led body's way meets, built in a running world for a test of its walking (server/led.ts): a raised floor, a
-// walled yard with a gate or a narrow gap, a wall across the way. And one trip walked to its end, with what it met.
+// walled yard with a gate or a narrow gap, a wall across the way, a narrow passage. And one trip walked to its end, with
+// what it met.
 
 import type { ClientSession } from "../../client/core/session.ts";
 import type { TripFault, TripOptions } from "../../server/led.ts";
@@ -25,6 +26,18 @@ export function floor(h: Harness, team: number, x: number, z: number, n: number,
 /** A wall `wide` metres long across the way north through (x, z), its top `top` metres up. */
 export function across(h: Harness, x: number, z: number, wide: number, top = 3): void {
   for (let o = -wide / 2 + 1.5; o < wide / 2; o += 3) add(h, "wall", x + o, top - 1.5, z, 0, 0);
+}
+
+/**
+ * A passage running `long` metres north from (x, z) and shut at its north end, `wide` metres between its walls: room for
+ * a survivor, and under the 1.3 m the search for a way wants. With `shut` its south end is walled too.
+ */
+export function passage(h: Harness, x: number, z: number, long: number, wide: number, shut = false): void {
+  const y = h.world.hf.heightAt(x, z) + 1.5;
+  for (let o = 1.5; o < long; o += 3) for (const side of [-1, 1]) add(h, "wall", x + side * (wide / 2 + 0.1), y, z + o, QUARTER, 0);
+  add(h, "wall", x, y, z + long + 0.1, 0, 0);
+  if (shut) add(h, "wall", x, y, z - 0.1, 0, 0);
+  h.run(100);
 }
 
 /** A yard's way in: the gate's ref and the kinds it has shut and open, or -1 for a yard with a gap. */
