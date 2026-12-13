@@ -2,7 +2,7 @@
 // clock after its last harm, once nobody is near enough to see it come: no survivor within CityRegrowClearDistance,
 // nothing a tribe built in its frame, no body where a piece would return, and it is not coming down. The unit is the building, so a tower
 // never returns half. Broken pieces of no building return by the same clock, a chunk at a time, where their kind is
-// one that breaks in forms or holds loot.
+// one that breaks in forms, holds loot or stands on a street post.
 //
 // A cursor walks the chunks that hold changed map slots, a few a tick. What is kept is each harmed building's last harm,
 // by its id, and each such chunk's, saved with the world as a sidecar. An admin resets a building, a circle or the whole
@@ -13,6 +13,7 @@ import { cycleTicks } from "../shared/sim/clock.ts";
 import { F_ALIVE, F_HELD, F_PROP } from "../shared/sim/entities.ts";
 import { BUILDING_SPANS, STOREY, blankFrame, type BuildingFrame } from "../shared/world/buildings.ts";
 import { obstructed } from "../shared/world/snap.ts";
+import { STREET_POST } from "./city-breaks.ts";
 import type { GameServer } from "./game.ts";
 import type { Rules } from "./settings/rules.ts";
 import type { ServerWorld } from "./world.ts";
@@ -68,17 +69,16 @@ export class CityRegrow {
     return handle < 0 ? -1 - chunk : this.ctx.world.buildings!.id(handle);
   }
 
-  /** Whether a piece of no building is this clock's to bring back: one that breaks in forms, or one that holds loot, so no map loses its bins for good. */
+  /** Whether this clock brings back a piece with no building. */
   private mine(kind: number): boolean {
     const reg = this.ctx.world.reg;
-    return reg.breakFamily[kind] !== 0 || reg.holds[kind] != null;
+    return reg.breakFamily[kind] !== 0 || reg.holds[kind] != null || STREET_POST.test(reg.ids[kind]!);
   }
 
   /** The city piece `ref` was harmed now. */
   harmed(ref: number): void {
     const { world } = this.ctx;
     const key = this.key(Math.floor(ref / 65536), ref & 0xffff);
-    // A piece of no building is this clock's only if it breaks in forms or holds loot.
     if (key < 0 && !this.mine(world.structs.mapKind(Math.floor(ref / 65536), ref & 0xffff))) return;
     if (this.last.get(key) === world.tick) return;
     this.last.set(key, world.tick);
