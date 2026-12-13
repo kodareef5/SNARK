@@ -170,8 +170,8 @@ const vaultShelves = [[3, 1, -.5, -.6], [3, -3, -.5, .6]] as const;
 const NO_PLOT = "No supported, unclaimed ground for a floor here";
 const blocked = (words: string): ProductionStep => ({ kind: "blocked", words });
 
-/** He places a station from within this far of its standing place. */
-const STAND_NEAR = 0.75;
+/** He places a station from at least this far out of its row, on the side of its standing place. */
+const AISLE_OUT = 1;
 
 export class Homestead {
   private readonly ctx: Context;
@@ -646,8 +646,10 @@ export class Homestead {
       if (flat < 5) return blocked("The station site is out of vertical reach");
       return { kind: "go", x, y, z, reach: 6, words: `Approaching home to place ${name}` };
     }
-    // He places it from its standing place in the aisle. From a slot in the stations' row it would wall him in.
-    if (Math.hypot(ax - ents.x[c.ent]!, az - ents.z[c.ent]!) > STAND_NEAR) return { kind: "go", x: ax, y: ay, z: az, reach: .3, words: `Stepping clear of ${name}` };
+    // He places it from the aisle side, a metre or more out from it toward its standing place. From a slot in the
+    // stations' row it would wall him in.
+    const out = ((ents.x[c.ent]! - x) * (ax - x) + (ents.z[c.ent]! - z) * (az - z)) / Math.hypot(ax - x, az - z);
+    if (out < AISLE_OUT) return { kind: "go", x: ax, y: ay, z: az, reach: .3, words: `Stepping clear of ${name}` };
     const w = new BitWriter(32), variant = reg.places[item]!.indexOf(kind);
     if (floor >= 0) writeRest(w, variant, floor, pos.x, pos.z, pos.yaw, item);
     else writeNew(w, variant, pos.x, pos.z, pos.yaw, 0, item);

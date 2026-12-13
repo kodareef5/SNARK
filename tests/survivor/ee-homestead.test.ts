@@ -227,9 +227,6 @@ test("a forge spends one paid item after reach, ownership and veto checks", () =
   put(h, ada, { x: at.x - 40, z: at.z });
   expect(builder.station(c, site, kind).kind).toBe("go");
   put(h, ada, at);
-  // He places it from its standing place, which the step names.
-  const stand = builder.station(c, site, kind) as { x: number; y: number; z: number }, { ents } = h.world;
-  ents.x[c.ent] = stand.x, ents.y[c.ent] = stand.y, ents.z[c.ent] = stand.z;
   expect(builder.station(c, site, kind).kind).toBe("blocked");
   expect(module.heard.lines).toHaveLength(1);
   expect(items.inv(me).total(item)).toBe(1);
