@@ -83,15 +83,9 @@ function usable(ctx: RideContext, l: Lead, rec: EntityRecord, e: number, mode: M
     !!mountSeats(reg, rec.kind, rec.saddle)?.some(s => s.driver);
 }
 
-export function chooseRide(ctx: RideContext, l: Lead, suit: boolean): LedRide | null {
+function* nearby(ctx: RideContext, l: Lead, policy: Policy) {
   const { world, records } = ctx, { ents, reg, dims } = world;
   const here = l.e, x = ents.x[here]!, z = ents.z[here]!;
-  const left = Math.hypot(l.gx - x, l.gz - z), policy = ctx.policy(l.c);
-  if ((!policy.ride && !policy.car && !policy.fly) || l.tried.size >= MAX_TRIES) return null;
-  const walk = reg.tamedMove[ents.kind[here]!]!.walkSpeed;
-  const ways: TravelOption[] = [{ id: "walk", seconds: left / walk, personal: true }];
-  if (suit) ways.push({ id: "suit", seconds: left / 16 + 3, personal: true });
-  const rides = new Map<string, LedRide>();
   const lo = (v: number) => Math.max(0, Math.floor((v - NEAR) / CHUNK_SIZE));
   const hi = (v: number, size: number) => Math.min(size - 1, Math.floor((v + NEAR) / CHUNK_SIZE));
   for (let cz = lo(z); cz <= hi(z, dims.chunksZ); cz++) for (let cx = lo(x); cx <= hi(x, dims.chunksX); cx++) {
@@ -101,16 +95,37 @@ export function chooseRide(ctx: RideContext, l: Lead, suit: boolean): LedRide | 
       if (approach > NEAR || Math.abs(ents.y[e]! - ents.y[here]!) > 5) continue;
       const rec = records.byPid.get(ents.pid[e]!);
       if (!rec) continue;
-      const mode = reg.vehicle[rec.kind] ? "car" : reg.flies[rec.kind] ? "fly" : "ride";
+      const mode: Mode = reg.vehicle[rec.kind] ? "car" : reg.flies[rec.kind] ? "fly" : "ride";
       if (!usable(ctx, l, rec, e, mode, policy) || ctx.unsafe(l.c, x, z, px, pz, false)) continue;
-      const p = reg.tamedMove[rec.kind]!;
-      const speed = mode === "car" ? 9 : (mode === "fly" ? p.flySpeed : p.walkSpeed * (1 + p.sprintMul) / 2) * ents.speedQ[e]! / 1000;
-      const id = mode + ":" + rec.pid;
-      const seconds = approach / walk + Math.hypot(l.gx - px, l.gz - pz) / speed + (mode === "fly" ? 5 : 3);
-      // A drop hunter values a usable flyer for the return leg too.
-      ways.push({ id, seconds: l.preferFlyer && mode === "fly" ? seconds * .8 : seconds });
-      rides.set(id, new LedRide(ctx, l.c, e, rec.pid, mode, seconds));
+      yield { e, rec, px, pz, approach, mode };
     }
+  }
+}
+
+export function flyerDelay(ctx: RideContext, l: Lead, policy: Policy): number {
+  const { ents, reg } = ctx.world;
+  const walk = reg.tamedMove[ents.kind[l.e]!]!.walkSpeed;
+  let best = Infinity;
+  for (const { approach } of nearby(ctx, l, { ...policy, ride: false, car: false })) best = Math.min(best, approach / walk + 5);
+  return best;
+}
+
+export function chooseRide(ctx: RideContext, l: Lead, suit: boolean): LedRide | null {
+  const { ents, reg } = ctx.world, policy = ctx.policy(l.c);
+  if ((!policy.ride && !policy.car && !policy.fly) || l.tried.size >= MAX_TRIES) return null;
+  const left = Math.hypot(l.gx - ents.x[l.e]!, l.gz - ents.z[l.e]!);
+  const walk = reg.tamedMove[ents.kind[l.e]!]!.walkSpeed;
+  const ways: TravelOption[] = [{ id: "walk", seconds: left / walk, personal: true }];
+  if (suit) ways.push({ id: "suit", seconds: left / 16 + 3, personal: true });
+  const rides = new Map<string, LedRide>();
+  for (const { e, rec, px, pz, approach, mode } of nearby(ctx, l, policy)) {
+    const p = reg.tamedMove[rec.kind]!;
+    const speed = mode === "car" ? 9 : (mode === "fly" ? p.flySpeed : p.walkSpeed * (1 + p.sprintMul) / 2) * ents.speedQ[e]! / 1000;
+    const id = mode + ":" + rec.pid;
+    const seconds = approach / walk + Math.hypot(l.gx - px, l.gz - pz) / speed + (mode === "fly" ? 5 : 3);
+    // A drop hunter values a usable flyer for the return leg too.
+    ways.push({ id, seconds: l.preferFlyer && mode === "fly" ? seconds * .8 : seconds });
+    rides.set(id, new LedRide(ctx, l.c, e, rec.pid, mode, seconds));
   }
   return rides.get(chooseTravel(ways) ?? "") ?? null;
 }

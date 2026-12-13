@@ -18,7 +18,7 @@ import type { CourseOwner, Courses } from "./courses.ts";
 import type { Flight } from "./flight.ts";
 import type { Client, LedKeys } from "./game.ts";
 import { LedDoors, type DoorRights, type Passage } from "./led-doors.ts";
-import { chooseRide, LedRide, type RideContext } from "./led-rides.ts";
+import { chooseRide, flyerDelay, LedRide, type RideContext } from "./led-rides.ts";
 import { LedRoute, LONG_FLIGHT, LONG_TRIP } from "./led-route.ts";
 import { StairWalk, landings, type Stair } from "./led-stairs.ts";
 import { LedSuit, SUIT_OUT, SUIT_REST, type SuitTrip } from "./led-suit.ts";
@@ -412,6 +412,16 @@ export class Led implements CourseOwner {
   flying(c: Client): boolean {
     const l = this.byClient.get(c);
     return !!l?.suit || l?.ride?.mode === "fly";
+  }
+
+  /** Check nearby rides once for all the destinations under consideration. */
+  flightDelay(c: Client): number {
+    const { rides, world } = this.ctx, e = c.ent;
+    if (e < 0) return Infinity;
+    const policy = rides?.policy(c);
+    if ((policy?.suit ?? true) && this.suits?.ready(e)) return 3;
+    if (!rides || !policy?.fly || !rides.free(c)) return Infinity;
+    return flyerDelay(rides, new Lead(c, e, world.ents.gen[e]!), policy);
   }
 
   pads(c: Client): readonly KnownPad[] {

@@ -1,14 +1,16 @@
 import { expect, test } from "bun:test";
 import { EE } from "../../server/ee/ee.ts";
 import { boxOf, homeBox } from "../fixtures/wood-run.ts";
+import { ground, suitUp } from "../fixtures/led-suit.ts";
 import { DropHunt, type DropContext, type HuntTrip } from "../../server/ee/drop-hunt.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { CMD_MOVE } from "../../shared/net/protocol.ts";
 import { FLAG_BLUEPRINT } from "../../shared/sim/items.ts";
-import { camp, count, id, put, send, survivor, until } from "../kit/kit.ts";
+import { MODE_FLYER, STAMINA_UNITS } from "../../shared/sim/character.ts";
+import { camp, count, id, put, send, survivor, tame, until, type Place } from "../kit/kit.ts";
 
-function field() {
-  const { h, ada, me, at } = camp({ level: 10 });
+function field(place?: Place) {
+  const { h, ada, me, at } = camp({ level: 10, place });
   const { host } = h, c = h.client(ada)!;
   const ctx: DropContext = {
     ...host,
@@ -59,6 +61,56 @@ test("A drop outing empties pockets before travel and stores the loot at home", 
     expect(d.opened).toBe(false);
     expect(until(h, () => !me.own(EE).leading, 45)).toBe(true);
     expect(boxOf(h, box)).toMatchObject({ wood: 1, stone: 4 });
+    expect(h.host.items.audit()).toEqual([]);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("A short-lived distant drop needs a ready, permitted flyer or suit", () => {
+  const { h, ada, at, hunt, c, drop } = field(ground([]));
+  try {
+    const { e } = tame(h, ada, "griffin");
+    const { ents } = h.world;
+    const { d } = drop(0, 184);
+    d.end = h.world.tick + 45 * TICK_RATE;
+    h.say(ada, "ee auto fly off");
+    expect(hunt.available(c, at)).toBe(false);
+    h.say(ada, "ee auto fly on");
+    ents.stamina[e] = 0;
+    expect(hunt.available(c, at)).toBe(false);
+    ents.stamina[e] = ents.staminaMax[e]! * STAMINA_UNITS;
+    expect(hunt.available(c, at)).toBe(true);
+    h.say(ada, "ee auto fly off");
+    suitUp(h, ada);
+    h.say(ada, "ee auto suit off");
+    expect(hunt.available(c, at)).toBe(false);
+    h.say(ada, "ee auto suit on");
+    expect(hunt.available(c, at)).toBe(true);
+    expect(c.drive).toBe(-1);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("A drop hunter lands, gets off, collects and flies home without help", () => {
+  const { h, ada, me, at, drop, c } = field(ground([]));
+  try {
+    const { box } = homeBox(h, ada, { x: at.x, z: at.z - 5 });
+    put(h, ada, at);
+    const { e } = tame(h, ada, "griffin");
+    const { ents } = h.world;
+    ents.stamina[e] = ents.staminaMax[e]! * STAMINA_UNITS;
+    const { d } = drop(0, 184);
+    h.say(ada, "ee auto fly on");
+    expect(h.say(ada, "ee hunt drops")[0]).toContain("Starting");
+    const flying = () => c.drive === e && ents.mode[e] === MODE_FLYER;
+    expect(until(h, flying, 8)).toBe(true);
+    expect(until(h, () => d.opened && c.drive < 0, 35)).toBe(true);
+    expect(until(h, flying, 8)).toBe(true);
+    expect(until(h, () => !me.own(EE).leading, 40)).toBe(true);
+    expect(c.drive).toBe(-1);
+    expect(boxOf(h, box)).toMatchObject({ wood: 1 });
     expect(h.host.items.audit()).toEqual([]);
   } finally {
     h.host.shutdown();
