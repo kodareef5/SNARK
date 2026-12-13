@@ -442,6 +442,11 @@ export class Led implements CourseOwner {
     return Math.hypot(l.gx - ents.x[l.e]!, l.gz - ents.z[l.e]!);
   }
 
+  resting(c: Client): boolean {
+    const l = this.byClient.get(c);
+    return !!l && (l.charging || l.recovering);
+  }
+
   /** What `c`'s led body is doing: a LED_ state, and why it is blocked. Null where it is not led. */
   state(c: Client): { readonly state: number; readonly why: string } | null {
     return this.byClient.get(c) ?? null;

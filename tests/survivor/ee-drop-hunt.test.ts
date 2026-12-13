@@ -84,6 +84,29 @@ test("The pilot can return loot to a spare box across the yard", () => {
   }
 });
 
+test("Autopilot respects the drop switch and resumes work after a haul", () => {
+  const { h, ada, me, at, drop } = field();
+  try {
+    const { box } = homeBox(h, ada, { x: at.x, z: at.z - 5 });
+    put(h, ada, at);
+    const st = me.own(EE);
+    st.site = { ...at, progressive: true, tier: "wood", finished: "wood", boxes: [box.pid] };
+    const { d } = drop(20, 0);
+    for (const k of ["drops", "build", "gather", "tools", "mend"]) h.say(ada, "ee auto " + k + " off");
+    h.say(ada, "ee auto");
+    h.run(4500);
+    expect(d.opened).toBe(false);
+    h.say(ada, "ee auto drops on");
+    expect(until(h, () => !!boxOf(h, box).wood, 30)).toBe(true);
+    const again = drop(18, 0);
+    h.run(5000);
+    expect(again.d.opened).toBe(false);
+    expect(st.active && st.leading).toBe(true);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
 test("A pilot chooses a ringed beacon and rechecks the gate and time left", () => {
   const { h, at, hunt, c, t, drop } = field();
   drop(0, 3, "red");

@@ -712,7 +712,7 @@ export class Work {
           const { ents } = this.ctx.world, x = ents.x[c.ent]!, z = ents.z[c.ent]!;
           if (!r.moved || Math.hypot(r.moved.x - x, r.moved.z - z) >= 2) r.moved = { x, z, tick };
         }
-        const waiting = c.led?.charging || c.led?.recovering || tick - (r.moved?.tick ?? r.last) < 12 * TICK_RATE;
+        const waiting = tick - (r.moved?.tick ?? r.last) < 12 * TICK_RATE || this.ctx.led.resting(c);
         if (tick - r.last > (waiting ? 60 : 20) * TICK_RATE && !a.task?.pending && !a.house?.pending) {
           this.ctx.jobs.drop(c, "No progress");
           this.ctx.led.halt(c);
