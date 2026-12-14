@@ -438,9 +438,12 @@ export class Autopilot {
         const short = !!look;
         let seen = !!look && sighted(look, 89, "Unblock construction");
         const building = project === "metal" || site?.finished === "metal";
-        const needs = { hide: building ? 110 : 40, meat: !st.cooking && meals < 6 && p.process && p.food === "auto" ? 6 - meals : 0, chitin: building ? 400 : 20 };
-        // What the stations are short of that only prey gives is hunted for too.
-        for (const name of ["hide", "chitin"] as const) needs[name] = Math.max(needs[name], have(name) + (works?.wild.get(id(name)) ?? 0));
+        const needs: Record<string, number> = { hide: building ? 110 : 40, meat: !st.cooking && meals < 6 && p.process && p.food === "auto" ? 6 - meals : 0, chitin: building ? 400 : 20 };
+        // What the stations are short of that only prey gives is hunted for too: hide, chitin, and a trilobite's pearls.
+        for (const [item, lack] of works?.wild ?? []) {
+          const name = reg.ids[item]!.slice("core:".length);
+          needs[name] = Math.max(needs[name] ?? 0, have(name) + lack);
+        }
         for (const [name, target] of Object.entries(needs)) {
           if (seen) break;
           if (have(name) >= target || !room(name)) continue;
@@ -508,6 +511,13 @@ export class Autopilot {
         add("works", 66, "Keep the stations working", {
           ...pos, mode: "make", task: task(reg.index.get("core:ingot")!, works.steps.length), amount: works.steps.length,
           item: "core:ingot", label: "Working the stations",
+        });
+      }
+      // What no rock gives him the street's wrecks do: he takes them apart while one with it stands in reach.
+      const scrap = works.scrap.keys().next().value;
+      if (scrap !== undefined && p.gather && this.ctx.ee.work!.production.industry.scrap.any(c, pos, new Set(works.scrap.keys()))) {
+        add("salvage", 62, "Take the street's wrecks apart for what the stations lack", {
+          ...pos, mode: "make", task: task(scrap, 1), amount: 1, item: reg.ids[scrap]!, label: "Salvaging wrecks",
         });
       }
     }

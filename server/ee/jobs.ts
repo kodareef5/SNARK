@@ -120,7 +120,7 @@ const JOB_WATCH = -1;
 /** The share of what the survivor carries at which he goes home: the heavy mark is 0.85 (server/survival.ts). */
 export const LOAD_SHARE = 0.8;
 /** The share of his limit a light pack stops at. From 0.85 on he neither runs nor flies (server/survival.ts). */
-const LIGHT_SHARE = 0.84;
+export const LIGHT_SHARE = 0.84;
 /** The share of his limit a gather beside his own crafting stops at, what his hands are making counted in. */
 const CRAFT_SHARE = 0.7;
 /** Stacks moved into the box in a tick, at the most. */

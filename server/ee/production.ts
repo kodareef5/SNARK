@@ -22,7 +22,7 @@ import type { Progression } from "../progression.ts";
 import type { EntityRecord, Records } from "../records.ts";
 import type { ServerWorld } from "../world.ts";
 import { repairPrice, repairSlot } from "../own.ts";
-import { EE } from "./ee.ts";
+import { EE, type Ee } from "./ee.ts";
 import { permission } from "./settings.ts";
 import { Learning } from "./learning.ts";
 import { fits, kilograms } from "./loads.ts";
@@ -44,6 +44,10 @@ export interface ProductionContext {
   readonly fixtures: Fixtures;
   readonly progression: Progression;
   readonly move: JobsContext["move"];
+  /** As CMD_SELECT does for him: the tool he takes in hand to salvage a wreck. */
+  readonly select: JobsContext["select"];
+  /** Whether he may safely go to a place (Ee.safeTrip). */
+  readonly ee: Pick<Ee, "safeTrip">;
   readonly stores: Stores;
 }
 
@@ -99,7 +103,8 @@ export interface HandCraft {
 }
 
 export type ProductionStep = { words: string; progress?: number } & (
-  { kind: "go"; x: number; y: number; z: number; reach: number }
+  // With `pad` false, a walk that finds no way there does not turn into a trip by teleport pad: for a place near home.
+  { kind: "go"; x: number; y: number; z: number; reach: number; pad?: false }
   | { kind: "train"; level: number }
   | { kind: "gather"; material: string; amount: number; keep: Supplies }
   | { kind: "supply"; item: number; amount: number; keep: Supplies }
@@ -495,7 +500,7 @@ export class Production {
     return best < 0 ? undefined : fixtures.ensure(best);
   }
 
-  private act(c: Client, ref: number, action: number): number {
+  act(c: Client, ref: number, action: number): number {
     const w = new BitWriter(8);
     w.u32(ref);
     w.u8(action);

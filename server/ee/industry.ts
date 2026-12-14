@@ -13,6 +13,7 @@ import type { EntityRecord } from "../records.ts";
 import { EE, type EeState } from "./ee.ts";
 import { MOVES_A_TICK } from "./jobs.ts";
 import type { Production, ProductionContext, ProductionStep, ProductionTask } from "./production.ts";
+import { Scrap } from "./scrap.ts";
 
 type Spot = { x: number; z: number };
 type Counts = Map<number, number>;
@@ -24,8 +25,9 @@ type Counts = Map<number, number>;
  */
 export const WANTS: readonly (readonly [id: string, count: number])[] = [
   ["core:forge", 0],
-  ["core:round_rifle", 200], ["core:round_pistol", 200], ["core:round_shotgun", 100],
-  ["core:round_advanced_rifle", 200], ["core:piece_turret_auto", 2],
+  // Rifle rounds, then what the turrets fire and the turrets, then the lesser rounds.
+  ["core:round_rifle", 200], ["core:round_advanced_rifle", 200], ["core:piece_turret_auto", 2],
+  ["core:round_pistol", 200], ["core:round_shotgun", 100],
   ["core:gunpowder", 1000], ["core:ingot", Infinity],
 ];
 /** What a tool or his hands gather, and the job that gathers it. */
@@ -33,8 +35,10 @@ const RAW = new Map([
   ["core:wood", "wood"], ["core:thatch", "thatch"], ["core:stone", "stone"], ["core:flint", "flint"],
   ["core:fiber", "fiber"], ["core:ore", "metal"], ["core:obsidian", "obsidian"],
 ]);
+/** What the street's wrecks give and no rock on dry land does. He takes wrecks apart for the shortage (scrap.ts). */
+const SCRAP = new Set(["core:crystal", "core:oil", "core:electronics", "core:polymer", "core:gasoline"]);
 /** What only prey gives. His hunts take the shortage from here. */
-const WILD = new Set(["core:hide", "core:chitin"]);
+const WILD = new Set(["core:hide", "core:chitin", "core:silica_pearls"]);
 /** What a home holds before he gathers for the list, by the job that gathers it. */
 const BASICS: readonly (readonly [material: string, enough: number])[] = [["stone", 1000], ["wood", 1000], ["thatch", 1000]];
 
@@ -46,9 +50,14 @@ const ORE_LEAST = 20, WOOD_LEAST = 10, WOOD_KEEP = 1000;
 /** What a station at work has to hold before he takes it out. One that stands still is emptied of whatever it has. */
 const OUT_LEAST = 20;
 /** The most units of one craft he queues at a time: a station's job takes no more. And the least goods a queue is started for. */
-const BATCH = 100, CRAFT_LEAST = 20;
+const BATCH = 100, CRAFT_LEAST = 12;
 /** The most the home holds of a thing that is only made into another, before he makes more of it. */
 const AHEAD = 500;
+/**
+ * Pieces of its fuel he puts in a station that runs on it and is out: half an hour of a fabricator's gasoline. And the
+ * least goods he lights one for, since the first piece is burnt by the light itself.
+ */
+const FUEL_LOAD = 2, LIT_LEAST = 100;
 /** The most steps of one round, so that a fault cannot hold him at home. */
 const STEPS = 160;
 const DEPTH = 6;
@@ -68,6 +77,8 @@ export interface Look {
   fetch: string[];
   /** What only prey gives that the list is short of, by content index. */
   wild: Counts;
+  /** What the list is short of that wrecks give, by content index. */
+  scrap: Counts;
   /** The wants no step leads to, and for each the thing it waits for: goods from under the sea or a drop, or a level. */
   stuck: Map<number, number>;
   /** What lies loose, by who holds it: his pack, a box, or a station that has no use for it. */
@@ -96,6 +107,8 @@ export class Industry {
   private readonly ctx: ProductionContext;
   private readonly shop: Production;
   private readonly found = new Found();
+  /** His trips to the street's wrecks. */
+  readonly scrap: Scrap;
   private readonly visits = new WeakMap<ProductionTask, Visit>();
   /** The last look of each survivor, good for the tick it was taken in, and until a round moves anything. */
   private readonly looks = new WeakMap<Client, { tick: number; x: number; z: number; look: Look }>();
@@ -105,6 +118,7 @@ export class Industry {
   constructor(ctx: ProductionContext, shop: Production) {
     this.ctx = ctx;
     this.shop = shop;
+    this.scrap = new Scrap(ctx, shop);
   }
 
   /** His tribe's stations round a place that he works, by base kind: its forges, and those a recipe names. */
@@ -141,6 +155,12 @@ export class Industry {
     return !quote.train && !quote.why && !(quote.ask && (st?.engram ?? "auto") !== "auto");
   }
 
+  /** The one thing a station that runs on fuel burns (a fabricator's gasoline), or 0 for one that burns whatever does. */
+  private fuel(kind: number): number {
+    const table = this.ctx.world.reg.stationFuel[kind];
+    return table ? table.findIndex(ticks => ticks > 0) : 0;
+  }
+
   /** What a station's queue still takes from its slots, by item: the unit under way has taken its own. */
   private reserved(station: EntityRecord): Counts {
     const { reg } = this.ctx.world, out: Counts = new Map();
@@ -159,7 +179,7 @@ export class Industry {
     const { items, stores, records, tune, world: { reg, tick } } = this.ctx, me = records.byPid.get(c.pid);
     const seen = this.looks.get(c);
     if (!fresh && seen && seen.tick === tick && seen.x === anchor.x && seen.z === anchor.z) return seen.look;
-    const look: Look = { steps: [], chores: 0, fetch: [], wild: new Map(), stuck: new Map(), loose: new Map(), stations: new Map() };
+    const look: Look = { steps: [], chores: 0, fetch: [], wild: new Map(), scrap: new Map(), stuck: new Map(), loose: new Map(), stations: new Map() };
     this.looks.set(c, { tick, x: anchor.x, z: anchor.z, look });
     if (!me || c.ent < 0) return look;
     const st = me.part(EE), site = st?.site, id = (name: string) => reg.index.get(name) ?? 0;
@@ -182,6 +202,8 @@ export class Industry {
     };
     tally(me);
     for (const box of boxes) tally(box);
+    /** What his pack and the boxes hold, which is what his own hands craft from. */
+    const hand = new Map(have);
     for (const [base, list] of stations) for (const station of list) {
       if (taken.has(station.pid)) continue;
       if (base === forge) {
@@ -191,13 +213,26 @@ export class Industry {
         tally(station, (item, n) => item === ingot || item === charcoal ? n : 0);
         continue;
       }
-      const reserved = this.reserved(station);
+      const reserved = this.reserved(station), fuel = reg.powered[station.kind] ? this.fuel(station.kind) : 0;
       for (const job of station.jobs) add(coming, job.item, job.left * ((reg.defs[job.item] as ItemDef | undefined)?.craft?.count ?? 1));
-      tally(station, (item, n) => n - (reserved.get(item) ?? 0));
+      // What its queue still takes stays in it, and so does the fuel it runs on.
+      tally(station, (item, n) => item === fuel ? 0 : n - (reserved.get(item) ?? 0));
     }
+
+    /** Who holds some of an item loose, nearest a station. His pack is nearest of all. */
+    const nearest = (item: number, to: EntityRecord): EntityRecord | undefined => {
+      let best: EntityRecord | undefined, least = Infinity;
+      for (const [holder, held] of loose) {
+        const d = holder === me ? 0 : Math.hypot(holder.x - to.x, holder.z - to.z);
+        if (holder !== to && held.get(item) && d < least) (best = holder), (least = d);
+      }
+      return best;
+    };
 
     // The walk. `left` is the stock no earlier want has spoken for.
     let left = new Map(have), soon = new Map(coming), short: Counts = new Map(), smelt = 0, burn = 0, lacks = 0;
+    /** The stations this look has seen to, and whether a step leads to each. */
+    let sought = new Map<number, boolean>();
     const busy = new Set<number>();
     const standing = (kind: number) => stations.get(kind)?.length ?? 0;
     /** No step leads to this: the want it is for waits. */
@@ -207,28 +242,43 @@ export class Industry {
     };
     const station = (kind: number, count: number, path: number[]): boolean => {
       if (standing(kind) >= count) return true;
+      // Two wants for one station ask for its goods once.
+      const known = sought.get(kind);
+      if (known !== undefined) return known || never(reg.pieceItem[kind] || kind);
+      const found = raise(kind, path);
+      sought.set(kind, found);
+      return found;
+    };
+    const raise = (kind: number, path: number[]): boolean => {
       const piece = reg.pieceItem[kind] ?? 0, craft = (reg.defs[piece] as ItemDef | undefined)?.craft;
-      if (!piece || !site || !this.shop.homestead.supports(kind, site)) return never(piece || kind);
+      if (!piece || !site || !this.shop.homestead.stands(kind, site)) return never(piece || kind);
       const building = () => look.build ??= { piece, kind, count: standing(kind) + 1 };
-      if (take(left, piece, 1)) return building(), true;
+      if ((hand.get(piece) ?? 0) >= 1 && take(left, piece, 1)) return building(), true;
       if (!craft || path.includes(piece) || path.length >= DEPTH || !this.makes(me, st, piece)) return never(piece);
       // The station its piece is made at comes before it.
       const at = reg.craftAt[piece]!;
       if (at && !standing(at)) return station(at, 1, [...path, piece]);
       let ok = true, ready = true;
       for (const n of craft.needs) {
-        const k = id(n.item), lack = n.count - take(left, k, n.count);
-        if (lack <= 0) continue;
-        ready = false;
-        ok = need(k, lack, [...path, piece]) && ok;
+        const k = id(n.item);
+        if ((left.get(k) ?? 0) < n.count) ok = need(k, n.count, [...path, piece]) && ok;
+        // His hands make the piece from his pack and the boxes: what a forge still holds is brought to a box first.
+        if (Math.min(left.get(k) ?? 0, hand.get(k) ?? 0) < n.count) ready = false;
       }
-      if (ready) building();
+      // With all its goods there it is built now, and they are spoken for.
+      if (ready) {
+        for (const n of craft.needs) take(left, id(n.item), n.count);
+        building();
+      }
       return ok;
     };
-    /** Speaks for `count` of an item: from the stock, then from what is coming, then by a step toward the rest. False where no step leads to it. */
+    /**
+     * Sees to `count` of an item: what the stock holds and what is coming count toward it, and a step is named toward the
+     * rest. A step taken now speaks for its goods, and a want that waits holds what it is shortest of. False where no
+     * step leads to it.
+     */
     const need = (item: number, count: number, path: number[]): boolean => {
-      count -= take(left, item, count);
-      if (count > 0) count -= take(soon, item, count);
+      count -= (left.get(item) ?? 0) + (soon.get(item) ?? 0);
       if (count <= 0) return true;
       const name = reg.ids[item]!, def = reg.defs[item] as ItemDef | undefined;
       if (item === ingot) {
@@ -244,36 +294,61 @@ export class Industry {
       }
       if (RAW.has(name)) return add(short, item, count), true;
       if (WILD.has(name)) return add(look.wild, item, count), true;
+      if (SCRAP.has(name)) return add(look.scrap, item, count), true;
       const craft = def?.type === "item" ? def.craft : undefined, at = reg.craftAt[item] ?? 0;
       // What no recipe makes lies under the sea or comes in a drop. What the hands make is not this list's.
       if (!craft || craft.fired || !at || path.includes(item) || path.length >= DEPTH || !this.makes(me, st, item)) return never(item);
       // What is only made into something else is not made far ahead of the rest that goes with it.
       if (path.length && (have.get(item) ?? 0) + (coming.get(item) ?? 0) >= AHEAD) return true;
       if (!standing(at)) return station(at, 1, [...path, item]);
-      const free = stations.get(at)!.find(s => !s.jobs.length && !busy.has(s.pid) && !taken.has(s.pid) && (!reg.powered[s.kind] || !!s.fire));
+      const idle = stations.get(at)!.filter(s => !s.jobs.length && !busy.has(s.pid) && !taken.has(s.pid));
+      // One that runs on fuel has to be lit for it. One that is out is lit only for a queue worth its fuel.
+      const free = idle.find(s => !reg.powered[s.kind] || !!s.fire), out = free ? undefined : idle[0];
       const runs = Math.ceil(count / (craft.count ?? 1));
-      const now = free ? Math.min(runs, BATCH, ...craft.needs.map(n => Math.floor((left.get(id(n.item)) ?? 0) / n.count))) : 0;
+      const can = free || out ? Math.min(runs, BATCH, ...craft.needs.map(n => Math.floor((left.get(id(n.item)) ?? 0) / n.count))) : 0;
       // A handful is not worth a queue: it waits for more, unless it is all that is asked for.
       const size = craft.needs.reduce((sum, n) => sum + n.count, 0);
-      if (free && now >= 1 && (now >= runs || now * size >= CRAFT_LEAST)) {
+      const worth = can >= 1 && (can >= runs || can * size >= (out ? LIT_LEAST : CRAFT_LEAST));
+      let ok = true, now = 0;
+      if (free && worth) {
+        now = can;
         busy.add(free.pid);
         for (const n of craft.needs) take(left, id(n.item), now * n.count);
         look.steps.push({ kind: "craft", item, runs: now, station: free });
+      } else if (out && worth) {
+        // Its fuel and a light at this look, and the queue at the next.
+        busy.add(out.pid);
+        const fuel = this.fuel(out.kind);
+        if (!fuel) return never(item);
+        if (items.inv(out).total(fuel)) look.steps.push({ kind: "light", station: out });
+        else {
+          const from = take(left, fuel, FUEL_LOAD) ? nearest(fuel, out) : undefined;
+          if (from) look.steps.push({ kind: "move", item: fuel, count: Math.min(FUEL_LOAD, loose.get(from)!.get(fuel)!), from, to: out });
+          else ok = need(fuel, FUEL_LOAD, [...path, item]);
+        }
       }
-      let ok = true;
-      if (runs > now) for (const n of craft.needs) ok = need(id(n.item), (runs - now) * n.count, [...path, item]) && ok;
+      if (runs <= now) return ok;
+      // He saves up for the rest. What he is shortest of for it is held from the wants after this one. What he has
+      // plenty of is not, so a want that is far from met does not starve them of what it cannot use yet.
+      const lasts = craft.needs.map(n => Math.floor((left.get(id(n.item)) ?? 0) / n.count)), least = Math.min(...lasts);
+      for (const [i, n] of craft.needs.entries()) {
+        const k = id(n.item), more = (runs - now) * n.count;
+        ok = need(k, more, [...path, item]) && ok;
+        if (lasts[i] === least) take(left, k, more);
+      }
       return ok;
     };
     const industrial = !!site?.finished && !site.starter;
     for (const [name, most] of industrial ? WANTS : []) {
       const item = id(name), count = name === "core:forge" ? tune.Forges : most;
       if (!item || count <= 0) continue;
-      const was = { left: new Map(left), soon: new Map(soon), short: new Map(short), wild: new Map(look.wild), smelt, burn, steps: look.steps.length, busy: [...busy], build: look.build };
+      const was = { left: new Map(left), soon: new Map(soon), short: new Map(short), sought: new Map(sought), wild: new Map(look.wild), scrap: new Map(look.scrap), smelt, burn, steps: look.steps.length, busy: [...busy], build: look.build };
       lacks = 0;
       if (reg.defs[item]?.type === "structure" ? station(item, count, []) : need(item, count, [])) continue;
       // No step leads to it: what it spoke for goes back to those after it.
-      ({ left, soon, short, smelt, burn } = was);
+      ({ left, soon, short, sought, smelt, burn } = was);
       look.wild = was.wild;
+      look.scrap = was.scrap;
       look.steps.length = was.steps;
       busy.clear();
       for (const pid of was.busy) busy.add(pid);
@@ -283,14 +358,6 @@ export class Industry {
     for (const item of short.keys()) look.fetch.push(RAW.get(reg.ids[item]!)!);
 
     // The forges: ore that the list wants smelted, spread over those that are low, wood under it, and a light.
-    const nearest = (item: number, to: EntityRecord): EntityRecord | undefined => {
-      let best: EntityRecord | undefined, least = Infinity;
-      for (const [holder, held] of loose) {
-        const d = holder === me ? 0 : Math.hypot(holder.x - to.x, holder.z - to.z);
-        if (holder !== to && held.get(item) && d < least) (best = holder), (least = d);
-      }
-      return best;
-    };
     const chores: Step[] = [];
     const hungry = forges.filter(f => items.inv(f).total(ore) < ORE_LOAD / 2);
     const share = Math.min(ORE_LOAD, Math.floor(smelt / Math.max(1, hungry.length)));
@@ -329,18 +396,23 @@ export class Industry {
   }
 
   /**
-   * His word for a home whose stations need nothing from him now: that they work, and the first thing the list waits for
-   * that no step of his leads to. His chip holds forty letters, so the want itself is left out.
+   * His word for a home whose stations need nothing from him now: that they work, and the first thing the list waits for:
+   * what the wrecks give, then what no step of his leads to. His chip holds forty letters, so the want itself is left out.
    */
   words(look: Look): string {
-    const [want, lack] = look.stuck.entries().next().value ?? [0, 0];
-    return "Stations at work" + (lack && lack !== want ? " · need " + this.ctx.progression.made(lack) : "");
+    const [want, lack] = look.stuck.entries().next().value ?? [0, 0], scrap = look.scrap.keys().next().value;
+    const need = scrap ?? (lack !== want ? lack : 0);
+    return "Stations at work" + (need ? " · need " + this.ctx.progression.made(need) : "");
   }
 
-  /** What is left to do for an order of his: steps of a round, or stations still to stand. */
+  /** What is left to do for an order of his: stations still to stand, things still to salvage, or steps of a round. */
   left(c: Client, task: ProductionTask): number {
     const { reg } = this.ctx.world, look = this.plan(c, task.anchor!), kind = reg.stationBase[reg.places[task.item]?.[0] ?? 0] ?? 0;
-    return kind ? Math.max(0, task.amount - (look.stations.get(kind)?.length ?? 0)) : look.steps.length;
+    if (kind) return Math.max(0, task.amount - (look.stations.get(kind)?.length ?? 0));
+    if (!SCRAP.has(reg.ids[task.item]!)) return look.steps.length;
+    let short = 0;
+    for (const n of look.scrap.values()) short += n;
+    return short;
   }
 
   /**
@@ -354,9 +426,13 @@ export class Industry {
     return [...new Set([...low, ...this.plan(c, anchor).fetch, ...(held("ore") < tune.OreKeep ? ["metal"] : [])])];
   }
 
-  /** The next step of an order of his: of a station to build when its item is a station's piece, else of a round. */
+  /** The next step of an order of his: of a station to build when its item is a station's piece, of a trip to the wrecks when it is a thing they give, else of a round. */
   step(c: Client, me: EntityRecord, task: ProductionTask): ProductionStep {
-    const step = this.ctx.world.reg.places[task.item]?.length ? this.build(c, me, task) : this.round(c, me, task);
+    const { reg } = this.ctx.world;
+    // What his pack holds counts as the home's, so the things still wanted shrink as he takes wrecks apart.
+    const step = reg.places[task.item]?.length ? this.build(c, me, task)
+      : SCRAP.has(reg.ids[task.item]!) ? this.scrap.step(c, me, task, new Set(this.plan(c, task.anchor!, true).scrap.keys()))
+      : this.round(c, me, task);
     // What it did is not in the last look.
     this.looks.delete(c);
     return step;
@@ -367,7 +443,7 @@ export class Industry {
     const name = this.ctx.progression.made(task.item);
     if (!site || !kind) return { kind: "blocked", words: `I need a home for ${name}` };
     if ((this.stations(c, me, task.anchor!).get(kind)?.length ?? 0) >= task.amount) return { kind: "done", words: `${name} is ready` };
-    const step = reg.ids[kind] === "core:forge" ? this.shop.homestead.forge(c, site) : this.shop.homestead.station(c, site, kind);
+    const step = this.shop.homestead.raise(c, site, kind);
     if (!step) return { kind: "blocked", words: `I need clear ground at home for ${name}` };
     if (step.kind === "need") return this.shop.piece(c, me, task, step.item);
     return step.kind === "box" ? { kind: "done", words: step.words } : step;
@@ -398,7 +474,7 @@ export class Industry {
     if (!visit.met.has(pair) && stores.remotely(c) && reach - d / 2 > 2) {
       visit.met.add(pair);
       const near = reach - d >= 2, at = near ? { x: to.x, z: to.z } : { x: (from.x + to.x) / 2, z: (from.z + to.z) / 2 };
-      return { kind: "go", ...at, y: to.y - reg.halfY[to.kind]!, reach: near ? reach - d : reach - d / 2 - .5, words };
+      return { kind: "go", ...at, y: to.y - reg.halfY[to.kind]!, reach: near ? reach - d : reach - d / 2 - .5, pad: false, words };
     }
     const kg = items.table.weight[item]!, free = (me.carryWeight?.[1] ?? Infinity) * .8 - bag.weight(items.table);
     const fit = Math.min(count, bag.room(item, 0, items.table), kg ? Math.floor(free / kg) : count);
@@ -473,7 +549,8 @@ export class Industry {
     if (next.kind === "light") {
       const step = this.shop.open(c, me, task, next.station);
       if (step) return step.kind === "blocked" ? refuse(next.station.pid) : step;
-      return this.shop.light(c, next.station) === RESULT_OK ? wait("Lighting " + (next.station.name || "a forge")) : refuse(next.station.pid);
+      const what = progression.made(reg.pieceItem[reg.stationBase[next.station.kind]!]!);
+      return this.shop.light(c, next.station) === RESULT_OK ? wait(`Lighting the ${what}`) : refuse(next.station.pid);
     }
     const out = stores.isBox(next.to.kind), name = progression.made(next.item);
     return this.move(c, me, task, visit, next.item, next.count, next.from, next.to, out ? `Storing ${name}` : `Loading ${name}`) ?? refuse(key(next));

@@ -185,6 +185,9 @@ const windowSpots = [...[-3, -5].flatMap(col => [0, -1, -2, -3, -4, -5, 1].map((
 /** Seconds he tries to reach and fill one spot in the yard, and then how long he leaves it alone. */
 const YARD_TRY = 60, YARD_REST = 600;
 
+/** Stations that may stand in the yard, where the house has no place for one or for one more. */
+const YARD_STATIONS = new Set(["core:forge", "core:fabricator"]);
+
 const NO_PLOT = "No supported, unclaimed ground for a floor here";
 const blocked = (words: string): ProductionStep => ({ kind: "blocked", words });
 
@@ -661,6 +664,11 @@ export class Homestead {
     return (site?.progressive ? workshop : benches).has(this.ctx.world.reg.ids[kind]!);
   }
 
+  /** Whether a finished home has a place for a station of this kind: a bench indoors, or the yard for one that may stand there. */
+  stands(kind: number, site?: HomeSite): boolean {
+    return this.supports(kind, site) || !!site?.finished && YARD_STATIONS.has(this.ctx.world.reg.ids[kind]!);
+  }
+
   station(c: Client, site: HomeSite, kind: number): HomeStep {
     const { world, records, items, progression, build, fixtures } = this.ctx, { reg, structs, ents } = world;
     const me = records.byPid.get(c.pid);
@@ -965,24 +973,24 @@ export class Homestead {
   }
 
   /**
-   * One more forge by a finished house: at its place indoors while that is free, and after that in the yard among the
-   * boxes, where the ore and the wood are in reach of it.
+   * One more station by a finished house: at its place indoors while that is free, and after that in the yard among the
+   * boxes, for a kind that may stand there (a forge, a fabricator), where its goods are in reach of it.
    */
-  forge(c: Client, site: HomeSite): HomeStep | undefined {
-    const { world: { reg, structs } } = this.ctx, kind = reg.index.get("core:forge")!, name = reg.ids[kind]!;
+  raise(c: Client, site: HomeSite, kind: number): HomeStep | undefined {
+    const { world: { reg, structs } } = this.ctx, name = reg.ids[kind]!;
     const frame = site.fr && structs.frames.get(site.fr), slot = (site.progressive ? workshop : benches).get(name);
     const spot = frame && slot ? this.bench(frame, site, kind, slot) : undefined;
-    if (spot && spot.floor >= 0) return this.station(c, site, kind);
+    if (spot && spot.floor >= 0 || !YARD_STATIONS.has(name)) return slot ? this.station(c, site, kind) : undefined;
     return this.yardBox(c, site, kind);
   }
 
-  /** Puts a box on open ground by the house, or a forge, which is no store of his. */
+  /** Puts a box on open ground by the house, or a station, which is no store of his. */
   private yardBox(c: Client, site: HomeSite, kind: number): HomeStep | undefined {
-    const { world, records, items, build, fixtures } = this.ctx, { reg, ents } = world;
+    const { world, records, items, build, fixtures, progression } = this.ctx, { reg, ents } = world;
     const me = records.byPid.get(c.pid), spot = this.yardSpot(c, site, kind);
     if (!me || !spot) return;
-    const item = reg.pieceItem[kind]!, stands = reg.ids[kind] === "core:forge", what = stands ? "forge" : "box";
-    if (!items.inv(me).total(item)) return { kind: "need", item, amount: 1, bill: [{ item, count: 1 }], words: stands ? "Preparing a forge" : "Preparing a storage box" };
+    const item = reg.pieceItem[kind]!, stands = YARD_STATIONS.has(reg.ids[kind]!), what = stands ? progression.made(item) : "box";
+    if (!items.inv(me).total(item)) return { kind: "need", item, amount: 1, bill: [{ item, count: 1 }], words: stands ? `Preparing a ${what}` : "Preparing a storage box" };
     let tries = this.yardTries.get(site);
     if (!tries) this.yardTries.set(site, tries = new Map());
     if (!tries.has(spot.index)) tries.set(spot.index, world.tick);
@@ -1010,7 +1018,7 @@ export class Homestead {
     }
     tries.delete(spot.index);
     const { pid } = fixtures.ensure(build.last);
-    if (stands) return { kind: "box", pid, words: "Another forge is ready" };
+    if (stands) return { kind: "box", pid, words: `A ${what} stands by the house` };
     site.boxes.push(pid);
     return { kind: "box", pid, words: "Storage ready outside the house" };
   }

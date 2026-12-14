@@ -1610,7 +1610,7 @@ export class Work {
     if (step.kind === "go") {
       if (!ee.safeTrip(c, step.x, step.z)) return this.unsafe(c, r);
       r.phase = "walk";
-      return led.go(c, step.x, step.y, step.z, { reach: step.reach, run: true, fly: true });
+      return led.go(c, step.x, step.y, step.z, { reach: step.reach, run: true, fly: true, ...(step.pad === false && { pad: false }) });
     }
     if (step.kind === "train") {
       const { jobs } = this.ctx, me = records.byPid.get(c.pid)!;

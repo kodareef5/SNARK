@@ -1,0 +1,272 @@
+// The street's wrecks hold what no rock on dry land gives: crystal, oil, electronics, polymer and gasoline, with ingots and
+// ore besides. He goes to the nearest that still has what the home is short of, searches what was left in it, takes it
+// apart with his pick, and goes on to the next until the home has enough or his pack is as full as he flies with. Then he
+// brings the haul home and puts it in the boxes.
+import type { ItemDef } from "../../shared/content/defs.ts";
+import { CHUNK_SIZE, TICK_RATE } from "../../shared/coords.ts";
+import { BOX_OPEN, BOX_SELF, MOVE_AUTO, RESULT_OK, RESULT_WAIT } from "../../shared/net/protocol.ts";
+import { BTN_PRIMARY } from "../../shared/sim/character.ts";
+import { FLAG_BLUEPRINT, HOTBAR_SLOTS } from "../../shared/sim/items.ts";
+import { rungAt } from "../../shared/world/breaking.ts";
+import { HIT_STRUCTURE, castWorld, rayHit } from "../../shared/world/ray.ts";
+import { STRUCT_SEARCH, STRUCT_USE } from "../../shared/world/upkeep.ts";
+import { ENEMY_FOUNDATION, ENEMY_PILLAR } from "../build.ts";
+import type { Client } from "../game.ts";
+import { placeFree } from "../place.ts";
+import type { EntityRecord } from "../records.ts";
+import { LIGHT_SHARE } from "./jobs.ts";
+import type { Production, ProductionContext, ProductionStep, ProductionTask } from "./production.ts";
+
+type Spot = { x: number; z: number };
+
+/** Metres he stands off a wreck's side, and how near he has to come to that place to work from it. */
+const STAND = 0.7, NEAR = 1.4;
+/** Sides of a wreck he tries, an eighth of a turn apart, and the seconds of blows that take nothing off before the next. */
+const SIDES = 8, STALL = 4;
+/** Ticks he holds a blow, and between his looks while he works. */
+const HOLD = TICK_RATE, LOOK = Math.ceil(TICK_RATE / 2);
+/** Heights over the ground a level look is tried at to meet a wreck's side. */
+const HEIGHTS: readonly number[] = [0.9, 0.5, 1.3];
+/** Ticks a look over the streets for wrecks is good for. */
+const KNOWN_TICKS = 20 * TICK_RATE;
+/** The most wrecks of one trip, so that a fault cannot keep him out. */
+const WRECKS_MOST = 12;
+
+interface Trip {
+  /** What he carried of each thing when he set out: what is over at the end is the haul. */
+  had: Map<number, number>;
+  /** Wrecks he could not work, and how many he has taken apart. */
+  skip: Set<number>;
+  done: number;
+  /** The wreck he is at, the side he tries, where he stands for it and where his blow lands. */
+  ref?: number;
+  side: number;
+  stand?: { x: number; y: number; z: number; ax: number; ay: number; az: number };
+  /** Walks toward that place that ended short of it. */
+  walks: number;
+  /** Its health at his last look, and the tick it last fell. */
+  hp?: number;
+  fellAt?: number;
+  /** The wreck whose hold he has been through, and the one he is searching since when. */
+  searched?: number;
+  searching?: { ref: number; at: number };
+  /** On his way home with the haul, and there. */
+  home?: boolean;
+  back?: boolean;
+}
+
+const wait = (words: string, wake?: number): ProductionStep => ({ kind: "wait", words, wake });
+
+export class Scrap {
+  private readonly ctx: ProductionContext;
+  private readonly shop: Production;
+  private readonly trips = new WeakMap<ProductionTask, Trip>();
+  /** Per survivor: whether a wreck with what was asked for stood in reach at the last look, and when that was. */
+  private readonly known = new WeakMap<Client, { tick: number; key: string; any: boolean }>();
+
+  constructor(ctx: ProductionContext, shop: Production) {
+    this.ctx = ctx;
+    this.shop = shop;
+  }
+
+  /** Whether the rungs the wreck at (chunk, slot) has left give any of `wanted`. False for what is no wreck. */
+  private has(chunk: number, slot: number, wanted: ReadonlySet<number>): boolean {
+    const { structs, reg } = this.ctx.world, t = structs.chunks[chunk];
+    if (!t || slot >= t.mapped || !t.kind[slot]) return false;
+    const kind = structs.mapKind(chunk, slot), rungs = reg.salvageYield[kind];
+    if (!rungs) return false;
+    for (let r = rungAt(reg, kind, t.hp[slot]!); r < rungs.length; r++) if (rungs[r]!.some(y => wanted.has(y.item))) return true;
+    return false;
+  }
+
+  /**
+   * The wreck nearest `from` that still gives one of `wanted`, within `radius` metres of `home`: on dry ground, on no
+   * other tribe's land, and where he may safely go.
+   */
+  find(c: Client, home: Spot, radius: number, wanted: ReadonlySet<number>, from: Spot = home, skip?: ReadonlySet<number>): number | undefined {
+    const { world, records, ee } = this.ctx, { structs, dims, hf, claims } = world, me = records.byPid.get(c.pid);
+    if (!me || !wanted.size) return;
+    const lo = (v: number) => Math.max(0, Math.floor((v - radius) / CHUNK_SIZE));
+    const hi = (v: number, n: number) => Math.min(n - 1, Math.floor((v + radius) / CHUNK_SIZE));
+    let best: number | undefined, least = Infinity;
+    for (let cz = lo(home.z); cz <= hi(home.z, dims.chunksZ); cz++) for (let cx = lo(home.x); cx <= hi(home.x, dims.chunksX); cx++) {
+      const chunk = cz * dims.chunksX + cx, t = structs.chunks[chunk];
+      for (let s = 0; t && s < t.mapped; s++) {
+        const ref = chunk * 65536 + s, x = t.x[s]!, z = t.z[s]!, d = Math.hypot(x - from.x, z - from.z);
+        if (d >= least || skip?.has(ref) || Math.hypot(x - home.x, z - home.z) > radius || !this.has(chunk, s, wanted)) continue;
+        const y = hf.heightAt(x, z);
+        // One on a deck or a roof, or standing in water, is not his to walk up to.
+        if (Math.abs(t.y[s]! - y) > 3 || hf.waterTop(x, y, z) > y + .5) continue;
+        if (claims.enemyNear(me.team, x, z, ENEMY_FOUNDATION, ENEMY_PILLAR) || !ee.safeTrip(c, x, z, false)) continue;
+        best = ref;
+        least = d;
+      }
+    }
+    return best;
+  }
+
+  /** Whether a wreck that gives one of `wanted` stands in his reach of home. Looked for again only now and then. */
+  any(c: Client, home: Spot, wanted: ReadonlySet<number>): boolean {
+    const { tune, world: { tick } } = this.ctx, key = [...wanted].join(","), seen = this.known.get(c);
+    if (seen && seen.key === key && tick - seen.tick < KNOWN_TICKS) return seen.any;
+    const any = this.find(c, home, tune.PatchMetres, wanted) !== undefined;
+    this.known.set(c, { tick, key, any });
+    return any;
+  }
+
+  /** Where a level look from outside meets the wreck `ref` on its side `side`, counted from the one he is on, and where he stands for it. */
+  private side(c: Client, ref: number, side: number): Trip["stand"] {
+    const { world } = this.ctx, { structs, reg, ents, hf } = world, t = structs.chunks[Math.floor(ref / 65536)]!, s = ref & 0xffff;
+    const x = t.x[s]!, z = t.z[s]!, kind = t.kind[s]!, far = Math.hypot(reg.halfX[kind]!, reg.halfZ[kind]!) + 2;
+    const turn = Math.atan2(ents.x[c.ent]! - x, ents.z[c.ent]! - z) + side * 2 * Math.PI / SIDES, ux = Math.sin(turn), uz = Math.cos(turn);
+    const ground = hf.heightAt(x + ux * far, z + uz * far);
+    for (const h of HEIGHTS) {
+      if (castWorld(world, x + ux * far, ground + h, z + uz * far, -ux, 0, -uz, far + .5) !== HIT_STRUCTURE || rayHit.ref !== ref) continue;
+      const out = far - rayHit.t, sx = x + ux * (out + STAND), sz = z + uz * (out + STAND), sy = hf.heightAt(sx, sz);
+      if (hf.waterTop(sx, sy, sz) > sy + .5 || !placeFree(world, sx, sy, sz, .4, 1.8)) continue;
+      return { x: sx, y: sy, z: sz, ax: x + ux * out, ay: ground + h, az: z + uz * out };
+    }
+  }
+
+  /** Takes his strongest pick in hand: from the hotbar, or out of the bag into a free place there. False with none that works. */
+  private arm(c: Client, me: EntityRecord): boolean {
+    const { items, world: { reg }, move, select } = this.ctx, inv = items.inv(me);
+    if (inv.hotbar < 0) return false;
+    let best = -1, power = 0;
+    for (let k = 0; k < inv.hotbar + HOTBAR_SLOTS; k++) {
+      // The hotbar's slots first, then the bag's.
+      const s = k < HOTBAR_SLOTS ? inv.hotbar + k : k - HOTBAR_SLOTS, tool = inv.item[s] ? (reg.defs[inv.item[s]!] as ItemDef).tool : undefined;
+      if (tool?.on === "stone" && inv.dur[s]! > 0 && !(inv.flags[s]! & FLAG_BLUEPRINT) && tool.power > power) (best = s), (power = tool.power);
+    }
+    if (best < 0) return false;
+    if (best < inv.hotbar) {
+      let to = -1;
+      for (let s = inv.hotbar; s < inv.hotbar + HOTBAR_SLOTS && to < 0; s++) if (!inv.item[s]) to = s;
+      if (to < 0 || move(c, BOX_SELF, best, BOX_SELF, to, 0, inv.item[best]!) !== RESULT_OK) return false;
+      best = to;
+    }
+    if (me.held !== best - inv.hotbar) select(c, best - inv.hotbar);
+    return me.held === best - inv.hotbar;
+  }
+
+  /** Goes through the hold of the wreck he stands at: the seconds a search takes, then all of it into his pack. Null once that is done. */
+  private search(c: Client, me: EntityRecord, trip: Trip, ref: number): ProductionStep | null {
+    const { world, items, containers, move } = this.ctx, { reg, structs, tick } = world;
+    const kind = structs.chunks[Math.floor(ref / 65536)]!.kind[ref & 0xffff]!;
+    if (trip.searched === ref || reg.holds[kind] == null || c.open) return null;
+    if (trip.searching?.ref !== ref) {
+      if (this.shop.act(c, ref, STRUCT_SEARCH) !== RESULT_OK) return (trip.searched = ref), null;
+      trip.searching = { ref, at: tick };
+    }
+    const due = trip.searching.at + Math.ceil(reg.holdSeconds[kind]! * TICK_RATE) + 1;
+    if (tick < due) return wait("Searching a wreck", due);
+    const code = this.shop.act(c, ref, STRUCT_USE);
+    if (code === RESULT_WAIT && tick < due + 2 * TICK_RATE) return wait("Searching a wreck", tick + LOOK);
+    delete trip.searching;
+    trip.searched = ref;
+    if (code !== RESULT_OK || !c.open) return null;
+    try {
+      const inv = containers.openOf(c)?.inv, bag = items.inv(me), table = items.table;
+      for (let i = 0; inv && i < inv.bag; i++) {
+        if (!inv.count[i]) continue;
+        const item = inv.item[i]!, kg = table.weight[item]!, room = LIGHT_SHARE * (me.carryWeight?.[1] ?? Infinity) - bag.weight(table);
+        const n = Math.min(bag.room(item, inv.quality[i]!, table, inv.flags[i]!, inv.editionOf(i), inv.dyeOf(i)), inv.count[i]!, kg ? Math.floor(room / kg) : Infinity);
+        if (n > 0) move(c, BOX_OPEN, i, BOX_SELF, MOVE_AUTO, n, item);
+      }
+    } finally {
+      if (c.open) containers.close(c);
+    }
+    return wait("Taking what was left in it");
+  }
+
+  /** The haul goes home: he flies there, and each thing he has more of than when he set out goes into a box with room. */
+  private bring(c: Client, me: EntityRecord, task: ProductionTask, trip: Trip): ProductionStep {
+    const { items, stores, world: { ents } } = this.ctx, bag = items.inv(me), home = task.anchor!;
+    const haul = [...new Set(bag.item.subarray(0, bag.bag))].filter(item => item && bag.total(item) > (trip.had.get(item) ?? 0));
+    const words = trip.done ? `Salvaged ${trip.done} ${trip.done > 1 ? "wrecks" : "wreck"}` : "No wreck I could work";
+    if (!haul.length) return trip.done ? { kind: "done", words } : { kind: "blocked", words };
+    // Home once: after that he goes from box to box, and some stand further from its middle than this.
+    if (!trip.back && Math.hypot(ents.x[c.ent]! - home.x, ents.z[c.ent]! - home.z) > 6) {
+      return { kind: "go", x: home.x, y: NaN, z: home.z, reach: 4, words: "Bringing the salvage home" };
+    }
+    trip.back = true;
+    for (const item of haul) {
+      const box = stores.list(c, home, item).find(b => items.inv(b).room(item, 0, items.table) > 0);
+      if (!box) continue;
+      const step = this.shop.store(c, task, box.pid, item, Math.min(bag.total(item) - (trip.had.get(item) ?? 0), items.inv(box).room(item, 0, items.table)));
+      if (step.kind === "blocked") continue;
+      return step.kind === "done" ? wait("Storing the salvage") : step;
+    }
+    // No box takes the rest: it stays with him, and his stations draw on his pack as on a box.
+    return { kind: "done", words };
+  }
+
+  /** The next step of a trip for the things `wanted`, which is read again at each step: empty once the home has enough. */
+  step(c: Client, me: EntityRecord, task: ProductionTask, wanted: ReadonlySet<number>): ProductionStep {
+    const { world, items, led, tune } = this.ctx, { structs, ents, tick } = world, bag = items.inv(me);
+    let trip = this.trips.get(task);
+    if (!trip) {
+      const had = new Map<number, number>();
+      for (let s = 0; s < bag.bag; s++) if (bag.item[s]) had.set(bag.item[s]!, (had.get(bag.item[s]!) ?? 0) + bag.count[s]!);
+      this.trips.set(task, trip = { had, skip: new Set(), done: 0, side: 0, walks: 0 });
+    }
+    const home = task.anchor!, here = { x: ents.x[c.ent]!, z: ents.z[c.ent]! };
+    const [load, limit] = me.carryWeight ?? [0, Infinity];
+    if (!trip.home && (!wanted.size || load >= LIGHT_SHARE * limit || trip.done >= WRECKS_MOST)) trip.home = true;
+    if (trip.home) return this.bring(c, me, task, trip);
+    const leave = (ref: number) => {
+      trip.skip.add(ref);
+      delete trip.ref;
+      delete trip.stand;
+    };
+    if (trip.ref !== undefined && !this.has(Math.floor(trip.ref / 65536), trip.ref & 0xffff, wanted)) {
+      // It is gone, or has no more of what he came for.
+      const t = structs.chunks[Math.floor(trip.ref / 65536)];
+      if (!t?.kind[trip.ref & 0xffff] || trip.hp !== undefined && t.hp[trip.ref & 0xffff]! < trip.hp) trip.done++;
+      task.made = (task.made ?? 0) + 1;
+      leave(trip.ref);
+    }
+    if (trip.ref === undefined) {
+      trip.ref = this.find(c, home, tune.PatchMetres, wanted, here, trip.skip);
+      trip.side = trip.walks = 0;
+      delete trip.hp;
+      if (trip.ref === undefined) return (trip.home = true), this.bring(c, me, task, trip);
+    }
+    const ref = trip.ref, t = structs.chunks[Math.floor(ref / 65536)]!, slot = ref & 0xffff;
+    if (!trip.stand) {
+      while (trip.side < SIDES && !(trip.stand = this.side(c, ref, trip.side))) trip.side++;
+      if (!trip.stand) return leave(ref), wait("Going on to the next wreck");
+      trip.walks = 0;
+    }
+    const { stand } = trip;
+    if (Math.hypot(here.x - stand.x, here.z - stand.z) > NEAR) {
+      // A walk that ended short of it: the next side, and after them all the next wreck.
+      if (trip.walks++ >= 2) {
+        delete trip.stand;
+        trip.side++;
+        return wait("Trying another side of the wreck");
+      }
+      // He flies or walks there. A side he finds no way to is no reason to go by pad: the next side is a few steps on.
+      return { kind: "go", x: stand.x, y: stand.y, z: stand.z, reach: 1, pad: false, words: "Going to a wreck" };
+    }
+    const searching = this.search(c, me, trip, ref);
+    if (searching) return searching;
+    // With no pick that works he starts on no wreck. One he is at he finishes with his hands, a third as fast.
+    if (!this.arm(c, me) && trip.hp === undefined) return (trip.home = true), this.bring(c, me, task, trip);
+    const hp = t.hp[slot]!;
+    if (trip.hp === undefined || hp < trip.hp) {
+      trip.hp = hp;
+      trip.fellAt = tick;
+      // Each blow that told is his progress.
+      task.made = (task.made ?? 0) + 1;
+    } else if (tick - trip.fellAt! > STALL * TICK_RATE) {
+      delete trip.stand;
+      delete trip.hp;
+      trip.side++;
+      return wait("Trying another side of the wreck");
+    }
+    led.face(c, stand.ax, stand.ay, stand.az);
+    led.press(c, BTN_PRIMARY, HOLD);
+    return wait("Salvaging a wreck", tick + LOOK);
+  }
+}

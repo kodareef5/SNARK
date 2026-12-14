@@ -101,21 +101,52 @@ test("A handful of charcoal waits for more, and a station at work is left its go
   h.host.shutdown();
 });
 
-test("A want whose goods are not to be had on land is passed over, and the forge he can build is named", () => {
+test("What the wrecks give is asked of the street and what prey gives of the hunt, and a want he cannot make is passed over", () => {
   const { h, me, box, industry, place, stock, look } = factory();
   place("mortar", 0, 4);
   place("smithy", 0, -4);
   me.own(EE).site!.progressive = true;
+  // He has not learned pistol rounds and is too green to: they wait, and name nothing he could go and get.
+  expect(look().stuck.get(id("round_pistol"))).toBe(id("round_pistol"));
   me.engrams.push(...["round_pistol", "round_shotgun", "round_advanced_rifle", "piece_turret_auto", "piece_fabricator", "electronics", "polymer", "paste"].map(name => id("engram-" + name)));
-  stock(box, { ingot: 500, stone: 500, flint: 50, hide: 100, wood: 2000, fiber: 100, sparkpowder: 100, obsidian: 100, chitin: 400 });
+  stock(box, { ingot: 500, stone: 500, flint: 50, hide: 100, wood: 2000, fiber: 100, sparkpowder: 100, obsidian: 100, chitin: 400, paste: 20 });
   const seen = look();
-  // The fabricator needs crystal and oil, which lie under the sea: the turret and its rounds wait, and nothing is built for them.
-  expect([...seen.stuck]).toEqual([[id("round_advanced_rifle"), id("crystal")], [id("piece_turret_auto"), id("crystal")]]);
+  // The fabricator's crystal and oil are the street's to give: he goes out for them, and nothing waits for good.
+  expect([...seen.scrap]).toEqual([[id("crystal"), 15], [id("oil"), 10]]);
+  expect([...seen.stuck]).toEqual([]);
   expect(seen.build).toEqual({ piece: id("piece_forge"), kind: id("forge"), count: 1 });
-  // His chip says what he is waiting for.
+  // His chip says what he is short of.
   expect(industry.words(seen)).toBe("Stations at work · need crystal");
-  // With no forge asked for, none is named.
+  // With them in the box and no forge asked for, the fabricator is the station he builds.
   h.host.tune.read("[Numbers]\nForges=0\n");
-  expect(look().build).toBeUndefined();
+  stock(box, { crystal: 15, oil: 10 });
+  expect(look().build).toEqual({ piece: id("piece_fabricator"), kind: id("fabricator"), count: 1 });
+  // Once it stands the two turrets are in reach: their electronics and polymer are the street's too, and their silica
+  // pearls a trilobite's. Nothing waits for good.
+  place("fabricator", 6, 4);
+  const stands = look();
+  expect([...stands.scrap]).toEqual([[id("electronics"), 140], [id("polymer"), 40]]);
+  expect(stands.wild.get(id("silica_pearls"))).toBe(420);
+  expect([...stands.stuck]).toEqual([]);
+  expect(stands.build).toBeUndefined();
+  // It is left unlit while it has nothing to make: its gasoline is asked for when there is gunpowder enough for a queue
+  // worth the light.
+  expect(stands.scrap.has(id("gasoline"))).toBe(false);
+  stock(place("storage_large", -3), { gunpowder: 3000 });
+  expect(look().scrap.get(id("gasoline"))).toBe(2);
+  h.host.shutdown();
+});
+
+test("A want that waits holds what it is shortest of, and the rest is free for the wants after it", () => {
+  const { h, me, box, place, stock, look } = factory();
+  place("mortar", 0, 4);
+  const smithy = place("smithy", 0, -4);
+  me.engrams.push(...["round_pistol", "round_shotgun"].map(name => id("engram-" + name)));
+  // Twelve gunpowder make one pair of rifle rounds, two pairs of pistol rounds, or four of shotgun rounds.
+  stock(box, { ingot: 500, gunpowder: 12, round_pistol: 30 });
+  h.host.tune.read("[Numbers]\nForges=0\n");
+  const crafts = look().steps.filter(step => step.kind === "craft").map(step => [step.item, step.runs, step.station]);
+  // The rifle rounds are first on the list and have it. The wants after them find none left.
+  expect(crafts).toEqual([[id("round_rifle"), 1, smithy]]);
   h.host.shutdown();
 });
