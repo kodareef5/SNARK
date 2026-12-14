@@ -150,7 +150,7 @@ export class Production {
   interrupt(c: Client, task: ProductionTask): void {
     if (task.fire) {
       const box = this.ctx.records.byPid.get(task.fire), me = this.ctx.records.byPid.get(c.pid);
-      if (box?.fire && me && c.open === box.pid && !box.jobs.length && this.owns(c, me, box)) this.act(c, box.at, STRUCT_LIGHT);
+      if (box?.fire && me && (c.open === box.pid || this.ctx.stores.works(c, box)) && !box.jobs.length && this.owns(c, me, box)) this.light(c, box);
       delete task.fire;
     }
     if (task.opened && c.open === task.opened) this.ctx.containers.close(c);
@@ -487,6 +487,10 @@ export class Production {
     return this.ctx.build.act(c, new BitReader(w.bytes()));
   }
 
+  private light(c: Client, station: EntityRecord): number {
+    return this.ctx.stores.works(c, station) ? this.ctx.stores.light(c, station) : this.act(c, station.at, STRUCT_LIGHT);
+  }
+
   private open(c: Client, me: EntityRecord, task: ProductionTask, box: EntityRecord): ProductionStep | null {
     if (box === me) return null;
     if (!this.owns(c, me, box)) return blocked("I lost access to that station or box");
@@ -497,9 +501,15 @@ export class Production {
       if (!next) task.opened = box.pid;
       return next;
     }
+    if (stores.works(c, box)) {
+      task.opened = box.pid;
+      return null;
+    }
     const { x, z } = box, y = box.y - reg.halfY[box.kind]!;
-    if (Math.hypot(x - ents.x[c.ent]!, z - ents.z[c.ent]!, y - ents.y[c.ent]!) > 2.8) {
-      return { kind: "go", x, y, z, reach: 2.2, words: `Going to ${box.name || "the box"}` };
+    const away = Math.hypot(x - ents.x[c.ent]!, z - ents.z[c.ent]!, y - ents.y[c.ent]!);
+    if (away > 2.8) {
+      // He goes no nearer than he has to: the edge of his reach will do.
+      return { kind: "go", x, y, z, reach: Math.max(2.2, Math.min(stores.reach(c, box), Math.hypot(x - ents.x[c.ent]!, z - ents.z[c.ent]!) - .6)), words: `Going to ${box.name || "the box"}` };
     }
     if (c.open !== box.pid) {
       this.interrupt(c, task);
@@ -527,6 +537,7 @@ export class Production {
     if (slot < 0) return blocked("The supplies moved");
     const before = inv.count[slot]!, count = Math.min(n, before - (prior?.[slot] ?? 0));
     const code = this.ctx.stores.isBox(box.kind) ? this.ctx.stores.move(c, box, slot, item, count, !!take)
+      : this.ctx.stores.works(c, box) ? this.ctx.stores.serve(c, box, slot, item, count, !!take)
       : this.ctx.move(c, take ? BOX_OPEN : BOX_SELF, slot, take ? BOX_SELF : BOX_OPEN, MOVE_AUTO, count, item);
     const name = this.ctx.progression.made(item);
     if (code === RESULT_FULL) return blocked(take ? "My pack is full" : "The station is full");
@@ -808,12 +819,12 @@ export class Production {
     const before = inv.total(item), lit = power && !on.fire;
     const wood = cook && lit ? reg.index.get("core:wood") : 0;
     const charcoal = wood && !inv.total(reg.burnsInto[wood]!) ? inv.total(wood) : 0;
-    if (lit && this.act(c, on.at, STRUCT_LIGHT) !== RESULT_OK) return blocked(`I couldn't light the station for ${name}`);
+    if (lit && this.light(c, on) !== RESULT_OK) return blocked(`I couldn't light the station for ${name}`);
     if (!fired) {
       const result = bp >= 0 ? progression.craftBlueprint(me, on, bp, 1)
         : on === me ? progression.craft(me, item, runs) : progression.craftAt(me, on, item, runs);
       if (result !== RESULT_OK) {
-        if (lit && !on.jobs.length && on.fire) this.act(c, on.at, STRUCT_LIGHT);
+        if (lit && !on.jobs.length && on.fire) this.light(c, on);
         return blocked(`The ${name} recipe was refused`);
       }
       this.laden.delete(task);

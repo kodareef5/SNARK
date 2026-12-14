@@ -758,7 +758,12 @@ export class Build {
     return this.action(c, ref, STRUCT_DEVICE, NO_PIN, "", 0, 0, "", trip);
   }
 
-  private action(c: Client, ref: number, action: number, code: number, name: string, device: number, arg: number, text: string, trip?: PadTrip): number {
+  /** Lights or puts out the fire of a piece no more than `reach` metres off. Sir. EE works a station of his tribe from there. */
+  light(c: Client, ref: number, reach: number): number {
+    return this.action(c, ref, STRUCT_LIGHT, NO_PIN, "", 0, 0, "", undefined, reach);
+  }
+
+  private action(c: Client, ref: number, action: number, code: number, name: string, device: number, arg: number, text: string, trip?: PadTrip, reach = ACT_REACH): number {
     const { world, records, items, tribes, rules, fixtures } = this.ctx;
     const reg = world.reg;
     const structs = world.structs;
@@ -780,7 +785,7 @@ export class Build {
     const e = c.ent;
     const ents = world.ents;
     const far = Math.hypot(ents.x[e]! - x, ents.y[e]! + stanceEye(reg.move[ents.kind[e]!]!, ents.stance[e]!) - y, ents.z[e]! - z);
-    if (far > ACT_REACH + Math.hypot(reg.halfX[kind]!, reg.halfY[kind]!, reg.halfZ[kind]!)) return RESULT_FAR;
+    if (far > Math.max(ACT_REACH, reach) + Math.hypot(reg.halfX[kind]!, reg.halfY[kind]!, reg.halfZ[kind]!)) return RESULT_FAR;
     const refused = this.ctx.bus.before(STRUCTURE_ACT, { byPid: rec.pid, ref, action: ACT_WORDS[action] ?? "" });
     if (refused !== "") {
       this.ctx.game.sendText(c, TEXT_NOTICE, refused);

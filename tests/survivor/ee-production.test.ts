@@ -483,6 +483,43 @@ test("Only an active lead can transfer through a wall within the server radius",
   h.host.shutdown();
 });
 
+test("On a lead he loads, lights and empties a forge behind a wall from where he stands", () => {
+  const { h, me, c, ada, at, station, items, make, next, give } = workshop();
+  const forge = station("forge", 4);
+  h.world.structs.add(id("wall_wood"), at.x + 2, at.y + 1.5, at.z, 16384, me.team, 1000);
+  const task = make("ingot");
+  give("wood", 5);
+  give("ore", 2);
+  // With no reach he walks up to it, as a player does.
+  h.say(ada, `ee walk ${at.x} ${at.z - 30}`);
+  h.say(ada, "setting SirEEStorageReach 0");
+  expect(next(task)).toMatchObject({ kind: "go", reach: 2.2 });
+  h.say(ada, "setting SirEEStorageReach 8");
+  const steps = [];
+  for (let i = 0; i < 6 && !task.pending; i++) steps.push(next(task).kind);
+  expect(new Set(steps)).toEqual(new Set(["wait"]));
+  expect([!!forge.fire, c.open]).toEqual([true, 0]);
+  for (let i = 0; i < 60 && task.made !== 1; i++) {
+    h.run(1000);
+    // He paces past the forge while it burns.
+    h.say(ada, `ee walk ${at.x} ${at.z + (i % 2 ? -5 : 5)}`);
+    if (Math.hypot(h.world.ents.x[c.ent]! - forge.x, h.world.ents.z[c.ent]! - forge.z) < 7.5) next(task);
+  }
+  expect([task.made, items.inv(me).total(id("ingot")), c.open]).toEqual([1, 1, 0]);
+  expect(items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+test("He works no station of another tribe from a distance, nor past his reach", () => {
+  const { h, me, c, ada, at, station } = workshop();
+  const { stores } = h.host.jobs, near = station("forge", 5), far = station("forge", 14), foreign = station("smithy", -5, me.team + 1);
+  expect(stores.works(c, near)).toBe(false);
+  h.say(ada, `ee walk ${at.x} ${at.z - 30}`);
+  expect([near, far, foreign].map(s => stores.works(c, s))).toEqual([true, false, false]);
+  expect(stores.light(c, foreign)).not.toBe(0);
+  h.host.shutdown();
+});
+
 test("The fullest matching stack wins over a nearer box and foreign storage", () => {
   const { h, me, c, station, items } = workshop();
   const close = station("storage_box", 4), far = station("storage_box", 20);

@@ -196,6 +196,29 @@ export class Stores {
     return code;
   }
 
+  /**
+   * Whether he works a station from here, as he takes from a box: inside his reach, through walls, with no window opened.
+   * A player's own open window comes first.
+   */
+  works(c: Client, station: EntityRecord): boolean {
+    const { own, build } = this.ctx, me = own.records.byPid.get(c.pid);
+    const t = station.at < 0 ? undefined : own.world.structs.chunks[station.at >>> 16], s = station.at & 0xffff;
+    return !!me && !me.out && c.ent >= 0 && c.state === SESSION_ALIVE && !c.open && !!t && t.kind[s] === station.kind &&
+      this.remote(c, station) && own.world.trust.sameTribe(me.team, t.owner[s]!) && build.keeps(c, station.at);
+  }
+
+  /** Moves a stack between him and a station he works from here. */
+  serve(c: Client, station: EntityRecord, slot: number, item: number, count: number, take: boolean): number {
+    const { own } = this.ctx, me = own.records.byPid.get(c.pid);
+    if (!me || !this.works(c, station) || !own.game.mayOpen(c, station.pid)) return RESULT_DENIED;
+    return moveBetween(own, c, take ? station : me, slot, take ? me : station, MOVE_AUTO, count, item);
+  }
+
+  /** Lights or puts out a station he works from here. */
+  light(c: Client, station: EntityRecord): number {
+    return this.works(c, station) ? this.ctx.build.light(c, station.at, this.radius(c)) : RESULT_DENIED;
+  }
+
   between(c: Client, from: EntityRecord, slot: number, to: EntityRecord, count: number, toSlot = MOVE_AUTO): number {
     const { own, led } = this.ctx;
     if (!led.has(c) || !this.reached(c, from) || !this.reached(c, to)) return 0;
