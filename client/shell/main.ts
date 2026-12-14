@@ -400,11 +400,20 @@ async function boot(): Promise<void> {
     if (head.orbs?.length) void import("./screen-video.ts").then((m) => (app.screenHost = m.videoHost(sound)), () => {});
     // The data utility's record of each frame (D899).
     void import("../core/assets/frames.ts").then((m) => (app.frames = new m.FrameRing()), () => {});
-    // The screen stays on while Sir. EE works. Safari may refuse until the page has been touched, so a touch asks too.
+    // The screen stays on while Sir. EE works. Safari refuses until the page has been touched, and forgets the touch on a
+    // reload, which he works through: so a touch asks too, and where one is needed the page says so.
     if (!measured && navigator.wakeLock) void import("../core/awake.ts").then((m) => {
       const awake = new m.Awake({ ask: () => navigator.wakeLock.request("screen"), hidden: () => document.hidden, now: () => performance.now() });
-      setInterval(() => awake.step(m.eeInControl(session)), 1000);
-      addEventListener("pointerup", () => awake.step(m.eeInControl(session), true), { capture: true, passive: true });
+      const hint = document.body.appendChild(Object.assign(document.createElement("div"), { hidden: true, textContent: "Tap once to keep the screen on" }));
+      hint.setAttribute("role", "status");
+      hint.style.cssText = "position:fixed;z-index:50;left:50%;top:calc(env(safe-area-inset-top, 0px) + 64px);transform:translateX(-50%);padding:10px 16px;border-radius:8px;background:#061322e6;color:#fff;font:600 16px/1.2 system-ui,sans-serif;white-space:nowrap;pointer-events:none";
+      const step = (touched: boolean) => {
+        awake.step(m.eeInControl(session), touched);
+        hint.hidden = !awake.tapNeeded;
+      };
+      setInterval(step, 1000, false);
+      // Which of these counts as a touch differs between browsers.
+      for (const kind of ["pointerup", "touchend", "click"]) addEventListener(kind, () => step(true), { capture: true, passive: true });
     }, () => {});
   };
   const release = afterDraw(askLate, askExtras, askAudio, () => streetReady(app, head.counts));

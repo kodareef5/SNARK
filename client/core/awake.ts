@@ -29,6 +29,13 @@ export class Awake {
   private asking = false;
   private wanted = false;
   private retryAt = -Infinity;
+  /** A hold was given since the page loaded. Safari gives none until a touch, then gives them freely until a reload. */
+  private allowed = false;
+  /** A touch came while the browser was deciding. */
+  private again = false;
+  private tap = false;
+  /** Refused even after a touch, as in low power mode: asking the player for another would not help. */
+  private hopeless = false;
   private readonly b: AwakeBrowser;
 
   constructor(b: AwakeBrowser) {
@@ -39,15 +46,30 @@ export class Awake {
     return this.held !== null;
   }
 
+  /** The browser refused for want of a touch, so the player should be asked for one. */
+  get tapNeeded(): boolean {
+    return this.tap;
+  }
+
   /** Once a second, and from a touch. The browser drops the hold whenever the page is hidden, so this asks again after. */
   step(wanted: boolean, touched = false): void {
     this.wanted = wanted;
-    if (!wanted) return this.drop();
-    if (this.held || this.asking || this.b.hidden() || (!touched && this.b.now() < this.retryAt)) return;
+    if (!wanted) {
+      this.tap = false;
+      this.drop();
+      // A touch before he starts is worth a hold let go at once: he may start later with nobody touching the page.
+      if (!touched || this.allowed) return;
+    }
+    if (this.asking) {
+      this.again ||= touched;
+      return;
+    }
+    if (this.held || this.b.hidden() || (!touched && this.b.now() < this.retryAt)) return;
     this.asking = true;
     void this.b.ask().then(
       (held) => {
-        this.asking = false;
+        this.asking = this.again = this.tap = this.hopeless = false;
+        this.allowed = true;
         this.held = held;
         held.addEventListener("release", () => {
           if (this.held === held) this.held = null;
@@ -58,6 +80,12 @@ export class Awake {
       () => {
         this.asking = false;
         this.retryAt = this.b.now() + AWAKE_RETRY_MS;
+        if (this.again) {
+          this.again = false;
+          return this.step(this.wanted, true);
+        }
+        if (touched) this.hopeless = true;
+        this.tap = this.wanted && !this.hopeless && !this.b.hidden();
       },
     );
   }

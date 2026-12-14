@@ -93,3 +93,63 @@ test("autopilot counts as control between jobs, and a closed connection never do
   expect(eeInControl({ state: "active", ee: told(false, 3) })).toBe(true);
   expect(eeInControl({ state: "closed", ee: told(true, 3) })).toBe(false);
 });
+
+/** Safari: refuses until a touch, then allows until the page is loaded again. */
+function safari() {
+  const b = browser();
+  b.refuse = true;
+  return { b, a: new Awake(b), touch(a: Awake, wanted: boolean) { b.refuse = false; a.step(wanted, true); } };
+}
+
+test("after a reload with autopilot already on, the player is asked for a touch, and one touch holds the screen", async () => {
+  const { b, a, touch } = safari();
+  a.step(true);
+  await settle();
+  expect([a.on, a.tapNeeded]).toEqual([false, true]);
+  touch(a, true);
+  await settle();
+  expect([a.on, a.tapNeeded]).toEqual([true, false]);
+  expect(b.screens.length).toBe(1);
+});
+
+test("a touch before autopilot starts is used, and nothing is held until it does", async () => {
+  const { b, a, touch } = safari();
+  touch(a, false);
+  await settle();
+  expect([b.screens.length, b.screens[0]!.released, a.on, a.tapNeeded]).toEqual([1, 1, false, false]);
+  a.step(false, true);
+  await settle();
+  expect(b.asked).toBe(1);
+  a.step(true);
+  await settle();
+  expect(a.on).toBe(true);
+});
+
+test("a touch that comes while the browser is refusing is not lost", async () => {
+  const { a, touch } = safari();
+  a.step(true);
+  touch(a, true);
+  await settle();
+  expect([a.on, a.tapNeeded]).toEqual([true, false]);
+});
+
+test("refused after a touch, the player is not asked for another", async () => {
+  const { b, a } = safari();
+  a.step(true);
+  await settle();
+  a.step(true, true);
+  await settle();
+  expect([a.on, a.tapNeeded]).toEqual([false, false]);
+  b.time = AWAKE_RETRY_MS;
+  a.step(true);
+  await settle();
+  expect(a.tapNeeded).toBe(false);
+});
+
+test("the request for a touch goes when he stops", async () => {
+  const { a } = safari();
+  a.step(true);
+  await settle();
+  a.step(false);
+  expect(a.tapNeeded).toBe(false);
+});
