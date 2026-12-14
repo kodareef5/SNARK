@@ -745,10 +745,11 @@ test("From a ledge in the side of a tower too tall to climb, a suit leaves by th
     expect(led.go(c, 128, 0, 200, { fly: true, run: true })).toBe("");
     let first = 0;
     const began = h.world.tick;
-    expect(until(h, () => {
+    const out = () => {
       if (!first && flight.get(c.ent) && pos(h, ada).z < 75) first = h.world.tick - began;
       return !led.has(c);
-    }, 90)).toBe(true);
+    };
+    expect(until(h, out, 90)).toBe(true);
     // Out after one try at the wall and one rest, not after both pilots have had theirs.
     expect(first).toBeGreaterThan(0);
     expect(first).toBeLessThan(2 * STALL_TICKS);
@@ -1026,12 +1027,13 @@ test("On a roof he runs to its edge while the reserve fills, and does not step o
   const roof = { kind: "core:zruin_floor16_concrete", x: 128, y: 3.8, z: 40, yaw: 0 };
   longFlight(ground([roof]), 4, 35, 0, ({ h, ada, resting }) => {
     let far = 0, low = Infinity;
-    expect(until(h, () => {
+    const landed = () => {
       if (!resting()) return true;
       far = Math.max(far, pos(h, ada).z);
       low = Math.min(low, pos(h, ada).y);
       return false;
-    }, 8)).toBe(true);
+    };
+    expect(until(h, landed, 8)).toBe(true);
     // The roof ends at z 48.
     expect(far).toBeGreaterThan(43);
     expect(far).toBeLessThan(48);
