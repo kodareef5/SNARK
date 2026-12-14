@@ -63,7 +63,8 @@ function drink(ctx: SideContext, f: Facts, refused: Refused): void {
   if (f.policy.water === "off") return;
   const inv = ctx.items.inv(f.me), t = ctx.tune;
   if (f.depth > 0) {
-    if (f.water < t.DrinkTo) ctx.drink(f.c);
+    // It costs him nothing here, so any thirst at all is quenched.
+    if (f.water < .99) ctx.drink(f.c);
     if (!f.swimming && f.policy.inventory) for (const { slot, item, def } of carried(ctx.world, inv)) {
       const holds = def.use?.holds;
       if (holds && inv.dur[slot]! < holds.water && !refused.has(item) && ctx.use(f.c, slot, item) === RESULT_OK) break;

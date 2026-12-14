@@ -10,11 +10,13 @@ import type { Advice } from "./advice.ts";
 import type { EeState } from "./ee.ts";
 import { forget, found, landLeg, legOver, looked, newSearch, resting, spent, type Search } from "./mind/search.ts";
 import type { Tune } from "./mind/tune.ts";
+import { swims } from "./deposits.ts";
 import { stowable } from "./foraging.ts";
 import { JOB_KINDS, SITE_RADIUS, type Jobs, type JobsContext } from "./jobs.ts";
 import { freshBatch, spareSlot } from "./production.ts";
 import { vesselBatch } from "./provisions.ts";
 import { shore } from "./senses.ts";
+import { wildSource } from "./wildlife.ts";
 import type { Assignment } from "./work.ts";
 
 type Context = Pick<JobsContext, "world" | "records" | "items" | "ee"> & { jobs: Jobs; advice?: Advice; tune: Tune };
@@ -126,7 +128,24 @@ export class Autopilot {
     return !!a.item && this.prey(c, st, a.item.slice(5));
   }
 
-  /** The next leg of his search for `name`: over land for hide, along the shore for the rest, or over land with no shore left. */
+  /** The prey nearest home that gives `item` and that `skip` does not refuse. He knows the land, and where its herds are. */
+  private herd(item: string, home: { x: number; z: number }, skip: (x: number, z: number) => boolean): { x: number; z: number } | undefined {
+    const { world, records } = this.ctx, { ents, reg } = world;
+    const gives = new Set(reg.defs.flatMap((d, kind) => d?.type === "species" && d.drops?.some(q => q.item === item) ? [kind] : []));
+    let best: { x: number; z: number } | undefined, least = Infinity;
+    for (let e = 0; e < ents.kind.length; e++) {
+      if (!gives.has(ents.kind[e]!)) continue;
+      const x = ents.x[e]!, z = ents.z[e]!, d = Math.hypot(x - home.x, z - home.z);
+      if (d >= least || skip(x, z)) continue;
+      const rec = wildSource(world, records, e);
+      if (!rec || rec.corpse) continue;
+      least = d;
+      best = { x, z };
+    }
+    return best;
+  }
+
+  /** The next leg of his search for `name`: to prey he knows of, over land for hide, along the shore for the rest, or over land with no shore left. */
   private leg(c: Client, st: EeState, me: EntityRecord, home: { x: number; z: number }, name: string): Assignment | undefined {
     const { world, tune } = this.ctx, { hf, claims, ents } = world, s = this.search(st), far = tune.ScoutFarMetres;
     const unsafe = (x: number, z: number) => !this.ctx.ee.safeTrip(c, x, z, false) ||
@@ -134,7 +153,11 @@ export class Autopilot {
     const off = (x: number, z: number) => Math.hypot(x - home.x, z - home.z);
     // The nearest shore to him that he has not looked along, no farther from home than his farthest leg.
     const here = { x: ents.x[c.ent]!, z: ents.z[c.ent]! };
-    const coast = name !== "hide" && shore(world, c.ent, here, [], (x, z) => off(x, z) > far || looked(s, tune, x, z) || unsafe(x, z),
+    const dry = (x: number, z: number) => hf.waterAt(x, z) <= hf.heightAt(x, z) + 1;
+    const prey = this.herd("core:" + name, home, (x, z) => off(x, z) > far || !dry(x, z) || looked(s, tune, x, z) || unsafe(x, z));
+    if (prey) return { ...prey, mode: "trip", reach: 10, fly: true, item: "core:" + name, label: "Out for " + name };
+    // He does not swim from one shore to the next: a shore over the water is another day's.
+    const coast = name !== "hide" && shore(world, c.ent, here, [], (x, z) => off(x, z) > far || looked(s, tune, x, z) || unsafe(x, z) || swims(world, here, { x, z }),
       undefined, far + off(here.x, here.z));
     if (coast) return { x: coast.x, z: coast.z, mode: "trip", reach: 2, fly: false, item: "core:" + name, label: "Shore for " + name };
     if (name !== "hide") forget(s);
@@ -185,6 +208,7 @@ export class Autopilot {
     if (a.mode === "trip") return Math.max(0, Math.hypot(world.ents.x[c.ent]! - a.x, world.ents.z[c.ent]! - a.z) - (a.reach ?? 1) - .5);
     const bag = items.inv(me);
     if (a.mode === "empty") return a.auto?.startsWith("hunt-") ? -(a.done ?? 0) : bag.weight(items.table);
+    if (a.auto?.startsWith("mend-")) return bag.item.filter((id, i) => id === a.task?.item && bag.dur[i]! > 0 && bag.dur[i]! <= (a.task.worn ?? 1)).length;
     if (a.mode === "make") return a.auto === "vessel" ? -(a.task?.made ?? 0) : jobs.best(me, jobs.kind(a.item === "core:pick" ? "stone" : "wood")!) < 0 ? 1 : 0;
     const id = world.reg.index.get(a.item!) ?? 0;
     if (a.mode === "pack") return -bag.total(id);
@@ -197,7 +221,7 @@ export class Autopilot {
     if (!me) return;
     if (key === "scout") {
       const { hf } = this.ctx.world, y = hf.heightAt(a.x, a.z), s = this.search(st);
-      legOver(s, !reason, hf.waterTop(a.x, y, a.z) > y ? a : undefined);
+      legOver(s, !reason, a.fly || hf.waterTop(a.x, y, a.z) > y ? a : undefined);
       // A leg that failed gives its place to the next heading. Only a failure on every heading is a strike.
       if (reason && !spent(s)) return;
     }
@@ -329,7 +353,18 @@ export class Autopilot {
     const missing: string[] = [];
     const tools = [["pick", "stone"], ["hatchet", "wood"]] as const;
     for (const [name, kind] of tools) {
-      if (jobs.best(me, jobs.kind(kind)!) >= 0) continue;
+      const held = jobs.best(me, jobs.kind(kind)!);
+      if (held >= 0) {
+        // At home he mends a tool that is mostly spent, so that it does not give out half way through a load.
+        const max = items.maxDur(bag.item[held]!, bag.quality[held]!), worn = Math.floor(max * .3);
+        if (max && p.mend && boxes.length && !loaded && bag.dur[held]! <= worn && Math.hypot(here.x - pos.x, here.z - pos.z) < 24) {
+          const task = this.ctx.ee.work!.production.tool(c, jobs.kind(kind)!, st.home, st.boxes, pos.x, pos.z, worn);
+          if (task?.slot !== undefined) add("mend-" + name, 88, "Mend a worn tool before the next trip", {
+            ...pos, mode: "make", task, amount: 1, item: reg.ids[task.item]!, label: "Mending a " + name,
+          });
+        }
+        continue;
+      }
       missing.push(name);
       const item = reg.index.get("core:" + name)!;
       const spare = p.stores && p.tools && boxes.find(b => b.inv && spareSlot(b.inv, item) >= 0);

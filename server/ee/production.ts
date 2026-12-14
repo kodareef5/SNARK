@@ -73,6 +73,8 @@ export interface ProductionTask {
   home?: number;
   stores?: number[];
   slot?: number;
+  /** The uses a tool may have left and still be mended, 1 unless given. */
+  worn?: number;
   made?: number;
   cursor?: number;
   retry?: number;
@@ -186,7 +188,8 @@ export class Production {
     return this.ctx.stores.list(c, task.anchor, 0, [task.home, ...task.stores ?? []]).filter(box => box.inv?.total(item));
   }
 
-  tool(c: Client, kind: JobKind, home: number, stores: number[], x: number, z: number): ProductionTask | undefined {
+  /** The task that mends a tool of `kind` with no more than `worn` uses left, or makes one. */
+  tool(c: Client, kind: JobKind, home: number, stores: number[], x: number, z: number, worn = 1): ProductionTask | undefined {
     const { records, items, world } = this.ctx, { reg } = world;
     const me = records.byPid.get(c.pid);
     if (!me || !kind.tool) return;
@@ -211,9 +214,9 @@ export class Production {
     const mend = !st || permission(st, "mend");
     for (let slot = 0; mend && slot < inv.cap; slot++) {
       const id = inv.item[slot]!, def = reg.defs[id];
-      if (inv.dur[slot]! > 1 || def?.type !== "item" || def.tool?.on !== kind.tool || def.tool.power <= power) continue;
+      if (inv.dur[slot]! > worn || def?.type !== "item" || def.tool?.on !== kind.tool || def.tool.power <= power) continue;
       if (!repairPrice(this.ctx, inv, slot)?.every(n => canSupply(n.item, n.count))) continue;
-      best = { ...task, item: id, slot };
+      best = { ...task, item: id, slot, ...(worn > 1 && { worn }) };
       power = def.tool.power;
     }
     if (best) return best;
@@ -223,7 +226,7 @@ export class Production {
 
   private mend(c: Client, me: EntityRecord, task: ProductionTask, slot: number): ProductionStep {
     const inv = this.ctx.items.inv(me);
-    if (inv.item[slot] !== task.item || inv.dur[slot]! > 1) return done("Checking tools");
+    if (inv.item[slot] !== task.item || inv.dur[slot]! > (task.worn ?? 1)) return done("Checking tools");
     const cost = repairPrice(this.ctx, inv, slot);
     if (!cost) return blocked("I cannot repair that tool");
     for (const n of cost) {
@@ -288,14 +291,17 @@ export class Production {
     return done(`Made ${task.made} × ${this.ctx.progression.made(task.item)}`);
   }
 
-  inventory(c: Client, task: ProductionTask, item: number): { pid: number; count: number; space: number } {
+  /** With `near`, the box with room that is nearest him comes before a fuller stack across the house. */
+  inventory(c: Client, task: ProductionTask, item: number, near = false): { pid: number; count: number; space: number } {
     const { stores, items } = this.ctx;
-    let count = 0, pid = 0, space = 0;
+    const { ents } = this.ctx.world;
+    let count = 0, pid = 0, space = 0, least = Infinity;
     for (const box of stores.list(c, task.anchor, item, [task.home, ...task.stores ?? []])) {
       const inv = items.inv(box);
       count += inv.total(item);
       const room = inv.room(item, 0, items.table);
-      if (!pid) pid = box.pid;
+      const d = near && room > 0 && c.ent >= 0 ? Math.hypot(box.x - ents.x[c.ent]!, box.z - ents.z[c.ent]!) : Infinity;
+      if (!pid || d < least) (pid = box.pid), (least = d);
       space += room;
     }
     return { pid, count, space };

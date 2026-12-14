@@ -780,7 +780,7 @@ export class Work {
           continue;
         }
         // With no job open he gathers somewhere new, and asks again when that pack is home.
-        const choice = recovery ?? collect ?? this.pilot.next(c, r.st) ?? this.mind.away(c, r.st, true);
+        const choice = recovery ?? collect ?? this.pilot.next(c, r.st) ?? this.mind.spare(c, r.st);
         if (collect === r.st.cooking) delete r.st.cooking;
         else if (collect) r.st.aside = r.st.aside!.filter(job => job !== collect);
         if (choice === "waiting") {
@@ -895,7 +895,7 @@ export class Work {
       this.pilot.finish(c, r.st, a, why);
       // Danger on his work: he gathers clear of it and does not stand to wait it out.
       // A gather further out that ends with a full pack has done its work: only another failure rests him.
-      if (a.auto === "away" && !/carry weight|pack slots/.test(why)) this.mind.rest(c);
+      if (a.auto === "away") this.mind.gathered(c, a, /carry weight|pack slots/.test(why));
       const away = /unsafe/.test(why) && a.auto !== "away" ? this.mind.away(c, r.st) : undefined;
       if (away) {
         r.st.queue.unshift(away);
@@ -1489,7 +1489,7 @@ export class Work {
       a.deposit = n;
       this.progress(c, r);
     }
-    const { pid, space } = this.production.inventory(c, task, item);
+    const { pid, space } = this.production.inventory(c, task, item, !!a.auto);
     if (!space) {
       if (this.expand(c, r.st, a)) return "";
       if (!a.auto || !a.done) return STORAGE_FULL;
@@ -1744,6 +1744,7 @@ export class Work {
       hands: bag && (!!a.auto && pack || !!a.tools?.length || a.item === "core:pick" || a.item === "core:hatchet" || keep?.length === 0),
       repaired: r.repaired,
       bulk: !!a.auto && stock && !bag,
+      light: a.auto === "away" && pack,
       starter: !!a.auto && a.mode === "settle" && bag && !!r.st.site?.starter && !r.st.home && permission(r.st, "suit"),
       amount, bag, resume, node, clear: !bag && a.mode === "clear", cargo, homeOnly: stock,
       onGain: (units) => {

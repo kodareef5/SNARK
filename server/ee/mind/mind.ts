@@ -33,14 +33,21 @@ export interface MindContext extends SideContext, DangerContext {
 }
 
 const TURN = Math.ceil(TICK_RATE / 4);
+/** Ticks a place that gave him nothing is left alone: a rock he cannot get at now is no nearer in five minutes. */
+const POOR_TICKS = 1800 * TICK_RATE;
+/** What he gathers with no job open, and how much of it at home is enough. Past the basics it is ore. */
+const SPARE: readonly (readonly [material: string, enough: number])[] =
+  [["stone", 1000], ["wood", 1000], ["thatch", 1000], ["metal", 30000]];
 
 interface Head {
   wake: number;
   /** Where the threat was when last seen or felt, the tick of that, and the headings tried in this escape. */
   threat?: Spot;
-  /** The heading count of his last gather with no job open, and the tick before which he starts no other. */
-  roam?: number;
+  /** The tick before which he starts no other gather of his own. */
   rest?: number;
+  /** Places that gave him nothing of late, and how many in a row did. */
+  poor?: { x: number; z: number; until: number }[];
+  misses?: number;
   threatAt: number;
   look: number;
   turn: number;
@@ -109,16 +116,14 @@ export class Mind {
   /**
    * Work clear of a threat that sits on his work: wood, thatch or stone near a place the threat does not reach,
    * on the side away from it first. With a heavy pack he has no room to gather, and only goes there.
-   * With `idle` it is the work for when no job is open: the same gather, a new way out each time.
    */
-  away(c: Client, st: EeState, idle = false): Assignment | undefined {
+  away(c: Client, st: EeState): Assignment | undefined {
     const { world, jobs, records, items, tune } = this.ctx, { ents, hf } = world;
     const me = records.byPid.get(c.pid);
     if (!me || c.ent < 0 || !st.active || !permission(st, "gather")) return;
     const heavy = items.inv(me).weight(items.table) > (me.carryWeight?.[1] ?? Infinity) * .7;
     const x = ents.x[c.ent]!, z = ents.z[c.ent]!, h = this.head(c), from = h.threat;
-    if (idle && (heavy || world.tick < (h.rest ?? 0))) return;
-    const back = idle ? (h.roam = (h.roam ?? 0) + 3) * Math.PI / 4 : from ? Math.atan2(x - from.x, z - from.z) : 0;
+    const back = from ? Math.atan2(x - from.x, z - from.z) : 0;
     for (const far of [tune.AwayMetres, tune.AwayMetres * 2]) for (const turn of [0, 1, -1, 2, -2, 3, -3, 4]) {
       const a = back + turn * Math.PI / 4, px = x + Math.sin(a) * far, pz = z + Math.cos(a) * far;
       // He leaves a threat's range by a way that does not come nearer it.
@@ -128,14 +133,43 @@ export class Mind {
       for (const material of heavy ? [] : ["wood", "thatch", "stone"]) {
         const kind = jobs.supply(material), source = kind && jobs.source(kind, px, pz);
         if (!source || source.distance > 40) continue;
-        return { auto: "away", mode: "pack", x: px, z: pz, material, item: "core:" + material, label: idle ? "Gathering further out" : "Gathering clear of danger" };
+        return { auto: "away", mode: "pack", x: px, z: pz, material, item: "core:" + material, label: "Gathering clear of danger" };
       }
     }
   }
 
-  /** A gather further out failed: he does not try the next one for a while. */
-  rest(c: Client): void {
-    this.head(c).rest = this.ctx.world.tick + 20 * TICK_RATE;
+  /**
+   * The work for when no job is open: a pack of what his boxes are short of, else of ore, from the best place near home,
+   * and from that same place until it is used up. "waiting" while he still looks for it.
+   */
+  spare(c: Client, st: EeState): Assignment | "waiting" | undefined {
+    const { world, jobs, records, items, tune } = this.ctx, me = records.byPid.get(c.pid);
+    if (!me || c.ent < 0 || !st.active || !permission(st, "gather") || world.tick < (this.head(c).rest ?? 0)) return;
+    if (items.inv(me).weight(items.table) > (me.carryWeight?.[1] ?? Infinity) * .7) return;
+    const home = st.home || st.anchored ? { x: st.homeX, z: st.homeZ } : st.site ?? { x: world.ents.x[c.ent]!, z: world.ents.z[c.ent]! };
+    const boxes = jobs.stores.list(c, home), poor = this.head(c).poor ?? [], threats = this.danger.ranges(c);
+    const skip = (x: number, z: number) => poor.some(p => Math.hypot(p.x - x, p.z - z) < 24 && p.until > world.tick) ||
+      threats.some(t => Math.hypot(t.x - x, t.z - z) < t.radius);
+    for (const [material, enough] of SPARE) {
+      const kind = jobs.kind(material)!, item = world.reg.index.get(kind.keeps[0]!)!;
+      if (boxes.length && (boxes.reduce((n, b) => n + items.inv(b).total(item), 0) >= enough ||
+          !boxes.some(b => items.inv(b).room(item, 0, items.table)))) continue;
+      if (kind.tool && jobs.best(me, kind) < 0) continue;
+      const at = jobs.patch(kind, home, tune.PatchMetres, skip);
+      if (at === undefined) return "waiting";
+      if (at) return { auto: "away", mode: "pack", x: at.x, z: at.z, material, item: kind.keeps[0]!, label: "Gathering " + material };
+    }
+  }
+
+  /** A gather of his own ended, with a `full` pack or without. A place that gave nothing is left alone, and after three he rests. */
+  gathered(c: Client, a: Assignment, full: boolean): void {
+    const h = this.head(c), tick = this.ctx.world.tick;
+    h.poor = (h.poor ?? []).filter(p => p.until > tick);
+    if (full) h.misses = 0;
+    else {
+      h.poor.push({ x: a.x, z: a.z, until: tick + POOR_TICKS });
+      if ((h.misses = (h.misses ?? 0) + 1) % 3 === 0) h.rest = tick + 20 * TICK_RATE;
+    }
   }
 
   /** Whether `a` is an act the mind added, which it alone ends. */

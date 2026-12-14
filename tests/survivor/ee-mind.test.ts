@@ -6,7 +6,9 @@ import { join } from "node:path";
 import { DEV_CONFIG, liveFilesOf } from "../../server/main.ts";
 import { EE } from "../../server/ee/ee.ts";
 import { tuneOf, tuneText } from "../../server/ee/mind/tune.ts";
+import type { Assignment } from "../../server/ee/work.ts";
 import { vesselBatch } from "../../server/ee/provisions.ts";
+import { TICK_RATE } from "../../shared/coords.ts";
 import { V_FOOD, V_WATER } from "../../shared/sim/vitals.ts";
 import type { Harness } from "../fixtures/net.ts";
 import { homeBox, woods } from "../fixtures/wood-run.ts";
@@ -181,24 +183,30 @@ test("With a threat on his work he gathers on the far side of it, or only goes t
   }
 });
 
-test("With no job open he gathers further out, a new way each time, and rests after one fails", () => {
+test("With no job open he goes to one good place near home until it is used up, and rests after a failure", () => {
   const { h, ada, c, st } = woods();
   try {
     const mind = h.host.ee.work!.mind;
-    h.host.tune.read("AwayMetres=30\n");
     h.say(ada, "ee wood");
     h.run(500);
     st.active = true;
-    const first = mind.away(c, st, true)!, second = mind.away(c, st, true)!;
-    expect(first).toMatchObject({ auto: "away", mode: "pack", label: "Gathering further out" });
-    expect(Math.hypot(first.x - second.x, first.z - second.z)).toBeGreaterThan(10);
-    mind.rest(c);
-    expect(mind.away(c, st, true)).toBeUndefined();
+    const first = mind.spare(c, st) as Assignment, second = mind.spare(c, st) as Assignment;
+    expect(first).toMatchObject({ auto: "away", mode: "pack" });
+    expect([second.x, second.z, second.material]).toEqual([first.x, first.z, first.material]);
+    // A place that gave nothing is left for another, and after three of them he rests.
+    mind.gathered(c, first, false);
+    const other = mind.spare(c, st) as Assignment | undefined;
+    if (other) expect(Math.hypot(other.x - first.x, other.z - first.z)).toBeGreaterThan(20);
+    mind.gathered(c, first, false);
+    mind.gathered(c, first, false);
+    expect(mind.spare(c, st)).toBeUndefined();
     // Stopped, so the wait does not fill his pack.
     h.say(ada, "ee stop");
     until(h, () => false, 21);
+    mind.gathered(c, first, true);
+    h.world.tick += 1800 * TICK_RATE;
     st.active = true;
-    expect(mind.away(c, st, true)).toBeDefined();
+    expect(mind.spare(c, st)).toBeDefined();
   } finally {
     h.host.shutdown();
   }

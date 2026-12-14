@@ -27,6 +27,8 @@ const NUMBERS = {
   FleeMetres: [60, 10, 500], FleeRoomMetres: [15, 1, 100], RefugeMetres: [150, 0, 1000],
   // Metres he goes from a threat that sits on his work, to gather clear of it.
   AwayMetres: [120, 30, 1000],
+  // Metres from home he goes for a pack of ore when nothing else is to do.
+  PatchMetres: [600, 50, 3000],
   // With no prey in sight each leg of his search ends ScoutMetres farther from home than the last, up to ScoutFarMetres.
   ScoutMetres: [150, 20, 5000], ScoutFarMetres: [600, 20, 5000],
   // After a round of legs that found no prey, other work goes first for this many seconds.

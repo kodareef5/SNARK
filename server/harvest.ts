@@ -296,21 +296,29 @@ export class Harvest {
   /** Per content index, what a node of it gives: GIVES_ bits. */
   private gives: Uint8Array | null = null;
 
+  private givers(): Uint8Array {
+    if (this.gives) return this.gives;
+    const { defs } = this.world.reg, gives = this.gives = new Uint8Array(defs.length);
+    for (let k = 0; k < defs.length; k++) {
+      const def = defs[k];
+      if (def?.type !== "node") continue;
+      const ore = def.yields.some((y) => y.item === "core:ore" && y.min >= 1);
+      gives[k] = def.material === "wood" ? GIVES.wood : def.material === "stone" ? GIVES.stone | (ore ? GIVES.metal : 0) : def.material === "plant" && def.yields.some((y) => y.item === "core:fiber" && y.max > 0) ? GIVES.fiber : 0;
+    }
+    return gives;
+  }
+
+  /** Whether a worker who looks for `what` works a node of this kind (nearest). */
+  serves(kind: number, what: Gathered): boolean {
+    return (this.givers()[kind]! & GIVES[what]) !== 0;
+  }
+
   /**
    * The nearest standing node within r metres of (x, z) that gives `what` and that `skip` does not pass over, as
    * chunk * 256 + slot, or -1. Only chunks a survivor holds have standing nodes. Looks at 2r / 64 + 2 chunks a side at most.
    */
   nearest(x: number, z: number, r: number, what: Gathered, skip?: (key: number) => boolean): number {
-    const reg = this.world.reg, dims = this.world.dims, forms = this.field.forms, bit = GIVES[what];
-    if (!this.gives) {
-      this.gives = new Uint8Array(reg.defs.length);
-      for (let k = 0; k < reg.defs.length; k++) {
-        const def = reg.defs[k];
-        if (def?.type !== "node") continue;
-        const ore = def.yields.some((y) => y.item === "core:ore" && y.min >= 1);
-        this.gives[k] = def.material === "wood" ? GIVES.wood : def.material === "stone" ? GIVES.stone | (ore ? GIVES.metal : 0) : def.material === "plant" && def.yields.some((y) => y.item === "core:fiber" && y.max > 0) ? GIVES.fiber : 0;
-      }
-    }
+    const dims = this.world.dims, forms = this.field.forms, bit = GIVES[what], gives = this.givers();
     let best = -1, bestD = r * r;
     const lo = (v: number) => Math.max(0, Math.floor((v - r) / CHUNK_SIZE)), hi = (v: number, n: number) => Math.min(n - 1, Math.floor((v + r) / CHUNK_SIZE));
     for (let cz = lo(z); cz <= hi(z, dims.chunksZ); cz++) {
@@ -319,7 +327,7 @@ export class Harvest {
         if (!t) continue;
         for (let k = 0; k < t.high; k++) {
           const form = t.kind[k]!;
-          if (form === 0 || forms.depleted[form] === 1 || (this.gives[forms.kind[form]!]! & bit) === 0) continue;
+          if (form === 0 || forms.depleted[form] === 1 || (gives[forms.kind[form]!]! & bit) === 0) continue;
           const d = (t.x[k]! - x) ** 2 + (t.z[k]! - z) ** 2;
           if (d < bestD && !skip?.(chunk * 256 + k)) (best = chunk * 256 + k), (bestD = d);
         }

@@ -13,11 +13,11 @@ interface Context {
 }
 
 const jobs = new Set(["wood", "stone", "metal", "vault", "compound", "outpost", "pick", "hatchet", "empty",
-  "storage", "extra-vault", "repair", "home", "scout", "recover", "meals", "vessel", "crystal", "water", "drops", "outing"]);
+  "storage", "extra-vault", "repair", "home", "scout", "recover", "meals", "vessel", "crystal", "water", "drops", "outing", "away"]);
 
 function job(key: string): string {
   return jobs.has(key) ? key : key.startsWith("stock-") ? "stock" : key.startsWith("workshop-") ? "workshop"
-    : key.startsWith("hunt-") ? "hunt" : "other";
+    : key.startsWith("hunt-") ? "hunt" : key.startsWith("mend-") ? "mend" : "other";
 }
 
 function reason(words: string, fallback: string): string {

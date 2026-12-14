@@ -21,9 +21,11 @@ import { DID_STRIKE } from "../players.ts";
 import type { EntityRecord, Records } from "../records.ts";
 import type { ServerWorld } from "../world.ts";
 import { EE, EE_SENT, EE_TOLD, type Ee, type EeJobs, type EeState } from "./ee.ts";
+import { Deposits, swims, type Patch } from "./deposits.ts";
 import { findInSweep, ringRadius, safeHands, sweepResources, validSweep, type Sweep } from "./foraging.ts";
 import { available, canHaul, carrierRoom, carrierWeight, fits, kilograms, nextYield, pending, staged } from "./loads.ts";
 import { SAY_ARRIVED, SAY_OFF_TO, SAY_BAG_FULL, SAY_BLOCKED, SAY_BOX_FULL, SAY_CHOP, SAY_JOB_YOURS, SAY_NO_BOX, SAY_NO_JOBS, SAY_NO_TOOL, SAY_NO_TREE, SAY_STORED, inHisWords, tally } from "./lines.ts";
+import type { Spot } from "./mind/land.ts";
 import { TOUCH, type Stores } from "./storage.ts";
 
 export { pending };
@@ -117,6 +119,8 @@ const SEARCH_RADIUS = 2 * CHUNK_SIZE;
 const JOB_WATCH = -1;
 /** The share of what the survivor carries at which he goes home: the heavy mark is 0.85 (server/survival.ts). */
 export const LOAD_SHARE = 0.8;
+/** The share of his limit a light pack stops at. From 0.85 on he neither runs nor flies (server/survival.ts). */
+const LIGHT_SHARE = 0.84;
 /** The share of his limit a gather beside his own crafting stops at, what his hands are making counted in. */
 const CRAFT_SHARE = 0.7;
 /** Stacks moved into the box in a tick, at the most. */
@@ -175,6 +179,8 @@ export interface GatherOptions {
   /** A blocked foundation asks for one particular node, until it is gone. */
   node?: number;
   bag?: boolean;
+  /** He turns back while he is still light enough to fly home. */
+  light?: boolean;
   starter?: boolean;
   crafting?: { item: number; count: number; range?: number };
   homeOnly?: boolean;
@@ -306,10 +312,12 @@ export class Jobs implements EeJobs {
   private readonly byClient = new Map<Client, Job>();
   /** Per node, who works it or walks to it and the tick he last said so: another's Sir. EE passes over it. */
   private readonly claims = new Map<number, { pid: number; t: number }>();
+  private readonly deposits: Deposits | null;
 
   constructor(ctx: JobsContext) {
     this.ctx = ctx;
     this.stores = ctx.stores;
+    this.deposits = ctx.harvest && new Deposits(ctx.world, ctx.harvest);
     if (ctx.harvest) ctx.harvest.portion = (rec, node) => {
       const job = rec.part(EE)?.job;
       if (job?.step !== JOB_WORK || job.node !== node || !job.st.active) return;
@@ -365,6 +373,11 @@ export class Jobs implements EeJobs {
     if (key < 0) return;
     const table = harvest.field.store.chunks[key >> 8]!, i = key & 255;
     return { node: key, distance: Math.hypot(table.x[i]! - x, table.z[i]! - z) };
+  }
+
+  /** Where to fill a pack with what `kind` is for, within `radius` metres of `home` (Deposits.patch). */
+  patch(kind: JobKind, home: Spot, radius: number, skip?: (x: number, z: number) => boolean): Patch | null | undefined {
+    return this.deposits ? this.deposits.patch(kind.gathers, kind.keeps[0]!, home, radius, skip) : null;
   }
 
   setCarrier(c: Client, yaw: number, pitch: number): EntityRecord | string {
@@ -747,16 +760,18 @@ export class Jobs implements EeJobs {
     if (target !== undefined && !harvest.field.standing(target >> 8, target & 255)) return this.stop(job, SAY_ARRIVED, "");
     if (!job.haulTo && this.full(job)) return this.unload(job);
     const pid = job.rec.pid, claims = this.claims, gave = job.gaveUp, sweep = job.options.sweep;
-    let blocked = false, danger = false, radius = SITE_RADIUS;
+    let blocked = false, danger = false, radius = SITE_RADIUS, across = false, ford = false;
     const laden = this.ctx.load(job.rec) >= (job.rec.carryWeight?.[1] ?? Infinity);
-    const local = laden || job.options.crafting || job.options.bulk;
-    const x = local ? world.ents.x[job.c.ent]! : job.x, z = local ? world.ents.z[job.c.ent]! : job.z;
+    // The next one is the nearest to him, not to the middle of the site: he works his way through a place.
+    const x = world.ents.x[job.c.ent]!, z = world.ents.z[job.c.ent]!;
     const skip = (key: number): boolean => {
       const table = harvest.field.store.chunks[key >> 8]!, slot = key & 255;
       const nx = table.x[slot]!, nz = table.z[slot]!;
       if (!sweep && (Math.hypot(nx - job.x, nz - job.z) > radius || !this.yields(key, job.kind))) return true;
       if (this.unsafe(job, nx, nz)) return danger = true;
       if (this.claimed(job.c, key) || gave.has(key)) return blocked = true;
+      // One over deep water waits until nothing is left on his own bank.
+      if (!ford && target === undefined && swims(world, { x, z }, { x: nx, z: nz })) return across = true;
       return false;
     };
     for (let attempt = 0; ; attempt++) {
@@ -775,6 +790,11 @@ export class Jobs implements EeJobs {
             this.ctx.load(job.rec) >= LOAD_SHARE * (job.rec.carryWeight?.[1] ?? Infinity))) return this.unload(job);
         if (!sweep && !job.options.clear && radius < SEARCH_RADIUS) {
           radius = Math.min(radius * 2, SEARCH_RADIUS);
+          continue;
+        }
+        if (across && !ford) {
+          ford = true;
+          radius = SITE_RADIUS;
           continue;
         }
         if (danger || this.unsafe(job, job.x, job.z)) return this.guard(job);
@@ -861,7 +881,8 @@ export class Jobs implements EeJobs {
     delete job.approachBest;
     job.idle = 0;
     this.enter(job, JOB_NEAR);
-    const why = this.ctx.led.go(job.c, x, NaN, z, { run: Math.hypot(ents.x[e]! - x, ents.z[e]! - z) > RUN_OVER, reach: 1 });
+    const here = { x: ents.x[e]!, z: ents.z[e]! }, far = Math.hypot(here.x - x, here.z - z);
+    const why = this.ctx.led.go(job.c, x, NaN, z, { run: far > RUN_OVER, reach: 1, fly: far > RUN_OVER && swims(this.ctx.world, here, { x, z }) });
     if (why !== "") this.stop(job, SAY_BLOCKED, why);
   }
 
@@ -1342,6 +1363,8 @@ export class Jobs implements EeJobs {
       if (job.options.sweep) return after >= LOAD_SHARE * limit;
       // Beside his own crafting he stays light enough to run back with what his hands make.
       if (job.options.crafting) return after >= CRAFT_SHARE * limit;
+      // One heavy rock may fill an empty pack: it is taken all the same.
+      if (job.options.light && kg >= .3 * limit && after >= LIGHT_SHARE * limit) return true;
       if (after < limit) return false;
       // A starter can lack ingredients before there is anywhere to unload.
       if (job.st.active && !job.st.home && !job.options.starter) return true;
