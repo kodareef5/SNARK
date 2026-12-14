@@ -21,7 +21,7 @@ import { DOOR_MOST, LedDoors, type DoorRights, type Passage } from "./led-doors.
 import { chooseRide, flyerDelay, LedRide, type RideContext } from "./led-rides.ts";
 import { LedRoute, LedWays, LONG_FLIGHT, LONG_TRIP, WAY_BARRED, WAY_FOUND, WAY_UNSAFE, type LedThreat } from "./led-route.ts";
 import { StairWalk, landings, type Stair } from "./led-stairs.ts";
-import { LedSuit, ROOF_OVER, SUIT_OUT, SUIT_REST, type SuitTrip } from "./led-suit.ts";
+import { FLY_OVER, LedSuit, ROOF_OVER, SUIT_OUT, SUIT_REST, WHY_NO_NEARER, type SuitTrip } from "./led-suit.ts";
 import { choosePads, knownPads, type KnownPad, type LedTeleport } from "./led-teleports.ts";
 import { Signal } from "./signal.ts";
 import type { ServerWorld } from "./world.ts";
@@ -1412,6 +1412,12 @@ export class Led implements CourseOwner {
       l.tryFlight = false;
       l.suit = this.suits.plan(l, true);
       if (l.suit && !this.part(l)) return;
+    }
+    // Under a tower too tall for the suit's reserve, on a ledge with no way down on foot, the same straight flight would
+    // fail again. A short trip takes the long trips' way round it.
+    if (retry && !arrived && !l.route && l.flew === WHY_NO_NEARER) {
+      const left = Math.hypot(l.gx - this.ctx.world.ents.x[l.e]!, l.gz - this.ctx.world.ents.z[l.e]!);
+      if (left > FLY_OVER) l.route = new LedRoute(left);
     }
     if (retry && !arrived && l.route?.retry(this.ctx.world, l)) return this.follow(l);
     if (retry && !arrived && l.allowPad && !l.ride && !l.suit && !l.door && !this.setOff(l, why || "he found no way there")) return;

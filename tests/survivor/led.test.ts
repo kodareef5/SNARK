@@ -727,6 +727,33 @@ test("A suit skips a roof above its climb reserve and the floor under it", () =>
   }
 });
 
+test("From a ledge in the side of a tower too tall to climb, a suit leaves by the open side and goes round", () => {
+  // Three walls 60 m high about a floor 4 m up. The side away from the place is open over 9 m: no way off on foot.
+  const ledge = { kind: "core:zruin_floor16_concrete", x: 128, y: 3.8, z: 90, yaw: 0 };
+  const side = 16384, well = [...wall(128, 98, 18, 20), ...wall(120, 90, 18, 20, side), ...wall(136, 90, 18, 20, side), ...wall(128, 82, 18, 3)];
+  const { h, ada } = suitedCamp({ place: ground([ledge, ...well], 90) });
+  const c = h.client(ada)!, { led, flight } = h.host, ents = h.world.ents;
+  try {
+    ents.setPosition(c.ent, 128, 4.05, 95);
+    h.run(300);
+    expect(pos(h, ada).y).toBeCloseTo(4, 1);
+    expect(led.take(c)).toBe("");
+    expect(led.go(c, 128, 0, 200, { fly: true, run: true })).toBe("");
+    let first = 0;
+    const began = h.world.tick;
+    expect(until(h, () => {
+      if (!first && flight.get(c.ent) && pos(h, ada).z < 75) first = h.world.tick - began;
+      return !led.has(c);
+    }, 90)).toBe(true);
+    // Out after one try at the wall and one rest, not after both pilots have had theirs.
+    expect(first).toBeGreaterThan(0);
+    expect(first).toBeLessThan(2 * STALL_TICKS);
+    expect(Math.hypot(pos(h, ada).x - 128, pos(h, ada).z - 200)).toBeLessThan(1.5);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
 test("A suit steps back from a rooftop sign and lifts over the parapet", () => {
   const roof = { kind: "core:zruin_floor16_concrete", x: 128, y: 3.8, z: 40, yaw: 0 };
   const parapet = wall(128, 41, 15, 1).map(w => ({ ...w, y: 5.5 }));

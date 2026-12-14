@@ -24,6 +24,8 @@ import type { ServerWorld } from "./world.ts";
 export const FLY_OVER = 40;
 /** A flown trip that gets no nearer its landing by STALL_METRES in STALL_TICKS, rests apart, changes hands, then walks. */
 export const SUIT_STALL_TICKS = 20 * TICK_RATE;
+/** Standing on a ledge it has that long to get nearer: about one reserve's climb, after which it is back where it began. */
+const LEDGE_STALL_TICKS = 8 * TICK_RATE;
 const STALL_METRES = 1;
 /** Metres round its landing a flight comes down within, as Cast's does (server/cast/host.ts suitFly). */
 const LAND_ROUND = 2.5;
@@ -52,7 +54,8 @@ export const SUIT_OUT = 1, SUIT_AIR = 2, SUIT_DOWN = 3, SUIT_REST = 4;
 const WALK_INSTEAD = 5;
 /** Why a flight ended short of its landing, in words that follow "after": a trip blocked on foot from there says so. */
 const WHY_LET_GO = "the suit's pilot let it go", WHY_CUIRASS = "the suit's cuirass stopped working", WHY_WATER = "the suit came down in water";
-const WHY_NO_NEARER = "the suit got no nearer in the air", WHY_HELD = "the suit could no longer boost";
+const WHY_HELD = "the suit could no longer boost";
+export const WHY_NO_NEARER = "the suit got no nearer in the air";
 
 /** One trip's flight. */
 export class SuitTrip {
@@ -245,6 +248,10 @@ export class LedSuit {
     if (d <= t.best - STALL_METRES) {
       t.best = d;
       t.bestAt = tick;
+    } else if (grounded && tick - t.bestAt >= LEDGE_STALL_TICKS && d > FLY_OVER &&
+        ents.y[e]! > this.world.hf.heightAt(ents.x[e]!, ents.z[e]!) + ROOF_OVER) {
+      // Back on the ledge it climbed from, with a tower over it: the other pilot would climb the same wall.
+      return WHY_NO_NEARER;
     } else if (tick - t.bestAt >= SUIT_STALL_TICKS) {
       if (!t.hand) {
         // The hand pilot takes it, and has as long.

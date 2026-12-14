@@ -7,8 +7,9 @@ import { MF_LADEN, MF_NO_JUMP, swimDepth, type MoveParams } from "../shared/sim/
 import { SUIT_STEP_DEFAULT } from "../shared/sim/suit-params.ts";
 import { SKIN, capsuleBox, capsuleFree, groundStands, groundUnder, nothingBuilt, stepOnto, type CollisionWorld } from "../shared/world/collide.ts";
 import { GROUND_FREE, GROUND_OFF, GROUND_SOLID, GROUND_STEEP, GROUND_WATER, PATH_FOUND, PATH_LEG, PATH_NONE, PATH_REACH, PATH_SHORT, PathFinder, groundAt, shapeStamp, type Footing } from "../shared/world/path.ts";
-import { HIT_STRUCTURE, castWorld } from "../shared/world/ray.ts";
+import { HIT_NONE, HIT_STRUCTURE, castWorld, rayHit } from "../shared/world/ray.ts";
 import { Found, type StructureStore } from "../shared/world/structures.ts";
+import { openSky } from "./behavior.ts";
 import type { Client } from "./game.ts";
 import { shutLeaf, type DoorRights } from "./led-doors.ts";
 import { landings, type Stair } from "./led-stairs.ts";
@@ -22,6 +23,12 @@ const HOP = 80, GRID = 8;
 export const LONG_TRIP = 112, LONG_FLIGHT = 2 * HOP;
 const REPLAN_AFTER = 5;
 const BLOCKED_TRIES = 5;
+/** A body this far over the ground is on a ledge or a roof. Its ways out are looked along from so far over it, so many round it, but none this near one that failed. */
+const LEDGE = 2.5, LEDGE_LIFT = 8, LEDGE_WAYS = 32, LEDGE_APART = 3;
+/** Radians each side of a way out that are clear too: about three metres where the shortest one lands. */
+const LEDGE_SPREAD = 0.07;
+/** The shortest way out: a flight shorter than FLY_OVER (server/led-suit.ts) is walked, and a ledge cannot be walked off. */
+const LEDGE_LEG = 44;
 
 /** A coarse search has at most 56 cells along the way, plus room to go round on either side. */
 function route(world: ServerWorld, start: Point, end: Point, cell: number, price: (x: number, z: number) => number,
@@ -47,8 +54,13 @@ export class LedRoute {
   private way: Point[] = [];
   private fresh = 0;
   private readonly blocked: Point[] = [];
-  private best = Infinity;
+  private best: number;
   private stale = 0;
+
+  /** `best` is how near the end the trip already is, where it has been blocked there: a first plan then keeps that in mind. */
+  constructor(best = Infinity) {
+    this.best = best;
+  }
 
   /** A missed leg steers the next search away from the obstruction, wherever the body actually stopped. */
   retry(world: ServerWorld, l: Lead): boolean {
@@ -77,6 +89,10 @@ export class LedRoute {
     const raw = (p.suit ?? SUIT_STEP_DEFAULT).raw;
     const range = fly ? Math.min(HOP, Math.max(48, raw.boostSpeed * raw.boostSeconds * 0.8)) : HOP;
     if (left <= range && !this.blocked.length) return true;
+    if (fly && this.blocked.length && ents.y[e]! > hf.heightAt(start.x, start.z) + LEDGE) {
+      this.hop = this.wayOut(world, p, start, ents.y[e]!, end, range);
+      if (this.hop) return true;
+    }
     const cell = Math.max(24, Math.ceil(left / 56));
     if (this.fresh-- <= 0) {
       this.way = route(world, start, end, cell, (x, z) => hf.waterAt(x, z) > hf.heightAt(x, z) + 0.5 ? 7 : 1);
@@ -113,7 +129,8 @@ export class LedRoute {
       if (this.blocked.some(q => Math.hypot(x - q.x, z - q.z) < 14)) return 40;
       const g = groundAt(world, p, x, z);
       if (g === GROUND_WATER) return fly ? 2 : clearWater(x, z) ? 8 : 40;
-      if (fly) return capsuleFree(world, x, hf.heightAt(x, z) + 8, z, p.radius, p.height) ? 1 : 12;
+      // Open sky, not just room for a body: between the floors of a tower there is room.
+      if (fly) return openSky(world, p.radius, x, hf.heightAt(x, z) + 8, z) ? 1 : 12;
       if (g !== GROUND_FREE) return 6;
       return dry && shore(x, z) ? 4 : 1;
     }, fly ? undefined : exit);
@@ -161,6 +178,33 @@ export class LedRoute {
       };
     }
     return true;
+  }
+
+  /**
+   * From a ledge in the side of a tower the only clear leg may lead away from the end, where no search toward it looks:
+   * of the directions with nothing in the way, the landing nearest the end. Null where every side is walled.
+   */
+  private wayOut(world: ServerWorld, p: MoveParams, start: Point, y: number, end: Point, range: number): Point | null {
+    const { hf } = world, from = y + LEDGE_LIFT;
+    let best = Infinity, out: Point | null = null;
+    for (let k = 0; k < LEDGE_WAYS; k++) {
+      const a = k * 2 * Math.PI / LEDGE_WAYS, dx = Math.sin(a), dz = Math.cos(a);
+      if (this.blocked.some(q => Math.hypot(start.x + dx * 12 - q.x, start.z + dz * 12 - q.z) < LEDGE_APART)) continue;
+      let clear = range;
+      // The middle and both sides, so a gap too narrow to steer through is not taken for a way. The sides spread from the
+      // body itself: it may stand right against a wall.
+      for (let side = -1; side <= 1 && clear >= LEDGE_LEG; side++) {
+        const s = a + side * LEDGE_SPREAD;
+        if (castWorld(world, start.x, from, start.z, Math.sin(s), 0, Math.cos(s), clear, true) !== HIT_NONE) clear = rayHit.t - GRID;
+      }
+      for (let d = clear; d >= LEDGE_LEG; d -= GRID) {
+        const x = start.x + dx * d, z = start.z + dz * d, left = Math.hypot(end.x - x, end.z - z);
+        if (left >= best || groundAt(world, p, x, z) !== GROUND_FREE || !openSky(world, p.radius, x, hf.heightAt(x, z), z)) continue;
+        best = left;
+        out = { x, z };
+      }
+    }
+    return out;
   }
 }
 
