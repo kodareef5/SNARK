@@ -214,6 +214,23 @@ export class Stores {
     return moveBetween(own, c, take ? station : me, slot, take ? me : station, MOVE_AUTO, count, item);
   }
 
+  /** Whether he works at a distance at all on this server. */
+  remotely(c: Client): boolean {
+    return this.radius(c) > 0;
+  }
+
+  /** Whether a box or a station is in his reach from here, through walls and with no window open. */
+  serves(c: Client, it: EntityRecord): boolean {
+    return this.isBox(it.kind) ? !c.open && c.ent >= 0 && this.remote(c, it) && this.reached(c, it) : this.works(c, it);
+  }
+
+  /** Moves a stack straight between two of his boxes and stations, with both in his reach and nothing through his pack. */
+  pass(c: Client, from: EntityRecord, slot: number, item: number, count: number, to: EntityRecord): number {
+    const { own } = this.ctx;
+    if (!this.serves(c, from) || !this.serves(c, to) || !own.game.mayOpen(c, from.pid) || !own.game.mayOpen(c, to.pid)) return RESULT_DENIED;
+    return moveBetween(own, c, from, slot, to, MOVE_AUTO, count, item);
+  }
+
   /** Lights or puts out a station he works from here. */
   light(c: Client, station: EntityRecord): number {
     return this.works(c, station) ? this.ctx.build.light(c, station.at, this.radius(c)) : RESULT_DENIED;

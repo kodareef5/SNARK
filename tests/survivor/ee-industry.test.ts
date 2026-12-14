@@ -1,0 +1,121 @@
+import { expect, test } from "bun:test";
+import { EE } from "../../server/ee/ee.ts";
+import type { ProductionTask } from "../../server/ee/production.ts";
+import type { EntityRecord } from "../../server/records.ts";
+import { camp, id } from "../kit/kit.ts";
+
+/** A finished home with one large box, and him on a lead beside it, so that boxes and stations are in his reach. */
+function factory() {
+  const { h, ada, me, at } = camp({ host: { startingCreatures: 0 } });
+  const c = h.client(ada)!, { items, fixtures, progression } = h.host;
+  const production = h.host.ee.work!.production, { industry } = production;
+  me.own(EE).site = { tier: "stone", finished: "stone", x: at.x, z: at.z, boxes: [] };
+  me.engrams.push(...["sparkpowder", "gunpowder", "round_rifle", "piece_forge"].map(name => id("engram-" + name)));
+  const place = (name: string, dx: number, dz = 0) => {
+    const kind = id(name);
+    return fixtures.ensure(h.world.structs.add(kind, at.x + dx, at.y + h.reg.halfY[kind]!, at.z + dz, 0, me.team, 2000));
+  };
+  const box = place("storage_large", 3);
+  const stock = (rec: EntityRecord, goods: Record<string, number>) => {
+    for (const [name, n] of Object.entries(goods)) items.mint(rec, id(name), n);
+  };
+  const held = (rec: EntityRecord, ...names: string[]) => names.map(name => items.inv(rec).total(id(name)));
+  h.say(ada, `ee walk ${at.x} ${at.z - 30}`);
+  const look = () => industry.plan(c, at, true);
+  /** One whole round, as his work runs it: every step until it says it is done. */
+  const round = () => {
+    const task: ProductionTask = { mode: "works", item: id("ingot"), amount: 1, plan: 0, autopilot: true, anchor: { x: at.x, z: at.z } };
+    for (let i = 0; i < 80; i++) {
+      const step = production.next(c, task);
+      if (step.kind === "done") return i;
+      if (step.kind !== "wait") throw new Error(`${step.kind}: ${step.words}`);
+    }
+    throw new Error("the round did not end");
+  };
+  /** A station's queue runs out, as it does while he is away. */
+  const finish = (station: EntityRecord) => {
+    for (let i = 0; i < 500 && station.jobs.length; i++) {
+      h.world.tick = Math.max(h.world.tick, station.jobs[0]!.doneAt);
+      progression.due(station.pid, station.jobs[0]!.doneAt);
+    }
+  };
+  return { h, me, c, at, box, items, industry, place, stock, held, look, round, finish };
+}
+
+test("One round fills and lights every forge, and starts no craft it lacks the goods for", () => {
+  const { h, c, at, box, items, industry, place, stock, held, look, round } = factory();
+  const forges = [place("forge", 5), place("forge", -5)], mortar = place("mortar", 0, 4), smithy = place("smithy", 0, -4);
+  stock(box, { ore: 1000, wood: 2000 });
+  expect(look().steps.length).toBeGreaterThan(0);
+  round();
+  // Each takes a full load of ore and the wood to burn under it, of which the fire has the first piece. The rest stays in the box.
+  for (const forge of forges) expect([!!forge.fire, ...held(forge, "ore", "wood")]).toEqual([true, 300, 119]);
+  expect(held(box, "ore", "wood")).toEqual([400, 1760]);
+  // No flint for sparkpowder and no charcoal yet: the mortar and the smithy are given nothing.
+  expect([mortar.jobs.length, smithy.jobs.length, items.inv(mortar).used(), items.inv(smithy).used()]).toEqual([0, 0, 0, 0]);
+  expect(look().steps).toEqual([]);
+  // He goes out for the basics he is low on, then for what the list is short of, and for ore when all else is there.
+  expect(industry.fetch(c, at)).toEqual(["stone", "thatch", "flint", "fiber", "metal"]);
+  expect(look().wild.get(id("hide"))).toBe(65);
+  expect(items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+test("What the fires leave is ground and made into rounds while he is away, and the rest goes to the box", () => {
+  const { h, box, items, place, stock, held, look, round, finish } = factory();
+  const forge = place("forge", 5), mortar = place("mortar", 0, 4), smithy = place("smithy", 0, -4);
+  stock(forge, { charcoal: 40, ingot: 10 });
+  stock(box, { sparkpowder: 40 });
+  round();
+  // The charcoal went from the forge to the mortar with no stop in a box, and the ingots to the box.
+  expect(mortar.jobs.map(job => [job.item, job.left])).toEqual([[id("gunpowder"), 40]]);
+  expect(held(forge, "charcoal", "ingot")).toEqual([0, 0]);
+  expect(held(box, "ingot", "sparkpowder")).toEqual([10, 0]);
+  // While the mortar grinds, a second look finds nothing to do there.
+  expect(look().steps.filter(step => step.kind === "craft")).toEqual([]);
+  finish(mortar);
+  round();
+  // Three pairs of rounds take six ingots and thirty-six gunpowder. What is over waits in the box.
+  expect(smithy.jobs.map(job => [job.item, job.left])).toEqual([[id("round_rifle"), 3]]);
+  expect(held(box, "ingot", "gunpowder")).toEqual([4, 4]);
+  finish(smithy);
+  round();
+  expect(held(box, "round_rifle")).toEqual([6]);
+  expect([items.inv(mortar).used(), items.inv(smithy).used()]).toEqual([0, 0]);
+  expect(items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+test("A handful of charcoal waits for more, and a station at work is left its goods", () => {
+  const { h, box, place, stock, held, look, round } = factory();
+  const forge = place("forge", 5), mortar = place("mortar", 0, 4);
+  stock(box, { sparkpowder: 400, flint: 400, stone: 400, wood: 2000 });
+  stock(forge, { charcoal: 4, wood: 100 });
+  round();
+  // Four gunpowder are not worth a queue, so the mortar grinds sparkpowder for the powder still owed. The forge is lit.
+  expect(mortar.jobs.map(job => [job.item, job.left])).toEqual([[id("sparkpowder"), 100]]);
+  expect([!!forge.fire, ...held(forge, "charcoal")]).toEqual([true, 4]);
+  // What its queue still needs stays in the mortar: nothing there is loose.
+  expect(look().loose.has(mortar)).toBe(false);
+  expect(held(box, "flint", "stone")).toEqual([200, 300]);
+  h.host.shutdown();
+});
+
+test("A want whose goods are not to be had on land is passed over, and the forge he can build is named", () => {
+  const { h, me, box, industry, place, stock, look } = factory();
+  place("mortar", 0, 4);
+  place("smithy", 0, -4);
+  me.own(EE).site!.progressive = true;
+  me.engrams.push(...["round_pistol", "round_shotgun", "round_advanced_rifle", "piece_turret_auto", "piece_fabricator", "electronics", "polymer", "paste"].map(name => id("engram-" + name)));
+  stock(box, { ingot: 500, stone: 500, flint: 50, hide: 100, wood: 2000, fiber: 100, sparkpowder: 100, obsidian: 100, chitin: 400 });
+  const seen = look();
+  // The fabricator needs crystal and oil, which lie under the sea: the turret and its rounds wait, and nothing is built for them.
+  expect([...seen.stuck]).toEqual([[id("round_advanced_rifle"), id("crystal")], [id("piece_turret_auto"), id("crystal")]]);
+  expect(seen.build).toEqual({ piece: id("piece_forge"), kind: id("forge"), count: 1 });
+  // His chip says what he is waiting for.
+  expect(industry.words(seen)).toBe("Stations at work · need crystal");
+  // With no forge asked for, none is named.
+  h.host.tune.read("[Numbers]\nForges=0\n");
+  expect(look().build).toBeUndefined();
+  h.host.shutdown();
+});

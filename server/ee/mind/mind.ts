@@ -35,9 +35,6 @@ export interface MindContext extends SideContext, DangerContext {
 const TURN = Math.ceil(TICK_RATE / 4);
 /** Ticks a place that gave him nothing is left alone: a rock he cannot get at now is no nearer in five minutes. */
 const POOR_TICKS = 1800 * TICK_RATE;
-/** What he gathers with no job open, and how much of it at home is enough. Past the basics it is ore. */
-const SPARE: readonly (readonly [material: string, enough: number])[] =
-  [["stone", 1000], ["wood", 1000], ["thatch", 1000], ["metal", 30000]];
 
 interface Head {
   wake: number;
@@ -139,21 +136,21 @@ export class Mind {
   }
 
   /**
-   * The work for when no job is open: a pack of what his boxes are short of, else of ore, from the best place near home,
-   * and from that same place until it is used up. "waiting" while he still looks for it.
+   * The work for when no job is open: a pack of what his home wants (Industry.fetch: the basics it is low on, what its
+   * stations are short of, else ore), from the best place near home, and from that same place until it is used up.
+   * "waiting" while he still looks for it.
    */
   spare(c: Client, st: EeState): Assignment | "waiting" | undefined {
-    const { world, jobs, records, items, tune } = this.ctx, me = records.byPid.get(c.pid);
+    const { world, jobs, records, items, tune, ee } = this.ctx, me = records.byPid.get(c.pid);
     if (!me || c.ent < 0 || !st.active || !permission(st, "gather") || world.tick < (this.head(c).rest ?? 0)) return;
     if (items.inv(me).weight(items.table) > (me.carryWeight?.[1] ?? Infinity) * .7) return;
     const home = st.home || st.anchored ? { x: st.homeX, z: st.homeZ } : st.site ?? { x: world.ents.x[c.ent]!, z: world.ents.z[c.ent]! };
     const boxes = jobs.stores.list(c, home), poor = this.head(c).poor ?? [], threats = this.danger.ranges(c);
     const skip = (x: number, z: number) => poor.some(p => Math.hypot(p.x - x, p.z - z) < 24 && p.until > world.tick) ||
       threats.some(t => Math.hypot(t.x - x, t.z - z) < t.radius);
-    for (const [material, enough] of SPARE) {
-      const kind = jobs.kind(material)!, item = world.reg.index.get(kind.keeps[0]!)!;
-      if (boxes.length && (boxes.reduce((n, b) => n + items.inv(b).total(item), 0) >= enough ||
-          !boxes.some(b => items.inv(b).room(item, 0, items.table)))) continue;
+    for (const material of ee.work?.production.industry.fetch(c, home) ?? []) {
+      const kind = jobs.supply(material), item = world.reg.index.get(kind?.keeps[0] ?? "") ?? 0;
+      if (!kind || !item || boxes.length && !boxes.some(b => items.inv(b).room(item, 0, items.table))) continue;
       if (kind.tool && jobs.best(me, kind) < 0) continue;
       const at = jobs.patch(kind, home, tune.PatchMetres, skip);
       if (at === undefined) return "waiting";

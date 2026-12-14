@@ -1768,7 +1768,14 @@ export class Work {
     };
     this.supervise(c, r, a, kind, options);
     r.repaired = false;
-    const why = jobs.begin(c, kind, a.x, a.z, options);
+    let site = { x: a.x, z: a.z };
+    if (a.auto && bag && kind.tool && node === undefined && jobs.depleted(c, kind, a.x, a.z)) {
+      // None is left by the house: he knows where the next is. A few looks read all the land there is to look at.
+      let at;
+      for (let i = 0; at === undefined && i < 4; i++) at = jobs.patch(kind, a, this.tune.PatchMetres);
+      if (at) site = at;
+    }
+    const why = jobs.begin(c, kind, site.x, site.z, options);
     if (!why) return "";
     if (!bag) a.cargo = [...cargo];
     r.phase = "ready";
@@ -1781,7 +1788,7 @@ export class Work {
       if (keep && !options.hands) {
         options.hands = true;
         r.phase = "job";
-        const err = jobs.begin(c, kind, a.x, a.z, options);
+        const err = jobs.begin(c, kind, site.x, site.z, options);
         if (err) r.phase = "ready";
         return err;
       }

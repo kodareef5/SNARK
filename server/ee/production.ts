@@ -28,6 +28,7 @@ import { Learning } from "./learning.ts";
 import { fits, kilograms } from "./loads.ts";
 import type { Stores } from "./storage.ts";
 import { Homestead } from "./homestead.ts";
+import { Industry } from "./industry.ts";
 import { Salvage } from "./salvage.ts";
 import type { JobKind, JobsContext } from "./jobs.ts";
 
@@ -61,7 +62,8 @@ interface Pending {
 }
 
 export interface ProductionTask {
-  mode: "make" | "build" | "repair";
+  /** "works" is an order of the home's industry: a station to build when its item is a station's piece, else a round of them all. */
+  mode: "make" | "build" | "repair" | "works";
   item: number;
   amount: number;
   plan: number;
@@ -139,6 +141,7 @@ export class Production {
   readonly homestead: Homestead;
   readonly salvage: Salvage;
   readonly learning: Learning;
+  readonly industry: Industry;
   private readonly ctx: ProductionContext;
   private readonly found = new Found();
 
@@ -147,6 +150,7 @@ export class Production {
     this.homestead = new Homestead(ctx);
     this.salvage = new Salvage(ctx);
     this.learning = new Learning(ctx);
+    this.industry = new Industry(ctx, this);
   }
 
   interrupt(c: Client, task: ProductionTask): void {
@@ -171,6 +175,7 @@ export class Production {
     }
     task.anchor ??= { x: world.ents.x[c.ent]!, z: world.ents.z[c.ent]! };
     const result = task.pending ? this.finish(c, me, task, task.pending)
+      : task.mode === "works" ? this.industry.step(c, me, task)
       : task.slot !== undefined ? this.mend(c, me, task, task.slot)
       : plan ? this.fill(c, me, task, plan)
       : task.mode === "repair" ? this.repair(c, me, task)
@@ -181,6 +186,11 @@ export class Production {
     const queue = result.kind === "wait" && task.pending?.pid === me.pid ? task.pending : undefined;
     result.progress = (task.made ?? 0) + (queue ? Math.max(0, Math.min(queue.count, this.ctx.items.inv(me).total(queue.item) - queue.before)) : 0);
     return result;
+  }
+
+  /** Brings one of a station's piece to his pack: from a box, or made of what the boxes hold. */
+  piece(c: Client, me: EntityRecord, task: ProductionTask, item: number): ProductionStep {
+    return this.source(c, me, task, item, 1, []);
   }
 
   private supplies(c: Client, task: ProductionTask, item: number): EntityRecord[] {
@@ -443,7 +453,7 @@ export class Production {
     return plan.left === 0 ? done("Plan complete") : wait(`Placed ${name}, ${plan.left} left`);
   }
 
-  private owns(c: Client, me: EntityRecord, box: EntityRecord): boolean {
+  owns(c: Client, me: EntityRecord, box: EntityRecord): boolean {
     const { world, build } = this.ctx;
     const t = world.structs.chunks[box.at >>> 16], s = box.at & 0xffff;
     return !!t && box.at >= 0 && t.kind[s] === box.kind && world.trust.sameTribe(me.team, t.owner[s]!) && build.keeps(c, box.at);
@@ -493,11 +503,11 @@ export class Production {
     return this.ctx.build.act(c, new BitReader(w.bytes()));
   }
 
-  private light(c: Client, station: EntityRecord): number {
+  light(c: Client, station: EntityRecord): number {
     return this.ctx.stores.works(c, station) ? this.ctx.stores.light(c, station) : this.act(c, station.at, STRUCT_LIGHT);
   }
 
-  private open(c: Client, me: EntityRecord, task: ProductionTask, box: EntityRecord): ProductionStep | null {
+  open(c: Client, me: EntityRecord, task: ProductionTask, box: EntityRecord): ProductionStep | null {
     if (box === me) return null;
     if (!this.owns(c, me, box)) return blocked("I lost access to that station or box");
     const { world, led, containers, stores } = this.ctx, { ents, reg } = world;
@@ -535,7 +545,7 @@ export class Production {
     return containers.openOf(c) === box ? null : blocked("I lost access to the inventory");
   }
 
-  private transfer(c: Client, me: EntityRecord, task: ProductionTask, box: EntityRecord, item: number, n: number, take: boolean | "tool", prior?: Record<number, number>): ProductionStep {
+  transfer(c: Client, me: EntityRecord, task: ProductionTask, box: EntityRecord, item: number, n: number, take: boolean | "tool", prior?: Record<number, number>): ProductionStep {
     const action = this.open(c, me, task, box);
     if (action) return action;
     const inv = this.ctx.items.inv(take ? box : me);

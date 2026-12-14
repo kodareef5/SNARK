@@ -964,12 +964,25 @@ export class Homestead {
     }
   }
 
+  /**
+   * One more forge by a finished house: at its place indoors while that is free, and after that in the yard among the
+   * boxes, where the ore and the wood are in reach of it.
+   */
+  forge(c: Client, site: HomeSite): HomeStep | undefined {
+    const { world: { reg, structs } } = this.ctx, kind = reg.index.get("core:forge")!, name = reg.ids[kind]!;
+    const frame = site.fr && structs.frames.get(site.fr), slot = (site.progressive ? workshop : benches).get(name);
+    const spot = frame && slot ? this.bench(frame, site, kind, slot) : undefined;
+    if (spot && spot.floor >= 0) return this.station(c, site, kind);
+    return this.yardBox(c, site, kind);
+  }
+
+  /** Puts a box on open ground by the house, or a forge, which is no store of his. */
   private yardBox(c: Client, site: HomeSite, kind: number): HomeStep | undefined {
     const { world, records, items, build, fixtures } = this.ctx, { reg, ents } = world;
     const me = records.byPid.get(c.pid), spot = this.yardSpot(c, site, kind);
     if (!me || !spot) return;
-    const item = reg.pieceItem[kind]!;
-    if (!items.inv(me).total(item)) return { kind: "need", item, amount: 1, bill: [{ item, count: 1 }], words: "Preparing a storage box" };
+    const item = reg.pieceItem[kind]!, stands = reg.ids[kind] === "core:forge", what = stands ? "forge" : "box";
+    if (!items.inv(me).total(item)) return { kind: "need", item, amount: 1, bill: [{ item, count: 1 }], words: stands ? "Preparing a forge" : "Preparing a storage box" };
     let tries = this.yardTries.get(site);
     if (!tries) this.yardTries.set(site, tries = new Map());
     if (!tries.has(spot.index)) tries.set(spot.index, world.tick);
@@ -978,11 +991,11 @@ export class Homestead {
     if (Math.hypot(flat, y - ents.y[c.ent]!) > PLACE_REACH - 1) {
       // The walk home is not a try at this spot.
       if (flat > 20) tries.set(spot.index, world.tick);
-      return { kind: "go", x: ax, y: ay, z: az, reach: 2, words: "Taking a box outside" };
+      return { kind: "go", x: ax, y: ay, z: az, reach: 2, words: `Taking a ${what} outside` };
     }
     if (flat < 1.1) {
       const to = this.clearOf(x, z, ax, ay, az, 1.1);
-      return { kind: "go", x: to.x, y: to.y, z: to.z, reach: WALKER_REACH, words: "Stepping aside for the box" };
+      return { kind: "go", x: to.x, y: to.y, z: to.z, reach: WALKER_REACH, words: `Stepping aside for the ${what}` };
     }
     const w = new BitWriter(32);
     writeNew(w, reg.places[item]!.indexOf(kind), pos.x, pos.z, pos.yaw, 0, item);
@@ -993,10 +1006,11 @@ export class Homestead {
     if (code !== RESULT_OK) {
       // The game refused this spot. Leave it and take the next.
       tries.set(spot.index, world.tick - (YARD_TRY + 1) * TICK_RATE);
-      return { kind: "wait", words: "Looking for another spot for the box" };
+      return { kind: "wait", words: `Looking for another spot for the ${what}` };
     }
     tries.delete(spot.index);
     const { pid } = fixtures.ensure(build.last);
+    if (stands) return { kind: "box", pid, words: "Another forge is ready" };
     site.boxes.push(pid);
     return { kind: "box", pid, words: "Storage ready outside the house" };
   }

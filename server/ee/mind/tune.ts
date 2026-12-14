@@ -29,6 +29,10 @@ const NUMBERS = {
   AwayMetres: [120, 30, 1000],
   // Metres from home he goes for a pack of ore when nothing else is to do.
   PatchMetres: [600, 50, 3000],
+  // Forges a finished home keeps burning. Each makes a charcoal in half a minute, and ammunition waits on charcoal.
+  Forges: [4, 0, 12],
+  // Ore a finished home holds before he stops going out for more. Four forges smelt some 35000 in a day.
+  OreKeep: [30000, 0, 10000000],
   // With no prey in sight each leg of his search ends ScoutMetres farther from home than the last, up to ScoutFarMetres.
   ScoutMetres: [150, 20, 5000], ScoutFarMetres: [600, 20, 5000],
   // After a round of legs that found no prey, other work goes first for this many seconds.
@@ -135,7 +139,7 @@ export function tuneOf(text: string | null = null): Tune {
 export function tuneText(): string {
   const lines = [`; Sir. EE's numbers. A running server reads this file again within a second of a save.`, `; A line that is left out takes the value written here.`, ``, `[Numbers]`];
   for (const [name, [value]] of Object.entries(NUMBERS)) lines.push(`${name}=${value}`);
-  lines.push(``, `; A job's score, by its key or the part of its key before a dash (stock, hunt). The highest score that can start goes first.`, `; Keys: empty, storage, extra-vault, pick, hatchet, repair, wood, stone, metal, compound, vault, outpost, meals, vessel,`, `; hunt, scout, crystal, stock, home. An empty section leaves his own order.`, `[Jobs]`);
+  lines.push(``, `; A job's score, by its key or the part of its key before a dash (stock, hunt). The highest score that can start goes first.`, `; Keys: empty, storage, extra-vault, pick, hatchet, repair, wood, stone, metal, compound, vault, outpost, meals, vessel,`, `; hunt, scout, crystal, station, works, stock, home. An empty section leaves his own order.`, `[Jobs]`);
   lines.push(``, `; Replay targets have no effect on live play.`, `[Expect]`);
   for (const [name, value] of Object.entries(MARKS)) lines.push(`${name}=${value}`);
   return lines.join("\n") + "\n";

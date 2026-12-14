@@ -13,7 +13,7 @@ import type { Tune } from "./mind/tune.ts";
 import { swims } from "./deposits.ts";
 import { stowable } from "./foraging.ts";
 import { JOB_KINDS, SITE_RADIUS, type Jobs, type JobsContext } from "./jobs.ts";
-import { freshBatch, spareSlot } from "./production.ts";
+import { freshBatch, spareSlot, type ProductionTask } from "./production.ts";
 import { vesselBatch } from "./provisions.ts";
 import { shore } from "./senses.ts";
 import { wildSource } from "./wildlife.ts";
@@ -41,14 +41,20 @@ const WORKSHOP = [
   ["electronics", 70], ["polymer", 90], ["paste", 150], ["ingot", 700],
 ] as const;
 
+/** What the home's industry asks of his settings: to craft, store and build there. */
+function industrious(p: EePolicy): boolean {
+  return p.stock && p.inventory && p.stores && p.process && p.build && p.expand;
+}
+
 export function permitted(a: Assignment, p: EePolicy): boolean {
+  if (a.task?.mode === "works") return industrious(p);
   switch (a.mode) {
     case "settle": return p.build && (a.tier === "wood" || p.expand && (!!a.project || p.upgrade));
     case "repair": return p.build && p.repair;
     case "storage": return p.build && p.stock && (a.auto !== "extra-vault" || p.expand && p.process && p.stores && p.inventory);
     case "empty": return p.stock && (!a.auto?.startsWith("hunt-") || p.hunt && p.inventory && p.stores);
     case "stock":
-      if (a.auto?.startsWith("workshop-")) return p.stock && p.inventory && p.stores && p.process && p.build && p.expand;
+      if (a.auto?.startsWith("workshop-")) return industrious(p);
       return p.stock && (a.item === "core:meat_cooked" ? p.inventory && p.process && p.stores && p.food === "auto" : p.gather);
     case "pack": return p.gather;
     case "take": return p.stores && p.inventory;
@@ -183,6 +189,11 @@ export class Autopilot {
     if (log.length > 8) log.pop();
   }
 
+  /** Whether his home runs as a factory (industry.ts): it stands, and he may craft, store and build there. */
+  private industrial(st: EeState, p: EePolicy): boolean {
+    return !!st.site?.finished && !st.site.starter && industrious(p);
+  }
+
   private damaged(st: EeState): number {
     const { records, world } = this.ctx;
     let damage = 0;
@@ -208,7 +219,8 @@ export class Autopilot {
     if (a.mode === "trip") return Math.max(0, Math.hypot(world.ents.x[c.ent]! - a.x, world.ents.z[c.ent]! - a.z) - (a.reach ?? 1) - .5);
     const bag = items.inv(me);
     if (a.mode === "empty") return a.auto?.startsWith("hunt-") ? -(a.done ?? 0) : bag.weight(items.table);
-    if (a.auto?.startsWith("mend-")) return bag.item.filter((id, i) => id === a.task?.item && bag.dur[i]! > 0 && bag.dur[i]! <= (a.task.worn ?? 1)).length;
+    if (a.task?.mode === "works") return this.ctx.ee.work!.production.industry.left(c, a.task);
+    if (a.task?.worn) return bag.item.filter((id, i) => id === a.task?.item && bag.dur[i]! > 0 && bag.dur[i]! <= a.task!.worn!).length;
     if (a.mode === "make") return a.auto === "vessel" ? -(a.task?.made ?? 0) : jobs.best(me, jobs.kind(a.item === "core:pick" ? "stone" : "wood")!) < 0 ? 1 : 0;
     const id = world.reg.index.get(a.item!) ?? 0;
     if (a.mode === "pack") return -bag.total(id);
@@ -314,6 +326,8 @@ export class Autopilot {
     }
     let next: keyof typeof NAMES | undefined = stage(st, p);
     const site = st.site, homeBuilder = this.ctx.ee.work!.production.homestead;
+    // One look at the home's stations and stock says what its industry can do now, and what it is short of.
+    const works = boxes.length && this.industrial(st, p) ? this.ctx.ee.work!.production.industry.plan(c, pos) : undefined;
     const supply = (id: number) => boxes.reduce((n, b) => n + items.inv(b).total(id), bag.total(id));
     const need = this.needs.get(st);
     if (need) need.count ??= supply(need.item) + need.lack;
@@ -425,6 +439,8 @@ export class Autopilot {
         let seen = !!look && sighted(look, 89, "Unblock construction");
         const building = project === "metal" || site?.finished === "metal";
         const needs = { hide: building ? 110 : 40, meat: !st.cooking && meals < 6 && p.process && p.food === "auto" ? 6 - meals : 0, chitin: building ? 400 : 20 };
+        // What the stations are short of that only prey gives is hunted for too.
+        for (const name of ["hide", "chitin"] as const) needs[name] = Math.max(needs[name], have(name) + (works?.wild.get(id(name)) ?? 0));
         for (const [name, target] of Object.entries(needs)) {
           if (seen) break;
           if (have(name) >= target || !room(name)) continue;
@@ -473,6 +489,26 @@ export class Autopilot {
         if (add(key, 60, "Prepare supplies after the perimeter", {
           ...pos, mode: "stock", item, amount, label: "Stocking " + (def.label ?? name),
         }, amount - stored)) break;
+      }
+    }
+    if (works && !loaded) {
+      // The home's industry: a station the list calls for, then one round of them all. Both name only what can be done now.
+      const task = (item: number, amount: number): ProductionTask =>
+        ({ mode: "works", item, amount, plan: 0, autopilot: true, home: st.home, stores: st.boxes, anchor: { ...pos } });
+      const { build } = works, piece = build && reg.defs[build.piece];
+      if (build) {
+        add("station", 68, "Another station makes more at once", {
+          ...pos, mode: "make", task: task(build.piece, build.count), amount: build.count, item: reg.ids[build.piece]!,
+          label: "Adding a " + (piece?.type === "item" && piece.label || "station"),
+        });
+      }
+      // He tends them when he is home. From further off he comes only for a forge that is out or low.
+      if (works.steps.length && (works.chores || Math.hypot(here.x - pos.x, here.z - pos.z) <= SITE_RADIUS)) {
+        // Its count is the steps of the round, so that his progress reads as theirs.
+        add("works", 66, "Keep the stations working", {
+          ...pos, mode: "make", task: task(reg.index.get("core:ingot")!, works.steps.length), amount: works.steps.length,
+          item: "core:ingot", label: "Working the stations",
+        });
       }
     }
     if (p.gather && !loaded && !options.length) {
@@ -524,8 +560,9 @@ export class Autopilot {
         }
       }
     }
-    // Once the basic shelves are full, rotate reserve loads while room remains for new goods.
-    if (!options.length && !loaded && p.stock && p.gather && boxes.length && jobs.stores.free(c, home, 8)) {
+    // Once the basic shelves are full, rotate reserve loads while room remains for new goods. A home that runs as a
+    // factory goes out for what its list is short of instead (Mind.spare).
+    if (!options.length && !loaded && !works && p.stock && p.gather && boxes.length && jobs.stores.free(c, home, 8)) {
       const reserve = this.reserves(st, me, pos, boxes, project === "metal" || site?.finished === "metal");
       for (const o of reserve.options) add(o.key, o.score, o.when, o.action, o.remaining);
       Object.assign(shortages, reserve.shortages);
@@ -554,7 +591,8 @@ export class Autopilot {
         : loaded && !boxes.length ? starter || st.note || "Need storage to unload supplies"
         : noRoom || loaded && !jobs.stores.free(c, home, 1) ? "Need space in home storage"
         : loaded ? st.note || "Waiting to unload supplies"
-        : st.note || (low.length ? "Waiting for supplies or tools" : p.gather ? "Stock ready. Watching for work" : "Watching for work");
+        : st.note || (low.length ? "Waiting for supplies or tools" : works ? this.ctx.ee.work!.production.industry.words(works)
+          : p.gather ? "Stock ready. Watching for work" : "Watching for work");
       this.ctx.ee.doing(c, words);
       return;
     }
