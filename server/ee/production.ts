@@ -731,8 +731,13 @@ export class Production {
       const free = (me.carryWeight?.[1] ?? Infinity) * .8 - bag.weight(items.table);
       const kg = needs.reduce((w, n) => w + items.table.weight[n.item]! * n.count, 0);
       const units = Math.ceil(short / (craft.count ?? 1));
-      const loads = Math.max(1, Math.min(units, kg > 0 ? Math.floor(free / kg) : units,
+      let loads = Math.max(1, Math.min(units, kg > 0 ? Math.floor(free / kg) : units,
         ...needs.map(n => Math.floor((bag.total(n.item) + bag.room(n.item, 0, items.table)) / n.count))));
+      // The ingredients share the empty slots, and the finished piece needs one too. A pack filled past that has to put
+      // some back before he can make anything, and then fetches it again.
+      const packs = (loads: number) => fits(bag, items.table, new Map([[item, craft.count ?? 1],
+        ...needs.map(n => [n.item, Math.max(0, n.count * loads - bag.total(n.item))] as [number, number])]));
+      while (on === me && loads > 1 && !packs(loads)) loads--;
       // Gather a packful, then use the normal single craft so a pause cannot spend the rest. He goes out for what the
       // boxes lack before he takes what they hold: a pack loaded from the box has no room for the next harvest.
       const load = needs.map(n => ({ item: n.item, count: n.count * loads }));
@@ -792,6 +797,10 @@ export class Production {
     if (action) return action;
     const count = runs * (craft?.count ?? 1);
     if (on !== me && inv.room(item, 0, items.table) < count) return blocked(`Make room in the station for ${name}`);
+    if (on === me && !fired && bp < 0 && !this.lands(bag, item, craft?.count ?? 1, needs.map(n => ({ item: n.item, count: n.count / runs })))) {
+      // A finished piece waits in the hands until a slot opens, and nothing else would open one.
+      return this.lighten(c, task, needs) ?? blocked(`I need a free pack slot to make ${name}`);
+    }
     const prior: Record<number, number> = {};
     if (on !== me) {
       for (let s = 0; s < inv.cap; s++) if (inv.item[s] === item && !(inv.flags[s]! & FLAG_BLUEPRINT)) prior[s] = inv.count[s]!;
@@ -834,6 +843,17 @@ export class Production {
       }
     }
     return { kind: "wait", words: making, wake, craft: hand };
+  }
+
+  /** Whether the pack takes the first piece, counting the slots its own ingredients leave empty. */
+  private lands(bag: Inventory, item: number, count: number, needs: Supplies): boolean {
+    const { table } = this.ctx.items;
+    if (bag.room(item, 0, table) >= count) return true;
+    return needs.some(n => {
+      let least = Infinity;
+      for (let s = 0; s < bag.bag; s++) if (bag.item[s] === n.item && !bag.flags[s]) least = Math.min(least, bag.count[s]!);
+      return least <= n.count;
+    });
   }
 
   // Stage one stack without moving, reserving the slot and weight of the pending output.
