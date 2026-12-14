@@ -400,6 +400,12 @@ async function boot(): Promise<void> {
     if (head.orbs?.length) void import("./screen-video.ts").then((m) => (app.screenHost = m.videoHost(sound)), () => {});
     // The data utility's record of each frame (D899).
     void import("../core/assets/frames.ts").then((m) => (app.frames = new m.FrameRing()), () => {});
+    // The screen stays on while Sir. EE works. Safari may refuse until the page has been touched, so a touch asks too.
+    if (!measured && navigator.wakeLock) void import("../core/awake.ts").then((m) => {
+      const awake = new m.Awake({ ask: () => navigator.wakeLock.request("screen"), hidden: () => document.hidden, now: () => performance.now() });
+      setInterval(() => awake.step(m.eeInControl(session)), 1000);
+      addEventListener("pointerup", () => awake.step(m.eeInControl(session), true), { capture: true, passive: true });
+    }, () => {});
   };
   const release = afterDraw(askLate, askExtras, askAudio, () => streetReady(app, head.counts));
   // A stat sheet's figure, drawn on its own stage and read back into the sheet (figure-target.ts), fetched the first time one is shown.
