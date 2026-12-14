@@ -249,7 +249,9 @@ test("a new metal plot leaves room for the shell after setting up a smithy", () 
   const site: HomeSite = { tier: "metal", x: at.x, z: at.z, boxes: [] };
   const before = builder.bill(c, site);
   const stand = builder.station(c, site, id("smithy"));
-  expect(stand).toMatchObject({ kind: "go", reach: .3 });
+  // The walker stops within a metre of a goal, so a step clear has to be longer than that.
+  expect(stand).toMatchObject({ kind: "go", reach: 1 });
+  expect(Math.hypot((stand as { x: number }).x - at.x, (stand as { z: number }).z - at.z)).toBeGreaterThan(1);
   put(h, ada, stand as { x: number; z: number });
   expect(builder.station(c, site, id("smithy")).kind).toBe("wait");
   expect(fixtures.find(build.last)).toMatchObject({ kind: id("smithy"), team: me.team });

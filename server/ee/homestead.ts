@@ -1,6 +1,6 @@
 // Each turn reads the frame again in case someone built or removed a piece.
 import { baseLayout, compoundLayout, homeLayout, interiorPartition, outpostLayout, vaultLayout, type BasePiece, type HomePiece } from "../../shared/autopilot/base.ts";
-import { STRUCT_UNITS as U, YAW_UNITS } from "../../shared/coords.ts";
+import { STRUCT_UNITS as U, TICK_RATE, YAW_UNITS } from "../../shared/coords.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { writeJoin, writeNew, writeRest } from "../../shared/net/place.ts";
 import { RESULT_BODY, RESULT_DAMAGED, RESULT_ENEMY_NEAR, RESULT_LIMIT, RESULT_OK, RESULT_RATE } from "../../shared/net/protocol.ts";
@@ -167,11 +167,28 @@ const shelves = [[0, 0, 0, 0], ...woodShelves, ...stoneShelves] as const;
 // The two east corners leave a landing at each end of the stairs.
 const vaultShelves = [[3, 1, -.5, -.6], [3, -3, -.5, .6]] as const;
 
+// Boxes that stand on the ground round a finished house, once its floors are full. Each is a tile clear of the largest
+// house and leaves the road, the yard's walls and its gate alone. The nearer ring ends up inside the yard.
+type YardSpot = readonly [col: number, row: number, outCol: number, outRow: number];
+const yardRing = (west: number, east: number, north: number): YardSpot[] => {
+  const out: YardSpot[] = [];
+  for (let row = 1; row > north; row--) out.push([west, row, -1, 0], [east, row, 1, 0]);
+  for (let col = west + 1; col < east; col++) out.push([col, north, 0, -1]);
+  return out;
+};
+const yardSpots = [...yardRing(-3, 4, -5), ...yardRing(-6, 7, -8)];
+// The older house has doors on three sides and can grow a row at a time. Its window side stays clear of both.
+const windowSpots = [-3, -5].flatMap(col => [0, -1, -2, -3, -4, -5, 1].map((row): YardSpot => [col, row, -1, 0]));
+/** Seconds he tries to reach and fill one spot in the yard, and then how long he leaves it alone. */
+const YARD_TRY = 60, YARD_REST = 600;
+
 const NO_PLOT = "No supported, unclaimed ground for a floor here";
 const blocked = (words: string): ProductionStep => ({ kind: "blocked", words });
 
 /** He places a station from at least this far out of its row, on the side of its standing place. */
 const AISLE_OUT = 1;
+/** A trip ends this near its goal, whatever less it was asked for (led.ts REACH_LEAST). */
+const WALKER_REACH = 1;
 
 export class Homestead {
   private readonly ctx: Context;
@@ -179,6 +196,8 @@ export class Homestead {
   private readonly verdict = makeVerdict();
   private readonly near = new Found();
   private readonly designs = new Map<string, Piece[]>();
+  /** The tick he first set out for each yard spot, by its place in the list. */
+  private readonly yardTries = new WeakMap<HomeSite, Map<number, number>>();
 
   constructor(ctx: Context) {
     this.ctx = ctx;
@@ -557,7 +576,8 @@ export class Homestead {
     const flat = Math.hypot(dx, dz);
     if (flat < 1.1) {
       const yaw = where.yaw * Math.PI * 2 / YAW_UNITS;
-      return { kind: "go", x: x + Math.cos(yaw) * aside, y: where.y, z: z - Math.sin(yaw) * aside, reach: .4, words: "Stepping aside for the box" };
+      const to = this.clearOf(x, z, x + Math.cos(yaw) * aside, where.y, z - Math.sin(yaw) * aside, 1.1);
+      return { kind: "go", x: to.x, y: to.y, z: to.z, reach: WALKER_REACH, words: "Stepping aside for the box" };
     }
     if (Math.hypot(flat, where.y - ents.y[c.ent]!) > PLACE_REACH - 1) {
       return { kind: "go", x, y: where.y, z, reach: 3, words: "Approaching the marked floor" };
@@ -623,6 +643,17 @@ export class Homestead {
     if (placeFree(world, x, y, z, .45, 2)) return { x, y, z };
   }
 
+  /**
+   * Where to send him so he stands at least `clear` metres from (x, z) on the side of (ax, az). The walker ends a trip
+   * within WALKER_REACH of its goal, so a goal nearer than that is answered without a step. `far` says whether there is
+   * room for such a goal; without it the point is the standing place itself.
+   */
+  private clearOf(x: number, z: number, ax: number, ay: number, az: number, clear: number) {
+    const r = (clear + WALKER_REACH + .1) / Math.hypot(ax - x, az - z), px = x + (ax - x) * r, pz = z + (az - z) * r;
+    const far = placeFree(this.ctx.world, px, ay, pz, .45, 2);
+    return far ? { x: px, y: ay, z: pz, far } : { x: ax, y: ay, z: az, far };
+  }
+
   supports(kind: number, site?: HomeSite): boolean {
     return (site?.progressive ? workshop : benches).has(this.ctx.world.reg.ids[kind]!);
   }
@@ -641,7 +672,11 @@ export class Homestead {
     if (!items.inv(me).total(item)) return { kind: "need", item, amount: 1, bill: [{ item, count: 1 }], words: `Preparing ${name}` };
     const { x, y, z, ax, ay, az, floor, pos } = spot;
     const flat = Math.hypot(x - ents.x[c.ent]!, z - ents.z[c.ent]!);
-    if (flat < 1.3) return { kind: "go", x: ax, y: ay, z: az, reach: .15, words: `Stepping clear of ${name}` };
+    const aside = this.clearOf(x, z, ax, ay, az, 1.3);
+    // With no room past the standing place, as near as the walker brings him has to do.
+    const settled = !aside.far && Math.hypot(ax - ents.x[c.ent]!, az - ents.z[c.ent]!) <= WALKER_REACH;
+    const stepClear: HomeStep = { kind: "go", x: aside.x, y: aside.y, z: aside.z, reach: WALKER_REACH, words: `Stepping clear of ${name}` };
+    if (flat < 1.3 && !settled) return stepClear;
     if (Math.hypot(flat, y - ents.y[c.ent]!) > PLACE_REACH - 1) {
       if (flat < 5) return blocked("The station site is out of vertical reach");
       return { kind: "go", x, y, z, reach: 6, words: `Approaching home to place ${name}` };
@@ -649,7 +684,7 @@ export class Homestead {
     // He places it from the aisle side, a metre or more out from it toward its standing place. From a slot in the
     // stations' row it would wall him in.
     const out = ((ents.x[c.ent]! - x) * (ax - x) + (ents.z[c.ent]! - z) * (az - z)) / Math.hypot(ax - x, az - z);
-    if (out < AISLE_OUT) return { kind: "go", x: ax, y: ay, z: az, reach: .3, words: `Stepping clear of ${name}` };
+    if (out < AISLE_OUT && !settled) return stepClear;
     const w = new BitWriter(32), variant = reg.places[item]!.indexOf(kind);
     if (floor >= 0) writeRest(w, variant, floor, pos.x, pos.z, pos.yaw, item);
     else writeNew(w, variant, pos.x, pos.z, pos.yaw, 0, item);
@@ -879,6 +914,77 @@ export class Homestead {
     }
   }
 
+  /** Open ground beside a finished house for one more box, with room to stand at it and no door near. */
+  private yardSpot(c: Client, site: HomeSite, kind: number) {
+    const { world, records, build } = this.ctx, { reg, hf, structs, claims } = world;
+    const frame = site.fr && structs.frames.get(site.fr), me = records.byPid.get(c.pid);
+    if (!site.finished || site.starter || !frame || frame.carrier || frame.mount || !me || c.ent < 0 || frame.team !== me.team) return;
+    const checks = { structs, tables: reg, heightAt: (x: number, z: number) => hf.heightAt(x, z) };
+    const tries = this.yardTries.get(site), shift = !site.progressive && site.corner ? 1 : 0;
+    const centre = (col: number, row: number) => this.pose(frame, this.cell("wood", { form: "foundation", cell: [col + shift, row], level: 0 }));
+    for (const [index, [col, row, outCol, outRow]] of (site.progressive ? yardSpots : windowSpots).entries()) {
+      const since = tries?.get(index), waited = since === undefined ? 0 : (world.tick - since) / TICK_RATE;
+      if (waited > YARD_TRY + YARD_REST) tries!.delete(index);
+      else if (waited > YARD_TRY) continue;
+      const p = centre(col, row), q = centre(col + outCol, row + outRow), x = p.x / U, z = p.z / U;
+      if (!(x > 2 && z > 2 && x < hf.sizeX - 2 && z < hf.sizeZ - 2)) continue;
+      const pos = { x: 0, y: 0, z: 0, yaw: 0 };
+      if (!freePose(checks.heightAt, reg, kind, x, z, frame.yaw + (outCol ? YAW_UNITS / 4 : 0), 0, pos)) continue;
+      const y = pos.y / U - reg.halfY[kind]!;
+      if (hf.waterTop(x, y, z) >= y || claims.enemyNear(frame.team, x, z, ENEMY_FOUNDATION, ENEMY_PILLAR)) continue;
+      if (validateFree(checks, kind, pos, NaN, NaN, NaN, this.verdict) !== RESULT_OK) continue;
+      if (clearFault(world, kind, x, pos.y / U, z, pos.yaw) || build.keepClear.ask(x, z)) continue;
+      if (!placeFree(world, x, groundUnder(hf, x, z, .9), z, .9, 2)) continue;
+      const ax = x + (q.x / U - x) / 2, az = z + (q.z / U - z) / 2, ay = groundUnder(hf, ax, az, .45);
+      if (Math.abs(ay - y) > .5 || hf.waterTop(ax, ay, az) >= ay || !placeFree(world, ax, ay, az, .45, 2)) continue;
+      const n = structs.query(x - 2.5, z - 2.5, x + 2.5, z + 2.5, this.near);
+      let door = false;
+      for (let i = 0; i < n && !door; i++) {
+        const ref = this.near.refs[i]!, name = this.book.name[structs.chunks[ref >>> 16]!.kind[ref & 65535]!];
+        door = name === "door" || name === "doorframe" || name === "gate" || name === "gateway";
+      }
+      if (!door) return { index, pos, x, y, z, ax, ay, az };
+    }
+  }
+
+  /** One more box in the yard: the step that brings it there, or undefined where no ground is left. */
+  yard(c: Client, site: HomeSite, policy?: EngramPolicy): HomeStep | undefined {
+    const { world, records, items, build, fixtures } = this.ctx, { reg, ents } = world;
+    const me = records.byPid.get(c.pid), kind = this.container(c, policy), spot = this.yardSpot(c, site, kind);
+    if (!me || !spot) return;
+    const item = reg.pieceItem[kind]!;
+    if (!items.inv(me).total(item)) return { kind: "need", item, amount: 1, bill: [{ item, count: 1 }], words: "Preparing a storage box" };
+    let tries = this.yardTries.get(site);
+    if (!tries) this.yardTries.set(site, tries = new Map());
+    if (!tries.has(spot.index)) tries.set(spot.index, world.tick);
+    const { x, y, z, ax, ay, az, pos } = spot;
+    const flat = Math.hypot(x - ents.x[c.ent]!, z - ents.z[c.ent]!);
+    if (Math.hypot(flat, y - ents.y[c.ent]!) > PLACE_REACH - 1) {
+      // The walk home is not a try at this spot.
+      if (flat > 20) tries.set(spot.index, world.tick);
+      return { kind: "go", x: ax, y: ay, z: az, reach: 2, words: "Taking a box outside" };
+    }
+    if (flat < 1.1) {
+      const to = this.clearOf(x, z, ax, ay, az, 1.1);
+      return { kind: "go", x: to.x, y: to.y, z: to.z, reach: WALKER_REACH, words: "Stepping aside for the box" };
+    }
+    const w = new BitWriter(32);
+    writeNew(w, reg.places[item]!.indexOf(kind), pos.x, pos.z, pos.yaw, 0, item);
+    const code = build.place(c, new BitReader(w.bytes()));
+    if (code === RESULT_RATE) return { kind: "wait", words: "Waiting for the next building turn" };
+    if (code === RESULT_LIMIT) return blocked("This house has reached a building limit");
+    if (code === RESULT_ENEMY_NEAR) return blocked("Another tribe controls this plot");
+    if (code !== RESULT_OK) {
+      // The game refused this spot. Leave it and take the next.
+      tries.set(spot.index, world.tick - (YARD_TRY + 1) * TICK_RATE);
+      return { kind: "wait", words: "Looking for another spot for the box" };
+    }
+    tries.delete(spot.index);
+    const { pid } = fixtures.ensure(build.last);
+    site.boxes.push(pid);
+    return { kind: "box", pid, words: "Storage ready outside the house" };
+  }
+
   hasVaultSpace(c: Client, site: HomeSite): boolean {
     return this.hasShelf(c, site, false, true);
   }
@@ -889,7 +995,8 @@ export class Homestead {
 
   hasShelf(c: Client, site: HomeSite, extend = false, vault = false): boolean {
     const box = vault ? this.ctx.world.reg.index.get("core:vault")! : this.container(c);
-    return !!site.progressive && !!site.fr && !!this.spareShelf(c, site, box, extend);
+    if (!site.fr) return false;
+    return !!site.progressive && !!this.spareShelf(c, site, box, extend) || extend && !vault && !!this.yardSpot(c, site, box);
   }
 
   extra(c: Client, site: HomeSite, policy?: EngramPolicy, extend = false, vault = false): HomeStep | undefined {
@@ -898,7 +1005,7 @@ export class Homestead {
     if (site.progressive) {
       const box = vault ? this.ctx.world.reg.index.get("core:vault")! : this.container(c, policy);
       const spot = this.spareShelf(c, site, box, extend);
-      if (!spot) return;
+      if (!spot) return extend && !vault ? this.yard(c, site, policy) : undefined;
       if ("missing" in spot) return this.place(c, site, spot, box);
       const step = this.storage(c, spot, box, spot.aside);
       if (step.kind === "box") site.boxes.push(step.pid);

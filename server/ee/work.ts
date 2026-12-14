@@ -879,8 +879,9 @@ export class Work {
     }
     if (r.st.active) {
       if (why === BAG_FULL) {
-        const bag = this.ctx.records.byPid.get(c.pid)?.inv;
-        why = bag?.item.subarray(0, bag.bag).includes(0) ? "Next harvest exceeds safe carry weight" : "Need free pack slots for the harvest";
+        // A big harvest takes several slots, so one free slot does not make weight the reason.
+        const [load, limit] = this.ctx.records.byPid.get(c.pid)?.carryWeight ?? [0, 0];
+        why = load > limit * .6 ? "Next harvest exceeds safe carry weight" : "Need free pack slots for the harvest";
       }
       this.leave(c, r.st);
       const a = r.st.queue.shift()!;
@@ -1331,7 +1332,8 @@ export class Work {
     if (a.mode === "storage") {
       if (task.pending) return this.act(c, r, a, this.production.prepare(c, task, []));
       const site = r.st.site;
-      const step = a.auto ? site?.progressive && this.production.homestead.extra(c, site, r.st.engram, true, a.auto === "extra-vault")
+      const step = a.auto ? site && (site.progressive ? this.production.homestead.extra(c, site, r.st.engram, true, a.auto === "extra-vault")
+          : this.production.homestead.yard(c, site, r.st.engram))
         : this.production.homestead.storage(c, a);
       if (!step) return "No free storage floor at home";
       if (step.kind === "need") return this.act(c, r, a, this.production.prepare(c, task, step.bill));

@@ -493,7 +493,8 @@ function raiseCompound(earlyYard: boolean) {
     }
     if (tier === "wood") {
       fillShelves(true);
-      expect(stores).toHaveLength(8);
+      // Eight stand indoors. The ninth is outside, where the metal house and its yard still have to fit round it.
+      expect(stores).toHaveLength(9);
       for (const name of ["forge", "smithy", "mortar", "fabricator"]) {
         items.mint(me, id("piece_" + name), 1);
         const kind = id(name);

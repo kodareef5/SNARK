@@ -290,7 +290,7 @@ export class Autopilot {
       if (need.key === next) memory.gain(need.key);
       this.needs.delete(st);
     }
-    if (p.stock && p.build && site?.progressive && site.fr) {
+    if (p.stock && p.build && site?.fr) {
       const large = homeBuilder.container(c, st.engram);
       const upgrade = reg.ids[large] === "core:storage_large" && boxes.every(b => b.kind !== large && b.pid !== site.vault);
       const free = boxes.reduce((n, b) => {
