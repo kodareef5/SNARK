@@ -184,6 +184,11 @@ export class Progress {
     this.starts.delete(sig);
   }
 
+  /** A new box stands: what stopped for want of room in one may start again at once. */
+  roomier(): void {
+    for (const [sig, st] of this.strikes) if (/storage is full|box is full/i.test(st.why)) this.gain(sig);
+  }
+
   lighter(): void {
     for (const [sig, st] of this.strikes) if (st.why.startsWith("too heavy")) this.gain(sig);
   }

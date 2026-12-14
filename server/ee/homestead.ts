@@ -176,9 +176,12 @@ const yardRing = (west: number, east: number, north: number): YardSpot[] => {
   for (let col = west + 1; col < east; col++) out.push([col, north, 0, -1]);
   return out;
 };
-const yardSpots = [...yardRing(-3, 4, -5), ...yardRing(-6, 7, -8)];
-// The older house has doors on three sides and can grow a row at a time. Its window side stays clear of both.
-const windowSpots = [-3, -5].flatMap(col => [0, -1, -2, -3, -4, -5, 1].map((row): YardSpot => [col, row, -1, 0]));
+const outerRings = [...yardRing(-9, 10, -11), ...yardRing(-12, 13, -14)];
+const yardSpots = [...yardRing(-3, 4, -5), ...yardRing(-6, 7, -8), ...outerRings];
+// The older house has doors on three sides and can grow a row at a time. Its window side stays clear of both, and so do
+// the rings further out, which he comes to when that side is full.
+const windowSpots = [...[-3, -5].flatMap(col => [0, -1, -2, -3, -4, -5, 1].map((row): YardSpot => [col, row, -1, 0])),
+  ...yardRing(-7, 7, -8), ...outerRings];
 /** Seconds he tries to reach and fill one spot in the yard, and then how long he leaves it alone. */
 const YARD_TRY = 60, YARD_REST = 600;
 
@@ -856,6 +859,12 @@ export class Homestead {
     return large;
   }
 
+  /** The boxes he may put down, the one he would rather have first. With the store full a small one goes where no large one fits. */
+  private containers(c: Client, policy: EngramPolicy | undefined, full: boolean): number[] {
+    const best = this.container(c, policy), small = this.ctx.world.reg.index.get("core:storage_box")!;
+    return full && best !== small ? [best, small] : [best];
+  }
+
   private spareShelf(c: Client, site: HomeSite, kind: number, extend: boolean): HomePlan | { x: number; y: number; z: number; aside: number } | undefined {
     const { records, world, build } = this.ctx, { structs, reg, hf, claims } = world;
     const frame = site.fr && structs.frames.get(site.fr), me = records.byPid.get(c.pid);
@@ -949,8 +958,15 @@ export class Homestead {
 
   /** One more box in the yard: the step that brings it there, or undefined where no ground is left. */
   yard(c: Client, site: HomeSite, policy?: EngramPolicy): HomeStep | undefined {
+    for (const kind of this.containers(c, policy, true)) {
+      const step = this.yardBox(c, site, kind);
+      if (step) return step;
+    }
+  }
+
+  private yardBox(c: Client, site: HomeSite, kind: number): HomeStep | undefined {
     const { world, records, items, build, fixtures } = this.ctx, { reg, ents } = world;
-    const me = records.byPid.get(c.pid), kind = this.container(c, policy), spot = this.yardSpot(c, site, kind);
+    const me = records.byPid.get(c.pid), spot = this.yardSpot(c, site, kind);
     if (!me || !spot) return;
     const item = reg.pieceItem[kind]!;
     if (!items.inv(me).total(item)) return { kind: "need", item, amount: 1, bill: [{ item, count: 1 }], words: "Preparing a storage box" };
@@ -994,22 +1010,28 @@ export class Homestead {
   }
 
   hasShelf(c: Client, site: HomeSite, extend = false, vault = false): boolean {
-    const box = vault ? this.ctx.world.reg.index.get("core:vault")! : this.container(c);
     if (!site.fr) return false;
-    return !!site.progressive && !!this.spareShelf(c, site, box, extend) || extend && !vault && !!this.yardSpot(c, site, box);
+    const boxes = vault ? [this.ctx.world.reg.index.get("core:vault")!] : this.containers(c, undefined, extend);
+    return boxes.some(box => !!site.progressive && !!this.spareShelf(c, site, box, extend) || extend && !vault && !!this.yardSpot(c, site, box));
   }
 
   extra(c: Client, site: HomeSite, policy?: EngramPolicy, extend = false, vault = false): HomeStep | undefined {
     const frame = site.fr && this.ctx.world.structs.frames.get(site.fr);
     if (!frame || vault && !site.progressive) return;
     if (site.progressive) {
-      const box = vault ? this.ctx.world.reg.index.get("core:vault")! : this.container(c, policy);
-      const spot = this.spareShelf(c, site, box, extend);
-      if (!spot) return extend && !vault ? this.yard(c, site, policy) : undefined;
-      if ("missing" in spot) return this.place(c, site, spot, box);
-      const step = this.storage(c, spot, box, spot.aside);
-      if (step.kind === "box") site.boxes.push(step.pid);
-      return step;
+      for (const box of vault ? [this.ctx.world.reg.index.get("core:vault")!] : this.containers(c, policy, extend)) {
+        const spot = this.spareShelf(c, site, box, extend);
+        if (!spot) {
+          const step = extend && !vault ? this.yardBox(c, site, box) : undefined;
+          if (step) return step;
+          continue;
+        }
+        if ("missing" in spot) return this.place(c, site, spot, box);
+        const step = this.storage(c, spot, box, spot.aside);
+        if (step.kind === "box") site.boxes.push(step.pid);
+        return step;
+      }
+      return;
     }
     if (site.finished) {
       const wing = { ...site, tier: site.finished };

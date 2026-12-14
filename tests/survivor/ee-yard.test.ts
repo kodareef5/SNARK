@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test";
 import { Homestead, type HomeSite } from "../../server/ee/homestead.ts";
+import { EE } from "../../server/ee/ee.ts";
+import { EE_DEFAULTS } from "../../shared/net/ee.ts";
+import { Progress } from "../../shared/autopilot/index.ts";
 import { house, raise } from "../fixtures/plans.ts";
 import { camp, id, pos, survivor, until } from "../kit/kit.ts";
 
@@ -64,6 +67,111 @@ test("an older house gets its boxes on the window side", () => {
   expect(site.boxes).toHaveLength(3);
   expect(items.audit()).toEqual([]);
   h.host.shutdown();
+});
+
+test("an older house whose window side is full gets boxes all round it, none at a door", () => {
+  const w = camp({ host: { startingCreatures: 0 }, level: 40 });
+  const { h, ada, me, at } = w, c = h.client(ada)!, home = new Homestead(h.host), { records, items } = h.host;
+  const built = raise(h, house(h.reg, 2, 2, 1), me.team, at.x, at.z + 6);
+  const site: HomeSite = { fr: built.fr, tier: "stone", finished: "stone", x: at.x, z: at.z, boxes: [] };
+  // That side takes fourteen at the most.
+  for (let n = 0; n < 24; n++) bring(w, home, site, () => home.yard(c, site, "auto"));
+  expect(new Set(site.boxes).size).toBe(24);
+  expect(home.hasShelf(c, site, true)).toBe(true);
+  const s = h.world.structs;
+  for (const ref of built.refs) {
+    const t = s.chunks[ref >>> 16]!, i = ref & 65535;
+    if (!h.reg.ids[t.kind[i]!]!.includes("door")) continue;
+    for (const pid of site.boxes) expect(Math.hypot(records.byPid.get(pid)!.x - t.x[i]!, records.byPid.get(pid)!.z - t.z[i]!)).toBeGreaterThan(4);
+  }
+  expect(items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+/** Ada beside her finished house with one large box, which has `free` slots left and no part of a stack of anything she gathers. */
+function stocked(free: number) {
+  const w = camp({ host: { startingCreatures: 0 }, level: 40, items: { pick: 1, hatchet: 1 } });
+  const { h, ada, me, at } = w, c = h.client(ada)!, { items, records } = h.host, work = h.host.ee.work!;
+  const built = raise(h, house(h.reg, 2, 2, 1), me.team, at.x, at.z + 6);
+  const site: HomeSite = { fr: built.fr, tier: "stone", finished: "stone", x: at.x, z: at.z, boxes: [] };
+  const box = records.byPid.get(bring(w, work.production.homestead, site, () => work.production.homestead.yard(c, site, "auto")))!;
+  // Hats never stack, so each takes a slot, and they weigh little.
+  while (items.inv(box).bag - items.inv(box).used() > free) expect(items.mint(box, id("hide_hat"), 1)).toBe(1);
+  const st = me.own(EE);
+  Object.assign(st, { site, boxes: site.boxes, home: box.pid, homeX: box.x, homeZ: box.z, policy: { ...EE_DEFAULTS } });
+  return { ...w, c, st, site, box, items, work };
+}
+
+test("a finished home gets another box while the next load still fits, not after it did not", () => {
+  // Seven free slots were too few for a reserve run and too many for a new box, so he did neither.
+  for (const free of [7, 15]) {
+    const { h, c, st, work } = stocked(free);
+    expect(work.pilot.next(c, st)).toMatchObject({ auto: "storage", mode: "storage" });
+    h.host.shutdown();
+  }
+  const { h, me, c, st, items, work } = stocked(20);
+  expect(work.pilot.next(c, st)).not.toMatchObject({ auto: "storage" });
+  // What he carries decides how much room is enough.
+  while (items.inv(me).item.subarray(0, items.inv(me).bag).filter(n => n === 0).length > 3) items.mint(me, id("hide_hat"), 1);
+  expect(work.pilot.next(c, st)).toMatchObject({ auto: "storage" });
+  h.host.shutdown();
+});
+
+test("with full boxes and a full pack he puts up a box first and then empties the pack into it", () => {
+  const { h, ada, me, st, site, items } = stocked(0), { records } = h.host;
+  for (const [name, count] of [["wood", 50], ["thatch", 135], ["fiber", 125]] as const) expect(items.mint(me, id(name), count)).toBe(count);
+  while (items.inv(me).item.subarray(0, items.inv(me).bag).filter(n => n === 0).length > 1) items.mint(me, id("hide_hat"), 1);
+  const lines: string[] = [], say = h.host.ee.work!.pilot.next.bind(h.host.ee.work!.pilot);
+  h.host.ee.work!.pilot.next = (...a) => {
+    const order = say(...a);
+    if (order && order !== "thinking") lines.push(order.auto!);
+    return order;
+  };
+  h.say(ada, "ee auto");
+  expect(until(h, () => site.boxes.length > 1, 90)).toBe(true);
+  expect(lines[0]).toBe("storage");
+  // Crafting the box emptied a slot or two. A pack that is full again goes into it.
+  while (items.mint(me, id("hide_hat"), 1) === 1);
+  expect(until(h, () => items.inv(records.byPid.get(site.boxes[1]!)!).total(id("fiber")) > 0, 90)).toBe(true);
+  expect((st.failures ?? []).filter(f => f.key === "empty")).toEqual([]);
+  expect(items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+test("he stores what still fits, keeps the rest, and that is no failure", () => {
+  const { h, ada, me, c, st, box, items } = stocked(1), work = h.host.ee.work!;
+  st.policy = { ...EE_DEFAULTS, build: false, gather: false, hunt: false };
+  items.mint(me, id("thatch"), 100);
+  items.mint(me, id("fiber"), 100);
+  while (items.inv(me).item.includes(0)) if (items.mint(me, id("hide_hat"), 1) !== 1) break;
+  expect(work.pilot.next(c, st)).toMatchObject({ auto: "empty" });
+  h.say(ada, "ee auto");
+  const held = () => items.inv(me).total(id("thatch")) + items.inv(me).total(id("fiber"));
+  expect(until(h, () => held() === 100, 60)).toBe(true);
+  h.run(5000);
+  expect(items.inv(box).total(id("thatch")) + items.inv(box).total(id("fiber"))).toBe(100);
+  expect((st.failures ?? []).filter(f => f.key === "empty")).toEqual([]);
+  expect(items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+test("a small box goes up where no large one fits", () => {
+  const { h, c, site, work } = stocked(0), home = work.production.homestead;
+  const inside = home as unknown as { yardSpot(c: object, site: HomeSite, kind: number): object | undefined };
+  const look = inside.yardSpot.bind(home);
+  inside.yardSpot = (who, where, kind) => kind === id("storage_large") ? undefined : look(who, where, kind);
+  expect(home.hasShelf(c, site, true)).toBe(true);
+  expect(home.yard(c, site, "auto")).toMatchObject({ kind: "need", item: h.reg.pieceItem[id("storage_box")] });
+  h.host.shutdown();
+});
+
+test("a new box lets what stopped for want of room start at once, and nothing else", () => {
+  const log = new Progress();
+  log.strike("stock-wood", 0, "Home storage is full. I need house parts or their recipes");
+  log.strike("empty", 0, "Storage is full. I need supplies for another box");
+  log.strike("metal", 0, "Need 20 more ingots");
+  log.roomier();
+  expect(["stock-wood", "empty", "metal"].map(key => log.barred(key, 1))).toEqual([false, false, true]);
 });
 
 test("a spot the game refuses is left for the next one", () => {

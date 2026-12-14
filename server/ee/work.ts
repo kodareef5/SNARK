@@ -21,7 +21,7 @@ import { Mind, type MindContext } from "./mind/mind.ts";
 import type { Progression } from "../progression.ts";
 import { EE, EE_SENT, EE_TOLD, type EeState } from "./ee.ts";
 import { BAG_FULL, JOB_KINDS, type GatherOptions, type JobKind, type Jobs, type JobsContext, type Relay } from "./jobs.ts";
-import { starterGrove, sweepResources, type Sweep } from "./foraging.ts";
+import { starterGrove, stowable, sweepResources, type Sweep } from "./foraging.ts";
 import type { HomeSite, Survey } from "./homestead.ts";
 import { STORAGE_NEAR } from "./storage.ts";
 import { nextMove } from "./organize.ts";
@@ -1454,16 +1454,27 @@ export class Work {
       const source = a.carrier ? jobs.carrier(c, a.carrier) : records.byPid.get(c.pid);
       if (typeof source === "string") return source;
       if (!source || a.carrier && a.carrier !== r.st.carrier) return "Your assigned carrier changed";
-      const inv = items.inv(source), raw = sweepResources(reg, JOB_KINDS).items;
-      let n = 0;
+      const inv = items.inv(source), raw = a.auto ? stowable(reg, JOB_KINDS) : sweepResources(reg, JOB_KINDS).items;
+      // On his own he puts away what still fits and leaves the rest for the next box, so one full item does not hold up the others.
+      const fits = new Map<number, boolean>();
+      const fit = (id: number) => {
+        let ok = fits.get(id);
+        if (ok === undefined) fits.set(id, ok = !a.auto || this.production.inventory(c, task, id).space > 0);
+        return ok;
+      };
+      let n = 0, left = false;
       for (let i = 0; i < inv.bag; i++) {
         const id = inv.item[i]!;
-        const game = a.auto && ["core:meat", "core:hide", "core:chitin", "core:oil", "core:silica_pearls"].includes(reg.ids[id]!);
-        if (!id || inv.flags[i] || !game && !raw.includes(id) || n && item !== id) continue;
+        if (!id || inv.flags[i] || !raw.includes(id) || n && item !== id) continue;
+        if (!fit(id)) {
+          left = true;
+          continue;
+        }
         item = id;
         n += inv.count[i]!;
       }
       if (!n) {
+        if (left && !a.done) return STORAGE_FULL;
         this.complete(c, r, a.done ? `Stored ${a.done} resources` : "No gathered resources to store");
         return "";
       }
@@ -1481,7 +1492,10 @@ export class Work {
     const { pid, space } = this.production.inventory(c, task, item);
     if (!space) {
       if (this.expand(c, r.st, a)) return "";
-      return "Storage is full. I need supplies for another box";
+      if (!a.auto || !a.done) return STORAGE_FULL;
+      // The last box filled up under this load. The next look takes what else fits, or ends with what was stored.
+      delete a.deposit;
+      return "";
     }
     return this.deposit(c, r, a, task, pid, item);
   }
@@ -1791,6 +1805,8 @@ export function describe(a: Assignment): string {
   const count = a.amount ? ` · ${a.done ?? 0}/${a.amount}` : a.done ? ` · ${a.done}` : "";
   return fitBytes(a.label + count, EE_LABEL_BYTES);
 }
+
+const STORAGE_FULL = "Storage is full. I need supplies for another box";
 
 function ledMayRetry(why: string): boolean {
   return why === LED_ROOTED || why === "you are unconscious" || why === "you are knocked down" || why === "you have no living body";

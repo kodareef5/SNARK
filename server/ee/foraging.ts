@@ -49,6 +49,12 @@ interface Resources {
 const resources = new WeakMap<Registry, Resources>();
 
 /** Record the materials a node satisfies and all of its side products once per registry. */
+/** What unloading puts away: all that a node gives, and what wildlife gives. */
+export function stowable(reg: Registry, kinds: readonly JobKind[]): number[] {
+  const game = ["meat", "hide", "chitin", "oil", "silica_pearls"].map(name => reg.index.get("core:" + name) ?? 0).filter(Boolean);
+  return [...new Set([...sweepResources(reg, kinds).items, ...game])];
+}
+
 export function sweepResources(reg: Registry, kinds: readonly JobKind[]): Resources {
   const cached = resources.get(reg);
   if (cached) return cached;

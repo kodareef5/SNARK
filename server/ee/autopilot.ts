@@ -10,13 +10,17 @@ import type { Advice } from "./advice.ts";
 import type { EeState } from "./ee.ts";
 import { forget, found, landLeg, legOver, looked, newSearch, resting, spent, type Search } from "./mind/search.ts";
 import type { Tune } from "./mind/tune.ts";
-import { SITE_RADIUS, type Jobs, type JobsContext } from "./jobs.ts";
+import { stowable } from "./foraging.ts";
+import { JOB_KINDS, SITE_RADIUS, type Jobs, type JobsContext } from "./jobs.ts";
 import { freshBatch, spareSlot } from "./production.ts";
 import { vesselBatch } from "./provisions.ts";
 import { shore } from "./senses.ts";
 import type { Assignment } from "./work.ts";
 
 type Context = Pick<JobsContext, "world" | "records" | "items" | "ee"> & { jobs: Jobs; advice?: Advice; tune: Tune };
+/** Free slots he keeps at home: in a house still going up, and in a finished one, which also keeps as many as his pack has filled. */
+const SPARE_EARLY = 8, SPARE = 16;
+
 interface Candidate {
   key: string;
   when: string;
@@ -206,6 +210,7 @@ export class Autopilot {
     if (reason && /unsafe|safe way/i.test(reason)) memory.defer(key, this.time(), this.ctx.tune.DangerRetrySeconds * 1000, reason);
     else if (reason) memory.strike(key, this.time(), reason);
     else if (memory.settle(key, this.time(), before, after, "No measurable gain") && this.ctx.advice) this.ctx.advice.totals.progress++;
+    if (!reason && a.mode === "storage") memory.roomier();
     if (reason || memory.barred(key, this.time())) {
       st.note = reason || memory.failure(key)!;
       this.log(st, key, st.note);
@@ -277,7 +282,10 @@ export class Autopilot {
     const load = bag.weight(items.table) / limit;
     if (load < .3) this.heavy.delete(st);
     const loaded = load >= .85 || !bag.item.subarray(0, bag.bag).includes(0) || this.heavy.has(st);
-    if (priority({ danger: false, critical: false, overloaded: loaded, needs: false, working: true }) === "unload" && boxes.length) {
+    // With no room for anything he carries a trip to the boxes is wasted: the new box goes up first.
+    const carried = boxes.length ? stowable(reg, JOB_KINDS).filter(id => bag.total(id)) : [];
+    const fits = boxes.some(b => carried.some(id => items.inv(b).room(id, 0, items.table)));
+    if (priority({ danger: false, critical: false, overloaded: loaded, needs: false, working: true }) === "unload" && fits) {
       add("empty", 100, "Free room before gathering", { ...pos, mode: "empty", label: "Unloading supplies" });
     }
     let next: keyof typeof NAMES | undefined = stage(st, p);
@@ -305,7 +313,11 @@ export class Autopilot {
           add("extra-vault", 98, "Expand the vault room", { ...pos, mode: "storage", label: "Adding a vault" });
         }
       }
-      if ((upgrade || free < 6) && homeBuilder.hasShelf(c, site, free < 6)) {
+      // The next load has to fit, or it is the one that finds the boxes full.
+      let packed = 0;
+      for (let i = 0; i < bag.bag; i++) packed += Number(bag.item[i] !== 0);
+      const low = free < (site.finished && !site.starter ? Math.max(SPARE, packed) : SPARE_EARLY);
+      if ((upgrade || low) && homeBuilder.hasShelf(c, site, low)) {
         add("storage", 97, "Add storage before the last slots fill", { ...pos, mode: "storage", label: "Adding storage" });
       }
     }
@@ -492,7 +504,7 @@ export class Autopilot {
       add("home", 1, "Return home when finished", { ...pos, mode: "trip", fly: true, reach: 5, label: "Home" });
     }
     // With nothing else to do he stores a pack half full or more, and the next gather starts light.
-    if (!options.length && !retries.length && load >= .5 && boxes.length) {
+    if (!options.length && !retries.length && load >= .5 && fits) {
       add("empty", 100, "Store supplies while nothing else is to do", { ...pos, mode: "empty", label: "Unloading supplies" });
     }
     // Keep every fresh option ahead of a retry, even a low priority supply run.
