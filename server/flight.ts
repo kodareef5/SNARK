@@ -39,6 +39,8 @@ export interface FlightSettings {
   policy?: string;
 }
 
+/** A led body's view turns evenly, since somebody looks out of its eyes: the share of one decision's turn kept in the next. */
+const LED_EASE = 0.5;
 /** The city player's weights, beside this file; without them the hand pilot flies. */
 export const CITY_PLAYER_WEIGHTS = join(import.meta.dir, "flight-weights", "suit-city-player.json.gz");
 
@@ -374,6 +376,7 @@ export class Flight {
     if (pilot.directKeys && f.player) return;
     const net = this.cityModel(), counts = this.city;
     f.player = typeof net === "string" ? null : new CityPlayer(net);
+    if (f.player && f.led) f.player.ease = LED_EASE;
     pilot.directKeys = cityKeys(f.player, pilot, (decisions) => {
       counts.activeTicks++;
       counts.decisions += decisions;

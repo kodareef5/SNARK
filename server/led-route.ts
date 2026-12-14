@@ -48,6 +48,14 @@ function route(world: ServerWorld, start: Point, end: Point, cell: number, price
   return path ? path.slice(1, -1).map(i => ({ x: x(i), z: z(i) })) : [];
 }
 
+/** The longest flown leg, and what a full reserve carries him over its boost alone, by gliding the rest. */
+const FLOWN_LEG = 150, GLIDE_ON = 1.4;
+
+/** Metres one flown leg may be for a suit of these numbers: with a little of the reserve left to land on. */
+export function flownLeg(raw: { boostSpeed: number; boostSeconds: number }): number {
+  return Math.min(FLOWN_LEG, Math.max(48, raw.boostSpeed * raw.boostSeconds * GLIDE_ON));
+}
+
 export class LedRoute {
   /** Null on the last leg. */
   hop: Point | null = null;
@@ -87,7 +95,7 @@ export class LedRoute {
     } else if (++this.stale > 14) return false;
     this.hop = null;
     const raw = (p.suit ?? SUIT_STEP_DEFAULT).raw;
-    const range = fly ? Math.min(HOP, Math.max(48, raw.boostSpeed * raw.boostSeconds * 0.8)) : HOP;
+    const range = fly ? flownLeg(raw) : HOP;
     if (left <= range && !this.blocked.length) return true;
     if (fly && this.blocked.length && ents.y[e]! > hf.heightAt(start.x, start.z) + LEDGE) {
       this.hop = this.wayOut(world, p, start, ents.y[e]!, end, range);
@@ -162,7 +170,9 @@ export class LedRoute {
       if (g !== GROUND_FREE && (g !== GROUND_WATER || !clearWater(q.x, q.z))) continue;
       const dy = hf.heightAt(q.x, q.z) + (fly ? 8 : 1) - fromY, length = Math.hypot(d, dy);
       const hit = castWorld(world, start.x, fromY, start.z, (q.x - start.x) / length, dy / length, (q.z - start.z) / length, length, true);
-      const cost = Math.abs(range - d) + (cutsBank(q, d) ? range : 0) + (g === GROUND_WATER ? 64 : 0) + (hit === HIT_STRUCTURE ? 52 : 0);
+      // No flight comes down in water: he would walk to a hop there, and swim. The bank this side is a better start.
+      const wade = g !== GROUND_WATER ? 0 : fly && wet(q) ? 2 * range : 64;
+      const cost = Math.abs(range - d) + (cutsBank(q, d) ? range : 0) + wade + (hit === HIT_STRUCTURE ? 52 : 0);
       if (cost < best) {
         best = cost;
         this.hop = q;

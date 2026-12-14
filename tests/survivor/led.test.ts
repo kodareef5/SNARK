@@ -9,6 +9,10 @@ import { soundView } from "../../client/core/sound/view.ts";
 import { LINES, SAY_BLOCKED, SAY_SETTING, lineOf } from "../../server/ee/lines.ts";
 import { LED_GOING, LED_IDLE, Lead, STALL_TICKS } from "../../server/led.ts";
 import { LedSuit, SUIT_REST, SuitTrip } from "../../server/led-suit.ts";
+import { writeMap } from "../../shared/world/mapfile.ts";
+import { flatMap } from "../fixtures/map.ts";
+import { LedRoute, flownLeg } from "../../server/led-route.ts";
+import { SUIT_STEP_DEFAULT } from "../../shared/sim/suit-params.ts";
 import { AnimState } from "../../shared/anim/pose.ts";
 import { EE_DEFAULTS } from "../../shared/net/ee.ts";
 import { EE_END_ARRIVED, TEXT_LOCAL } from "../../shared/net/protocol.ts";
@@ -986,6 +990,87 @@ test("With the reserve spent he walks a short way on, and rests for a long one",
     const far = lead(2000);
     expect(suits.rest(far)).toBe(true);
     expect(far.suit!.part).toBe(SUIT_REST);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+/** A long trip north in the suit from (128, y, z), begun with `left` of the reserve; `resting` is on his feet while it fills. */
+function longFlight(place: ReturnType<typeof ground>, y: number, z: number, left: number, check: (o: { h: Harness; ada: ClientSession; resting: () => boolean }) => void): void {
+  const { h, ada } = suitedCamp({ place });
+  const c = h.client(ada)!, { led } = h.host, ents = h.world.ents;
+  try {
+    ents.setPosition(c.ent, 128, y + 0.05, z);
+    h.run(300);
+    expect(led.take(c)).toBe("");
+    ents.jetSpent[c.ent] = JET_CAPACITY * (1 - left);
+    expect(led.go(c, 128, NaN, 235, { fly: true, run: true })).toBe("");
+    check({ h, ada, resting: () => c.led !== null && h.host.flight.count === 0 });
+  } finally {
+    h.host.shutdown();
+  }
+}
+
+test("While the suit's reserve fills he runs on toward the next landing, and takes off with it full", () => {
+  longFlight(ground([]), 0, 30, 0.2, ({ h, ada, resting }) => {
+    expect(resting()).toBe(true);
+    expect(until(h, () => !resting(), 8)).toBe(true);
+    expect(pos(h, ada).z).toBeGreaterThan(45);
+    expect(h.world.ents.jetSpent[h.ent(ada)]! / JET_CAPACITY).toBeLessThan(0.1);
+    expect(until(h, () => !led(h, ada), 60)).toBe(true);
+    expect(Math.hypot(pos(h, ada).x - 128, pos(h, ada).z - 235)).toBeLessThan(5);
+  });
+});
+
+test("On a roof he runs to its edge while the reserve fills, and does not step off", () => {
+  const roof = { kind: "core:zruin_floor16_concrete", x: 128, y: 3.8, z: 40, yaw: 0 };
+  longFlight(ground([roof]), 4, 35, 0, ({ h, ada, resting }) => {
+    let far = 0, low = Infinity;
+    expect(until(h, () => {
+      if (!resting()) return true;
+      far = Math.max(far, pos(h, ada).z);
+      low = Math.min(low, pos(h, ada).y);
+      return false;
+    }, 8)).toBe(true);
+    // The roof ends at z 48.
+    expect(far).toBeGreaterThan(43);
+    expect(far).toBeLessThan(48);
+    expect(low).toBeGreaterThan(3.9);
+  });
+});
+
+test("He does not run under a roof while the reserve fills, where he could not take off", () => {
+  const shed = [0, 16, 32].map(dz => ({ kind: "core:zruin_floor16_concrete", x: 128, y: 4, z: 62 + dz, yaw: 0 }));
+  longFlight(ground(shed.flatMap(s => [s, { ...s, x: 112 }, { ...s, x: 144 }])), 0, 40, 0, ({ h, ada, resting }) => {
+    expect(until(h, () => !resting(), 8)).toBe(true);
+    expect(pos(h, ada).z).toBeLessThan(54);
+    expect(h.host.flight.count).toBe(1);
+  });
+});
+
+test("One flown leg is longer than a walked one and no longer than the reserve carries him", () => {
+  const raw = SUIT_STEP_DEFAULT.raw;
+  expect(flownLeg(raw)).toBeGreaterThan(120);
+  expect(flownLeg({ ...raw, boostSeconds: raw.boostSeconds / 2 })).toBeLessThan(flownLeg(raw) * 0.6);
+});
+
+test("A flown leg ends on the bank, not in the middle of a river it could not land in", () => {
+  const dry = ground([]), base = flatMap(4, { id: "test:suit-river", seaLevel: -0.5 });
+  const size = Math.sqrt(base.heights.length), metres = 256 / (size - 1);
+  for (let i = 0; i < base.heights.length; i++) {
+    const z = Math.floor(i / size) * metres;
+    if (z > 110 && z < 192) base.heights[i] = (32 - 8) * 256;
+  }
+  const { h, ada } = suitedCamp({ place: { ...dry, map: writeMap(base) } });
+  const c = h.client(ada)!, e = c.ent, { ents, hf } = h.world;
+  try {
+    ents.setPosition(e, 128, hf.heightAt(128, 30) + 0.05, 30);
+    const l = new Lead(c, e, ents.gen[e]!), route = new LedRoute();
+    Object.assign(l, { gx: 128, gy: NaN, gz: 246 });
+    expect(hf.waterAt(128, 150) - hf.heightAt(128, 150)).toBeGreaterThan(5);
+    expect(route.plan(h.world, l, true)).toBe(true);
+    expect(route.hop!.z).toBeGreaterThan(60);
+    expect(hf.waterAt(route.hop!.x, route.hop!.z)).toBeLessThan(hf.heightAt(route.hop!.x, route.hop!.z) + 0.5);
   } finally {
     h.host.shutdown();
   }

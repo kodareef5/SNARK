@@ -770,11 +770,18 @@ export class Led implements CourseOwner {
         if (done && l.stair) this.follow(l);
         else if (done !== null) this.tripEnd(l, done, done ? "" : "he could not cross the stairs");
       } else if (l.suit?.part === SUIT_REST) {
-        if (this.suits!.rested(l)) this.next(l);
+        // It ran on while the reserve filled: the next hop is chosen from where it got to.
+        if (this.suits!.rested(l)) this.follow(l);
       } else if (l.suit && l.suit.part !== SUIT_OUT) {
         const over = this.suits!.flies(l, T);
         if (over !== null && l.route?.hop && (over === "" || ents.mode[e] === MODE_SWIM)) this.follow(l);
         else if (over !== null) this.afoot(l, over);
+      }
+      // Set off on foot from where he could not take off, he flies once he is out in the open.
+      else if (l.route && l.fly && !l.suit && !l.flew && l.source === this.walk && T % TICK_RATE === 0 && !l.door && !l.pad && !l.sideStep &&
+          this.suits?.lifts(e)) {
+        l.suit = this.suits.plan(l);
+        if (l.suit) this.next(l);
       }
       if (c.led === null) continue;
       const keys = l.keys;
@@ -1209,7 +1216,10 @@ export class Led implements CourseOwner {
     l.source?.stop(l);
     l.source = null;
     if (t && t.part === SUIT_OUT) return this.walkTo(l, t.ox, t.oz, REACH_LEAST, WALK_ON);
-    if (t && l.route && this.suits!.rest(l)) return "";
+    if (t && l.route && this.suits!.rest(l)) {
+      l.source = this.suits!.runOn;
+      return "";
+    }
     if (t && this.suits!.takeOff(l)) {
       l.tryFlight = false;
       l.source = this.suits!.source;

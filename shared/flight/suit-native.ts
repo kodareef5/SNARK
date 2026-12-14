@@ -116,6 +116,8 @@ export class NativePlayer {
   private due = -Infinity;
   private readonly goal = { x: NaN, y: NaN, z: NaN };
   decisions = 0;
+  /** The share of the last decision's turn kept in the next, 0 to 1: a steadier view, a little later to turn. */
+  ease = 0;
 
   readonly net: Net;
 
@@ -133,11 +135,15 @@ export class NativePlayer {
   keys(w: CollisionWorld, b: Body, goal: NativeGoal & { gate?: number }, pitch: number, tick: number, turnLimit = 0): BodyKeys {
     const other = this.ramp && goal.gate !== undefined ? goal.gate !== this.gate : this.goal.x !== goal.x || this.goal.y !== goal.y || this.goal.z !== goal.z;
     if (tick >= this.due || tick !== this.last + 1 || other) {
-      if (tick !== this.last + 1) this.applied.fill(0);
+      if (tick !== this.last + 1) {
+        this.applied.fill(0);
+        this.cont.fill(0);
+      }
       this.from.set(this.applied);
       this.observe(w, b, goal, this.obs, pitch);
       const action = forwardFast(this.net, this.obs);
-      for (let i = 0; i < NATIVE_CONT; i++) this.cont[i] = action[i]!;
+      // The first two are the stick, the others the view's turn.
+      for (let i = 0; i < NATIVE_CONT; i++) this.cont[i] = i < 2 ? action[i]! : this.cont[i]! * this.ease + action[i]! * (1 - this.ease);
       this.buttons = 0;
       for (let i = 1; i < BUTTONS.length; i++) if (action[NATIVE_CONT + i]! > action[NATIVE_CONT + this.buttons]!) this.buttons = i;
       this.goal.x = goal.x;

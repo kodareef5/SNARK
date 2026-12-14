@@ -5,7 +5,7 @@
 
 import { TICK_RATE } from "../shared/coords.ts";
 import { GATE_LAND } from "../shared/flight/course.ts";
-import { JET_CAPACITY, JET_CUIRASS, MF_LADEN, MF_NO_JUMP, MF_NO_SPRINT, MF_ROOTED, MODE_WALK, type MoveParams } from "../shared/sim/character.ts";
+import { BTN_SPRINT, JET_CAPACITY, JET_CUIRASS, MF_LADEN, MF_NO_JUMP, MF_NO_SPRINT, MF_ROOTED, MODE_WALK, STAMINA_UNITS, type MoveParams } from "../shared/sim/character.ts";
 import { F_GROUNDED } from "../shared/sim/entities.ts";
 import { SUIT_STEP_DEFAULT } from "../shared/sim/suit-params.ts";
 import { capsuleFree, groundUnder } from "../shared/world/collide.ts";
@@ -15,7 +15,7 @@ import { Found } from "../shared/world/structures.ts";
 import { openSky } from "./behavior.ts";
 import type { Flight } from "./flight.ts";
 import type { KeySource, Lead } from "./led.ts";
-import type { LedThreat } from "./led-route.ts";
+import { flownLeg, type LedThreat } from "./led-route.ts";
 import type { Client } from "./game.ts";
 import { reachBarredTo } from "./place.ts";
 import type { ServerWorld } from "./world.ts";
@@ -39,7 +39,7 @@ const LIFT = 0.05, WADE = 0.5;
 const FLOOR_ROUND = 1, FLOOR_LEVEL = 0.3;
 /** A floor this far over the ground is a roof: a walk has no way off it, so no flight ends on one. */
 export const ROOF_OVER = 2.5;
-const ROOF_NEAR = 20;
+const ROOF_NEAR = 35;
 const roofs = new Found(64);
 /** Ticks a flight may hang over a landing it has made before its keys are let go. */
 const HANG = TICK_RATE;
@@ -50,6 +50,12 @@ const HEAVY = MF_NO_SPRINT | MF_NO_JUMP | MF_ROOTED | MF_LADEN;
 
 /** The parts of a trip in the suit: on foot out from under a roof, in the air to the landing, coming down to walk on. */
 export const SUIT_OUT = 1, SUIT_AIR = 2, SUIT_DOWN = 3, SUIT_REST = 4;
+/** On the run while the reserve fills: it looks this far ahead, for a floor no further above or below it than that. */
+const RUN_LOOK = [1, 2.2], RUN_STEP = 0.5;
+/** The ways it tries, off the straight one, and the most it turns in a tick (of 65536 to the turn). */
+const RUN_WAYS = [0, 0.5, -0.5, 1, -1], RUN_TURN = 1100;
+/** The share of its stamina below which it does not sprint: spent, it could not boost either. */
+const RUN_STAMINA = 0.35;
 /** Metres a second he is counted to cover on foot, when he weighs a walk against a wait for the suit's reserve. */
 const WALK_INSTEAD = 5;
 /** Why a flight ended short of its landing, in words that follow "after": a trip blocked on foot from there says so. */
@@ -88,6 +94,8 @@ export class LedSuit {
   private readonly flight: Flight;
   /** The suit pilot's keys for a led body, a tick after it chose them. */
   readonly source: KeySource;
+  /** Runs on toward the next hop while the reserve fills, over ground it could take off from. */
+  readonly runOn: KeySource;
 
   constructor(world: ServerWorld, flight: Flight) {
     this.world = world;
@@ -117,6 +125,37 @@ export class LedSuit {
         flight.stop(l.e);
       },
     };
+    this.runOn = {
+      keys: (l, tick, keys) => {
+        const e = l.e, x = ents.x[e]!, y = ents.y[e]!, z = ents.z[e]!, hop = l.route?.hop;
+        const grounded = (ents.flags[e]! & F_GROUNDED) !== 0, p = world.reg.tamedMove[ents.kind[e]!]!;
+        const toward = Math.atan2((hop?.x ?? l.gx) - x, (hop?.z ?? l.gz) - z);
+        if (tick % 3 === 0 && grounded) {
+          const way = RUN_WAYS.find((off) => this.runs(p, x, y, z, toward + off));
+          l.yaw = Math.round((toward + (way ?? 0)) / (2 * Math.PI) * 65536) & 65535;
+        }
+        const was = ents.yaw[e]!, turn = ((l.yaw - was + 98304) & 65535) - 32768;
+        keys.yaw = (was + Math.max(-RUN_TURN, Math.min(RUN_TURN, turn))) & 65535;
+        keys.pitch = Math.round(ents.pitch[e]! * 0.85);
+        keys.moveX = keys.moveZ = keys.buttons = 0;
+        // Sprint in the air is the boost.
+        if (!grounded || !this.runs(p, x, y, z, keys.yaw / 65536 * 2 * Math.PI)) return;
+        keys.moveZ = 127;
+        if (ents.stamina[e]! > ents.staminaMax[e]! * STAMINA_UNITS * RUN_STAMINA) keys.buttons = BTN_SPRINT;
+      },
+      stop() {},
+    };
+  }
+
+  /** Whether a body at (x, y, z) can run the next metres along bearing `a`, and take off from there. */
+  private runs(p: MoveParams, x: number, y: number, z: number, a: number): boolean {
+    let floor = y;
+    for (const d of RUN_LOOK) {
+      const px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d, next = this.under(px, pz, floor + 1, floor - 1);
+      if (Math.abs(next - floor) > RUN_STEP || !capsuleFree(this.world, px, next + LIFT, pz, p.radius, p.height)) return false;
+      floor = next;
+    }
+    return this.launch(p, x + Math.sin(a) * RUN_LOOK[1]!, floor, z + Math.cos(a) * RUN_LOOK[1]!);
   }
 
   equipped(e: number): boolean {
@@ -325,7 +364,7 @@ export class LedSuit {
   private roof(l: Lead, p: MoveParams, gx: number, gz: number, t: SuitTrip): boolean {
     const { ents, reg, structs, hf } = this.world, e = l.e;
     const sx = ents.x[e]!, sy = ents.y[e]!, sz = ents.z[e]!, raw = (p.suit ?? SUIT_STEP_DEFAULT).raw;
-    const high = sy + raw.hoverSeconds * raw.climbSpeed * 0.4, range = raw.boostSeconds * raw.boostSpeed * 0.8;
+    const high = sy + raw.hoverSeconds * raw.climbSpeed * 0.4, range = flownLeg(raw);
     const n = structs.query(gx - ROOF_NEAR, gz - ROOF_NEAR, gx + ROOF_NEAR, gz + ROOF_NEAR, roofs, sy - ROOF_NEAR, high);
     let best = ROOF_NEAR;
     for (let i = 0; i < n; i++) {
