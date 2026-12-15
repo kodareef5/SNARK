@@ -207,6 +207,8 @@ export interface CraftFacet {
   /** Seconds to make one. */
   readonly seconds: number;
   readonly xp: number;
+  /** The core shelter recipes whose experience scales with EarlyBuildingXPMultiplier. */
+  readonly earlyBuilding?: boolean;
   /** How many one crafting makes. One, where not given. */
   readonly count?: number;
   /**

@@ -5,7 +5,7 @@ edit it by hand: change the catalogue and run the tool.
 
 A server is configured as ARK's is ([how](round5-settings.md), and [what the
 values mean](round5-game-ini.md)). Every setting an ARK dedicated server reads
-is listed here, 916 of them: 588 take effect,
+is listed here, 917 of them: 589 take effect,
 139 wait for a feature that is not built yet, and 189 have no meaning in this
 engine. A setting that does not take effect is still read, checked and
 reported when the server starts.
@@ -182,6 +182,7 @@ the admin's settings page may change a setting without a restart.
 | `PreventTransferForItemClassNames` | none | Things that may not leave this server or come to it, besides those that never travel: a survivor carrying one is refused. *Ours. ARK has no key; its things that never travel are Element, tributes and trophies.* | yes |
 | `AllowTransferForItemClassNames` | none | Things that travel although the game keeps them on their server, such as Element. *Ours. ARK has no key.* | yes |
 | `TravelTicketSeconds` | 600 | Seconds a survivor that left has to arrive. Past them it goes back to the server it left. *Ours. ARK has no ticket: an upload waits in the cluster.* | yes |
+| `EarlyBuildingXPMultiplier` | 1 | Experience for making thatch, wood and stone foundations, walls, ceilings and doors. Multiplies XPMultiplier and CraftXPMultiplier. | yes |
 | `StorageBoxSlots` | 15 | Slots in a storage box. Saved boxes keep every occupied slot on restart. | no |
 | `LargeStorageBoxSlots` | 45 | Slots in a large storage box. Saved boxes keep every occupied slot on restart. | no |
 | `VaultSlots` | 350 | Slots in a vault. Saved vaults keep every occupied slot on restart. | no |

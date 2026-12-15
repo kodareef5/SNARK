@@ -411,7 +411,10 @@ export class Progression {
     this.records.dirty.add(rec.pid);
     if (job.left <= 0) rec.jobs.shift();
     // ARK multiplies the experience by the quality made (ark.wiki.gg Item_Quality, 2026-11-15).
-    if (crafter) this.addXp(crafter, craft.xp * (QUALITY_CRAFT_XP[quality] ?? 1), XP_CRAFT);
+    if (crafter) {
+      const scale = craft.earlyBuilding && this.rules ? this.rules.num("EarlyBuildingXPMultiplier") : 1;
+      this.addXp(crafter, craft.xp * scale * (QUALITY_CRAFT_XP[quality] ?? 1), XP_CRAFT);
+    }
     this.start(rec);
   }
 

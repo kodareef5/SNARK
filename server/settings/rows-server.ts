@@ -331,6 +331,7 @@ new Sheet(SERVER_ROWS, "snark", "Transfers")
   .i("TravelTicketSeconds", 600, "Seconds a survivor that left has to arrive. Past them it goes back to the server it left.", live({ live: true, min: 10, max: 86400, note: "Ours. ARK has no ticket: an upload waits in the cluster." }));
 
 new Sheet(SERVER_ROWS, "snark", "Structures")
+  .f("EarlyBuildingXPMultiplier", 1, "Experience for making thatch, wood and stone foundations, walls, ceilings and doors. Multiplies XPMultiplier and CraftXPMultiplier.", live({ live: true, public: true }))
   .i("StorageBoxSlots", 15, "Slots in a storage box. Saved boxes keep every occupied slot on restart.", live({ public: true, min: 1, max: STORAGE_SLOTS_MAX }))
   .i("LargeStorageBoxSlots", 45, "Slots in a large storage box. Saved boxes keep every occupied slot on restart.", live({ public: true, min: 1, max: STORAGE_SLOTS_MAX }))
   .i("VaultSlots", 350, "Slots in a vault. Saved vaults keep every occupied slot on restart.", live({ public: true, min: 1, max: STORAGE_SLOTS_MAX }))

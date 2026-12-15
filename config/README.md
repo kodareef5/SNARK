@@ -11,12 +11,21 @@ bun server/main.ts --config config/boosted-50x --db world.db
 | --- | --- |
 | `official` | Set as ARK's official servers are: rates at 1, difficulty 5, and no cheats for whoever joins |
 | `boosted-10x` | Experience, taming, harvesting, hatching and growing up ten times as fast |
-| `boosted-50x` | The same at fifty |
+| `boosted-50x` | Fifty times the base rates, with 12.5× experience for basic shelter crafts |
 | `dev` | What `bun run dev` reads: raising a creature takes minutes, damage numbers are shown, wild creatures are level 1 to 30, and the menu has the Creative entry |
 
 A test reads every folder here and fails if anything in one is refused, unknown or without
 effect (`tests/server/round5.test.ts`). Every setting is in the
 [settings reference](../planning/reference/settings.md), which `bun run settings` writes.
+
+## Early building experience
+
+In `GameUserSettings.ini` under `[SnarkSettings]`, `EarlyBuildingXPMultiplier` scales
+the crafting experience for foundations, walls, ceilings and doors made from
+thatch, wood or stone. The default is 1. The 50× preset uses 0.25, so a wooden
+foundation gives 37.2 × 50 × 0.25 = 465 XP with `CraftXPMultiplier` at 1.
+Changing this setting affects upcoming craft completions, including queued work.
+Existing experience, engram costs and other recipes stay unchanged.
 
 ## Tuning Sir. EE during play
 

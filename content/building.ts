@@ -211,10 +211,10 @@ const MAKING: { readonly [tier: string]: Making } = {
     weight: 2,
     cost: 3,
     pieces: {
-      foundation: { level: 4, needs: [["thatch", 20], ["wood", 6], ["fiber", 15]] },
-      wall: { level: 4, needs: [["thatch", 10], ["wood", 2], ["fiber", 7]] },
-      ceiling: { level: 4, needs: [["thatch", 15], ["wood", 4], ["fiber", 10]] },
-      door: { level: 4, needs: [["thatch", 7], ["wood", 2], ["fiber", 4]] },
+      foundation: { level: 4, xp: 6, needs: [["thatch", 20], ["wood", 6], ["fiber", 15]] },
+      wall: { level: 4, xp: 3.2, needs: [["thatch", 10], ["wood", 2], ["fiber", 7]] },
+      ceiling: { level: 4, xp: 4, needs: [["thatch", 15], ["wood", 4], ["fiber", 10]] },
+      door: { level: 4, xp: 1.72, needs: [["thatch", 7], ["wood", 2], ["fiber", 4]] },
       // ark.wiki.gg, Sloped Thatch Roof and Sloped Thatch Wall Left, 2026-11-24.
       roof: { level: 5, needs: [["thatch", 15], ["wood", 4], ["fiber", 10]] },
       sloped_wall: { level: 5, needs: [["thatch", 10], ["wood", 2], ["fiber", 7]] },
@@ -228,10 +228,10 @@ const MAKING: { readonly [tier: string]: Making } = {
     weight: 4,
     cost: 6,
     pieces: {
-      foundation: { level: 11, needs: [["wood", 80], ["thatch", 20], ["fiber", 15]] },
-      wall: { level: 11, needs: [["wood", 40], ["thatch", 10], ["fiber", 7]] },
-      ceiling: { level: 12, needs: [["wood", 60], ["thatch", 15], ["fiber", 10]] },
-      door: { level: 13, needs: [["wood", 20], ["thatch", 7], ["fiber", 4]] },
+      foundation: { level: 11, xp: 37.2, needs: [["wood", 80], ["thatch", 20], ["fiber", 15]] },
+      wall: { level: 11, xp: 7.6, needs: [["wood", 40], ["thatch", 10], ["fiber", 7]] },
+      ceiling: { level: 12, xp: 22, needs: [["wood", 60], ["thatch", 15], ["fiber", 10]] },
+      door: { level: 13, xp: 6, needs: [["wood", 20], ["thatch", 7], ["fiber", 4]] },
       pillar: { level: 13, needs: [["wood", 40], ["thatch", 10], ["fiber", 7]] },
       stairs: { level: 14, needs: [["wood", 60], ["thatch", 15], ["fiber", 10]] },
       // ark.wiki.gg's page of each wooden piece, 2026-11-24, read through a summary and not checked by hand. Ours, for
@@ -259,10 +259,10 @@ const MAKING: { readonly [tier: string]: Making } = {
     weight: 6,
     cost: 8,
     pieces: {
-      foundation: { level: 24, needs: [["stone", 80], ["wood", 40], ["thatch", 30]] },
-      wall: { level: 24, needs: [["stone", 40], ["wood", 20], ["thatch", 15]] },
-      ceiling: { level: 25, needs: [["stone", 60], ["wood", 30], ["thatch", 20]] },
-      door: { level: 26, needs: [["stone", 20], ["wood", 10], ["thatch", 7]] },
+      foundation: { level: 24, xp: 54, needs: [["stone", 80], ["wood", 40], ["thatch", 30]] },
+      wall: { level: 24, xp: 21.6, needs: [["stone", 40], ["wood", 20], ["thatch", 15]] },
+      ceiling: { level: 25, xp: 32, needs: [["stone", 60], ["wood", 30], ["thatch", 20]] },
+      door: { level: 26, xp: 9.2, needs: [["stone", 20], ["wood", 10], ["thatch", 7]] },
       pillar: { level: 26, needs: [["stone", 40], ["wood", 20], ["thatch", 15]] },
       stairs: { level: 27, needs: [["stone", 60], ["wood", 30], ["thatch", 20]] },
       // ark.wiki.gg's page of each stone piece, as wood's. Ours: the half wall; and the trapdoor, double door and gate,
@@ -344,9 +344,13 @@ function kit(tier: Tier, name: string): Def[] {
   const item = `core:piece_${name}_${tier.name}`;
   const label = `${m.label} ${name.replaceAll("_", " ")}`;
   const { level, needs, cost, xp, requires } = m.pieces[name]!;
+  const earlyBuilding = ["thatch", "wood", "stone"].includes(tier.name) && ["foundation", "wall", "ceiling", "door"].includes(name);
   return [
     { type: "item", class: "structure", id: item, stack: 100, weight: m.weight, label: label.toLowerCase(), color: tier.color, places: forms.map((f) => `core:${f}_${tier.name}`) },
-    ...crafting(item, { needs: needs.map(([n, count]) => ({ item: `core:${n}`, count })), seconds: 5, xp: xp ?? Math.max(1, Math.round(level / 3)), ...(m.at ? { at: m.at } : {}) }),
+    ...crafting(item, {
+      needs: needs.map(([n, count]) => ({ item: `core:${n}`, count })), seconds: 5, xp: xp ?? Math.max(1, Math.round(level / 3)),
+      ...(earlyBuilding ? { earlyBuilding: true } : {}), ...(m.at ? { at: m.at } : {}),
+    }),
     { type: "engram", id: `core:engram-piece_${name}_${tier.name}`, label, level, cost: cost ?? m.cost!, item, ...(requires ? { requires } : {}) },
   ];
 }
