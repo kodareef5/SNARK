@@ -13,6 +13,7 @@ import type { EntityRecord } from "../records.ts";
 import { EE, type EeState } from "./ee.ts";
 import { MOVES_A_TICK } from "./jobs.ts";
 import type { Production, ProductionContext, ProductionStep, ProductionTask } from "./production.ts";
+import { Hauls } from "./haul.ts";
 import { Scrap } from "./scrap.ts";
 
 type Spot = { x: number; z: number };
@@ -100,7 +101,8 @@ interface Visit {
   met: Set<string>;
   skip: Set<number>;
   /** A load in his pack on its way, and the craft whose goods are going in. */
-  carry?: { item: number; to: number; count: number };
+  carry?: { item: number; from: number; to: number; count: number };
+  detour?: ProductionStep;
   craft?: { pid: number; item: number; runs: number };
 }
 
@@ -118,9 +120,25 @@ export class Industry {
   private readonly found = new Found();
   /** His trips to the street's wrecks. */
   readonly scrap: Scrap;
+  readonly hauls = new Hauls();
   private readonly visits = new WeakMap<ProductionTask, Visit>();
   /** The last look of each survivor, good for the tick it was taken in, and until a round moves anything. */
   private readonly looks = new WeakMap<Client, { tick: number; x: number; z: number; look: Look }>();
+  /** The interrupted load stays in his pack. Replan from actual inventories after the second failure. */
+  reroute(c: Client, task: ProductionTask) {
+    const { ents, tick } = this.ctx.world, visit = this.visits.get(task);
+    if (!visit) return;
+    const failed = this.hauls.failed(c, task, tick, ents.x[c.ent]!, ents.z[c.ent]!);
+    if (!failed) return;
+    if (failed.walk) visit.detour = failed.walk;
+    else {
+      delete visit.carry;
+      delete visit.craft;
+      this.looks.delete(c);
+    }
+    return failed;
+  }
+
   /** The stations a craft is made at, by base kind. */
   private benches: Set<number> | null = null;
 
@@ -247,7 +265,7 @@ export class Industry {
       let best: EntityRecord | undefined, least = Infinity;
       for (const [holder, held] of loose) {
         const d = holder === me ? 0 : Math.hypot(holder.x - to.x, holder.z - to.z);
-        if (holder !== to && held.get(item) && d < least) (best = holder), (least = d);
+        if (holder !== to && held.get(item) && d < least && this.hauls.available(c, tick, holder.pid, to.pid, item)) (best = holder), (least = d);
       }
       return best;
     };
@@ -393,6 +411,9 @@ export class Industry {
       look.build = was.build;
       look.stuck.set(item, lacks);
     }
+    // Prefer the existing supply routes. A heavy wreck is a fallback on dry maps.
+    const pearl = id("core:silica_pearls"), missingPearls = look.wild.get(pearl);
+    if (missingPearls && this.scrap.any(c, anchor, new Set([pearl]))) look.scrap.set(pearl, missingPearls);
     for (const item of short.keys()) look.fetch.push(RAW.get(reg.ids[item]!)!);
 
     // The forges: ore that the list wants smelted, spread over those that are low, wood under it, and a light.
@@ -425,6 +446,20 @@ export class Industry {
       if (from) chores.push({ kind: "move", item: element, count: 1, from, to: g });
       else if (items.inv(g).total(element)) chores.push({ kind: "light", station: g });
     }
+    for (let i = chores.length - 1; i >= 0; i--) {
+      const step = chores[i]!;
+      if (step.kind === "light" && !this.hauls.available(c, tick, me.pid, step.station.pid, 0)) chores.splice(i, 1);
+    }
+    look.steps = look.steps.filter(step => {
+      if (step.kind === "light") return this.hauls.available(c, tick, me.pid, step.station.pid, 0);
+      if (step.kind !== "craft") return true;
+      const craft = (reg.defs[step.item] as ItemDef).craft!;
+      return craft.needs.every(n => {
+        const item = id(n.item);
+        if (items.inv(step.station).total(item) >= n.count * step.runs) return true;
+        return !!nearest(item, step.station);
+      });
+    });
     look.steps.unshift(...chores);
     look.chores = chores.length;
 
@@ -437,7 +472,7 @@ export class Industry {
         let to: EntityRecord | undefined, least = Infinity;
         for (const box of boxes) {
           const d = Math.hypot(box.x - holder.x, box.z - holder.z);
-          if (d < least && items.inv(box).room(item, 0, items.table) > 0) (to = box), (least = d);
+          if (d < least && items.inv(box).room(item, 0, items.table) > 0 && this.hauls.available(c, tick, holder.pid, box.pid, item)) (to = box), (least = d);
         }
         if (to) look.steps.push({ kind: "move", item, count: n, from: holder, to });
       }
@@ -460,7 +495,8 @@ export class Industry {
   left(c: Client, task: ProductionTask): number {
     const { reg } = this.ctx.world, look = this.plan(c, task.anchor!), kind = reg.stationBase[reg.places[task.item]?.[0] ?? 0] ?? 0;
     if (kind) return Math.max(0, task.amount - (look.stations.get(kind)?.length ?? 0));
-    if (!SCRAP.has(reg.ids[task.item]!)) return look.steps.length;
+    if (reg.ids[task.item] === "core:clam") return Math.max(0, task.amount - (task.made ?? 0));
+    if (!SCRAP.has(reg.ids[task.item]!) && reg.ids[task.item] !== "core:silica_pearls") return look.steps.length;
     let short = 0;
     for (const n of look.scrap.values()) short += n;
     return short;
@@ -482,7 +518,8 @@ export class Industry {
     const { reg } = this.ctx.world;
     // What his pack holds counts as the home's, so the things still wanted shrink as he takes wrecks apart.
     const step = reg.places[task.item]?.length ? this.build(c, me, task)
-      : SCRAP.has(reg.ids[task.item]!) ? this.scrap.step(c, me, task, new Set(this.plan(c, task.anchor!, true).scrap.keys()))
+      : reg.ids[task.item] === "core:clam" ? this.shop.clams.step(c, me, task)
+      : SCRAP.has(reg.ids[task.item]!) || reg.ids[task.item] === "core:silica_pearls" ? this.scrap.step(c, me, task, new Set(this.plan(c, task.anchor!, true).scrap.keys()))
       : this.round(c, me, task);
     // What it did is not in the last look.
     this.looks.delete(c);
@@ -505,6 +542,11 @@ export class Industry {
    * from a place between them where there is one, and else through his pack. Null where it would not go.
    */
   private move(c: Client, me: EntityRecord, task: ProductionTask, visit: Visit, item: number, count: number, from: EntityRecord, to: EntityRecord, words: string): ProductionStep | null {
+    const step = this.shift(c, me, task, visit, item, count, from, to, words);
+    return this.hauls.track(task, this.ctx.world.tick, from.pid, to.pid, item, count, step);
+  }
+
+  private shift(c: Client, me: EntityRecord, task: ProductionTask, visit: Visit, item: number, count: number, from: EntityRecord, to: EntityRecord, words: string): ProductionStep | null {
     const { items, stores, world: { reg } } = this.ctx, bag = items.inv(me);
     const firm = (step: ProductionStep) => step.kind === "blocked" ? null : step.kind === "done" ? wait(words) : step;
     if (from === me) return firm(this.put(c, me, task, to, item, Math.min(count, bag.total(item))));
@@ -531,7 +573,7 @@ export class Industry {
     const fit = Math.min(count, bag.room(item, 0, items.table), kg ? Math.floor(free / kg) : count);
     if (fit < 1) return null;
     const before = bag.total(item), step = this.shop.transfer(c, me, task, from, item, fit, true), got = bag.total(item) - before;
-    if (got > 0) visit.carry = { item, to: to.pid, count: got };
+    if (got > 0) visit.carry = { item, from: from.pid, to: to.pid, count: got };
     return firm(step);
   }
 
@@ -545,6 +587,11 @@ export class Industry {
     const { items, records, progression, stores, world: { reg } } = this.ctx, bag = items.inv(me);
     let visit = this.visits.get(task);
     if (!visit) this.visits.set(task, visit = { met: new Set(), skip: new Set() });
+    if (visit.detour) {
+      const step = visit.detour;
+      delete visit.detour;
+      return step;
+    }
     const look = this.plan(c, task.anchor!, true), over: ProductionStep = { kind: "done", words: this.words(look) };
     task.cursor = (task.cursor ?? 0) + 1;
     if (task.cursor > STEPS) return over;
@@ -555,12 +602,13 @@ export class Industry {
       return wait("Going on to the next station");
     };
     if (visit.carry) {
-      const { item, to, count } = visit.carry, target = records.byPid.get(to), held = bag.total(item);
+      const { item, from, to, count } = visit.carry, target = records.byPid.get(to), held = bag.total(item);
       delete visit.carry;
       if (target && held > 0 && count > 0) {
         const step = this.put(c, me, task, target, item, Math.min(held, count)), rest = count - (held - bag.total(item));
+        this.hauls.track(task, this.ctx.world.tick, from, to, item, count, step);
         if (step.kind === "blocked") return refuse(to);
-        if (rest > 0) visit.carry = { item, to, count: rest };
+        if (rest > 0) visit.carry = { item, from, to, count: rest };
         return step.kind === "done" ? wait("Loading " + progression.made(item)) : step;
       }
     }
@@ -575,8 +623,11 @@ export class Industry {
           if (lack <= 0) continue;
           let from: EntityRecord | undefined, least = Infinity;
           for (const [holder, held] of look.loose) {
-            const d = holder === me ? 0 : Math.hypot(holder.x - station.x, holder.z - station.z);
-            if (holder !== station && held.get(k) && d < least) (from = holder), (least = d);
+            const available = held.get(k) ?? 0;
+            if (!available || holder === station || !this.hauls.available(c, this.ctx.world.tick, holder.pid, pid, k)) continue;
+            // A full load is worth a longer walk. Avoid visiting every fire for its first unit of output.
+            const d = holder === me ? 0 : (1 + Math.hypot(holder.x - station.x, holder.z - station.z)) / Math.min(lack, available);
+            if (d < least) (from = holder), (least = d);
           }
           const step = from && this.move(c, me, task, visit, k, Math.min(lack, look.loose.get(from)!.get(k)!), from, station, `Loading ${progression.made(k)} for ${name}`);
           if (step) return step;
@@ -599,7 +650,10 @@ export class Industry {
     }
     if (next.kind === "light") {
       const step = this.shop.open(c, me, task, next.station);
-      if (step) return step.kind === "blocked" ? refuse(next.station.pid) : step;
+      if (step) {
+        this.hauls.track(task, this.ctx.world.tick, me.pid, next.station.pid, 0, 0, step);
+        return step.kind === "blocked" ? refuse(next.station.pid) : step;
+      }
       const what = progression.made(reg.pieceItem[reg.stationBase[next.station.kind]!]!);
       return this.shop.light(c, next.station) === RESULT_OK ? wait(`Lighting the ${what}`) : refuse(next.station.pid);
     }

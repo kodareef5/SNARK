@@ -48,6 +48,8 @@ function industrious(p: EePolicy): boolean {
 }
 
 export function permitted(a: Assignment, p: EePolicy): boolean {
+  if (a.auto === "clams" || a.auto === "salvage") return industrious(p) && p.gather;
+  if (a.auto?.startsWith("upgrade-")) return p.tools && p.stores && p.inventory && p.process && p.upgrade;
   if (a.task?.mode === "works" || a.task?.mode === "project") return industrious(p);
   switch (a.mode) {
     case "settle": return p.build && (a.tier === "wood" || p.expand && (!!a.project || p.upgrade));
@@ -99,6 +101,7 @@ function stageName(key: keyof typeof NAMES, site: EeState["site"]): string {
 }
 
 export class Autopilot {
+  private readonly nextRound = new WeakMap<EeState, number>();
   private readonly history = new WeakMap<EeState, Progress>();
   private readonly ctx: Context;
   private readonly initial = new WeakMap<Assignment, number>();
@@ -267,6 +270,7 @@ export class Autopilot {
     if (a.mode === "empty") return a.auto?.startsWith("hunt-") ? -(a.done ?? 0) : bag.weight(items.table);
     if (a.task?.mode === "works") return this.ctx.ee.work!.production.industry.left(c, a.task);
     if (a.task?.mode === "project") return this.ctx.ee.work!.production.projects.left(c, st);
+    if (a.auto?.startsWith("upgrade-")) return bag.total(world.reg.index.get(a.item!)!) ? 0 : 1;
     if (a.task?.worn) return bag.item.filter((id, i) => id === a.task?.item && bag.dur[i]! > 0 && bag.dur[i]! <= a.task!.worn!).length;
     if (a.mode === "make") return a.auto === "vessel" ? -(a.task?.made ?? 0) : jobs.best(me, jobs.kind(a.item === "core:pick" ? "stone" : "wood")!) < 0 ? 1 : 0;
     const id = world.reg.index.get(a.item!) ?? 0;
@@ -285,6 +289,7 @@ export class Autopilot {
       // A leg that failed gives its place to the next heading. Only a failure on every heading is a strike.
       if (reason && !spent(s)) return;
     }
+    if (!reason && key === "works") this.nextRound.set(st, this.time() + 60_000);
     const after = reason || a.mode === "trip" ? 0 : this.left(c, st, a, me);
     const before = this.initial.get(a) ?? (after === 0 ? 1 : after);
     // A harvest his pack had no room for: he unloads before he gathers again, whatever the pack weighs.
@@ -445,6 +450,26 @@ export class Autopilot {
         });
       }
     }
+    // Make a useful upgrade before another expansion. Never spend materials on a tool already carried or stored.
+    if (works && !loaded && p.upgrade && p.tools && p.inventory && p.process && p.stores) {
+      const smithy = works.stations.get(reg.index.get("core:smithy")!);
+      for (const [name, material] of tools) {
+        const item = reg.index.get("core:" + name + "_metal"), current = jobs.best(me, jobs.kind(material)!);
+        if (!item || current < 0 || bag.total(item)) continue;
+        const def = reg.defs[item], held = reg.defs[bag.item[current]!];
+        if (def?.type !== "item" || !def.tool || held?.type !== "item" || (held.tool?.power ?? 0) >= def.tool.power) continue;
+        const spare = boxes.find(b => b.inv && spareSlot(b.inv, item) >= 0);
+        if (!spare) {
+          if (!smithy?.some(s => !s.jobs.length) || !def.craft?.needs.every(n => supply(reg.index.get(n.item)!) >= n.count)) continue;
+          const quote = this.ctx.ee.work!.production.learning.quote(me, [item], st.engram);
+          if (quote.why || quote.ask && (st.engram ?? "auto") !== "auto") continue;
+        }
+        add("upgrade-" + name, 86, "Upgrade gathering tools", {
+          ...pos, mode: "make", item: reg.ids[item]!, amount: 1, target: spare?.pid,
+          label: (spare ? "Collecting " : "Making ") + def.label,
+        });
+      }
+    }
     if (p.build && p.repair && this.damaged(st)) add("repair", 90, "Repair the home before upgrading it", { ...pos, mode: "repair", label: "Repairing home" });
     const project = next, shortage = this.needs.get(st);
     if (site?.progressive && p.build && p.expand && !site.outpost && !shortage &&
@@ -564,9 +589,9 @@ export class Autopilot {
         });
       }
       // He tends them when he is home. From further off he comes only for a forge that is out or low.
-      if (works.steps.length && (works.chores || Math.hypot(here.x - pos.x, here.z - pos.z) <= SITE_RADIUS)) {
+      if (works.steps.length && (works.chores || now >= (this.nextRound.get(st) ?? 0) && Math.hypot(here.x - pos.x, here.z - pos.z) <= SITE_RADIUS)) {
         // Its count is the steps of the round, so that his progress reads as theirs.
-        add("works", 66, "Keep the stations working", {
+        add("works", works.chores ? 66 : 63, "Keep the stations working", {
           ...pos, mode: "make", task: task(reg.index.get("core:ingot")!, works.steps.length), amount: works.steps.length,
           item: "core:ingot", label: "Working the stations",
         });
@@ -581,6 +606,13 @@ export class Autopilot {
         });
       }
       // What no rock gives him the street's wrecks do: he takes them apart while one with it stands in reach.
+      const pearls = works.wild.get(reg.index.get("core:silica_pearls")!) ?? 0;
+      const clam = reg.index.get("core:clam");
+      if (clam && p.gather && pearls && eligible("clams") && this.ctx.ee.work!.production.clams.any(c, pos)) {
+        add("clams", 65, "Gather nearby pearls", {
+          ...pos, mode: "make", task: task(clam, pearls), amount: pearls, item: "core:clam", label: "Gathering pearls",
+        });
+      }
       const scrap = works.scrap.keys().next().value;
       if (scrap !== undefined && p.gather && this.ctx.ee.work!.production.industry.scrap.any(c, pos, new Set(works.scrap.keys()))) {
         add("salvage", 62, "Take the street's wrecks apart for what the stations lack", {

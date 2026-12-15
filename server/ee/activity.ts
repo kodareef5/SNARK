@@ -25,12 +25,12 @@ const kinds: Record<string, Kind> = {
   wood: "build", stone: "build", metal: "build", vault: "build", compound: "build", outpost: "build", storage: "build",
   "extra-vault": "build", repair: "build", station: "build", project: "build",
   works: "works", workshop: "works", meals: "works",
-  stock: "supply", away: "supply", salvage: "supply", drops: "supply", hunt: "supply", crystal: "supply", outing: "supply",
+  stock: "supply", away: "supply", salvage: "supply", clams: "supply", drops: "supply", hunt: "supply", crystal: "supply", outing: "supply",
   scout: "search",
 };
 
 const jobs = new Set(["wood", "stone", "metal", "vault", "compound", "outpost", "pick", "hatchet", "empty",
-  "storage", "extra-vault", "repair", "home", "scout", "recover", "meals", "vessel", "crystal", "water", "drops", "outing", "station", "works", "salvage", "away", "project"]);
+  "storage", "extra-vault", "repair", "home", "scout", "recover", "meals", "vessel", "crystal", "water", "drops", "outing", "station", "works", "salvage", "clams", "away", "project"]);
 
 function job(key: string): string {
   return jobs.has(key) ? key : key.startsWith("stock-") ? "stock" : key.startsWith("workshop-") ? "workshop"
@@ -72,6 +72,8 @@ interface Session {
   ledger: number;
   spent: Record<Kind, number>;
   pieces: number;
+  travel: number;
+  waiting: number;
 }
 
 export class Activity {
@@ -103,9 +105,9 @@ export class Activity {
     this.book(s, tick, s.ledger);
     const seconds = Math.round((tick - s.ledger) / TICK_RATE), took = KINDS.map(k => Math.round(s.spent[k] / TICK_RATE));
     const idle = Math.max(0, seconds - took.reduce((n, t) => n + t, 0)), stock = this.stock?.(c);
-    this.line(c, "ledger", `seconds=${seconds} ${KINDS.map((k, i) => `${k}_s=${took[i]}`).join(" ")} idle_s=${idle} pieces=${s.pieces}` + (stock ? " " + stock : ""));
+    this.line(c, "ledger", `seconds=${seconds} ${KINDS.map((k, i) => `${k}_s=${took[i]}`).join(" ")} idle_s=${idle} pieces=${s.pieces} travel_s=${s.travel} route_wait_s=${s.waiting}` + (stock ? " " + stock : ""));
     s.ledger = tick;
-    s.pieces = 0;
+    s.pieces = s.travel = s.waiting = 0;
     for (const k of KINDS) s.spent[k] = 0;
   }
 
@@ -118,7 +120,7 @@ export class Activity {
     const current = this.pilots.get(c);
     const s = current ?? { began: tick, start: tick, job: "", starts: 0, done: 0, failed: 0,
       total: 0, longest: 0, muted: 0, sent: new Map<string, number>(),
-      ledger: tick, pieces: 0, spent: { build: 0, works: 0, supply: 0, search: 0, upkeep: 0 } };
+      ledger: tick, pieces: 0, travel: 0, waiting: 0, spent: { build: 0, works: 0, supply: 0, search: 0, upkeep: 0 } };
     this.pilots.set(c, { ...s, x: ents.x[c.ent]!, y: ents.y[c.ent]!, z: ents.z[c.ent]!,
       version: bag?.version ?? 0, hash: stackHash(bag), since: tick, next: tick + TICK_RATE, quiet: 0, report: STILL });
     this.byPid.set(c.pid, c);
@@ -137,6 +139,7 @@ export class Activity {
   begin(c: Client, key: string): void {
     const s = this.pilots.get(c);
     if (!s) return;
+    if (s.job) this.end(c, "", "paused");
     s.job = job(key);
     s.start = this.ctx.world.tick;
     s.starts++;
@@ -151,6 +154,23 @@ export class Activity {
     this.event(c, s, why ? "failed" : "finish", why ? reason(why, "blocked") : outcome);
     this.book(s, this.ctx.world.tick, s.ledger);
     s.job = "";
+  }
+
+  /** A queued job resumes after a temporary diversion without a fresh planner decision. */
+  resume(c: Client, key: string): void {
+    const s = this.pilots.get(c);
+    if (!s || s.job) return;
+    s.job = job(key);
+    s.start = this.ctx.world.tick;
+    this.event(c, s, "resume", "auto");
+  }
+
+  leg(c: Client, why: string, leg: { from: number; to: number; item: number; count: number; x: number; z: number; tick: number }, retry: boolean): void {
+    const { tick, ents } = this.ctx.world;
+    const x = ents.x[c.ent]!, z = ents.z[c.ent]!;
+    this.line(c, "transfer", `cause=${reason(why, "blocked")} from=${leg.from} to=${leg.to} item=${leg.item} count=${leg.count}` +
+      ` x=${x.toFixed(1)} z=${z.toFixed(1)} target_x=${leg.x.toFixed(1)} target_z=${leg.z.toFixed(1)} distance=${Math.hypot(x-leg.x, z-leg.z).toFixed(1)}` +
+      ` seconds=${Math.floor((tick-leg.tick)/TICK_RATE)} retry=${Number(retry)}`);
   }
 
   // A new assignment can still be stuck behind the very same wall.
@@ -170,7 +190,6 @@ export class Activity {
     const s = this.pilots.get(c);
     if (!s || tick < s.next || c.ent < 0) return;
     s.next = tick + TICK_RATE;
-    this.account(c, s, tick);
     const moving = phase === "trip" || phase === "walk" || phase === "job";
     if (moving && !s.moving) s.going = tick;
     s.moving = moving;
@@ -178,7 +197,12 @@ export class Activity {
     const hash = version === s.version ? s.hash : stackHash(bag);
     const x = ents.x[c.ent]!, y = ents.y[c.ent]!, z = ents.z[c.ent]!;
     s.version = version;
-    if (hash !== s.hash || (x - s.x) ** 2 + (y - s.y) ** 2 + (z - s.z) ** 2 >= 1) {
+    const moved = (x - s.x) ** 2 + (y - s.y) ** 2 + (z - s.z) ** 2 >= 1;
+    // These samples overlap the assignment budgets. A stationary craft isn't a route wait.
+    if (s.job && moved) s.travel++;
+    else if (s.job && (phase === "trip" || phase === "walk") && hash === s.hash) s.waiting++;
+    this.account(c, s, tick);
+    if (hash !== s.hash || moved) {
       s.x = x; s.y = y; s.z = z; s.hash = hash; s.since = tick; s.quiet = 0; s.report = STILL;
       return;
     }

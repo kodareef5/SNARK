@@ -633,6 +633,19 @@ export class Work {
     return true;
   }
 
+  private stationWalk(c: Client, r: Run, why: string): boolean {
+    const a = r.st.queue[0];
+    if (r.phase !== "walk" || a?.auto !== "works" || !a.task || /unsafe|danger|locked|not yours/i.test(why)) return false;
+    const failure = this.production.industry.reroute(c, a.task);
+    if (!failure) return false;
+    this.activity.leg(c, why, failure.leg, !!failure.walk);
+    this.ctx.led.halt(c);
+    r.phase = "ready";
+    r.last = r.wake = this.ctx.world.tick + 1;
+    delete r.distance;
+    return true;
+  }
+
   tripped(c: Client, arrived: boolean, why: string): boolean {
     const r = this.running.get(c);
     if (!r) return false;
@@ -651,6 +664,7 @@ export class Work {
         this.fail(c, r, why);
         return true;
       }
+      if (this.stationWalk(c, r, why)) return true;
       const search = this.sites.get(r.st.queue[0]!), grove = this.groves.get(r.st.queue[0]!);
       if (r.phase === "walk" && (search?.target || grove?.destination)) {
         if (search?.target) search.ended = true;
@@ -737,6 +751,7 @@ export class Work {
         r.phase = "ready";
         r.wake = tick;
       }
+      if (r.st.active && a && !r.outing) this.activity.resume(c, a.auto ?? "other");
       if (r.st.active) this.activity.sample(c, tick, r.assembling && r.phase === "ready" ? "craft" : r.phase, r.st.doing);
       if (!a && !r.st.active && !r.outing || (r.st.active || r.outing || a?.mode !== "trip") && !this.ctx.allowed()) {
         this.ctx.led.release(c, "jobs are turned off");
@@ -752,7 +767,7 @@ export class Work {
       delete r.assembling;
       if (this.ctx.ee.care?.busy(c)) continue;
       const { led, jobs } = this.ctx;
-      if (r.st.active && (r.outing && r.phase === "walk" || r.phase === "trip" || r.phase === "job") &&
+      if (r.st.active && ((r.outing || a?.auto === "works") && r.phase === "walk" || r.phase === "trip" || r.phase === "job") &&
           led.progress(c) !== null && !led.resting(c) && this.activity.stalled(c, tick)) {
         if (r.phase === "job" && jobs.unstick(c)) continue;
         led.halt(c);
@@ -868,6 +883,7 @@ export class Work {
   }
 
   private fail(c: Client, r: Run, why: string): void {
+    if (this.stationWalk(c, r, why)) return;
     const { led, ee } = this.ctx;
     if (this.mind.owns(r.st.queue[0])) {
       this.leave(c, r.st);
@@ -1368,9 +1384,9 @@ export class Work {
     if (task.item !== item || (task.pending && !task.pending.item)) return "The recipe changed. Please place this order again";
     const production = this.production;
     if (a.auto && a.mode === "make" && a.target) {
-      const kind = jobs.kind(a.auto === "pick" ? "stone" : "wood")!;
+      const kind = jobs.kind(a.auto === "pick" || a.auto === "upgrade-pick" ? "stone" : "wood")!;
       const me = this.ctx.records.byPid.get(c.pid)!;
-      if (jobs.best(me, kind) >= 0) {
+      if (a.auto.startsWith("upgrade-") ? this.bag(c, item) > 0 : jobs.best(me, kind) >= 0) {
         this.complete(c, r, "Tool ready");
         return "";
       }
@@ -1613,7 +1629,7 @@ export class Work {
     if (step.kind === "go") {
       if (!ee.safeTrip(c, step.x, step.z)) return this.unsafe(c, r);
       r.phase = "walk";
-      return led.go(c, step.x, step.y, step.z, { reach: step.reach, run: true, fly: true, ...(step.pad === false && { pad: false }) });
+      return led.go(c, step.x, step.y, step.z, { reach: step.reach, run: true, fly: step.fly !== false, ...(step.pad === false && { pad: false }) });
     }
     if (step.kind === "train") {
       const { jobs } = this.ctx, me = records.byPid.get(c.pid)!;
