@@ -86,6 +86,8 @@ export interface SupplyRow extends SupplyTimes {
   ringed: boolean;
   landed: boolean;
   opened: boolean;
+  /** Tick of the first use. Old saves may have only the open flag. */
+  openedAt?: number;
   /** An index into ANNOUNCES. */
   announce: number;
   /** The map's obelisk that sends it (ServerWorld.obelisks), the display it has (the map's tideEyes) or 255, and where the cast leaves it. */
@@ -303,6 +305,7 @@ export function writeSupply(w: BitWriter, list: SupplyList): void {
     w.varint(d.land - d.release);
     w.varint(d.brake);
     w.varint(d.end - d.land);
+    if (d.opened) w.varint(d.openedAt === undefined ? 0 : d.openedAt - d.land + 1);
     w.bool(d.left > 0);
     if (d.left > 0) w.varint(d.left - d.land);
   }
@@ -336,9 +339,11 @@ export function readSupply(r: BitReader): SupplyList | null {
     const land = release + r.varint();
     const brake = r.varint();
     const end = land + r.varint();
+    const firstUse = opened ? r.varint() : 0;
     const left = r.bool() ? land + r.varint() : 0;
     if (r.overflow || tier >= list.tiers.length || cls >= list.classes.length || brake < 1 || brake >= land - release) return null;
-    list.rows.push({ id, tier, cls, ringed, landed, opened, announce, sender, eye, look, ox, oy, oz, x, y, z, called, release, land, brake, end, left });
+    const row = { id, tier, cls, ringed, landed, opened, announce, sender, eye, look, ox, oy, oz, x, y, z, called, release, land, brake, end, left };
+    list.rows.push(firstUse ? { ...row, openedAt: land + firstUse - 1 } : row);
   }
   return r.overflow ? null : list;
 }

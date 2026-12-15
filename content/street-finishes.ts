@@ -11,7 +11,7 @@ export const PAINT = 1, FITTINGS = 2, BURNT_SHEET = 3, LENS = 4, ENAMEL_ARMOR = 
 export const DROP_LIGHT = 9, DROP_GLOW = 10;
 /** A person's skin, lit with skin's own reflectance and a warm light past its shading edge, and the wet coat of an eye (client/core/render/surface.ts). */
 export const SKIN = 11, EYE = 12, HAIR = 13;
-export const MACHINED = 14;
+export const MACHINED = 14, DROP_ALLOY = 15;
 const materials = new Map<string, number>();
 
 // Each body or wearable supplies the exact finishes that can receive its local reflection.
@@ -55,6 +55,7 @@ for (const hair of ["hair_core", "hair_cards"]) materials.set("core:human-bodies
 for (const atlas of ["instrument", "livery"]) materials.set("core:tide-eye/" + atlas, INSTRUMENT);
 // The capsule is the instruments' kin: the same ceramic, bronze and glass, and its own two lights.
 materials.set("core:supply-capsule/capsule", INSTRUMENT);
+materials.set("core:supply_capsule/alloy", DROP_ALLOY);
 materials.set("core:supply-capsule/light", DROP_LIGHT);
 materials.set("core:supply-capsule/glow", DROP_GLOW);
 for (const part of [

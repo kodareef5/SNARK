@@ -145,7 +145,7 @@ test("the list of live drops goes over the wire whole and comes back the same, a
     classes: [{ name: "Arms", mark: 1 }, { name: "Voyage", mark: 6 }],
     rows: [
       row(),
-      row({ id: 65535, tier: 1, cls: 1, ringed: true, landed: true, opened: true, announce: 3, sender: SENDER_ZENITH, eye: SENDER_ZENITH, look: 0, ox: 0, oz: 0, x: 32767.96875, y: -120.5, z: 0.03125, left: 0 }),
+      row({ id: 65535, tier: 1, cls: 1, ringed: true, landed: true, opened: true, openedAt: row().land + 12, announce: 3, sender: SENDER_ZENITH, eye: SENDER_ZENITH, look: 0, ox: 0, oz: 0, x: 32767.96875, y: -120.5, z: 0.03125, left: 0 }),
       { ...row({ id: 9, landed: true }), left: row().land + 4000 },
     ],
   };

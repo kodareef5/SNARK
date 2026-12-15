@@ -8,10 +8,10 @@ import { SHAFTS_MOST } from "../../client/core/render/supply.ts";
 import { PROGRAMS } from "../../client/core/render/programs.ts";
 import { DETAIL, DETAIL_BEACON, DETAIL_FLOATS, DETAIL_GLOW, DRAW_BLEND, DRAW_EMISSIVE, DRAW_TEXTURED, FramePacket, moved, texturedFlags } from "../../client/core/render/packet.ts";
 import { StreetDraws } from "../../client/core/render/street-draws.ts";
-import { DROP_GLSL, GLOW_JET, LAMP_BEAT, LAMP_PERIOD, LIGHT_LAMP, LIGHT_LANTERN, LIGHT_SEAM, dropGlow, dropLight, dropTint, lampBeat, packEffect } from "../../client/core/render/supply-light.ts";
+import { DROP_GLSL, GLOW_JET, LAMP_BEAT, LAMP_PERIOD, LIGHT_LAMP, LIGHT_LANTERN, LIGHT_SEAM, dropGlass, dropGlow, dropLight, dropTint, flatVault, lampBeat, packEffect } from "../../client/core/render/supply-light.ts";
 import { beaconLight } from "../../client/core/render/detailtext.ts";
 import { TIERS } from "../../client/core/assets/tiers.ts";
-import { CHANNEL, DROP_GLOW, DROP_LIGHT, INSTRUMENT, streetMaterial } from "../../content/street-finishes.ts";
+import { CHANNEL, DROP_ALLOY, DROP_GLOW, DROP_LIGHT, INSTRUMENT, streetMaterial } from "../../content/street-finishes.ts";
 import { starterBook } from "../../content/supply/starter.ts";
 import { MATERIAL_BLEND, MATERIAL_CUTOUT, MATERIAL_TWO_SIDED } from "../../shared/pack/pack.ts";
 
@@ -224,4 +224,43 @@ test("a renderer sets a program's vector only when it has moved: the numbers it 
   expect([Number.isNaN(last[4]!), Number.isNaN(last[9]!)]).toEqual([true, true]);
   // Three numbers, as a draw's offset is kept.
   expect([moved(last, 0, Float32Array.of(1, 2, 3), 0, 3), moved(last, 0, Float32Array.of(1, 2, 3), 0, 3), moved(last, 0, Float32Array.of(1, 2, 4), 0, 3), Number.isNaN(last[3]!)]).toEqual([true, false, true, true]);
+});
+
+test("moving glass carries the sender colour and the tally carries loot colour", () => {
+  const sample = (time: number, band: number) => {
+    const rgb = [0, 0, 0];
+    dropGlass(rgb, .38, band + .42, .8, time, 0x24ff6e, 1, BLUE);
+    return rgb;
+  };
+  const glass = sample(1, 6), tally = sample(1, 8);
+  expect(glass[1]).toBeGreaterThan(glass[2]!);
+  expect(tally[1]).toBeLessThan(tally[2]!);
+  expect(glass).not.toEqual(sample(1.15, 6));
+  expect(streetMaterial("core:supply_capsule/alloy")).toBe(DROP_ALLOY);
+});
+
+test("vault glows and touchdown ripples leave room for every beacon", () => {
+  const beacons = new SupplyBeacons(), cam = new Camera(), packet = new FramePacket();
+  const frame = { cam, packet, viewHeight: 1080 };
+  cam.update();
+  for (let i = 0; i < SHAFTS_MOST; i++) {
+    for (let j = 0; j < 8; j++) beacons.halo(0, 1, 20, .4, BLUE, .5);
+    beacons.ripple(0, 0, 20, 3, BLUE, .5);
+    expect(beacons.add(frame, 0, 1, 20, 1, 1, BLUE, false)).toBe(true);
+  }
+  beacons.begin();
+  expect(beacons.count).toBe(0);
+});
+
+test("low-poly vaults pulse at the glass and keep the metal shaded", () => {
+  const pal = new Uint8Array([218,43,43,255,192,200,209,255]);
+  const sample = (index: number, power: number) => {
+    const rgb = [0,0,0];
+    flatVault(rgb, pal, index, 0, .8, power, false);
+    return rgb;
+  };
+  expect(sample(0, 1)[0]).toBeGreaterThan(sample(0, .4)[0]!);
+  expect(sample(1, 1)).toEqual(sample(1, .4));
+  const low = TIERS.find(t => !t.lit)!;
+  expect(PROGRAMS.signal!(low, "bc").fragment).toContain("abs(vColor.r-vColor.g)");
 });

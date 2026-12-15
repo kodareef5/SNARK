@@ -5,8 +5,8 @@ import { deflectTire, tireShadow } from "../../client/core/render/tire-contact.t
 
 import { paneOptics } from "../../client/core/render/windscreens.ts";
 import { glassAt, glassCovers, glassReflected, opticsGlass } from "../../client/core/render/vehicle-glass.ts";
-import { CHANNEL, DROP_GLOW, DROP_LIGHT, ENAMEL_ARMOR, EXHAUST, EYE, HAIR, INSTRUMENT, LENS, MACHINED, SKIN } from "../../content/street-finishes.ts";
-import { dropGlow, dropLight } from "../../client/core/render/supply-light.ts";
+import { CHANNEL, DROP_ALLOY, DROP_GLOW, DROP_LIGHT, ENAMEL_ARMOR, EXHAUST, EYE, HAIR, INSTRUMENT, LENS, MACHINED, SKIN } from "../../content/street-finishes.ts";
+import { dropGlass, dropGlow, dropLight, dropMetal, flatVault } from "../../client/core/render/supply-light.ts";
 import { dropStreaks } from "../../client/core/render/supply-sky.ts";
 import { exhaustLight, polishedSky, polishMask, submergedMirror } from "../../client/core/render/suit-finish.ts";
 import { visor, weatherVehicle, BURNT_SHEET, PAINT, coatWear, glossRoughness, wheelFinish, rubberShare, tireRelief, finishSeed, fixtureFace, receiver, streetMirror, worldReceiver } from "../../client/core/render/street-finish.ts";
@@ -2500,7 +2500,8 @@ export class Rasterizer {
             const facing = Math.abs(nx * rx + ny * ry + nz * rz) / Math.max(dist, 1e-6);
             const fx = p.drawEffect, o = this.drawing * 4;
             // A supply drop's lights drawn flat are its own, which the draw's effect says.
-            if (fx[o + 1]! > 0) dropLight(energy, 0, Math.sqrt(Math.max(0, 1 - facing * facing)), fx[o]!, fx[o + 1]!, fx[o + 2]!, fx[o + 3]!);
+            if (fx[o + 1]! > 0 && fx[o + 3]! < 0) flatVault(energy, pal, colorIndex, ny, facing, fx[o + 2]!, fx[o + 3] === -2);
+            else if (fx[o + 1]! > 0) dropLight(energy, 0, Math.sqrt(Math.max(0, 1 - facing * facing)), fx[o]!, fx[o + 1]!, fx[o + 2]!, fx[o + 3]!);
             else if (p.frame[FRAME.eyes + 3]! > 0) eyeEnergy(p.frame, rx, ry, rz, NaN, 0.85 * Math.sqrt(Math.max(0, 1 - facing * facing)), footprint || dist * 0.0015, energy);
             else for (let k = 0; k < 3; k++) energy[k] = (pal[colorIndex * 4 + k]! / 255) ** 2;
             // See-through, it shows its share of what is behind it, as the signal program's uAlpha has it.
@@ -2765,7 +2766,7 @@ export class Rasterizer {
             this.fragments++;
             continue;
           }
-          if (s.label === DROP_LIGHT) {
+          if (s.label === DROP_LIGHT || (s.label === DROP_ALLOY && v >= 6)) {
             // Its capsule's lit strip (dropLight), a surface: by which row of the strip it is and where across it.
             this.fragments++;
             this.depth[at] = z;
@@ -2777,7 +2778,11 @@ export class Rasterizer {
             this.cover[at] = 1;
             const row = 8 * v, band = Math.floor(row);
             const fx = p.drawEffect, o = this.drawing * 4;
-            dropLight(energy, band, 2 * Math.max(0, Math.min(1, (row - band - 0.04) / 0.92)) - 1, fx[o]!, fx[o + 1]!, fx[o + 2]!, fx[o + 3]!);
+            if (s.label === DROP_ALLOY) {
+              const dot = carried[0]! * carriedNormal[0]! + carried[1]! * carriedNormal[1]! + carried[2]! * carriedNormal[2]!;
+              const length = Math.hypot(carried[0]!, carried[1]!, carried[2]!) * Math.hypot(carriedNormal[0]!, carriedNormal[1]!, carriedNormal[2]!);
+              dropGlass(energy, u, v, Math.abs(dot) / Math.max(1e-9, length), fx[o]!, fx[o + 1]!, fx[o + 2]!, fx[o + 3]!);
+            } else dropLight(energy, band, 2 * Math.max(0, Math.min(1, (row - band - 0.04) / 0.92)) - 1, fx[o]!, fx[o + 1]!, fx[o + 2]!, fx[o + 3]!);
             for (let c = 0; c < 3; c++) this.color[at * 4 + c] = 255 * (1 - Math.exp(-energy[c]!));
             continue;
           }
@@ -2864,6 +2869,7 @@ export class Rasterizer {
             sample(s.layer, u, v, spread, layer);
             wounded(albedo, mro, layer, s.level, wearLate(s.wear, carried[12]!, carried[13]!, carried[14]!));
           }
+          if (s.label === DROP_ALLOY) dropMetal(albedo, Math.floor(v));
           if (s.weather) weatherVehicle(albedo,mro,carried[15]!,carried[16]!,carried[17]!,s.seed,s.weather,s.label === BURNT_SHEET);
           if (s.bend && p.lit && p.tier.finish === "full" && p.frame[FRAME.roadOff]! < 7.5) {
             // As SURFACE's BENT_WEAR: by where the pixel lies along the kerb, and how far that moves to the next pixel.
@@ -2952,7 +2958,7 @@ export class Rasterizer {
             mro[0] = 1 + (mro[0]! - 1) * near;
             mro[1] = 1 + (mro[1]! - 1) * near;
           }
-          const machined = s.label === MACHINED, glazed = instrument || machined;
+          const machined = s.label === MACHINED || s.label === DROP_ALLOY, glazed = instrument || machined;
           const glassWhere = s.glassRegion < 0 ? 0 : glowShare(s.glassRegion, mask, mask2);
           mro[1]! += (GLASS_ROUGH - mro[1]!) * glassWhere;
           mro[2]! *= 1 - glassWhere;

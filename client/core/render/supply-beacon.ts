@@ -1,20 +1,58 @@
 // Supply drops and the viewer's death caches share a blended draw. Each reserves its own cards.
 import { SHAFT_HEIGHT } from "../../../shared/sim/supply.ts";
 import type { Frame } from "./pass.ts";
-import { DETAIL, DETAIL_BEACON, DETAIL_GLOW, GLOW_STEPS } from "./packet.ts";
+import { DETAIL, DETAIL_BEACON, DETAIL_GLOW, DETAIL_SWEEP, GLOW_STEPS } from "./packet.ts";
 import { SHAFTS_MOST, shaftKeeps, shaftRadius } from "./supply.ts";
 import { VehicleCards } from "./vehicle-cards.ts";
 
 type View = Pick<Frame, "cam" | "packet" | "viewHeight">;
 const CACHE_MARKS = 16;
+const HALOS = 48;
 const CACHE_HEIGHT = 80;
 const CACHE_TINT = 0x24ff9a;
 
 export class SupplyBeacons extends VehicleCards {
-  constructor() { super(2 * (SHAFTS_MOST + CACHE_MARKS)); }
+  private ripples = 0;
+  private halos = 0;
+
+  constructor() { super(3 * SHAFTS_MOST + 2 * CACHE_MARKS + HALOS); }
+
+  override begin(): void {
+    super.begin();
+    this.ripples = 0;
+    this.halos = 0;
+  }
+
+  halo(x: number, y: number, z: number, radius: number, rgb: number, power: number): void {
+    if (this.halos >= HALOS || power <= .01) return;
+    const reach = Math.hypot(x, z), d = Math.hypot(reach, y);
+    if (d < .25 || d > 42) return;
+    this.halos++;
+    const i = this.next(), f = this.cards;
+    const rx = reach ? -z / reach : 1, rz = reach ? x / reach : 0;
+    f[i] = x; f[i+1] = y; f[i+2] = z;
+    f[i+DETAIL.across] = rx * radius; f[i+DETAIL.across+1] = 0; f[i+DETAIL.across+2] = rz * radius;
+    f[i+DETAIL.along] = -rz * y / d * radius;
+    f[i+DETAIL.along+1] = reach / d * radius;
+    f[i+DETAIL.along+2] = rx * y / d * radius;
+    const strength = Math.round(255 * Math.min(1, power) * Math.min(1, d, (42-d)/12));
+    this.words[i+DETAIL.colourA] = (rgb >> 16) | (rgb & 0xff00) | ((rgb & 255) << 16) | 0xff000000;
+    this.words[i+DETAIL.misc] = (3 * GLOW_STEPS << 24) | (strength << 16) | (DETAIL_GLOW << 8);
+  }
+
+  ripple(x: number, y: number, z: number, radius: number, rgb: number, amount: number): void {
+    if (this.ripples >= SHAFTS_MOST) return;
+    this.ripples++;
+    const i = this.next(), f = this.cards;
+    f[i] = x; f[i+1] = y; f[i+2] = z;
+    f[i+DETAIL.across] = radius; f[i+DETAIL.across+1] = 0; f[i+DETAIL.across+2] = 0;
+    f[i+DETAIL.along] = 0; f[i+DETAIL.along+1] = 0; f[i+DETAIL.along+2] = radius;
+    this.words[i+DETAIL.colourA] = (rgb >> 16) | (rgb & 0xff00) | ((rgb & 255) << 16) | 0xff000000;
+    this.words[i+DETAIL.misc] = (Math.round(255*amount) << 16) | (DETAIL_SWEEP << 8);
+  }
 
   add(f: View, x: number, y: number, z: number, fraction: number, power: number, rgb: number, ringed: boolean): boolean {
-    if (this.count + 2 > 2 * SHAFTS_MOST) return false;
+    if (this.count - this.ripples - this.halos + 2 > 2 * SHAFTS_MOST) return false;
     return this.light(f, x, y, z, SHAFT_HEIGHT * fraction, power, rgb, ringed ? 5 : 3, 1);
   }
 

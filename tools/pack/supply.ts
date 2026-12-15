@@ -1,8 +1,11 @@
-// The supply drop's stand-ins (planning/workstreams/supply.md): a capsule as a grey box with a lamp, and its shaft as a
-// plain column, both drawn by client/core/supply.ts from the list of live drops. The lamp and the column are colour
-// region 0, which the client sets to the tier's colour. The modelled capsule and the shaft's own light replace them
-// where a renderer can draw those; a flat one keeps these.
-
+// The obelisk vaults use the Tek alloy. A pack without painted art keeps the plain drop.
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
+import { SOURCE } from "../art/source.ts";
+import { aftershockMeshes } from "./drop-aftershock.ts";
+import { keystoneMeshes } from "./drop-keystone.ts";
+import { starbloomMeshes } from "./drop-starbloom.ts";
+import { part } from "./drop-kit.ts";
 import { REGION_BASE } from "../../shared/pack/palette.ts";
 import { boxMesh, type SourceLod, type SourceMesh } from "./write.ts";
 
@@ -26,9 +29,31 @@ function build(boxes: readonly Box[]): SourceLod {
   return { positions: Float32Array.from(positions), colors: Uint8Array.from(colors), indices: Uint32Array.from(indices) };
 }
 
-/** Ids are those client/core/supply.ts finds. */
+function vaults(): SourceMesh[] {
+  if (!existsSync(resolve(SOURCE, "core/structures/tek-energy/tek-energy.snpk"))) return [];
+  return [
+    ...keystoneMeshes(), ...aftershockMeshes(), ...starbloomMeshes(),
+    part("orbit", "blue", m => {
+      const n = [48, 36, 24, 12][m.level]!;
+      for (let i = 0; i < n; i++) {
+        const a = (i + .5) * 2 * Math.PI / n, length = 2 * Math.tan(Math.PI / n);
+        m.within(Math.sin(a), 0, Math.cos(a), a, 0, 0, () => {
+          m.box(0, 0, 0, length, .033, .034, i % (n / 6) === 0 ? "tier" : "gold");
+          if (m.level < 2 && i % (n / 6) === 0) m.box(0, 0, 0, .046, .082, .076, "gold", .015);
+        });
+      }
+    }),
+    part("tally", "blue", m => {
+      const n = m.level === 0 ? 16 : 8;
+      m.rod([0,0,0], [0,.032,0], .156, "tier", n);
+      if (m.level < 2) m.rod([0,0,0], [0,.009,0], .165, "gold", n);
+    }),
+  ];
+}
+
 export function supplyMeshes(): SourceMesh[] {
   return [
+    ...vaults(),
     // 2.2 m from its feet at the origin to the top of its lamp, 1.4 m across: the capsule's own measure.
     {
       id: "core:supply_box",

@@ -3,7 +3,7 @@
 // from far off and from near, watched down, opened at its level and emptied, pictured at each moment and checked as it
 // goes.
 //
-//   bun tools/supply/review.ts [--out var/supply/review] [--size 960x600] [--tier high] [--source assets/source]
+//   bun tools/supply/review.ts [--out var/supply/review] [--size 960x600] [--tier high] [--sender blue|red|green] [--source assets/source]
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { App } from "../../client/core/app.ts";
@@ -53,7 +53,9 @@ if (import.meta.main) {
   if (!built.registry) throw new Error(built.errors.join("\n"));
   const reg = built.registry;
   // Level ground a kilometre on a side, with one obelisk in its north-west to send the drop.
-  const map = writeMap(flatMap(16, { tideEyes: [{ name: "Review", color: "blue", x: 200, z: 200, y: 0, yaw: 0, radius: 70 }] }));
+  const color = value("--sender") ?? "blue";
+  if (color !== "blue" && color !== "red" && color !== "green") throw new Error("Choose blue, red or green for --sender");
+  const map = writeMap(flatMap(16, { tideEyes: [{ name: "Review", color, x: 200, z: 200, y: 0, yaw: 0, radius: 70 }] }));
   const h = new Harness({}, 211, 60, { dev: true, clips: pack.clips, rigs: pack.header.rigs, map, log: () => {} }, reg);
   const boot = parsePack(files.files[0]!), port = new FakeNet(files.files, { keep: true });
   const session = h.join("reviewer", {}, { manual: true, look: defaultLook() });
@@ -139,9 +141,12 @@ if (import.meta.main) {
     must("the beacon stands", last().shafts === 1);
 
     // Stood back from, to see the whole of it; and from the other side.
-    stand(X + 4.2, Z - 4.2, X, Z, -0.12);
+    const front = d.look * Math.PI / 128 - .23;
+    stand(X + 3.5 * Math.sin(front), Z + 3.5 * Math.cos(front), X, Z, -.05);
     run(6500);
-    shoot("standing", "six metres off, eight seconds after it landed: legs splayed, louvres open, its collars and its top-mark");
+    shoot("standing", "The deployed vault presents the case below the tier lights and class mark.");
+    const machine = color === "red" ? "aftershock_base" : color === "green" ? "starbloom_hub" : "keystone_frame";
+    must("the sender selects the vault", drawn("core:supply_capsule/" + machine) > 0);
     stand(X - 3.2, Z + 3.6, X, Z, -0.1);
     shoot("around", "from its other side");
     stand(X - 3, Z - 3, X, Z, 1.1);
@@ -195,11 +200,11 @@ if (import.meta.main) {
     run(300);
     stand(X - 14, Z - 12, X, Z, 0.75);
     h.run(Math.max(0, ((ringed.land - ringed.brake - h.world.tick) / TICK_RATE) * 1000 + 4200), frame);
-    shoot("ringed-braking", "The ringed capsule extends its legs above the dark landing site.");
+    shoot("ringed-braking", "The vault brakes above the landing site.");
     must("it is braking", last().state === "braking" && last().capsules === 1 && last().shafts === 0);
     h.run(Math.max(0, ((ringed.land - h.world.tick) / TICK_RATE) * 1000 + 7000), frame);
     stand(X + 5, Z - 5.5, X, Z, -0.02);
-    shoot("ringed", "The ringed Meridian capsule carries seven collars, a hoop and a wider glow.");
+    shoot("ringed", "The Meridian vault carries seven tier lights, an orbiting ring and a wider glow.");
     must("it stands, ringed", last().state === "landed" && session.supply.rows[0]!.ringed);
     session.text("settime 22");
     run(600);

@@ -13,8 +13,8 @@ import { TRANSFER_VERTEX, TRANSFER_HEIGHT, TRANSFER_FRAGMENT, TRANSFER_CLIP, TRA
 import { MATERIAL_FLARE, MATERIAL_INDICATOR, MATERIAL_NIGHT, type PackMaterial } from "../../../shared/pack/pack.ts";
 import { linearToSrgb, srgbToLinear } from "./color-space.ts";
 import { EXHAUST_GLSL, POLISHED_SKY, WATER_ABSORPTION } from "./suit-finish.ts";
-import { CHANNEL, DROP_GLOW, DROP_LIGHT, ENAMEL_ARMOR, EXHAUST, EYE, INSTRUMENT, LENS, MACHINED, SKIN } from "../../../content/street-finishes.ts";
-import { DROP_GLSL } from "./supply-light.ts";
+import { CHANNEL, DROP_ALLOY, DROP_GLOW, DROP_LIGHT, ENAMEL_ARMOR, EXHAUST, EYE, INSTRUMENT, LENS, MACHINED, SKIN } from "../../../content/street-finishes.ts";
+import { DROP_ALLOY_GLSL, DROP_GLSL } from "./supply-light.ts";
 import { SHIMMER_GLSL } from "./shimmer-glsl.ts";
 import { CHANNEL_DIM, CHANNEL_STRIP, EYE_ENERGY_GLSL, EYE_GLINT_GLSL, EYE_STRIKE_GLSL } from "./tide-eye.ts";
 import { BURNT_SHEET, visor, SEED_GLSL, STREET_GLSL, WHEEL_FINISH_GLSL } from "./street-finish.ts";
@@ -1091,7 +1091,7 @@ in vec4 vWheel;
 uniform float uStreetMaterial, uOptics, uFrom;
 uniform vec4 uEffect;
 ${layered ? "uniform sampler2D uLayer;\nuniform float uLevel;\n" : ""}${printed ? PRINT_GLSL : ""}${SHIMMER_GLSL}out vec4 o;
-${LIGHT}${THROUGH}${SKIN_GLSL}${hair ? HAIR_GLSL : ""}${BODY_MIRROR_GLSL}${drops ? HAND_GLSL + SWAP_GLSL + VEHICLE_GLASS_GLSL : ""}${SHADOW_GLSL}${SKY_OPEN_GLSL}${ROOF_GLSL}${OVER_GROUND_GLSL}${air}${STREET_GLSL}${POLISHED_SKY}${EYE_GLINT_GLSL}${EYE_STRIKE_GLSL}${EYE_ENERGY_GLSL}${EXHAUST_GLSL}${DROP_GLSL}${WHEEL_FINISH_GLSL}${VEHICLE_SHADE_UNIFORMS}${VEHICLE_SHADE_GLSL}${dyed ? DYED : ""}${layered ? WEAR_GLSL + WOUNDED : ""}${BENT_WEAR_GLSL}#ifdef PIECE_SPALL
+${LIGHT}${THROUGH}${SKIN_GLSL}${hair ? HAIR_GLSL : ""}${BODY_MIRROR_GLSL}${drops ? HAND_GLSL + SWAP_GLSL + VEHICLE_GLASS_GLSL : ""}${SHADOW_GLSL}${SKY_OPEN_GLSL}${ROOF_GLSL}${OVER_GROUND_GLSL}${air}${STREET_GLSL}${POLISHED_SKY}${EYE_GLINT_GLSL}${EYE_STRIKE_GLSL}${EYE_ENERGY_GLSL}${EXHAUST_GLSL}${DROP_GLSL}${DROP_ALLOY_GLSL}${WHEEL_FINISH_GLSL}${VEHICLE_SHADE_UNIFORMS}${VEHICLE_SHADE_GLSL}${dyed ? DYED : ""}${layered ? WEAR_GLSL + WOUNDED : ""}${BENT_WEAR_GLSL}#ifdef PIECE_SPALL
 uniform vec3 uWorldEye;
 ${PIECE_SPALL_TEXT}
 #endif
@@ -1118,6 +1118,16 @@ ${drops ? TRANSFER_CLIP : ""}${drops ? "  if (handDrops() || swapDrops()) discar
   if (int(uStreetMaterial) == ${EXHAUST}) {
     vec4 gas = exhaustLight(vUv,dot(normalize(vNormal),-normalize(vRel)),fEffects.x,fSunColor.w);
     o = vec4(shown(gas.rgb,vRel),gas.a);
+    return;
+  }
+  bool dropAlloy = int(uStreetMaterial) == ${DROP_ALLOY};
+  if (dropAlloy && vUv.y >= 6.0) {
+    vec3 current = dropGlass(vUv, abs(dot(normalize(vNormal),normalize(vRel))), uEffect);
+#ifdef LIGHT_TARGET
+    o = vec4(current,1.0);
+#else
+    o = vec4(1.0-exp(-current),1.0);
+#endif
     return;
   }
   if (int(uStreetMaterial) == ${DROP_LIGHT}) {
@@ -1152,6 +1162,7 @@ ${dyed ? "  vec3 mask = texture(uMask, uv).rgb;\n  vec3 mask2 = texture(uMask2, 
 ${drops ? "  float cover = uCutoff > 0.0 ? clamp((base.a - uCutoff) / max(fwidth(base.a), 0.0001) + 0.5, 0.0, 1.0) : 1.0;\n" + GLASS_COVER + "  if (cover == 0.0) discard;\n" : "  float cover = 1.0, reflected = -1.0;\n"}
   // The colour first, so the masks are let go before the shadow's loop: held past it they spilled on the Intel GPU.
   vec3 albedo = ${layered ? `wounded(${albedo}, mro)` : albedo};
+  if (dropAlloy) albedo *= dropMetal(floor(vUv.y));
   vec3 n = bumped(bump);
   vec3 face = normalize(gl_FrontFacing || uSpray > 0.0 ? vNormal : -vNormal);
   float shade = sunShadow(vRel, sunward(face, uSheet));
@@ -1225,7 +1236,7 @@ ${drops ? "  float cover = uCutoff > 0.0 ? clamp((base.a - uCutoff) / max(fwidth
   bool armor = int(uStreetMaterial) == ${ENAMEL_ARMOR};
   // An instrument's glaze, enamel and glass wear the same clear coat, and its metal the same sky, but keep their own colour.
   bool instrument = int(uStreetMaterial) == ${INSTRUMENT};
-  bool machined = int(uStreetMaterial) == ${MACHINED};
+  bool machined = dropAlloy || int(uStreetMaterial) == ${MACHINED};
   bool glazed = instrument || machined;
   // An eye wears a wet coat over the geometry's smooth face; skin is skin where its first region is (scattered).
   bool eye = int(uStreetMaterial) == ${EYE};

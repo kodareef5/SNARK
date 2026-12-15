@@ -1,206 +1,254 @@
-// The supply pass draws each beacon and animates capsules that have a model.
+// The sender picks the machine. Its cargo picks the beacon, tally and class mark.
 import type { Registry } from "../../../../shared/content/registry.ts";
+import { TICK_RATE } from "../../../../shared/coords.ts";
+import { nearestColour } from "../../../../shared/pack/palette.ts";
+import { MARKS, POSE_COMING, POSE_FLYING, POSE_GONE, POSE_LANDED, newPose, supplyPose, type SupplyRow } from "../../../../shared/sim/supply.ts";
+import type { EyeColor } from "../../../../shared/world/tide-eye.ts";
 import type { Assets } from "../../assets/assets.ts";
 import type { Details } from "../../details/details.ts";
-import type { Frame, Pass } from "../pass.ts";
-import { TICK_RATE } from "../../../../shared/coords.ts";
 import type { SupplyView } from "../../supply.ts";
-import { JET_REACH, WASH_EVERY, WASH_HEIGHT, bellAt, jetLength, squash, TRAIL_MOST, TRAIL_REACH, alongBone, CAPSULE, CAPSULE_REACH, HOOP_RATE, PIECE, PIECES as CAPSULE_PIECES, SHAFTS_MOST, SLAT_REACH, collarBone, fixedBone, hatchBone, hoopBone, legBone, markBone, slatBone, uprightBone, type CapsuleStance } from "../supply.ts";
-import { packEffect } from "../supply-light.ts";
-import { TRAIL_SECONDS } from "../supply-sky.ts";
-import { MARKS, POSE_COMING, POSE_FLYING, POSE_GONE, POSE_LANDED, newPose, supplyPose } from "../../../../shared/sim/supply.ts";
-import { nearestColour } from "../../../../shared/pack/palette.ts";
-import { SupplyBeacons } from "../supply-beacon.ts";
+import { aftershock } from "../drop-aftershock.ts";
+import { keystone } from "../drop-keystone.ts";
+import { dropBone, ease, lidTravel, type DropDraw, type DropMotion } from "../drop-motion.ts";
+import { starbloom } from "../drop-starbloom.ts";
+import type { FireLights } from "../fire-lights.ts";
 import { BONE_FLOATS, DRAW_EMISSIVE, DRAW_PLAIN, DRAW_SKINNED, MAX_BONES, TRANSIENT_BUFFER } from "../packet.ts";
+import type { Frame, Pass } from "../pass.ts";
+import { SupplyBeacons } from "../supply-beacon.ts";
+import { dropTint, lampBeat, packEffect } from "../supply-light.ts";
+import { TRAIL_SECONDS } from "../supply-sky.ts";
+import { CAPSULE_REACH, HOOP_RATE, JET_REACH, SHAFTS_MOST, TRAIL_MOST, TRAIL_REACH, WASH_EVERY, WASH_HEIGHT, alongBone, jetLength, uprightBone } from "../supply.ts";
 
-export class SupplyDrops implements Pass {
-  /** The supply drops live on the map, drawn from the list the server tells (client/core/supply.ts). The app sets it (Scene.supply). */
+const designs = { blue: keystone, red: aftershock, green: starbloom };
+const colors = { blue: 0x13ceff, red: 0xff2336, green: 0x23ff84 };
+const prefix = "core:supply_capsule/";
+
+export class SupplyDrops implements Pass, DropDraw {
   view: SupplyView | null = null;
-  /** The capsule's pieces' meshes in the order of supply.ts PIECES, and the kind of the server's prop, which the model stands in for (-1 with no model). */
-  private readonly mesh: Int32Array;
   readonly kind: number;
-  private readonly stance: CapsuleStance = { x: 0, y: 0, z: 0, yaw: 0, legs: 0, shutters: 0, hatch: 0, hoop: 0 };
+  readonly beacons = new SupplyBeacons();
+  private readonly meshes = new Map<string, number>();
+  private readonly marks: Int32Array;
   private readonly pose = newPose();
+  private readonly prior = newPose();
+  private readonly motion: DropMotion = { time: 0, leave: -1, landAge: 0, legs: 0, thrust: 0, open: 0, far: 0, seed: 0 };
   private readonly rows = new Float32Array(BONE_FLOATS);
   private readonly tints = new Map<number, number>();
-  readonly beacons = new SupplyBeacons();
-  private readonly bell = new Float32Array(3);
-  /** By drop: the tick its jets last raised dust, and the state it was last seen in, for the burst as it lands. */
   private readonly wash = new Map<number, number>();
   private readonly state = new Map<number, number>();
-  /** The palette colour nearest the tier of the capsule being drawn: its glass's dye. */
+  private readonly lights = new Float32Array(SHAFTS_MOST * 7);
+  private lightEnd = 0;
+  private f!: Frame;
   private dye = 0;
-  private readonly radius: Float32Array;
+  private heading = 0;
+  private family: EyeColor = "blue";
+  private tier = 0;
+  private power = 1;
+  private over = 0;
+  private motor = 0;
+  private casts = 0;
+
   private readonly palette: Uint8Array;
   private readonly details: Details;
-  /** The frame being drawn, for `piece`. */
-  private f!: Frame;
 
-  /** `palette` is the pack's colours, four bytes each, and `details` takes the dust its jets raise. */
   constructor(reg: Registry, assets: Assets, palette: Uint8Array, details: Details) {
-    // The capsule's pieces (supply.ts), each -1 in a pack without its model, which draws the stand-in.
-    this.mesh = Int32Array.from(CAPSULE_PIECES, (piece) => assets.table.find("core:supply_capsule/" + piece));
-    this.kind = this.mesh[0]! >= 0 ? (reg.index.get("core:supply_capsule") ?? -1) : -1;
-    this.radius = assets.table.radius;
     this.palette = palette;
     this.details = details;
+    assets.manifest.meshes.forEach((mesh, i) => {
+      if (mesh.id.startsWith(prefix)) this.meshes.set(mesh.id.slice(prefix.length), i);
+    });
+    this.marks = Int32Array.from(MARKS, mark => this.meshes.get("mark_" + mark) ?? -1);
+    this.kind = this.meshes.has("keystone_frame") ? (reg.index.get("core:supply_capsule") ?? -1) : -1;
   }
 
-  /**
-   * The supply capsules, each from its drop's pose (shared/sim/supply.ts) and in pieces, each piece a draw with one
-   * bone (supply.ts): the hull, its legs folding out as it brakes, the louvres' slats opening one after another once it
-   * stands, the hatch ajar once it has been opened, a collar for each step of its tier, its class's top-mark, the hoop
-   * of a ringed one turning, and its own lit strips, which take the drop's effect. Past CAPSULE_REACH its shaft is all
-   * there is of it.
-   */
   draw(f: Frame): void {
+    this.lightEnd = 0;
     const view = this.view;
     if (!view) return;
     view.capsules = view.shafts = 0;
     view.modelled = this.kind >= 0;
     if (!view.list) return;
     this.f = f;
-    const cam = f.cam;
-    const list = view.list;
-    const pose = this.pose, s = this.stance, rows = this.rows;
-    const seconds = view.tick / TICK_RATE;
-    // What is kept by drop is let go with its drop.
+    const cam = f.cam, list = view.list, pose = this.pose;
     if (this.state.size > list.rows.length + 8) {
       this.state.clear();
       this.wash.clear();
     }
     for (const row of list.rows) {
       supplyPose(row, view.tick, TICK_RATE, pose);
-      if (pose.state === POSE_GONE) continue;
-      const tier = list.tiers[row.tier];
-      const rgb = tier?.rgb ?? 0xffffff;
-      if (pose.shaft > 0 && view.shafts < SHAFTS_MOST) {
-        const lamp = view.modelled ? CAPSULE.mast.lamp : 2.2;
-        const sink = view.modelled && pose.state === POSE_LANDED ? squash(pose.since) : 0;
-        if (this.beacons.add(f, row.x - cam.x, row.y + lamp - sink - cam.y, row.z - cam.z, pose.shaftHeight, pose.shaft, rgb, row.ringed)) view.shafts++;
-      }
-      if (!view.modelled || pose.state === POSE_COMING) continue;
-      s.x = pose.x - cam.x;
-      s.y = pose.y - cam.y;
-      s.z = pose.z - cam.z;
-      const far = Math.hypot(s.x, s.y, s.z);
-      if (pose.state === POSE_FLYING && (far < TRAIL_REACH || s.y < -0.01 * far) && far < cam.far * 0.9) {
-        // In flight it trails light. The sky's streak is this from afar (supply-sky.ts); near, and from above where
-        // the sky is not behind it, it is a plume turned to lie along the way it came.
-        const speed = pose.speed, along = pose.along;
-        const hx = pose.x, hy = pose.y, hz = pose.z;
-        supplyPose(row, Math.max(row.release, view.tick - TRAIL_SECONDS * TICK_RATE * 0.2), TICK_RATE, pose);
-        const wx = hx - pose.x, wy = hy - pose.y, wz = hz - pose.z, went = Math.hypot(wx, wy, wz);
-        if (went > 0.01) {
-          const wide = Math.max(0.8, far * 0.0016) / 0.11;
-          f.put.effect[0] = seconds;
-          f.put.effect[1] = rgb;
-          f.put.effect[2] = Math.min(1, (view.tick - row.release) / (0.5 * TICK_RATE)) * (1 - Math.max(0, (along - 0.93) / 0.07));
-          f.put.effect[3] = packEffect(tier?.count ?? 1, row.ringed, row.look);
-          const long = Math.min(TRAIL_MOST, speed * 0.3);
-          alongBone(rows, 0, s.x, s.y, s.z, wx / went, wy / went, wz / went, wide, long);
-          this.piece(PIECE.jet, true, long, 0);
-          f.put.effect.fill(0);
+      if (pose.state === POSE_GONE || pose.state === POSE_COMING) continue;
+      const tier = list.tiers[row.tier], count = tier?.count ?? 1;
+      this.tier = tier?.rgb ?? 0xffffff;
+      this.family = f.world.tideEyes?.[row.eye]?.color ?? "blue";
+      const x = pose.x - cam.x, y = pose.y - cam.y, z = pose.z - cam.z;
+      const far = Math.hypot(x, y, z);
+      let lamp = 2.2;
+      if (view.modelled) {
+        if (pose.state === POSE_FLYING && (far < TRAIL_REACH || y < -.01 * far) && far < cam.far * .9) {
+          this.trail(row, view.tick, x, y, z, far, count);
         }
-        supplyPose(row, view.tick, TICK_RATE, pose);
-      }
-      if (far > CAPSULE_REACH || !cam.boxVisible(s.x - 1.6, s.y - 0.2, s.z - 1.6, s.x + 1.6, s.y + 2.9, s.z + 1.6)) continue;
-      // Its jets: a plume under each bell while it brakes, a moment after it stands, and as it goes; and the dust they
-      // raise while they play on the ground, with a burst as it touches down.
-      const over = pose.y - row.y;
-      if (pose.thrust > 0.01 && far < JET_REACH) {
-        s.yaw = (row.look / 256) * 2 * Math.PI;
-        f.put.effect[0] = seconds;
-        f.put.effect[1] = rgb;
-        f.put.effect[3] = packEffect(tier?.count ?? 1, row.ringed, row.look);
-        for (let k = 0; k < CAPSULE.legs; k++) {
-          bellAt(this.bell, s, k);
-          const long = jetLength(pose.thrust, seconds, k, over + CAPSULE.bells.exit);
-          f.put.effect[2] = pose.thrust;
-          uprightBone(rows, 0, this.bell[0]!, this.bell[1]!, this.bell[2]!, 1 + 0.5 * pose.thrust, long);
-          this.piece(PIECE.jet, true, long + 1, 0);
-        }
-        f.put.effect.fill(0);
-        if (over < WASH_HEIGHT && view.tick - (this.wash.get(row.id) ?? -Infinity) > WASH_EVERY * TICK_RATE) {
-          this.wash.set(row.id, view.tick);
-          this.details.groundDust(row.id, row.x, row.y, row.z, view.tick, 1.2 + 1.6 * (1 - over / WASH_HEIGHT), 3, 6);
+        if (far < CAPSULE_REACH && cam.boxVisible(x-2, y-3.5, z-2, x+2, y+3.6, z+2)) {
+          this.casts = f.casting.on && far < 80 ? f.casting.castBox(x-2, y-.2, z-2, x+2, y+3.4, z+2) : 0;
+          lamp = this.machine(row, view.tick, far, count, list.classes[row.cls]?.mark ?? 0);
+          view.capsules++;
         }
       }
-      if (far < JET_REACH) {
-        // The touchdown itself, once, as it is seen to land.
-        const was = this.state.get(row.id);
-        if (was !== undefined && was !== POSE_LANDED && pose.state === POSE_LANDED && pose.since < 0.5) this.details.groundDust(row.id + 65536, row.x, row.y, row.z, view.tick, 2.6, 22, 30);
-        this.state.set(row.id, pose.state);
+      if (pose.shaft > 0 && view.shafts < SHAFTS_MOST &&
+        this.beacons.add(f, x, y + lamp, z, pose.shaftHeight, pose.shaft, this.tier, row.ringed)) view.shafts++;
+    }
+    f.put.effect.fill(0);
+  }
+
+  private machine(row: SupplyRow, tick: number, far: number, count: number, mark: number): number {
+    const pose = this.pose, s = this.motion;
+    s.time = (tick - row.land) / TICK_RATE;
+    s.leave = row.left && tick >= row.left ? (tick - row.left) / TICK_RATE : -1;
+    s.landAge = s.time - Math.max(0, s.leave);
+    s.open = lidTravel(s.time, s.leave, row.opened, ((row.openedAt ?? row.land) - row.land) / TICK_RATE);
+    s.seed = row.look;
+    s.far = far;
+    s.legs = pose.legs;
+    s.thrust = pose.thrust;
+    this.heading = row.look * Math.PI / 128;
+    this.over = pose.y - row.y;
+    this.motor = 0;
+    let dye = this.tints.get(this.tier);
+    if (dye === undefined) {
+      dye = nearestColour(this.palette, this.tier >> 16, (this.tier >> 8) & 255, this.tier & 255);
+      this.tints.set(this.tier, dye);
+    }
+    this.dye = dye;
+    const pulse = Math.exp(-6 * Math.abs(s.time)) + Math.exp(-5 * Math.abs(s.leave - 1.5));
+    this.power = .89 + .09 * Math.sin(s.time * 2.4 + s.seed) + .42 * s.thrust + pulse + .22 * s.open;
+    const lamp = designs[this.family](s, this);
+    const ready = ease(.35, 1.7, s.landAge) * (1 - ease(0, 1, s.leave));
+    if (ready > .01) {
+      const bands = Math.min(7, count);
+      this.power = .68 + .7 * lampBeat(s.time, bands);
+      if (far < 70) {
+        for (let i = 0; i < bands; i++) this.part("tally", 0, lamp + (.026 + .052 * i) * ready, 0, 0, 0, 0, ready);
       }
-      // It sinks on its legs as it takes its weight, and comes up again.
-      if (pose.state === POSE_LANDED) s.y -= squash(pose.since);
-      let dye = this.tints.get(rgb);
-      if (dye === undefined) this.tints.set(rgb, (dye = nearestColour(this.palette, (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255)));
-      this.dye = dye;
-      s.yaw = (row.look / 256) * 2 * Math.PI;
-      s.legs = pose.legs;
-      s.shutters = pose.shutters;
-      s.hatch = row.opened && pose.state === POSE_LANDED ? Math.min(1, Math.max(0, pose.since)) : 0;
-      s.hoop = (view.tick / TICK_RATE) * HOOP_RATE + row.look;
-      view.capsules++;
-      fixedBone(rows, 0, s);
-      this.piece(0);
-      for (let k = 0; k < CAPSULE.legs; k++) {
-        legBone(rows, 0, s, k);
-        this.piece(1);
-      }
-      if (far < SLAT_REACH) {
-        for (let k = 0; k < CAPSULE.legs; k++) for (let j = 0; j < CAPSULE.lantern.slats; j++) {
-          slatBone(rows, 0, s, k, j);
-          this.piece(2);
-        }
-      }
-      hatchBone(rows, 0, s);
-      this.piece(3);
-      const count = Math.min(CAPSULE.collar.most, tier?.count ?? 1);
-      for (let k = 0; k < count; k++) {
-        collarBone(rows, 0, s, k);
-        this.piece(4);
-      }
-      if (row.ringed) {
-        hoopBone(rows, 0, s);
-        this.piece(5);
-      }
-      const worn = list.classes[row.cls]?.mark ?? 0;
-      markBone(rows, 0, s);
-      this.piece(PIECE.mark + (worn < MARKS.length ? worn : 0));
-      // Its lit strips: the seconds since it landed, its colour, how far its lantern is open, and its count.
-      f.put.effect[0] = (view.tick - row.land) / TICK_RATE;
-      f.put.effect[1] = rgb;
-      f.put.effect[2] = pose.shutters;
-      f.put.effect[3] = packEffect(tier?.count ?? 1, row.ringed, row.look);
-      fixedBone(rows, 0, s);
-      this.piece(6, true);
-      f.put.effect.fill(0);
+      dropBone(this.rows, this.heading, 0, lamp + (.065 + bands * .052) * ready, 0, 0, 0, 0, 1.3 * ready);
+      this.submit(this.marks[mark] ?? this.marks[0]!, false, 1.3);
+      if (row.ringed) this.part("orbit", 0, lamp + .28 * ready, 0, s.time * HOOP_RATE, .29, 0, .8 * ready);
+    }
+    if (far < JET_REACH) this.washGround(row, tick, pulse, lamp);
+    return lamp;
+  }
+
+  part(name: string, x: number, y: number, z: number, yaw = 0, pitch = 0, roll = 0, sx = 1, sy = sx, sz = sx): void {
+    dropBone(this.rows, this.heading, x, y, z, yaw, pitch, roll, sx, sy, sz);
+    const e = this.f.put.effect;
+    e[0] = this.motion.time;
+    e[1] = colors[this.family];
+    e[2] = this.power;
+    // Flat vaults share the signal program. A negative fourth value selects metal and glass or a tier light.
+    e[3] = this.f.packet.tier.lit ? this.tier : name === "tally" ? -2 : -1;
+    this.submit(this.meshes.get(name) ?? -1, !this.f.packet.tier.lit, Math.max(sx, sy, sz));
+  }
+
+  halo(x: number, y: number, z: number, radius: number, power: number): void {
+    if (this.motion.far > 44) return;
+    const a = Math.cos(this.heading), b = Math.sin(this.heading), cam = this.f.cam;
+    this.beacons.halo(this.pose.x - cam.x + a*x + b*z, this.pose.y - cam.y + y,
+      this.pose.z - cam.z + a*z - b*x, radius, colors[this.family], power * this.power);
+  }
+
+  jet(x: number, y: number, z: number, width = 1): void {
+    const s = this.motion;
+    if (s.thrust <= .01 || s.far >= JET_REACH) return;
+    this.halo(x, y - .1, z, .61 * width, .61 * s.thrust);
+    const size = jetLength(s.thrust, s.time, this.motor++, this.over + y);
+    const e = this.f.put.effect, a = Math.cos(this.heading), b = Math.sin(this.heading);
+    e[0] = s.time;
+    e[1] = colors[this.family];
+    e[2] = s.thrust;
+    e[3] = packEffect(1, false, s.seed);
+    uprightBone(this.rows, 0, a*x + b*z, y, a*z - b*x, width * (1 + .5 * s.thrust), size);
+    this.submit(this.meshes.get("jet") ?? -1, true, size);
+  }
+
+  private trail(row: SupplyRow, tick: number, x: number, y: number, z: number, far: number, count: number): void {
+    const pose = this.pose, old = this.prior;
+    supplyPose(row, Math.max(row.release, tick - TRAIL_SECONDS * TICK_RATE * .2), TICK_RATE, old);
+    const dx = old.x - pose.x, dy = old.y - pose.y, dz = old.z - pose.z, went = Math.hypot(dx, dy, dz);
+    if (went < .01) return;
+    const e = this.f.put.effect;
+    e[0] = tick / TICK_RATE;
+    e[1] = this.tier;
+    e[2] = Math.min(1, (tick-row.release)/(.5*TICK_RATE)) * (1 - Math.max(0, (pose.along-.93)/.07));
+    e[3] = packEffect(count, row.ringed, row.look);
+    const wide = Math.max(.8, far * .0016) / .11, long = Math.min(TRAIL_MOST, pose.speed * .3);
+    alongBone(this.rows, 0, x, y, z, dx/went, dy/went, dz/went, wide, long);
+    this.submit(this.meshes.get("jet") ?? -1, true, long, true);
+  }
+
+  private washGround(row: SupplyRow, tick: number, pulse: number, lamp: number): void {
+    const s = this.motion, cam = this.f.cam;
+    if (s.thrust > .01 && this.over < WASH_HEIGHT && tick - (this.wash.get(row.id) ?? -Infinity) > WASH_EVERY*TICK_RATE) {
+      this.wash.set(row.id, tick);
+      this.details.groundDust(row.id, row.x, row.y, row.z, tick, 1.2 + 1.6 * (1 - this.over/WASH_HEIGHT), 3, 6);
+    }
+    const was = this.state.get(row.id);
+    if (was !== undefined && was !== POSE_LANDED && this.pose.state === POSE_LANDED && this.pose.since < .5) {
+      this.details.groundDust(row.id + 65536, row.x, row.y, row.z, tick, this.family === "red" ? 3.6 : 2.6, 22, 30);
+    }
+    this.state.set(row.id, this.pose.state);
+    if (s.far > 55) return;
+    const x = row.x - cam.x, y = row.y - cam.y, z = row.z - cam.z;
+    const rgb = colors[this.family];
+    const wave = s.leave < 0 ? s.time : s.leave - 1.26;
+    if (wave >= 0 && wave < .84) {
+      const spread = ease(0, .9, wave);
+      const inward = this.family === "green" && s.leave > 0;
+      this.beacons.ripple(x, y+.055, z, .8 + (inward ? 1-spread : spread) * (this.family === "red" ? 5 : 3.4), rgb, 1-spread);
+    }
+    if (this.lightEnd + 7 > this.lights.length) return;
+    const l = this.lights, i = this.lightEnd;
+    l[i] = x;
+    const emitter = this.family === "red" ? lamp - .73 : this.family === "green" ? lamp - .65 : .62;
+    l[i+1] = y + this.over + (s.thrust > .1 ? -.15 : emitter);
+    l[i+2] = z;
+    l[i+3] = 2.2 + .4 * Math.sin(s.time*2.4+s.seed) + .9*s.open + 6*s.thrust + 12*pulse;
+    dropTint(rgb, this.tint);
+    l[i+4] = this.tint[0]!;
+    l[i+5] = this.tint[1]!;
+    l[i+6] = this.tint[2]!;
+    this.lightEnd += 7;
+  }
+
+  private readonly tint = new Float32Array(3);
+
+  light(lights: FireLights): void {
+    const l = this.lights;
+    for (let i = 0; i < this.lightEnd; i += 7) {
+      lights.add(l[i]!, l[i+1]!, l[i+2]!, l[i+3]!, l[i+4]!, l[i+5]!, l[i+6]!, .47, 0, 0, true);
     }
   }
 
-  /**
-   * Draws piece `which` on the bone in `rows`, and says whether it is in the view and was drawn. `size` is how many times
-   * its modelled size a piece of light is drawn, and `tall` how far up from its origin it reaches.
-   */
-  private piece(which: number, glow = false, size = 1, tall = 0): boolean {
-    const f = this.f, p = f.packet, cam = f.cam, rows = this.rows;
-    const m = this.mesh[which]!;
-    if (m < 0 || p.transientCount >= p.transientIds.length || p.drawCount + f.put.doubled >= f.put.limit || p.boneCount >= Math.min(p.tier.bones, MAX_BONES)) return false;
-    const cx = rows[3]!, cy = rows[7]! + tall / 2, cz = rows[11]!;
-    const r = (this.radius[m]! + 0.5) * size;
-    const up = Math.max(r, tall / 2);
-    if (!cam.boxVisible(cx - r, cy - up, cz - r, cx + r, cy + up, cz + r)) return false;
-    const first = p.transientCount++;
-    const distance = Math.max(1, Math.hypot(cx, rows[7]!, cz) - r) / size;
-    const level = f.assets.choose(f.assets.table.error[m]!, distance, -1);
-    f.assets.wantTextured(m, level, distance);
-    const bone = p.boneCount++;
-    p.bones.set(rows, bone * BONE_FLOATS);
+  private submit(mesh: number, glow: boolean, scale: number, relative = false): void {
+    const f = this.f, p = f.packet, cam = f.cam, b = this.rows;
+    if (mesh < 0 || scale < .001 || p.transientCount >= p.transientIds.length ||
+      p.drawCount + f.put.doubled >= f.put.limit || p.boneCount >= Math.min(p.tier.bones, MAX_BONES)) return;
+    if (!relative) {
+      b[3]! += this.pose.x - cam.x;
+      b[7]! += this.pose.y - cam.y;
+      b[11]! += this.pose.z - cam.z;
+    }
+    const x = b[3]!, y = b[7]!, z = b[11]!, radius = (f.assets.table.radius[mesh]! + .2) * scale;
+    const dist = Math.max(1, Math.hypot(x,y,z) - radius) / Math.max(1, scale);
+    const level = f.assets.choose(f.assets.table.error[mesh]!, dist, -1);
+    f.assets.wantTextured(mesh, level, dist);
+    const bone = p.boneCount++, first = p.transientCount++;
+    p.bones.set(b, bone * BONE_FLOATS);
     f.transient.setSkinned(first, bone, this.dye);
     p.transientIds[first] = 0;
-    f.put.draw(m, level, TRANSIENT_BUFFER, first, 1, 0, 0, 0, DRAW_PLAIN | DRAW_SKINNED | (glow ? DRAW_EMISSIVE : 0), cam.passes(cx - r, cy - up, cz - r, cx + r, cy + up, cz + r));
-    return true;
+    const flags = DRAW_PLAIN | DRAW_SKINNED | (glow ? DRAW_EMISSIVE : 0);
+    const before = p.drawCount;
+    f.put.draw(mesh, level, TRANSIENT_BUFFER, first, 1, 0, 0, 0, flags,
+      cam.passes(x-radius, y-radius, z-radius, x+radius, y+radius, z+radius));
+    if (this.casts && !glow && p.drawCount > before) {
+      f.casting.cast(mesh, p.drawLod[before]!, TRANSIENT_BUFFER, first, 1, 0, 0, 0, flags, this.casts);
+    }
   }
 }

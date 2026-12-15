@@ -11,14 +11,15 @@ import { RESULT_BUSY, TEXT_NOTICE } from "../../shared/net/protocol.ts";
 import { LEAVE_SECONDS, POSE_BRAKING, POSE_COMING, POSE_LANDED, POSE_LEAVING } from "../../shared/sim/supply.ts";
 import type { SupplyBook } from "../../shared/supply/book.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
+import type { TideEyeSite } from "../../shared/world/tide-eye.ts";
 import { flatMap } from "../fixtures/map.ts";
 import { artTest } from "../fixtures/needs-art.ts";
 import { Harness } from "../fixtures/net.ts";
 import { corePack } from "../fixtures/pack.ts";
 
 /** Ada's whole client on level ground a kilometre a side, with cheats, at (x, z). */
-function client(x = 600, z = 600, pack = corePack()) {
-  const h = new Harness({}, 1, 60, { dev: true, map: writeMap(flatMap(16)), log: () => {} });
+function client(x = 600, z = 600, pack = corePack(), tideEyes: TideEyeSite[] = []) {
+  const h = new Harness({}, 1, 60, { dev: true, map: writeMap(flatMap(16, { tideEyes })), log: () => {} });
   const app = new App(h.join("ada", {}, { manual: true }), h.reg, pack);
   const run = (ms: number): void => h.run(ms, (now) => void app.frame(now, 1280, 720));
   run(600);
@@ -248,4 +249,34 @@ artTest("where the drop book tells of its drops: nothing by default, a pip on th
   run(300);
   expect(marks().some((m) => m.startsWith(`drop ${rgb("red")}`))).toBe(false);
   h.host.shutdown();
+});
+
+artTest("a red obelisk sends Aftershock even when the loot is green", () => {
+  const pack = corePack();
+  const { h, app, s, run } = client(600, 600, pack, [
+    { name: "Distant", color: "green", x: 200, z: 300, y: 0, radius: 48, yaw: 0 },
+    { name: "Near", color: "red", x: 600, z: 850, y: 0, radius: 48, yaw: 0 },
+  ]);
+  try {
+    s.text("supply call 600 606 green stable ringed 60");
+    run(300);
+    s.text("supply land all");
+    run(2400);
+    const row = s.supply.rows[0]!;
+    expect(row.eye).toBe(1);
+    const frame = app.scene!.packet;
+    const draws = frame.drawMesh.subarray(0, frame.drawCount);
+    const at = (part: string) => draws.indexOf(pack.meshIndex.get("core:supply_capsule/" + part)!);
+    const body = at("aftershock_crown");
+    expect(body).toBeGreaterThanOrEqual(0);
+    expect(frame.drawEffect[4*body + 1]! >> 16).toBe(255);
+    expect(frame.drawEffect[4*body + 3]).toBe(s.supply.tiers[row.tier]!.rgb);
+    expect(at("orbit")).toBeGreaterThanOrEqual(0);
+    expect(at("mark_hourglass")).toBeGreaterThanOrEqual(0);
+    expect(at("tally")).toBeGreaterThanOrEqual(0);
+    expect(at("keystone_frame")).toBe(-1);
+    expect(at("hull")).toBe(-1);
+  } finally {
+    h.host.shutdown();
+  }
 });

@@ -123,7 +123,12 @@ test("a drop from the console: its shaft stands, its cast leaves the obelisk at 
   h.say(ada, "addxp 400");
   expect(h.host.progression.level(me)).toBeGreaterThanOrEqual(3);
   tapUse(h, pilot);
+  expect(ada.supply.rows[0]!.openedAt).toBe(d.openedAt);
+  expect(d.openedAt).toBeGreaterThanOrEqual(d.land);
   expect([h.client(ada)!.open, ada.open?.name, ada.open?.takeOnly, d.opened, ada.supply.rows[0]!.opened]).toEqual([box!.pid, "White Arms drop", true, true, true]);
+  const late = h.join("cy");
+  h.run(600);
+  expect(late.supply.rows[0]!.openedAt).toBe(ada.supply.rows[0]!.openedAt);
   // She takes it all, and it goes: shut and up, its row leaving, then nothing.
   const inside = h.host.items.inv(box!);
   let took = 0;
@@ -141,6 +146,7 @@ test("a drop from the console: its shaft stands, its cast leaves the obelisk at 
   from = ada.logVersion;
   expect([capsules(h).length, h.client(ada)!.open, d.left > d.land, d.pid, h.host.supply.state(d), ada.supply, h.host.supply.live()]).toEqual([0, 0, true, 0, "leaving", told(h), 0]);
   expect(ada.supply.rows[0]!.left).toBe(d.left);
+  expect(late.supply.rows[0]).toEqual(ada.supply.rows[0]);
   until(h, d.left + LEAVE_SECONDS * TICK_RATE);
   expect([h.host.supply.drops, ada.supply.rows, h.host.items.audit(), h.say(ada, "supply list")]).toEqual([[], [], [], ["no drops are live"]]);
   const heard = events.heard.lines.map((l) => l.replace(/"(pid|byPid|stacks)":\d+/g, '"$1":0'));

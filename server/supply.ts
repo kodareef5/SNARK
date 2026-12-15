@@ -672,6 +672,7 @@ export class Supply {
     if (d.opened) return;
     this.note(`drop ${d.id} first opened by ${c.name}`);
     d.opened = true;
+    d.openedAt = this.ctx.world.tick;
     this.openedBy.set(d.id, c.pid);
     this.changed();
   }

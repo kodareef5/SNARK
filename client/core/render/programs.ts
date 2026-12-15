@@ -14,7 +14,7 @@ import { FELL, FELL_FLOATS } from "./fell-cut.ts";
 import { FIRE_FRAGMENT, FIRE_VERTEX } from "./fire-light.ts";
 import { CITY_FRAGMENT, CITY_VERTEX, FAR_FADE, FAR_MESH_VERTEX, FLAT_BODY_FRAGMENT, FLAT_FAR_FRAGMENT, FLAT_FRAGMENT, FLAT_MESH_VERTEX, FLAT_SPLIT_FRAGMENT, FLAT_TERRAIN_VERTEX, LIT_FAR_FRAGMENT, LIT_MESH_FRAGMENT, LIT_SPLIT_FRAGMENT, LIT_TERRAIN_FRAGMENT, LIT_TERRAIN_VERTEX, PULLED_VERTEX, finishVertex } from "./glsl.ts";
 import { EYE_DOME_FRAGMENT, EYE_DOME_VERTEX, EYE_ENERGY_GLSL, EYE_STRIKE_GLSL } from "./tide-eye.ts";
-import { DROP_GLSL } from "./supply-light.ts";
+import { DROP_GLSL, FLAT_VAULT_GLSL } from "./supply-light.ts";
 import { DRAW_BLEND, DRAW_EMISSIVE, DRAW_FIELD, DRAW_FIRE, DRAW_ORB, DRAW_SPLASH, DRAW_PRINTED, DRAW_SCREENS, DRAW_SKINNED, DRAW_SKYLINE, FAR_LOOK_NEAR, FAR_LOOK_ON, FRAME_BLOCK, SKYLINE_MAX_FOG, DRAW_CUTOUT, DRAW_PULLED, DRAW_TEXTURED, DRAW_WATER, SOURCE_MAP, SOURCE_WINDOW, WATER_HIT_COUNT, WATER_MARK_COUNT, type FramePacket } from "./packet.ts";
 import { flatRoadBeams } from "./road-beams.ts";
 import { BLOOM_DOWN, BLOOM_UP, FAR_UP, FAR_UP_VERTEX, FINISH, POST_VERTEX, drawsLight } from "./post.ts";
@@ -235,7 +235,7 @@ ${TRANSFER_CLIP}  vec3 n = normalize(cross(dFdx(vRel), dFdy(vRel)));
   float facing = abs(dot(n, normalize(vRel)));
   vec3 light = uEffect.y > 0. ? dropLight(0., sqrt(max(0., 1.-facing*facing)), uEffect)
     : fEyes[0].w > 0. ? eyeEnergy(vRel, -2.e9, .85*sqrt(max(0., 1.-facing*facing)), length(fwidth(vRel))) : vColor*vColor;
-#ifdef LIGHT_TARGET
+${tier.lit ? "" : FLAT_VAULT_GLSL}#ifdef LIGHT_TARGET
   o = vec4(light, uAlpha);
 #else
   o = vec4(1.-exp(-light), uAlpha);

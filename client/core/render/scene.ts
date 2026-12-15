@@ -1398,6 +1398,7 @@ export class Scene {
       fx.blasts.viewHeight = this.viewHeight;
       fx.blasts.cards(cam, this.now, this.own?.firstPerson);
       fx.blasts.light(fireLights, cam, this.now);
+      fx.supplyDrops.light(fireLights);
     }
     this.soulShow?.light(fireLights, p.tier, cam);
     if (p.tier.post?.mirage) blasts?.waver(mirage, cam, this.now);
