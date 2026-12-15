@@ -539,6 +539,56 @@ test("The fullest matching stack wins over a nearer box and foreign storage", ()
   h.host.shutdown();
 });
 
+test("a player order uses an available industrial forge and reuses its fuel for the short final load", () => {
+  const { h, me, c, next, give, make, station, items, production, at } = workshop();
+  const forge = station("forge_industrial"), regular = station("forge", -1.5), task = make("ingot", 23);
+  expect(production.stationFor(c, at, task.item)?.pid).toBe(regular.pid);
+  give("gasoline", 1);
+  give("ore", 46);
+  items.mint(forge, task.item, 4);
+  for (const count of [20, 3]) {
+    for (let i = 0; i < 6 && !task.pending; i++) expect(next(task).kind).toBe("wait");
+    expect(task.pending).toMatchObject({ pid: forge.pid, fired: true, count, until: h.world.tick + 35 * TICK_RATE });
+    h.world.tick += 20 * TICK_RATE;
+    expect(next(task).kind).toBe(count === 20 ? "wait" : "done");
+  }
+  expect([items.inv(me).total(task.item), items.inv(forge).total(task.item), forge.fire]).toEqual([23, 4, null]);
+  expect(items.audit()).toEqual([]);
+});
+
+test("a gasoline order needs starter fuel and credits the full batch after ignition", () => {
+  const { h, me, next, give, make, station, items } = workshop();
+  const forge = station("forge_industrial"), task = make("gasoline", 100);
+  give("oil", 120);
+  give("hide", 100);
+  expect(next(task)).toMatchObject({ kind: "blocked", words: expect.stringMatching(/gasoline/i) });
+  give("gasoline", 1);
+  for (let i = 0; i < 8 && !task.pending; i++) expect(next(task).kind).toBe("wait");
+  expect(task.pending).toMatchObject({ pid: forge.pid, count: 100, before: 0, until: h.world.tick + 35 * TICK_RATE });
+  h.world.tick += 10 * TICK_RATE;
+  expect(next(task).kind).toBe("wait");
+  h.world.tick += 10 * TICK_RATE;
+  expect(next(task)).toMatchObject({ kind: "done", progress: 100 });
+  expect(items.inv(me).total(task.item)).toBe(100);
+  expect(items.audit()).toEqual([]);
+});
+
+test("a gasoline order preserves the stock left after the next can starts burning", () => {
+  const { h, me, next, give, make, station, items } = workshop();
+  const forge = station("forge_industrial"), task = make("gasoline", 5);
+  items.mint(forge, task.item, 3);
+  h.host.stations.toggle(forge.at);
+  h.world.tick += 895 * TICK_RATE;
+  give("oil", 6);
+  give("hide", 5);
+  for (let i = 0; i < 6 && !task.pending; i++) expect(next(task).kind).toBe("wait");
+  expect(task.pending).toMatchObject({ count: 5, before: 1, lit: false });
+  h.world.tick += 20 * TICK_RATE;
+  expect(next(task)).toMatchObject({ kind: "done", progress: 5 });
+  expect([items.inv(me).total(task.item), items.inv(forge).total(task.item), !!forge.fire]).toEqual([5, 1, true]);
+  expect(items.audit()).toEqual([]);
+});
+
 test("the forge smelts all the ore he holds, and a shortage is mined by the packful", () => {
   const { me, next, give, make, station, items } = workshop();
   station("forge");

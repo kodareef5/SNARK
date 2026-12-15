@@ -1,6 +1,6 @@
 // A turn checks the live recipe, inventory and plan again. The supervisor owns walking and harvesting.
 import type { ItemDef } from "../../shared/content/defs.ts";
-import { stationMakes } from "../../shared/content/kinds/stations.ts";
+import { stationMakes, stationRecipe } from "../../shared/content/kinds/stations.ts";
 import { STRUCT_UNITS, TICK_RATE } from "../../shared/coords.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { writeFill } from "../../shared/net/place.ts";
@@ -503,11 +503,19 @@ export class Production {
     for (let i = 0; i < n; i++) {
       const ref = this.found.refs[i]!, s = ref & 0xffff, t = structs.chunks[ref >>> 16]!, kind = t.kind[s]!;
       if (!reg.structSlots[kind]) continue;
-      if (cook ? !reg.lights[kind] || !reg.stationCooks[kind] : reg.firedAt[item] ? reg.stationBase[kind] !== reg.firedAt[item] : !stationMakes(reg, kind, item)) continue;
+      if (cook ? !reg.lights[kind] || !reg.stationCooks[kind] : !stationMakes(reg, kind, item)) continue;
       if (!world.trust.sameTribe(me.team, t.owner[s]!)) continue;
       const d = Math.hypot(t.x[s]! - x, t.z[s]! - z);
       if (d > r) continue;
-      const score = d + (fixtures.find(ref)?.jobs.length ? r + 1 : 0);
+      const box = fixtures.find(ref);
+      // Prefer the bulk forge when ready. With no gasoline to start it, use a regular forge if one is available.
+      const recipe = stationRecipe(reg, kind, item);
+      let rank = 0;
+      if (recipe && recipe.batches > 1) {
+        const gas = reg.index.get("core:gasoline")!;
+        rank = box?.fire || box?.inv?.total(gas) || me.inv?.total(gas) ? -1 : 1;
+      }
+      const score = d + (rank + (box?.jobs.length ? 3 : 0)) * (r + 1);
       if (score >= distance) continue;
       best = ref;
       distance = score;
@@ -720,6 +728,8 @@ export class Production {
     if (on !== me && !this.owns(c, me, on)) return blocked("I lost access to the station");
     if (on.jobs.length) return wait(`Waiting to make ${name}`, on.jobs[0]!.doneAt);
     const bag = items.inv(me), inv = items.inv(on);
+    const recipe = fired && !cook ? stationRecipe(reg, on.kind, item) : undefined;
+    const batches = recipe?.batches ?? 1;
     if (cook && task.autopilot && on.fire && inv.total(raw) && task.opened !== on.pid) return blocked("That fire is already cooking");
     const needLevel = craft?.level && progression.level(me) < craft.level;
     let bp = -1;
@@ -760,7 +770,11 @@ export class Production {
       runs = this.meals(c, me, task, on, raw, short);
       needs[0]!.count = runs;
     }
-    if (task.autopilot && craft && on !== me && bulk.has(reg.ids[item]!) && bp < 0) {
+    if (batches > 1 && recipe) {
+      // One industrial cycle at a time. Preserve the recipe ratio for the last, possibly short, load.
+      runs = Math.min(batches, Math.ceil(short / recipe.makes));
+      for (const n of needs) n.count *= runs;
+    } else if (task.autopilot && craft && on !== me && bulk.has(reg.ids[item]!) && bp < 0) {
       const weight = needs.reduce((kg, n) => kg + items.table.weight[n.item]! * n.count, 0);
       const pack = (me.carryWeight?.[1] ?? 100) * .7;
       // A forge smelts all the ore there is, and when that is too little he mines a packful, not the few an order
@@ -808,12 +822,19 @@ export class Production {
         ...needs.map(n => Math.floor(bag.total(n.item) / n.count))));
       for (const n of needs) n.count *= runs;
     }
-    const ticks = runs * (craft ? Math.max(1, Math.round(craft.seconds * TICK_RATE)) : reg.cookTicks[raw]!);
+    const cycle = craft ? Math.max(1, Math.round((recipe?.seconds ?? craft.seconds) * TICK_RATE)) : reg.cookTicks[raw]!;
+    const elapsed = batches > 1 ? on.fire?.lanes?.find((lane) => lane.item === item)?.ticks ?? 0 : 0;
+    const ticks = Math.max(1, Math.ceil(runs / batches) * cycle - elapsed);
+    const burnsProduct = reg.stationFuel[on.kind]?.[item] ?? 0;
     const power = fired || !!reg.powered[on.kind];
     if (power) {
-      const fuel = this.fuelFor(me, on, ticks);
+      // A fire takes its next fuel at the same tick as a completed batch. Reserve enough to leave this order intact.
+      const fuel = this.fuelFor(me, on, ticks + (burnsProduct ? 1 : 0));
       if (fuel) {
         if (fuel.item <= 0) return blocked(`I can't fuel the station for ${name}`);
+        if (batches > 1 && !bag.total(fuel.item) && !this.supplies(c, task, fuel.item).length) {
+          return blocked(`I need ${progression.made(fuel.item)} to start the industrial forge`);
+        }
         needs.unshift({ item: fuel.item, count: inv.total(fuel.item) + fuel.count });
       }
     }
@@ -848,14 +869,22 @@ export class Production {
       // A finished piece waits in the hands until a slot opens, and nothing else would open one.
       return this.lighten(c, task, needs) ?? blocked(`I need a free pack slot to make ${name}`);
     }
-    const prior: Record<number, number> = {};
-    if (on !== me) {
-      for (let s = 0; s < inv.cap; s++) if (inv.item[s] === item && !(inv.flags[s]! & FLAG_BLUEPRINT)) prior[s] = inv.count[s]!;
-    }
-    const before = inv.total(item), lit = power && !on.fire;
+    const lit = power && !on.fire;
     const wood = cook && lit ? reg.index.get("core:wood") : 0;
     const charcoal = wood && !inv.total(reg.burnsInto[wood]!) ? inv.total(wood) : 0;
     if (lit && this.light(c, on) !== RESULT_OK) return blocked(`I couldn't light the station for ${name}`);
+    // The first can was spent on ignition. Discount any more the forge will take from the first stacks by completion.
+    const prior: Record<number, number> = {};
+    let before = inv.total(item);
+    if (on !== me) {
+      let fuel = burnsProduct && on.fire ? Math.max(0, 1 + Math.floor((ticks - on.fire.fuel) / burnsProduct)) : 0;
+      for (let s = 0; s < inv.cap; s++) if (inv.item[s] === item && !(inv.flags[s]! & FLAG_BLUEPRINT)) {
+        const burnt = Math.min(fuel, inv.count[s]!);
+        fuel -= burnt;
+        before -= burnt;
+        prior[s] = inv.count[s]! - burnt;
+      }
+    }
     if (!fired) {
       const result = bp >= 0 ? progression.craftBlueprint(me, on, bp, 1)
         : on === me ? progression.craft(me, item, runs) : progression.craftAt(me, on, item, runs);
