@@ -5,6 +5,7 @@ import { V_HEALTH, V_OXYGEN } from "../../shared/sim/vitals.ts";
 import type { Client } from "../game.ts";
 import type { EntityRecord } from "../records.ts";
 import { ENEMY_FOUNDATION, ENEMY_PILLAR } from "../build.ts";
+import { fits, kilograms } from "./loads.ts";
 import { swims } from "./deposits.ts";
 import type { Production, ProductionContext, ProductionStep, ProductionTask } from "./production.ts";
 
@@ -16,7 +17,7 @@ interface Bed extends Spot {
 }
 interface Trip {
   bed: Bed;
-  before: number;
+  before: Map<number, number>;
   phase: "bank" | "pick" | "back" | "home" | "store";
   walks: number;
   looks: number;
@@ -43,18 +44,18 @@ export class Clams {
     // Leave at least half a minute of air even if movement under the surface consumes three points per second.
     if (v.max[V_OXYGEN]! && v.at(V_OXYGEN, tick) < Math.max(.75 * v.max[V_OXYGEN]!, 90 * MICRO)) return false;
     const clam = this.ctx.world.reg.defs[this.ctx.world.reg.index.get("core:clam") ?? 0];
-    const max = clam?.type === "node" && clam.yields.find(y => y.item === "core:silica_pearls")?.max;
-    if (!max) return false;
-    const n = Math.round(max * (harvest.rules?.num("HarvestAmountMultiplier") ?? 1)
-      * (harvest.lists?.multipliers("HarvestResourceItemAmountClassMultipliers")?.get(item) ?? 1));
-    const [load, cap] = me.carryWeight ?? [0, Infinity];
-    if (!n || load + n * items.table.weight[item]! > cap * .8 || items.inv(me).room(item, 0, items.table) < n) return false;
-    let room = 0;
-    for (const box of this.ctx.stores.list(c, home)) {
-      room += items.inv(box).room(item, 0, items.table);
-      if (room >= n) return true;
+    if (clam?.type !== "node") return false;
+    const amount = harvest.rules?.num("HarvestAmountMultiplier") ?? 1;
+    const each = harvest.lists?.multipliers("HarvestResourceItemAmountClassMultipliers");
+    const goods = new Map<number, number>();
+    for (const y of clam.yields) {
+      const id = this.ctx.world.reg.index.get(y.item)!;
+      const n = Math.round(y.max * amount * (each?.get(id) ?? 1));
+      if (n > 0) goods.set(id, n);
     }
-    return false;
+    const [load, cap] = me.carryWeight ?? [0, Infinity], { stores } = this.ctx;
+    if (!goods.has(item) || load + kilograms(items.table, goods) > cap * .8 || !fits(items.inv(me), items.table, goods)) return false;
+    return stores.forHome(c, stores.list(c, home)).some(box => fits(items.inv(box), items.table, goods));
   }
 
   private stands(key: number): boolean {
@@ -122,7 +123,8 @@ export class Clams {
       if (!this.ready(c, me, item, home) || !ee.safeTrip(c, home.x, home.z, false)) return blocked;
       const bed = this.find(c, me, home);
       if (!bed) return blocked;
-      this.trips.set(task, t = { bed, before: bag.total(item), phase: "bank", walks: 0, looks: 0 });
+      const before = new Map([item, reg.index.get("core:chitin")!].map(id => [id, bag.total(id)] as const));
+      this.trips.set(task, t = { bed, before, phase: "bank", walks: 0, looks: 0 });
     }
     const bed = t.bed, bank = bed.bank;
     if (t.phase === "bank") {
@@ -143,7 +145,7 @@ export class Clams {
             t.looks++;
             return { kind: "wait", words: "Picking a clam", wake: tick + 5 };
           }
-          task.made = Math.max(0, bag.total(item) - t.before);
+          task.made = Math.max(0, bag.total(item) - t.before.get(item)!);
         }
       }
       this.seen.delete(c);
@@ -165,11 +167,17 @@ export class Clams {
       if (!task.made || here(home) > 4) return blocked;
       t.phase = "store";
     }
-    const n = bag.total(item) - t.before;
-    if (n <= 0) return { kind: "done", words: "Stored silica pearls" };
-    const box = stores.list(c, home, item).find(b => items.inv(b).room(item, 0, items.table) > 0);
-    if (!box) return { kind: "blocked", words: "No room to store the pearls" };
-    const step = this.shop.store(c, task, box.pid, item, Math.min(n, items.inv(box).room(item, 0, items.table)));
-    return step.kind === "done" ? { kind: "wait", words: "Storing silica pearls" } : step;
+    const goods = new Map<number, number>();
+    for (const [id, before] of t.before) {
+      const n = bag.total(id) - before;
+      if (n > 0) goods.set(id, n);
+    }
+    const next = goods.entries().next().value;
+    if (!next) return { kind: "done", words: "Stored the clam harvest" };
+    const [id, n] = next;
+    const box = stores.forHome(c, stores.list(c, home, id)).find(b => fits(items.inv(b), items.table, goods));
+    if (!box) return { kind: "blocked", words: "No room for the clam harvest" };
+    const step = this.shop.store(c, task, box.pid, id, n);
+    return step.kind === "done" ? { kind: "wait", words: "Storing the clam harvest" } : step;
   }
 }

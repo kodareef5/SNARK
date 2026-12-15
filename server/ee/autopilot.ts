@@ -634,9 +634,11 @@ export class Autopilot {
       // What no rock gives him the street's wrecks do: he takes them apart while one with it stands in reach.
       const pearls = works.wild.get(reg.index.get("core:silica_pearls")!) ?? 0;
       const clam = reg.index.get("core:clam");
-      if (clam && p.gather && pearls && eligible("clams") && this.ctx.ee.work!.production.clams.any(c, pos)) {
-        add("clams", 65, "Gather nearby pearls", {
-          ...pos, mode: "make", task: task(clam, pearls), amount: pearls, item: "core:clam", label: "Gathering pearls",
+      const chitin = works.wild.get(reg.index.get("core:chitin")!) ?? 0;
+      if (clam && p.gather && (pearls || chitin) && eligible("clams") && this.ctx.ee.work!.production.clams.any(c, pos)) {
+        const amount = Math.max(pearls, chitin);
+        add("clams", 65, "Gather nearby shellfish", {
+          ...pos, mode: "make", task: task(clam, amount), amount, item: "core:clam", label: chitin ? "Gathering chitin from clams" : "Gathering pearls",
         });
       }
       const scrap = works.scrap.keys().next().value;

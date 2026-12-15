@@ -103,5 +103,6 @@ export const RESOURCE_NODES: readonly NodeDef[] = [
   // Silica pearls: "found in clams, which are usually found in groups of around 5"; "Each clam usually yields between 2 and 4
   // Pearls"; "There is no tool needed to harvest them, they are picked up by hand"; "in the deepest areas of the ocean". So
   // a clam is picked once, by hand, for 2 to 4, and grows under the sea; a swing does nothing to it. Its size is chosen.
-  { type: "node", id: "core:clam", mesh: "box", variants: CLAMS, color: 81, half: [0.25, 0.1, 0.2], soft: true, hits: 1, respawnHours: REGROW, yields: [{ item: "core:silica_pearls", min: 2, max: 4 }], xp: 0.5, size: [0.8, 1.25], sea: "under" },
+  // Snark also recovers one chitin from the shell for coastal paste production.
+  { type: "node", id: "core:clam", mesh: "box", variants: CLAMS, color: 81, half: [0.25, 0.1, 0.2], soft: true, hits: 1, respawnHours: REGROW, yields: [{ item: "core:silica_pearls", min: 2, max: 4 }, { item: "core:chitin", min: 1, max: 1 }], xp: 0.5, size: [0.8, 1.25], sea: "under" },
 ];

@@ -18,10 +18,11 @@ function coast() {
   return { h, ada, me, home, c, box, items, led, task, clams };
 }
 
-for (const rate of [1, 50]) test(`a shallow clam is picked with the use ray, then the pearls go home at ${rate}x`, () => {
+for (const rate of [1, 50]) test(`a shallow clam is picked with the use ray, then the pearls and chitin go home at ${rate}x`, () => {
   const { h, me, home, c, box, items, led, task, clams } = coast();
   expect(h.host.rules.assign("HarvestAmountMultiplier", String(rate), "console")).toBe("");
   items.mint(me, id("silica_pearls"), 7);
+  items.mint(me, id("chitin"), 6);
   expect(clams.any(c, home)).toBe(true);
   let complete = false;
   for (let i = 0; i < 30; i++) {
@@ -42,6 +43,8 @@ for (const rate of [1, 50]) test(`a shallow clam is picked with the use ray, the
   expect(stored).toBeGreaterThanOrEqual(2 * rate);
   expect(stored).toBeLessThanOrEqual(4 * rate);
   expect(items.inv(me).total(id("silica_pearls"))).toBe(7);
+  expect(items.inv(box).total(id("chitin"))).toBe(rate);
+  expect(items.inv(me).total(id("chitin"))).toBe(6);
   expect(items.audit()).toEqual([]);
   h.host.shutdown();
 });
@@ -58,7 +61,10 @@ test("he skips a bed across deep water or when low on air", () => {
 test("he leaves the clam alone when the store has no room", () => {
   const { h, c, home, clams, box, items } = coast();
   const inv = items.inv(box);
-  for (let i = 0; i < inv.bag; i++) inv.set(i, id("fiber"), 1, 0, 0, 0);
+  for (let i = 0; i < inv.bag - 1; i++) inv.set(i, id("fiber"), 1, 0, 0, 0);
+  // Both goods need their own slot.
+  expect(clams.any(c, home)).toBe(false);
+  inv.set(inv.bag - 1, id("fiber"), 1, 0, 0, 0);
   expect(clams.any(c, home)).toBe(false);
   h.host.shutdown();
 });
