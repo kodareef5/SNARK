@@ -56,7 +56,7 @@ export interface ProductionContext {
   /** As CMD_SELECT does for him: the tool he takes in hand to salvage a wreck. */
   readonly select: JobsContext["select"];
   /** Whether he may safely go to a place (Ee.safeTrip). */
-  readonly ee: Pick<Ee, "safeTrip">;
+  readonly ee: Pick<Ee, "safeTrip" | "touch">;
   readonly stores: Stores;
 }
 

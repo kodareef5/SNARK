@@ -3200,7 +3200,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   }, production);
   ee.work = work;
   // His ledger counts the pieces he sets down.
-  build.onPlaced.on(by => work.activity.placed(by.pid));
+  build.onPlaced.on(by => work.activity.placed(by.pid, work.production.trap.penning(by.pid)));
   game.sessions.onEnter.on(c => ee.returned(c));
   // A page that is back within seconds takes its open session over and enters nothing: that is a return as well, and
   // the one a reloaded tab or a phone that woke makes (Work.dropped).

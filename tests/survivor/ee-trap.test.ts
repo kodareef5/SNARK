@@ -7,17 +7,20 @@ import { EE } from "../../server/ee/ee.ts";
 import type { ProductionTask } from "../../server/ee/production.ts";
 import type { EntityRecord } from "../../server/records.ts";
 import { STAT_WEIGHT } from "../../server/survival.ts";
+import { validSite } from "../../server/ee/homestead.ts";
+import type { ClientSession } from "../../client/core/session.ts";
 import { compile } from "../../shared/autopilot/layout.ts";
 import { pen } from "../../shared/autopilot/projects.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { EE_DEFAULTS } from "../../shared/net/ee.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
-import { camp, creature, id, pos, until } from "../kit/kit.ts";
+import { camp, creature, id, pos, restart, survivor, until } from "../kit/kit.ts";
+import type { Harness } from "../fixtures/net.ts";
 
 /** A finished home on open ground with a smithy and the goods a crossbow, arrows and a pen take, and him beside it. */
-function hunter() {
-  const { h, ada, me, at } = camp({ host: { startingCreatures: 0 } });
-  const c = h.client(ada)!, { items, fixtures, led } = h.host, production = h.host.ee.work!.production;
+function hunter(save = false) {
+  const { h, ada, me, at } = camp({ host: { startingCreatures: 0 }, save });
+  const c = h.client(ada)!, { items, fixtures } = h.host, production = h.host.ee.work!.production;
   const place = (name: string, dx: number, dz = 0) => {
     const kind = id(name);
     return fixtures.ensure(h.world.structs.add(kind, at.x + dx, at.y + h.reg.halfY[kind]!, at.z + dz, 0, me.team, 2000));
@@ -39,10 +42,15 @@ function hunter() {
   stock(boxes[1]!, { fiber: 700, flint: 120, ingot: 40, hide: 20 });
   stock(me, { hatchet_metal: 1 });
   const task: ProductionTask = { mode: "works", item: id("keratin"), amount: 12, plan: 0, autopilot: true, approved: "menu", home: st.home, stores: st.boxes, anchor: { x: at.x, z: at.z } };
-  /** His trip, a step at a time, as his own work runs it: a walk by the walker, and time for his hands and his arrows. */
-  const hunt = (most = 4000): string[] => {
+  return { h, ada, me, c, at, st, boxes, items, production, task, hunt: hunting(h, ada, task) };
+}
+
+/** His trip, a step at a time, as his own work runs it: a walk by the walker, and time for his hands and his arrows. */
+function hunting(h: Harness, ada: ClientSession, task: ProductionTask) {
+  const c = h.client(ada)!, { led } = h.host, production = h.host.ee.work!.production;
+  return (most = 4000, until_ = (_: string) => false): string[] => {
     const said: string[] = [];
-    for (let i = 0; i < most; i++) {
+    for (let i = 0; i < most && !until_(said.at(-1) ?? ""); i++) {
       // His work holds the lead all through: his aim and his trigger are the lead's.
       if (!led.has(c)) expect(led.take(c)).toBe("");
       const step = production.next(c, task);
@@ -56,7 +64,14 @@ function hunter() {
     }
     return [...said, "unfinished"];
   };
-  return { h, ada, me, c, at, st, boxes, items, production, task, hunt };
+}
+
+/** How many pieces of a pen stand in the world. */
+function pieces(h: Harness): number {
+  const kinds = ["foundation_stone", "fence_foundation_stone", "railing_stone"].map(name => id(name));
+  let n = 0;
+  for (const t of h.world.structs.chunks) for (let s = 0; t && s < t.high; s++) if (kinds.includes(t.kind[s]!)) n++;
+  return n;
 }
 
 test("A pen draws as a plan the game takes on open ground: footings first, a low wall on each", () => {
@@ -98,10 +113,7 @@ test("He pens a trike, shoots it from outside, takes its keratin and takes the p
   expect(items.inv(me).total(id("keratin"))).toBe(task.made!);
   // The pen is up again: no piece of it stands. What the game let him lift whole is put away in his boxes for the next
   // hunt, and what had stood too long for that came down for half its stone, wood and thatch.
-  const pieces = ["foundation_stone", "fence_foundation_stone", "railing_stone"].map(name => id(name));
-  let standing = 0;
-  for (const t of h.world.structs.chunks) for (let s = 0; t && s < t.high; s++) if (pieces.includes(t.kind[s]!)) standing++;
-  expect(standing).toBe(0);
+  expect(pieces(h)).toBe(0);
   const stored = (name: string) => boxes.reduce((n, r) => n + items.inv(r).total(id(name)), 0), carried = (name: string) => items.inv(me).total(id(name));
   expect(stored("piece_railing_stone")).toBeGreaterThan(0);
   expect(["piece_foundation_stone", "piece_fence_foundation_stone", "piece_railing_stone"].map(carried)).toEqual([0, 0, 0]);
@@ -109,6 +121,34 @@ test("He pens a trike, shoots it from outside, takes its keratin and takes the p
   expect(Math.hypot(pos(h, ada).x - at.x, pos(h, ada).z - at.z)).toBeLessThan(8);
   expect(items.audit()).toEqual([]);
   h.host.shutdown();
+});
+
+test("A pen that stands when the server restarts is in his mind after it: he comes back to it and takes it up", () => {
+  const { h, st, at, c, task, hunt } = hunter(true);
+  const trike = creature(h, "trike", { x: at.x + 60, z: at.z + 5 });
+  h.host.creatures.mind.stay(trike.e, h.world.tick + 3600 * TICK_RATE);
+  hunt(4000, said => said.startsWith("Shooting the trike"));
+  expect(pieces(h)).toBe(25);
+  // The pen is kept with his home, and its pieces are counted apart from what he builds to last.
+  expect(st.site!.pen).toMatchObject({ species: "core:trike", pid: trike.rec.pid });
+  expect(validSite(JSON.parse(JSON.stringify(st.site)))).toBe(true);
+  expect(validSite({ ...JSON.parse(JSON.stringify(st.site)), pen: { species: 4 } })).toBe(false);
+  const again = restart(h);
+  try {
+    const back = survivor(again, "ada", { cheats: false }), now = again.client(back)!;
+    expect(pieces(again)).toBe(25);
+    expect(again.host.ee.state(now)!.site!.pen?.w.fr).toBe(st.site!.pen!.w.fr);
+    expect(again.host.ee.work!.production.trap.any(now, at)).toBe(true);
+    const said = hunting(again, back, { ...task, made: 0 })();
+    expect(`${said[said.length - 1]}: ${said.slice(-10).join(" | ")}`).toMatch(/^(done|blocked): /);
+    // Whether the trike was still in it or not, nothing of the pen is left, and nothing of it in his mind.
+    expect(pieces(again)).toBe(0);
+    expect(again.host.ee.state(now)!.site!.pen).toBeUndefined();
+    expect(again.host.items.audit()).toEqual([]);
+  } finally {
+    again.host.shutdown();
+  }
+  void c;
 });
 
 test("One that has its tail to him he walks round to the front of, and does not shoot in the shell", () => {

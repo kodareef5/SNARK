@@ -55,6 +55,8 @@ export interface HomeSite {
   surveyed?: boolean;
   /** What he has built by the house from plans, and what he is building (projects.ts). */
   works?: Works[];
+  /** The pen he has out round an animal, until he has taken it up again (trap.ts). */
+  pen?: { species: string; pid: number; w: Works };
 }
 
 /** Where a search for ground began, how far it has come, the best place so far, and the places that failed him. */
@@ -104,6 +106,7 @@ export function validSite(value: unknown): value is HomeSite {
     && (site.finished === undefined || typeof site.finished === "string" && Object.hasOwn(tierOf, site.finished))
     && (site.starter === undefined || typeof site.starter === "boolean")
     && (site.corner === undefined || typeof site.corner === "boolean")
+    && (site.pen === undefined || !!site.pen && typeof site.pen.species === "string" && Number.isSafeInteger(site.pen.pid) && site.pen.pid > 0 && validWorks([site.pen.w]))
     && (site.parts === undefined || (!!site.fr && Array.isArray(site.parts) && site.parts.every(pid => Number.isSafeInteger(pid) && pid > 0)))
     && Array.isArray(site.boxes) && site.boxes.every(pid => Number.isSafeInteger(pid) && pid > 0)
     && (site.fr === undefined || (Number.isSafeInteger(site.fr) && site.fr > 0 && site.fr < GID_UNMADE))

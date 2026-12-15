@@ -139,11 +139,10 @@ export class Trap {
   private readonly facing = new Map<number, { pid: number; tick: number }>();
   /** Animals that got away or stood where no pen goes, and the tick each may be tried again. */
   private readonly missed = new WeakMap<Client, Map<number, number>>();
-  /**
-   * A pen he left standing with its animal alive in it (out of arrows, hurt, out of time), by survivor: his next trip
-   * is to that one, with what it lacked. Not saved: after a restart such a pen stands until its pieces decay.
-   */
-  private readonly kept = new Map<number, { game: Game; pid: number; w: Works; genome?: EntityRecord["genome"] }>();
+  /** The genome of the animal in each survivor's pen while it lived, by which its body is known. */
+  private readonly genomes = new Map<number, EntityRecord["genome"]>();
+  /** The survivor who is setting a pen's pieces down, while he does: they are no part of what he builds (penning). */
+  private raising = 0;
   private readonly found = new Found(128);
 
   constructor(ctx: ProductionContext, shop: Production) {
@@ -165,6 +164,35 @@ export class Trap {
     if (c.ent < 0 || me.out || !v || !keratin || !this.id("crossbow") || !this.id("arrow_stone")) return false;
     if (v.at(V_HEALTH, this.ctx.world.tick) < 0.8 * v.max[V_HEALTH]!) return false;
     return progression.level(me) >= 25 && items.inv(me).room(keratin, 0, items.table) > 0;
+  }
+
+  /**
+   * The pen he has out: one under way, or one he left with its animal alive in it (out of arrows, hurt, out of time).
+   * It is kept with his home in the save (HomeSite.pen), so that after a restart of the server too his next trip is to
+   * that one, and no pen is left standing in the street.
+   */
+  private out(c: Client): { game: Game; pid: number; w: Works } | undefined {
+    const pen = this.ctx.records.byPid.get(c.pid)?.part(EE)?.site?.pen, game = pen && GAME.find(g => g.species === pen.species);
+    return pen && game && { game, pid: pen.pid, w: pen.w };
+  }
+
+  /** Whether the piece `pid` is setting down now is a pen's. */
+  penning(pid: number): boolean {
+    return pid !== 0 && this.raising === pid;
+  }
+
+  /** An animal of its kind, wild and alive, inside a pen: the one it was set round, if a restart gave that another number. */
+  private inside(game: Game, w: Works): EntityRecord | undefined {
+    const { world, records } = this.ctx, { dims, ents } = world, r = this.half(game);
+    const lo = (v: number) => Math.max(0, Math.floor((v - r) / CHUNK_SIZE));
+    const hi = (v: number, n: number) => Math.min(n - 1, Math.floor((v + r) / CHUNK_SIZE));
+    for (let cz = lo(w.z); cz <= hi(w.z, dims.chunksZ); cz++) for (let cx = lo(w.x); cx <= hi(w.x, dims.chunksX); cx++) {
+      for (let e = ents.chunkHead[cz * dims.chunksX + cx]!; e >= 0; e = ents.next[e]!) {
+        if (Math.abs(ents.x[e]! - w.x) > r || Math.abs(ents.z[e]! - w.z) > r) continue;
+        const rec = wildSource(world, records, e, true, true);
+        if (rec && !rec.corpse && !rec.dead && world.reg.ids[ents.kind[e]!] === game.species) return rec;
+      }
+    }
   }
 
   private drawn(game: Game): Drawn | undefined {
@@ -248,7 +276,7 @@ export class Trap {
   any(c: Client, home: Spot): boolean {
     const { records, world: { tick } } = this.ctx, me = records.byPid.get(c.pid), last = this.seen.get(c);
     if (!me || !this.ready(c, me)) return false;
-    if (this.kept.has(c.pid)) return true;
+    if (this.out(c)) return true;
     if (last && last.x === home.x && last.z === home.z && tick - last.tick < KNOWN_TICKS) return last.any;
     const any = !!this.find(c, me, home);
     this.seen.set(c, { tick, x: home.x, z: home.z, any });
@@ -261,7 +289,7 @@ export class Trap {
    * (mind/danger.ts), or he would run from every arrow he lands.
    */
   spares(c: Client, e: number): boolean {
-    const kept = this.kept.get(c.pid), { ents, tick } = this.ctx.world, facing = this.facing.get(c.pid);
+    const kept = this.out(c), { ents, tick } = this.ctx.world, facing = this.facing.get(c.pid);
     if (facing && facing.pid === ents.pid[e] && tick - facing.tick < FACING_TICKS) return true;
     if (!kept?.w.shell || ents.pid[e] !== kept.pid) return false;
     const half = this.half(kept.game);
@@ -441,14 +469,15 @@ export class Trap {
     if (!t) {
       if (!this.ready(c, me)) return blocked("I am not fit to hunt yet");
       // A pen he left with its animal in it comes before a new one.
-      const kept = this.kept.get(c.pid), game = kept ? undefined : this.find(c, me, home);
+      const kept = this.out(c), game = kept ? undefined : this.find(c, me, home);
       if (!kept && !game) return blocked("Nothing to pen in reach of home");
       const of = kept?.game ?? game!.game;
-      t = { game: of, d: this.drawn(of), pid: kept?.pid ?? game!.rec.pid, phase: "kit", since: tick, before: bag.total(keratin), left: new Set(), ...(kept && { w: kept.w, genome: kept.genome }) };
+      t = { game: of, d: this.drawn(of), pid: kept?.pid ?? game!.rec.pid, phase: "kit", since: tick, before: bag.total(keratin), left: new Set(), ...(kept && { w: kept.w, genome: this.genomes.get(c.pid) }) };
       this.hunts.set(task, t);
       this.seen.delete(c);
     }
     const { game } = t, name = game.species.slice(5), half = this.half(game);
+    if (t.w?.shell && !records.byPid.has(t.pid)) t.pid = this.inside(game, t.w)?.pid ?? t.pid;
     const rec = records.byPid.get(t.pid), e = records.entOf.get(t.pid) ?? -1;
     const alive = !!rec && e >= 0 && !rec.corpse && !rec.dead;
     // Its body is a record of its own, known by the genome it had alive (as wildlife.ts follows one animal).
@@ -525,9 +554,15 @@ export class Trap {
         t.w = w;
       }
       if (tick - t.since > PEN_TICKS) return leave("The pen took too long"), wait("Leaving the pen");
+      this.raising = me.pid;
       const step = this.shop.projects.raise(c, me, task, site, t.w, t.d!, BURST);
+      this.raising = 0;
       // From its first piece on the pen is kept in mind until it is taken up, whatever ends this trip.
-      if (t.w.fr) this.kept.set(c.pid, { game, pid: t.pid, w: t.w, genome: t.genome });
+      if (t.w.fr) {
+        site.pen = { species: game.species, pid: t.pid, w: t.w };
+        this.genomes.set(c.pid, t.genome ?? null);
+        ee.touch(c);
+      }
       if (step !== true) return step.kind === "blocked" ? (leave(step.words), wait("Leaving the pen")) : step;
       // It stands. Is the animal in it?
       const mid = { x: t.w.x, z: t.w.z };
@@ -592,7 +627,11 @@ export class Trap {
       const all = t.w ? this.pieces(t.w, game).filter(p => !t!.left.has(p.ref)) : [];
       const next = all.sort((a, b) => a.turn - b.turn || here(a) - here(b))[0], late = tick - t.since > STRIKE_TICKS;
       // With no piece left that he can take it is off his mind. One he ran out of time on is come back to.
-      if (!next) this.kept.delete(c.pid);
+      if (!next && site.pen) {
+        delete site.pen;
+        this.genomes.delete(c.pid);
+        ee.touch(c);
+      }
       if (!next || late) {
         if (lies) to("reap");
         else return onward(), wait("Done with the pen");

@@ -71,20 +71,44 @@ function home() {
 }
 
 test("Every project of his draws as a blueprint the game takes, and each fitting names a thing it has", () => {
-  const { h } = home();
-  expect(PROJECTS.map(p => p.key)).toEqual(["warehouse", "tower"]);
+  const { h, me, at, production } = home();
+  // What the home needs first, then what it may build while it waits: posts about it, a keep, towers, posts further out.
+  const posts = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => `waystation-${from + i}`);
+  expect(PROJECTS.map(p => p.key)).toEqual(["warehouse", "tower", ...posts(1, 4), "keep", "tower-2", "tower-3", "tower-4", ...posts(5, 12)]);
+  expect(PROJECTS.filter(p => !p.spare).map(p => p.key)).toEqual(["warehouse", "tower"]);
   for (const project of PROJECTS) {
     expect(compile(project.layout).problems).toEqual([]);
     const d = draw(h.reg, project);
-    expect(d.placed.n).toBeGreaterThan(30);
+    expect(d.placed.n).toBeGreaterThan(project.key.startsWith("waystation") ? 12 : 30);
     expect(d.bytes.length).toBeGreaterThan(0);
-    for (const f of project.fittings) expect(h.reg.pieceItem[id(f.item)]).toBeGreaterThan(0);
+    for (const f of [...project.fittings, ...project.mounts ?? []]) expect(h.reg.pieceItem[id(f.item)]).toBeGreaterThan(0);
+    // On open ground the game holds up every piece of it: no floor too far out from what carries it.
+    expect([project.key, !!production.projects.groundAt(me, d, at.x + 45, at.z + 30)]).toEqual([project.key, true]);
   }
   // Eighteen large boxes on two floors, none in the stairs' cell or behind the door.
   const fittings = projectOf("warehouse")!.fittings;
   expect([fittings.length, fittings.filter(f => f.level === 1).length]).toEqual([18, 9]);
   expect(fittings.some(f => f.cell[0] === 2 && f.cell[1] === 0)).toBe(false);
   expect(fittings.some(f => f.level === 0 && f.cell[0] === 1 && f.cell[1] === 2 && f.side === "s")).toBe(false);
+  h.host.shutdown();
+});
+
+test("With the first two up he goes on to a waystation away from the house, then to the next, well apart", () => {
+  const { h, st, at, c, items, production, build } = home();
+  const { projects } = production, done = (key: string, dx: number) => ({ key, x: at.x + dx, z: at.z, ox: 0, oy: 0, oz: 0, yaw: 0, fit: 18, shell: true, done: true, ...(key === "tower" && { rev: 2 }) });
+  st.site!.works = [done("warehouse", 20), done("tower", -20)];
+  expect(projects.offer(c, st)).toMatchObject({ key: "waystation-1", title: "Waystation 1", spare: true });
+  const up = (n: number) => () => (st.site!.works ?? []).filter(w => w.key.startsWith("waystation") && w.done).length >= n;
+  // One job of his is one project: the next is another.
+  build(up(1));
+  expect(projects.offer(c, st)).toMatchObject({ key: "waystation-2", spare: true });
+  build(up(2));
+  const [first, second] = st.site!.works!.filter(w => w.key.startsWith("waystation"));
+  for (const w of [first!, second!]) expect(Math.hypot(w.x - at.x, w.z - at.z)).toBeGreaterThan(55);
+  expect(Math.hypot(first!.x - second!.x, first!.z - second!.z)).toBeGreaterThanOrEqual(55);
+  // Each stands: its pieces are in a frame of their own.
+  for (const w of [first!, second!]) expect(h.world.structs.frames.get(w.fr!)).toBeDefined();
+  expect(items.audit()).toEqual([]);
   h.host.shutdown();
 });
 
@@ -167,7 +191,7 @@ test("The tower is armed with what the home comes to hold: turrets on its roof, 
   build(() => !!site.works![1]?.done);
   const tower = site.works![1]!, d = draw(h.reg, projectOf("tower")!), frame = structs.frames.get(tower.fr!)!;
   // It is built to its second layout, the one with a roof, and is finished with no turret on it: he waits for none.
-  expect([tower.key, tower.rev, tower.done, production.projects.offer(c, st)]).toEqual(["tower", 2, true, undefined]);
+  expect([tower.key, tower.rev, tower.done, production.projects.offer(c, st)?.key]).toEqual(["tower", 2, true, "waystation-1"]);
   const standing = (name: string) => {
     const kind = id(name), out: { x: number; y: number; z: number; ref: number }[] = [];
     for (const [ci, t] of structs.chunks.entries()) for (let s = 0; t && s < t.high; s++) if (t.kind[s] === kind && t.owner[s] === me.team) out.push({ x: t.x[s]!, y: t.y[s]!, z: t.z[s]!, ref: ci * 65536 + s });
@@ -176,7 +200,8 @@ test("The tower is armed with what the home comes to hold: turrets on its roof, 
   // Two turrets, a box for their rounds and a generator come to the home: from his stations, a drop, or his player's hands.
   for (const [name, n] of [["piece_turret_auto", 2], ["piece_ammo_box", 1], ["piece_tek_generator", 1]] as const) items.mint(boxes[3]!, id(name), n);
   expect(production.projects.offer(c, st)).toEqual({ key: "tower", title: "Arming the watchtower", left: 4 });
-  build(() => production.projects.left(c, st) === 0);
+  const arming = () => !!production.projects.offer(c, st)?.title.startsWith("Arming");
+  build(() => !arming());
   const turrets = standing("turret_auto"), ground = cellAt(h.reg, frame, d, [0, 0]).y;
   expect([turrets.length, standing("ammo_box").length, standing("tek_generator").length]).toEqual([2, 1, 1]);
   // On the roof, three storeys up, each in the middle of its cell, where nothing stands in its line of fire.
@@ -188,9 +213,9 @@ test("The tower is armed with what the home comes to hold: turrets on its roof, 
     expect(t.y - ground).toBeLessThan(10.2);
   }
   // The two places left on the roof wait for the next turrets. (The game switches a turret on as it is set down.)
-  expect(production.projects.offer(c, st)).toBeUndefined();
+  expect(arming()).toBe(false);
   items.mint(boxes[3]!, id("piece_turret_auto"), 1);
-  expect(production.projects.offer(c, st)?.left).toBe(1);
+  expect(production.projects.offer(c, st)).toEqual({ key: "tower", title: "Arming the watchtower", left: 1 });
   expect(items.audit()).toEqual([]);
   h.host.shutdown();
 });

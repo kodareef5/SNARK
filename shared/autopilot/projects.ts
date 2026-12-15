@@ -39,6 +39,15 @@ export interface Project {
    * stations, taken from a drop, or left in a box by his player.
    */
   mounts?: Fitting[];
+  /** Metres from his home's middle that its ground is looked for, nearest first. By the house where left out. */
+  rings?: readonly number[];
+  /** Metres it stands from anything else he has built from a plan, at the least: so that posts spread and towers face every way. */
+  apart?: number;
+  /**
+   * One that wants nothing but stone, wood and thatch, and that nothing waits for. He builds at it while what he is
+   * short of is out of his hands, and never in place of a trip for that.
+   */
+  spare?: boolean;
 }
 
 /** Large boxes against the walls of one storey: two to a corner cell, each moved along its wall clear of the other. */
@@ -48,6 +57,42 @@ function shelves(level: number, at: readonly (readonly [i: number, j: number, si
 
 /** Metres a box in a corner cell is moved along its wall, so that the box on the other wall of the corner has room. */
 const CORNER = 0.7;
+
+/** A turret tower's layout, and its places on the roof and at its foot. */
+const TOWER: Pick<Project, "layout" | "fittings" | "mounts"> = {
+  layout: {
+    about: "A turret tower, 2 by 2: three storeys with stairs up the first two, windows all round the top one, and a flat roof for the turrets.",
+    rooms: [{
+      at: [0, 0], size: [2, 2], height: 3, doors: ["s0"],
+      windows: ["1:n0", "1:e1", "1:s1", "1:w0", "2:n0", "2:n1", "2:e0", "2:e1", "2:s0", "2:s1", "2:w0", "2:w1"],
+    }],
+    stairs: [{ at: [1, 0], level: 0, up: "w" }, { at: [0, 1], level: 1, up: "e" }],
+  },
+  fittings: [],
+  mounts: [
+    // On the roof, one to a cell. Each is switched on as it is set down, and fires on what the server's rules allow.
+    ...([[0, 0], [1, 0], [0, 1], [1, 1]] as const).map(([i, j]): Fitting => ({ item: "turret_auto", cell: [i, j], level: 3, side: "c" })),
+    // At its foot, within the thirty metres an ammunition box feeds turrets over and the sixty a generator powers them.
+    { item: "ammo_box", cell: [0, 0], level: 0, side: "n" },
+    { item: "tek_generator", cell: [1, 1], level: 0, side: "c" },
+  ],
+};
+
+/**
+ * Waystations: stone huts away from the house. Another tribe builds nothing within fifty metres of a foundation, so
+ * each carries his ground that much further out. A turret goes on the roof when there is one to spare.
+ */
+function waystations(from: number, to: number, rings: readonly number[], apart: number): Project[] {
+  return Array.from({ length: to - from + 1 }, (_, i): Project => ({
+    key: `waystation-${from + i}`, title: `Waystation ${from + i}`, tier: "stone", spare: true, rings, apart,
+    layout: {
+      about: "A stone hut, 2 by 2, with a door, two windows and a flat roof.",
+      rooms: [{ at: [0, 0], size: [2, 2], doors: ["s0"], windows: ["e0", "w1"] }],
+    },
+    fittings: [],
+    mounts: [{ item: "turret_auto", cell: [0, 0], level: 1, side: "c" }],
+  }));
+}
 
 export const PROJECTS: readonly Project[] = [
   {
@@ -70,24 +115,27 @@ export const PROJECTS: readonly Project[] = [
     // A turret fires along its own height, and a window's sill is above that: behind the top storey's window frames it
     // had no field of fire and the game refused it. So the tower has a flat roof (its second number), and the turrets
     // stand on that, nine metres up with nothing round them.
-    key: "tower", title: "Watchtower", tier: "stone", rev: 2,
-    layout: {
-      about: "A turret tower, 2 by 2: three storeys with stairs up the first two, windows all round the top one, and a flat roof for the turrets.",
-      rooms: [{
-        at: [0, 0], size: [2, 2], height: 3, doors: ["s0"],
-        windows: ["1:n0", "1:e1", "1:s1", "1:w0", "2:n0", "2:n1", "2:e0", "2:e1", "2:s0", "2:s1", "2:w0", "2:w1"],
-      }],
-      stairs: [{ at: [1, 0], level: 0, up: "w" }, { at: [0, 1], level: 1, up: "e" }],
-    },
-    fittings: [],
-    mounts: [
-      // On the roof, one to a cell. Each is switched on as it is set down, and fires on what the server's rules allow.
-      ...([[0, 0], [1, 0], [0, 1], [1, 1]] as const).map(([i, j]): Fitting => ({ item: "turret_auto", cell: [i, j], level: 3, side: "c" })),
-      // At its foot, within the thirty metres an ammunition box feeds turrets over and the sixty a generator powers them.
-      { item: "ammo_box", cell: [0, 0], level: 0, side: "n" },
-      { item: "tek_generator", cell: [1, 1], level: 0, side: "c" },
-    ],
+    key: "tower", title: "Watchtower", tier: "stone", rev: 2, ...TOWER,
   },
+  // From here on they are to spare: stone, wood and thatch, of which a home that smelts has tens of thousands.
+  ...waystations(1, 4, [60, 66, 72, 80], 55),
+  {
+    key: "keep", title: "Keep", tier: "stone", spare: true, rings: [22, 26, 30, 34, 38, 42, 46, 52],
+    layout: {
+      about: "A keep, 4 by 4: three storeys round a middle pillar, stairs in two corners, a store on the first floor and a flat roof for turrets.",
+      rooms: [{
+        at: [0, 0], size: [4, 4], height: 3, doors: ["s1"],
+        windows: ["1:n1", "1:e2", "1:s2", "1:w1", "2:n1", "2:n2", "2:e1", "2:e2", "2:s1", "2:s2", "2:w1", "2:w2"],
+      }],
+      stairs: [{ at: [3, 0], level: 0, up: "w" }, { at: [0, 3], level: 1, up: "e" }],
+      pillars: [{ at: [2, 2], level: 0 }, { at: [2, 2], level: 1 }, { at: [2, 2], level: 2 }],
+    },
+    // On the first floor, along the walls and clear of where the stairs come up and where the next go on.
+    fittings: shelves(1, [[0, 0, "n"], [0, 1, "w"], [1, 0, "n"], [3, 1, "e"], [3, 2, "e"], [3, 3, "s", -CORNER], [2, 3, "s"]]),
+    mounts: ([[0, 0], [3, 0], [0, 3], [3, 3]] as const).map(([i, j]): Fitting => ({ item: "turret_auto", cell: [i, j], level: 3, side: "c" })),
+  },
+  ...[2, 3, 4].map((n): Project => ({ key: `tower-${n}`, title: `Watchtower ${n}`, tier: "stone", spare: true, rings: [26, 30, 34, 38, 42, 46, 52], apart: 34, ...TOWER })),
+  ...waystations(5, 12, [110, 118, 126, 136], 60),
 ];
 
 /** Only offered for actual production demand. A forge is four metres tall, so the yard stays open above it. */

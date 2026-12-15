@@ -286,6 +286,24 @@ test("The workshop reports its own remaining chitin after accounting for stored 
   h.host.shutdown();
 });
 
+test("A fabricator that went out under its queue is fuelled and lit again, and finishes it", () => {
+  const { h, me, box, place, stock, look, round } = factory();
+  const fab = place("fabricator", -5), item = id("polymer");
+  // It went out with a unit under way: its ticks are left, its goods are spent, and while it has a queue nobody orders more of it.
+  fab.jobs.push({ item, left: 1, doneAt: 0, by: me.pid, rest: 3 * TICK_RATE });
+  expect(look().scrap.get(id("gasoline"))).toBeGreaterThan(0);
+  stock(box, { gasoline: 5 });
+  expect(look().steps[0]).toMatchObject({ kind: "move", item: id("gasoline"), to: fab });
+  round();
+  expect(look().steps.filter(step => step.kind === "light")).toEqual([]);
+  const now = h.host.records.byPid.get(fab.pid)!;
+  expect(!!now.fire).toBe(true);
+  h.run(5000);
+  expect(now.jobs).toEqual([]);
+  expect(h.host.items.inv(now).total(item)).toBeGreaterThan(0);
+  h.host.shutdown();
+});
+
 test("The keratin he loads for a queue of paste stays in the mortar until the queue has spent it", () => {
   const { h, me, box, place, stock, held, look, round, finish } = factory();
   const st = me.own(EE), mortar = place("mortar", 0, 4);

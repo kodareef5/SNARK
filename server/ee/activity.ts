@@ -72,6 +72,8 @@ interface Session {
   ledger: number;
   spent: Record<Kind, number>;
   pieces: number;
+  /** Of a pen, which he takes up again (trap.ts). */
+  passing: number;
   travel: number;
   waiting: number;
   searchWindow: number;
@@ -93,10 +95,10 @@ export class Activity {
     this.stock = stock;
   }
 
-  /** A survivor set a piece down. */
-  placed(pid: number): void {
+  /** A survivor set a piece down. `passing`: it is taken up again when its work is done, and is no part of what he builds. */
+  placed(pid: number, passing = false): void {
     const c = this.byPid.get(pid), s = c && this.pilots.get(c);
-    if (s) s.pieces++;
+    if (s) passing ? s.passing++ : s.pieces++;
   }
 
   /** Books the time of the job under way up to `tick`. */
@@ -110,9 +112,9 @@ export class Activity {
     this.book(s, tick, s.ledger);
     const seconds = Math.round((tick - s.ledger) / TICK_RATE), took = KINDS.map(k => Math.round(s.spent[k] / TICK_RATE));
     const idle = Math.max(0, seconds - took.reduce((n, t) => n + t, 0)), stock = this.stock?.(c);
-    this.line(c, "ledger", `seconds=${seconds} ${KINDS.map((k, i) => `${k}_s=${took[i]}`).join(" ")} idle_s=${idle} pieces=${s.pieces} travel_s=${s.travel} route_wait_s=${s.waiting}` + (stock ? " " + stock : ""));
+    this.line(c, "ledger", `seconds=${seconds} ${KINDS.map((k, i) => `${k}_s=${took[i]}`).join(" ")} idle_s=${idle} pieces=${s.pieces} pens=${s.passing} travel_s=${s.travel} route_wait_s=${s.waiting}` + (stock ? " " + stock : ""));
     s.ledger = tick;
-    s.pieces = s.travel = s.waiting = 0;
+    s.pieces = s.passing = s.travel = s.waiting = 0;
     for (const k of KINDS) s.spent[k] = 0;
   }
 
@@ -125,7 +127,7 @@ export class Activity {
     const current = this.pilots.get(c);
     const s = current ?? { began: tick, start: tick, job: "", starts: 0, done: 0, failed: 0,
       total: 0, longest: 0, muted: 0, sent: new Map<string, number>(),
-      ledger: tick, searchWindow: tick, searchSeconds: 0, trail: [], stuck: 0, escapes: 0, pieces: 0, travel: 0, waiting: 0, spent: { build: 0, works: 0, supply: 0, search: 0, upkeep: 0 } };
+      ledger: tick, searchWindow: tick, searchSeconds: 0, trail: [], stuck: 0, escapes: 0, pieces: 0, passing: 0, travel: 0, waiting: 0, spent: { build: 0, works: 0, supply: 0, search: 0, upkeep: 0 } };
     this.pilots.set(c, { ...s, x: ents.x[c.ent]!, y: ents.y[c.ent]!, z: ents.z[c.ent]!,
       version: bag?.version ?? 0, hash: stackHash(bag), since: tick, next: tick + TICK_RATE, quiet: 0, report: STILL });
     this.byPid.set(c.pid, c);

@@ -298,7 +298,9 @@ export class Autopilot {
       if (reason && !spent(s)) return;
     }
     if (!reason && key === "works") this.nextRound.set(st, this.time() + 60_000);
-    const after = reason || a.mode === "trip" ? 0 : this.left(c, st, a, me);
+    // A building that is finished is a gain, and what is then left to build is the next one's: counted together, every
+    // building he finished read as work that came to nothing, and he left the next alone for minutes.
+    const after = reason || a.mode === "trip" || key === "project" ? 0 : this.left(c, st, a, me);
     // A spare trip comes directly from Mind, outside the candidate list. Its gain counter
     // starts at departure, so a stack already in the pack never counts as a fresh harvest.
     const before = this.initial.get(a) ?? (key === "away" && a.mode === "pack" ? after + (a.done ?? 0) : after === 0 ? 1 : after);
@@ -643,7 +645,8 @@ export class Autopilot {
       // the stations lack, and after the round that keeps them working.
       const project = this.ctx.ee.work!.production.projects.offer(c, st), hammer = reg.index.get("core:template_hammer");
       if (project && hammer && (p.gather || project.key === "foundry")) {
-        add("project", project.key === "foundry" ? 85 : 64, "Build what the home has room and goods for", {
+        // One to spare comes after every trip for what the home is short of, and before he stands waiting for it.
+        add("project", project.key === "foundry" ? 85 : project.spare ? 57 : 64, "Build what the home has room and goods for", {
           ...pos, mode: "make", task: { ...task(hammer, project.left), mode: "project" }, amount: project.left,
           item: "core:template_hammer", label: project.title,
         });

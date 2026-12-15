@@ -529,6 +529,16 @@ export class Industry {
       const held = items.inv(box).total(advanced), from = held < tune.AmmoBoxRounds / 2 ? nearest(advanced, box) : undefined;
       if (from) chores.push({ kind: "move", item: advanced, count: Math.min(tune.AmmoBoxRounds - held, loose.get(from)!.get(advanced)!), from, to: box });
     }
+    // A station that runs on fuel and went out under its queue makes nothing more and takes no other order: an
+    // industrial forge once lay finished to the last second in a fabricator that was never lit again.
+    for (const list of stations.values()) for (const s of list) {
+      const fuel = reg.powered[s.kind] && !s.fire && s.jobs.length && !taken.has(s.pid) ? this.fuel(s.kind) : 0;
+      if (!fuel) continue;
+      const from = items.inv(s).total(fuel) ? undefined : nearest(fuel, s);
+      if (from) chores.push({ kind: "move", item: fuel, count: Math.min(FUEL_LOAD, loose.get(from)!.get(fuel)!), from, to: s });
+      else if (items.inv(s).total(fuel)) chores.push({ kind: "light", station: s });
+      else look.scrap.set(fuel, FUEL_LOAD);
+    }
     for (const g of defences.get(generator) ?? []) {
       if (g.fire) continue;
       const from = items.inv(g).total(element) ? undefined : nearest(element, g);

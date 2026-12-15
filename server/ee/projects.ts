@@ -69,6 +69,8 @@ export function validWorks(value: unknown): value is Works[] {
 /** Metres from his home's middle that he looks for ground, nearest first, and the headings at each. */
 const WORKSHOP_RINGS = [14, 18, 22, 26, 30, 34, 38, 42, 46];
 const RINGS = [14, 18, 22, 26, 30], HEADINGS = 12;
+/** How long a project with no ground is left before he looks again, and how often the game may stop him at one to spare. */
+const NOWHERE_TICKS = 3600 * TICK_RATE, STOPS = 4;
 /** Places he judges in one turn of looking. */
 const LOOKS = 3;
 /** Free ground a floor needs over it, as a body's width and height. */
@@ -227,9 +229,15 @@ export class Projects {
     if (!site.works?.some(w => w.key === FOUNDRY.key) && industry.workshop === "ready") return { key: FOUNDRY.key };
     const route = this.routes.get(site);
     if (route && industry.pad === "ready") return { key: COLLECTION.key, route };
-    const next = PROJECTS.find(p => !site.works?.some(w => w.key === p.key));
+    const none = this.nowhere.get(site), { tick } = this.ctx.world;
+    const next = PROJECTS.find(p => !site.works?.some(w => w.key === p.key) && (none?.get(p.key) ?? 0) <= tick);
     return next && { key: next.key };
   }
+
+  /** Projects he found no ground for, by home, and the tick each is looked for again. */
+  private readonly nowhere = new WeakMap<HomeSite, Map<string, number>>();
+  /** How often the game stopped him at a building he could do without. */
+  private readonly stopped = new WeakMap<Works, number>();
 
   /** Whether a thing of `kind` stands where a fitting goes, on the floor of its storey. */
   private stands(frame: Frame, d: Drawn, f: Fitting, kind: number): boolean {
@@ -249,10 +257,11 @@ export class Projects {
   private mountable(c: Client, me: EntityRecord, site: HomeSite): { w: Works; d: Drawn; f: Fitting; frame: Frame; index: number }[] {
     const { world: { reg, structs, tick }, items, stores } = this.ctx, out: { w: Works; d: Drawn; f: Fitting; frame: Frame; index: number }[] = [];
     let holders: EntityRecord[] | undefined;
+    // One turret in the box is for one place, whichever building has it free first.
+    const left = new Map<number, number>();
     for (const w of site.works ?? []) {
       const d = w.shell && w.fr ? this.drawn(w.key) : undefined, frame = d && structs.frames.get(w.fr!), mounts = d?.project.mounts;
       if (!d || !frame || !mounts?.length) continue;
-      const left = new Map<number, number>();
       for (const [index, f] of mounts.entries()) {
         const kind = reg.index.get("core:" + f.item) ?? 0, item = reg.pieceItem[kind] ?? 0;
         if (!kind || !item || (this.passed.get(w)?.get(index) ?? 0) > tick || this.stands(frame, d, f, kind)) continue;
@@ -282,17 +291,32 @@ export class Projects {
   }
 
   /** What he may build now, for the planner: its name and what is left of it. */
-  offer(c: Client, st: EeState): { key: string; title: string; left: number } | undefined {
+  offer(c: Client, st: EeState): { key: string; title: string; left: number; spare?: boolean } | undefined {
     const site = st.site, me = this.ctx.records.byPid.get(c.pid);
     if (!site?.fr || !site.finished || site.starter || !me) return;
     const mount = this.mountable(c, me, site)[0], left = this.left(c, st);
     if (mount) return { key: mount.w.key, title: `Arming the ${mount.d.project.title.toLowerCase()}`, left };
     const now = this.current(c, site), d = now && this.drawn(now.key);
-    return now && d && left > 0 ? { key: now.key, title: d.project.title, left } : undefined;
+    return now && d && left > 0 ? { key: now.key, title: d.project.title, left, spare: d.project.spare } : undefined;
   }
 
-  /** One step of his building: a mount he can fill, else his project: ground for it, its plan, its pieces, its fittings. */
+  /** One step of his building. One to spare that the game stops him at again and again he leaves as it is, and goes on. */
   step(c: Client, me: EntityRecord, task: ProductionTask): ProductionStep {
+    const step = this.build(c, me, task), w = me.part(EE)?.site?.works?.find(w => !w.done && projectOf(w.key)?.spare);
+    if (step.kind !== "blocked" || !w) return step;
+    const times = (this.stopped.get(w) ?? 0) + 1;
+    this.stopped.set(w, times);
+    if (times < STOPS) return step;
+    // A tribe has four plans at the most: what is left of this one makes room for the next.
+    const plan = w.plan ? this.ctx.plans.byId.get(w.plan) : undefined;
+    if (plan) this.ctx.plans.remove(plan);
+    delete w.plan;
+    w.done = true;
+    return { kind: "done", words: `Leaving the ${projectOf(w.key)!.title.toLowerCase()} as it is` };
+  }
+
+  /** A mount he can fill, else his project: ground for it, its plan, its pieces, its fittings. */
+  private build(c: Client, me: EntityRecord, task: ProductionTask): ProductionStep {
     const { world } = this.ctx, st = me.part(EE), site = st?.site;
     if (!st || !site?.fr || c.ent < 0) return blocked("I need a home to build by");
     const mount = this.mountable(c, me, site)[0];
@@ -314,7 +338,11 @@ export class Projects {
       if (ground === undefined) return wait(`Looking for ground for the ${d.project.title.toLowerCase()}`);
       if (!ground) {
         if (now.route) this.routes.delete(site);
-        return blocked(`No clear ground for the ${d.project.title.toLowerCase()}`);
+        // The next on the list has its turn meanwhile: a city has no room for a keep by every house.
+        let none = this.nowhere.get(site);
+        if (!none) this.nowhere.set(site, none = new Map());
+        none.set(d.project.key, world.tick + NOWHERE_TICKS);
+        return d.project.spare ? { kind: "done", words: `No clear ground for the ${d.project.title.toLowerCase()}` } : blocked(`No clear ground for the ${d.project.title.toLowerCase()}`);
       }
       const rev = d.project.rev ?? 1;
       (site.works ??= []).push(w = { key: d.project.key, ...(now.route && { resource: now.route.resource }), x: ground.x, z: ground.z, ox: ground.commit.ox, oy: ground.commit.oy, oz: ground.commit.oz, yaw: ground.commit.yaw, fit: 0, ...(rev > 1 && { rev }) });
@@ -379,15 +407,17 @@ export class Projects {
     if (!s || s.key !== d.project.key) this.searches.set(site, s = { key: d.project.key, at: 0 });
     const foundry = d.project === FOUNDRY, st = me.part(EE);
     const center = route ?? (foundry && st && (st.home || st.anchored) ? { x: st.homeX, z: st.homeZ } : site);
-    const headings = foundry || route ? 24 : HEADINGS;
+    const { apart = 0, rings = foundry || route ? WORKSHOP_RINGS : RINGS } = d.project;
+    const headings = foundry || route || d.project.rings ? 24 : HEADINGS;
     for (let looks = 0; looks < LOOKS; s.at++) {
-      const ring = (foundry || route ? WORKSHOP_RINGS : RINGS)[Math.floor(s.at / headings)];
+      const ring = rings[Math.floor(s.at / headings)];
       if (ring === undefined) {
         this.searches.delete(site);
         return null;
       }
       const a = (s.at % headings) * 2 * Math.PI / headings, x = center.x + Math.sin(a) * ring, z = center.z + Math.cos(a) * ring;
-      if (route && !this.ctx.ee.safeTrip(c, x, z, false)) continue;
+      if ((route || d.project.rings) && !this.ctx.ee.safeTrip(c, x, z, false)) continue;
+      if (apart && site.works?.some(w => Math.hypot(w.x - x, w.z - z) < apart)) continue;
       if (!(x > 16 && z > 16 && x < hf.sizeX - 16 && z < hf.sizeZ - 16) || claims.enemyNear(me.team, x, z, ENEMY_FOUNDATION, ENEMY_PILLAR)) continue;
       const commit = makePlanCommit();
       if (!planGround((gx, gz) => hf.heightAt(gx, gz), reg, reg.forms, d.placed, x, z, 0, 0, commit)) continue;
