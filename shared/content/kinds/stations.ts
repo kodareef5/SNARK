@@ -18,6 +18,9 @@ export interface StationFields {
    * sparkpowder). Omitted, it burns every item by the item's own `fuel`, as a campfire does.
    */
   readonly burns?: readonly { readonly item: string; readonly seconds: number }[];
+  /** Extra automatic recipes. Repeat an existing fired recipe up to `batches` times per cycle, or convert one
+   * piece of `from` into what burning it normally leaves, without using it as fuel. */
+  readonly refines?: readonly { readonly item: string; readonly seconds: number; readonly batches: number; readonly from?: string }[];
   /** False for a fire that does not cook what has `cooks` (M1), as the forge and the preserving bin do not. Omitted, it cooks. */
   readonly cooks?: boolean;
   /**
@@ -49,6 +52,7 @@ export interface StationFields {
 // (S1); the rest are stubs, each read once its project builds it.
 export const STATION_FIELDS = {
   burns: f("list", "the fuel a station takes and how long each piece burns in it", { refs: { "[].item": "item" } }),
+  refines: f("list", "automatic recipes and their batch limits at this station", { refs: { "[].item": "item", "[].from": "item" } }),
   cooks: f("switch", "whether a lit station cooks raw meat, as a campfire does and a forge does not"),
   keeps: f("number", "GetSpoilingTimeMultiplier of its inventory"),
   charges: f("switch", "a powered cryofridge holding its cryopods' charge"),
@@ -58,18 +62,30 @@ export const STATION_FIELDS = {
   makesAs: f("list", "the Tek Replicator's crafting of other stations' engrams", { refs: { "[]": "structure" } }),
 } satisfies Fields<StationFields>;
 
-/** Whether item `item` is made at a station of structure kind `station`: its recipe names the station, or one it makes as. */
+/** One automatic recipe at a particular station. Needs is a flat list of item/count pairs for one batch. */
+export interface RefiningRecipe {
+  readonly item: number;
+  readonly needs: Uint16Array;
+  readonly seconds: number;
+  readonly makes: number;
+  readonly batches: number;
+}
+
+export function stationRecipe(reg: Registry, kind: number, item: number): RefiningRecipe | undefined {
+  return reg.stationRefines[reg.stationBase[kind]!]?.find((r) => r.item === item);
+}
+
+/** Whether a station makes an item, including its automatic recipes. */
 export function stationMakes(reg: Registry, station: number, item: number): boolean {
   const base = reg.stationBase[station] ?? 0, at = reg.craftAt[item] ?? 0;
-  return base !== 0 && at !== 0 && (at === base || (reg.stationAlso[base]?.includes(at) ?? false));
+  return base !== 0 && (at === base || !!reg.stationAlso[base]?.includes(at) || !!stationRecipe(reg, base, item));
 }
 
 /** The stations item `item` is made at, by base kind: the one its recipe names, then each that makes as it. None for the hands. */
 export function stationsMaking(reg: Registry, item: number): number[] {
   const at = reg.craftAt[item] ?? 0;
-  if (at === 0) return [];
-  const out = [at];
-  for (let k = 1; k < reg.defs.length; k++) if (reg.stationBase[k] === k && reg.stationAlso[k]?.includes(at)) out.push(k);
+  const out = at ? [at] : [];
+  for (let k = 1; k < reg.defs.length; k++) if (k !== at && reg.stationBase[k] === k && stationMakes(reg, k, item)) out.push(k);
   return out;
 }
 
@@ -102,6 +118,8 @@ const columns = (n: number) => ({
   stationAlso: list<Uint16Array>(n),
   /** Per item made by a fire by itself (`craft.fired`): the station's base kind, else 0. */
   firedAt: u16(n),
+  /** Per station base kind, the recipes its fire runs concurrently. */
+  stationRefines: list<RefiningRecipe[]>(n),
   /** S2 and S1, per structure: 1 if its jobs run only while it burns, and 1 if it is not lit below sea level. */
   powered: u8(n),
   dry: u8(n),
@@ -144,7 +162,20 @@ export const stations: Kind<StructureDef, ReturnType<typeof columns>> = {
     for (let i = 1; i < n; i++) {
       if (reg.craftAt[i] !== 0) reg.craftAt[i] = reg.stationBase[reg.craftAt[i]!]!;
       const d = reg.defs[i]!;
-      if (d.type === "item" && d.craft?.fired) reg.firedAt[i] = reg.craftAt[i]!;
+      if (d.type === "item" && d.craft?.fired) {
+        const base = reg.firedAt[i] = reg.craftAt[i]!;
+        (reg.stationRefines[base] ??= []).push({ item: i, needs: reg.recipeOf[i]!, seconds: d.craft.seconds, makes: d.craft.count ?? 1, batches: 1 });
+      }
+    }
+    for (let i = 1; i < n; i++) {
+      const d = reg.defs[i]!;
+      if (d.type !== "structure" || !d.refines || reg.stationBase[i] !== i) continue;
+      for (const r of d.refines) {
+        const item = reg.index.get(r.item)!, product = reg.defs[item]!;
+        const needs = r.from ? Uint16Array.of(reg.index.get(r.from)!, 1) : reg.recipeOf[item]!;
+        const makes = product.type === "item" && !r.from ? product.craft?.count ?? 1 : 1;
+        (reg.stationRefines[i] ??= []).push({ item, needs, seconds: r.seconds, makes, batches: r.batches });
+      }
     }
   },
 };

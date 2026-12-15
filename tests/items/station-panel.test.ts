@@ -438,6 +438,26 @@ test("on S2's fabricator: off with no gasoline the button is greyed; turned on f
   }
 });
 
+test("industrial forge shows automatic batches, fuel, timers and the wood recipe even without a charcoal engram", () => {
+  const core = coreRegistry(), slots = new Inventory(100);
+  for (const [i, name] of ["ore", "hide", "oil", "wood"].entries()) slots.set(i, id(core, name), 40, 0, 0, 0);
+  const lanes = ["ingot", "gasoline", "charcoal"].map((name) => ({ item: id(core, name), doneAt: 3000 + (name === "charcoal" ? 1 : 20) * TICK_RATE }));
+  const { session } = standIn(core, slots, { kind: id(core, "forge_industrial_lit"), out: 3000 + 900 * TICK_RATE, lanes }, []);
+  const { f, panel } = panelOf(session, core);
+  expect(text(f, KEY_STATION_FIRE)).toBe("burns for 15:00");
+  expect(text(f, KEY_STATION_LANE + 2)).toBe("charcoal in 1 s");
+  expect(text(f, row(2))).toBe("charcoal: 1 wood");
+  expect([0, 1].map((i) => text(f, row(i, RECIPE_STATUS)))).toEqual(["up to 20 every 20 s", "up to 100 every 20 s"]);
+  const rows = panel.rows(session, core);
+  for (const i of [0, 1, 2]) {
+    const work = new StationWork();
+    f.begin(16 / 9);
+    work.draw(f, session, core, [rows[i]!], false);
+    expect(f.find(WORK_CRAFT)).toBeNull();
+    expect(f.nodes.slice(0, f.count).map((n) => n.text)).toContain(["Up to 20 / 20 s", "Up to 100 / 20 s", "1 s / unit"][i]!);
+  }
+});
+
 test("the station card queues a learned batch and names missing supplies", () => {
   const slots = new Inventory(12), ingredients = id(reg, "berry");
   slots.set(0, ingredients, 14, 0, 0, 0);

@@ -17,7 +17,7 @@
 // (flood), and whenever it is tended. Water is the point test, so a fire inside a dry shell below the sea burns.
 
 import { OWN_STATION, RESULT_DENIED, RESULT_INVALID, RESULT_OK, RESULT_SHORT } from "../shared/net/protocol.ts";
-import type { ItemDef } from "../shared/content/defs.ts";
+import { stationRecipe, type RefiningRecipe } from "../shared/content/kinds/stations.ts";
 import { TICK_RATE } from "../shared/coords.ts";
 import { FLAG_BLUEPRINT } from "../shared/sim/items.ts";
 import { frame, frameOf } from "../shared/world/frame.ts";
@@ -38,35 +38,6 @@ import type { ServerWorld } from "./world.ts";
  */
 export type SwapListener = (rec: EntityRecord, t: number, from: number, to: number) => void;
 
-/** A recipe a fire makes by itself: what one unit needs (content indices and counts), the ticks it takes, and how many it makes. */
-interface Refined {
-  item: number;
-  needs: readonly (readonly [item: number, count: number])[];
-  ticks: number;
-  makes: number;
-}
-
-/** Per registry, each station base kind's fired recipes in content order, and each fired item's recipe. */
-const refinedOf = new WeakMap<Registry, { byBase: Map<number, Refined[]>; byItem: Map<number, Refined> }>();
-
-function refining(reg: Registry): { byBase: Map<number, Refined[]>; byItem: Map<number, Refined> } {
-  let got = refinedOf.get(reg);
-  if (got) return got;
-  got = { byBase: new Map(), byItem: new Map() };
-  for (let i = 0; i < reg.firedAt.length; i++) {
-    const base = reg.firedAt[i]!;
-    if (base === 0) continue;
-    const craft = (reg.defs[i] as ItemDef).craft!;
-    const r: Refined = { item: i, needs: craft.needs.map((n) => [reg.index.get(n.item)!, n.count] as const), ticks: Math.max(1, Math.round(craft.seconds * TICK_RATE)), makes: craft.count ?? 1 };
-    const list = got.byBase.get(base) ?? [];
-    list.push(r);
-    got.byBase.set(base, list);
-    got.byItem.set(i, r);
-  }
-  refinedOf.set(reg, got);
-  return got;
-}
-
 const NONE: readonly number[] = [];
 const found = new Found(64);
 
@@ -79,19 +50,24 @@ const CORNERS: readonly (readonly [number, number])[] = [
   [-1, -1],
 ];
 
-/** The ticks a unit of `r` takes in `rec`, or 0 if its ingredients are not all there. */
-function needOf(rec: EntityRecord, r: Refined): number {
+/** A short load still runs for a cycle. Only whole batches can be made. */
+function batchesOf(rec: EntityRecord, r: RefiningRecipe): number {
   const inv = rec.inv;
   if (!inv) return 0;
-  for (const [item, n] of r.needs) if (inv.total(item) < n) return 0;
-  return r.ticks;
+  let n = r.batches;
+  for (let i = 0; i < r.needs.length && n; i += 2) n = Math.min(n, Math.floor(inv.total(r.needs[i]!) / r.needs[i + 1]!));
+  return n;
+}
+
+function needOf(rec: EntityRecord, r: RefiningRecipe): number {
+  return batchesOf(rec, r) ? Math.max(1, Math.round(r.seconds * TICK_RATE)) : 0;
 }
 
 /** The tick the unit of `lane` in the station `rec` is done, or 0 if it waits: for its ingredients, or for room. */
 function laneEnd(reg: Registry, rec: EntityRecord, lane: Lane): number {
   const fire = rec.fire;
-  const r = refining(reg).byItem.get(lane.item);
-  if (!fire || !r || reg.firedAt[lane.item] !== reg.stationBase[rec.kind]) return 0;
+  const r = stationRecipe(reg, rec.kind, lane.item);
+  if (!fire || !r) return 0;
   const need = needOf(rec, r);
   return need > 0 && lane.ticks < need ? fire.at + need - lane.ticks : 0;
 }
@@ -140,7 +116,7 @@ export class Stations {
     };
     let fed = 0;
     /** The fired recipes of the station `hearth` works on. */
-    const lanes = (): Refined[] => refining(this.world.reg).byBase.get(this.world.reg.stationBase[this.rec!.kind]!) ?? [];
+    const lanes = (): readonly RefiningRecipe[] => this.world.reg.stationRefines[this.world.reg.stationBase[this.rec!.kind]!] ?? [];
     this.hearth = {
       settle: (t) => items.spoilTo(this.rec!, t),
       spoils: () => {
@@ -177,12 +153,15 @@ export class Stations {
         const r = lanes()[k]!;
         const rec = this.rec!;
         const inv = rec.inv!;
-        if (needOf(rec, r) === 0) return true;
-        // With no room for what it makes, nothing is spent: the unit waits, done, as cooked meat does.
-        if (inv.room(r.item, 0, items.table) < r.makes) return false;
-        items.mint(rec, r.item, r.makes, 0, 0, t, "craft");
-        for (const [item, n] of r.needs) {
-          let want = n;
+        const available = batchesOf(rec, r);
+        if (!available) return true;
+        // Fit complete batches before spending anything. A full station waits, done, until room opens.
+        const batches = Math.min(available, Math.floor(inv.room(r.item, 0, items.table) / r.makes));
+        if (!batches) return false;
+        items.mint(rec, r.item, r.makes * batches, 0, 0, t, "craft");
+        for (let i = 0; i < r.needs.length; i += 2) {
+          const item = r.needs[i]!;
+          let want = r.needs[i + 1]! * batches;
           for (let s = inv.bag - 1; s >= 0 && want > 0; s--) {
             if (inv.item[s] !== item || (inv.flags[s]! & FLAG_BLUEPRINT) !== 0 || inv.count[s]! === 0) continue;
             const take = Math.min(want, inv.count[s]!);
@@ -190,7 +169,7 @@ export class Stations {
             want -= take;
           }
         }
-        this.refined++;
+        this.refined += batches;
         return true;
       },
       waiting: () => {

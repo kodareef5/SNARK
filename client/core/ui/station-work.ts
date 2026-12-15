@@ -66,7 +66,7 @@ export interface SupplyOffer {
 }
 
 export function supplyOffer(session: ClientSession, reg: Registry, row: StationRow, count: number): SupplyOffer | null {
-  const inv = session.open!.inventory, own = session.inventory!, costs = reg.recipeOf[row.item] ?? [];
+  const inv = session.open!.inventory, own = session.inventory!, costs = row.auto?.needs ?? reg.recipeOf[row.item] ?? [];
   const q = row.slot < 0 ? -1 : inv.quality[row.slot]!;
   for (let k = 0; k + 1 < costs.length; k += 2) {
     const id = costs[k]!, needed = (count || 1) * (q < 0 ? costs[k + 1]! : blueprintCost(costs[k + 1]!, q)), available = inv.total(id);
@@ -182,7 +182,7 @@ export class StationWork {
       lights = !!reg.lights[kind],
       lit = !!reg.burning[kind],
       powered = !!reg.powered[kind];
-    const count = sizes[this.size] || (row?.can ?? 0);
+    const count = row?.fired ? 1 : sizes[this.size] || (row?.can ?? 0);
     const mobile = f.width * f.unit < 642;
     const top = Math.max(RAIL_BAND + 8, f.height * f.unit < 520 ? 12 : mobile ? Math.min(80, f.height * f.unit * 0.09) : Math.min(155, f.height * f.unit * 0.15));
     const { x, y, w, u } = panelBox(f, 608, false, top);
@@ -334,7 +334,10 @@ export class StationWork {
       text(recipeX + 12 * u, ry + 8 * u, recipeW * 0.48, "Recipe").panelClass = "wreck-eyebrow";
       const name = heading(recipeX + 12 * u, ry + 34 * u, recipeW * 0.51, upper(itemLabel(reg, shown.item)));
       name.panelClass = "panel-label station-product";
-      text(recipeX + 12 * u, ry + 86 * u, recipeW * 0.48, clockWords(def.craft!.seconds) + " / unit", true);
+      const auto = shown.auto;
+      const rate = auto && auto.batches > 1 ? `Up to ${auto.batches * auto.makes} / ${clockWords(auto.seconds)}` :
+        clockWords(auto?.seconds ?? def.craft!.seconds) + " / unit";
+      text(recipeX + 12 * u, ry + 86 * u, recipeW * 0.48, rate, true);
       f.picture(
         WORK + 16,
         recipeX + recipeW * 0.57,
@@ -351,7 +354,7 @@ export class StationWork {
       text(needX, ry, recipeW * 0.18, "Need", true);
       text(haveX, ry, recipeW * 0.22, "In stock", true);
       ry += 23 * u;
-      const costs = reg.recipeOf[shown.item]!;
+      const costs = shown.auto?.needs ?? reg.recipeOf[shown.item]!;
       for (let k = 0; k + 1 < costs.length; k += 2) {
         const id = costs[k]!,
           needed = units * (q < 0 ? costs[k + 1]! : blueprintCost(costs[k + 1]!, q));

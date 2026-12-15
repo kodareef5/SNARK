@@ -16,6 +16,7 @@ const fire = (d: StructureDef): boolean => d.lights !== undefined && (d.cooks !=
 export function stationFaults(input: readonly Content[]): string[] {
   const out: string[] = [];
   const structures = new Map(input.flatMap((d) => (d.type === "structure" ? [[d.id, d] as const] : [])));
+  const items = new Map(input.flatMap((d) => (d.type === "item" ? [[d.id, d] as const] : [])));
   const burnt = new Set(input.flatMap((d) => (d.type === "structure" ? (d.burns ?? []).map((b) => b?.item) : d.type === "item" && d.fuel !== undefined ? [d.id] : [])));
   for (const d of input) {
     if (d.type === "structure" && d.lights !== undefined && d.id < d.lights) {
@@ -24,6 +25,20 @@ export function stationFaults(input: readonly Content[]): string[] {
       if (other && !same(d, other)) out.push(`${d.id}: it and ${d.lights}, lit and out, must agree on burns, cooks, powered, dry and wet`);
     if (d.type === "structure" && d.wet && d.dry) out.push(`${d.id}: a station is wet or dry, not both`);
       if (other && canonical(d.makesAs ?? null) !== canonical(other.makesAs ?? null)) out.push(`${d.id}: it and ${d.lights}, lit and out, must make as the same stations`);
+      if (other && canonical(d.refines ?? null) !== canonical(other.refines ?? null)) out.push(`${d.id}: lit and out must refine the same recipes`);
+    }
+    if (d.type === "structure" && d.refines !== undefined) {
+      const list = Array.isArray(d.refines) ? d.refines : [];
+      if (!list.length || !d.lights || !d.slots || d.class !== "station") out.push(`${d.id}: refines needs a lit station with slots and at least one recipe`);
+      if (new Set(list.map((r) => r?.item)).size !== list.length) out.push(`${d.id}: refines names each product once`);
+      for (const r of list) {
+        const craft = items.get(r?.item)?.craft;
+        if (!r || !(Number.isFinite(r.seconds) && r.seconds > 0 && r.seconds <= 30 * 86400 && Number.isInteger(r.batches) && r.batches > 0 && r.batches <= 65535)) {
+          out.push(`${d.id}: refines needs a positive cycle and batch limit`);
+        } else if (r.from !== undefined ? craft || items.get(r.from)?.burnsInto !== r.item : !craft?.fired || craft.at === d.id || craft.at === d.lights) {
+          out.push(`${d.id}: refines needs another station's fired recipe or the product of burning its source`);
+        }
+      }
     }
     if (d.type === "structure" && d.makesAs !== undefined) {
       // A fire's recipes are cooked and fired by its flames, which a station that makes as it has not.

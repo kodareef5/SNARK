@@ -305,8 +305,8 @@ const THINGS: readonly Thing[] = [
   // points, after the fabricator. It grinds nothing yet.
   { name: "grinder", label: "industrial grinder", kind: "station", half: [1.2, 1, 0.9], hp: 2500, material: "metal", decayDays: 16, slots: 120, weight: 4, stack: 1, level: 64, cost: 45, seconds: 5, at: "fabricator", needs: [["ingot", 3200], ["crystal", 2000], ["paste", 800], ["oil", 600], ["polymer", 600]], after: ["piece_fabricator"], color: 11 },
   // Industrial Forge: 27,000 health, 100 slots, decays in 18 days; weight 50; at the fabricator in 5 s; level 80, 90
-  // points, after the refining forge and the fabricator. It refines nothing yet.
-  { name: "forge_industrial", label: "industrial forge", kind: "station", half: [1.5, 2, 1.5], hp: 27000, material: "metal", decayDays: 18, slots: 100, weight: 50, stack: 1, level: 80, cost: 90, seconds: 5, at: "fabricator", needs: [["ingot", 2500], ["crystal", 250], ["paste", 600], ["oil", 400], ["polymer", 400]], after: ["piece_forge", "piece_fabricator"], color: 11 },
+  // points, after the refining forge and the fabricator. One gasoline runs it for 15 minutes.
+  { name: "forge_industrial", label: "industrial forge", kind: "station", half: [1.5, 2, 1.5], hp: 27000, material: "metal", decayDays: 18, slots: 100, fire: true, weight: 50, stack: 1, level: 80, cost: 90, seconds: 5, at: "fabricator", needs: [["ingot", 2500], ["crystal", 250], ["paste", 600], ["oil", 400], ["polymer", 400]], after: ["piece_forge", "piece_fabricator"], color: 11 },
   // Chemistry Bench: 2,500 health, 100 slots, decays in 16 days; weight 4; at the fabricator in 5 s; level 82, 65 points,
   // after the fabricator and the mortar and pestle (and ARK's beer barrel, which the game has not). The mortar's recipes
   // in bulk wait for it.
@@ -322,6 +322,15 @@ const SET_DOWN: Def[] = THINGS.flatMap((t): Def[] => {
     color: t.color, hp: t.hp, material: id(`mat_${t.material}`), decayDays: t.decayDays,
     ...(t.slots !== undefined ? { slots: t.slots } : {}),
     ...(t.fire ? { lights: id(`${t.name}_lit`), cooks: false } : {}),
+    ...(t.name === "forge_industrial" ? {
+      dry: true, burns: [{ item: id("gasoline"), seconds: 900 }],
+      // ark.wiki.gg/wiki/Industrial_Forge: 20 ingots and 100 gasoline every 20 seconds, one charcoal per second.
+      refines: [
+        { item: id("ingot"), seconds: 20, batches: 20 },
+        { item: id("gasoline"), seconds: 20, batches: 20 },
+        { item: id("charcoal"), from: id("wood"), seconds: 1, batches: 1 },
+      ],
+    } : {}),
   };
   return [
     { type: "shape", id: shape, role: "thing", boxes: [{ at: [0, 0, 0], half: [...t.half] }] },

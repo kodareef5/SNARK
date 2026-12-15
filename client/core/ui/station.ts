@@ -9,7 +9,7 @@
 
 import type { EngramDef, ItemDef } from "../../../shared/content/defs.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
-import { stationMakes } from "../../../shared/content/kinds/stations.ts";
+import { stationMakes, stationRecipe, type RefiningRecipe } from "../../../shared/content/kinds/stations.ts";
 import { TICK_RATE } from "../../../shared/coords.ts";
 import { BOX_OPEN, CMD_CRAFT_AT, CMD_CRAFT_BLUEPRINT, CMD_STRUCT } from "../../../shared/net/protocol.ts";
 import { FLAG_BLUEPRINT, QUALITY_NAMES, blueprintCost, type Inventory } from "../../../shared/sim/items.ts";
@@ -71,6 +71,7 @@ export function stationRecipes(reg: Registry, kind: number): number[] {
   const base = reg.stationBase[kind] ?? 0;
   const out: number[] = [];
   for (const at of base !== 0 ? [base, ...(reg.stationAlso[base] ?? [])] : []) for (let k = 1; k < reg.defs.length; k++) if (reg.craftAt[k] === at) out.push(k);
+  for (const r of reg.stationRefines[base] ?? []) if (!out.includes(r.item)) out.push(r.item);
   return out;
 }
 
@@ -84,8 +85,7 @@ export function clockWords(seconds: number): string {
 }
 
 /** Units of `item` the slots of `inv` hold the ingredients of, at a blueprint's quality `q` (-1 for the engram's). */
-export function unitsIn(reg: Registry, inv: Inventory, item: number, q = -1): number {
-  const needs = reg.recipeOf[item];
+export function unitsIn(reg: Registry, inv: Inventory, item: number, q = -1, needs = reg.recipeOf[item]): number {
   if (!needs) return 0;
   let n = Infinity;
   for (let k = 0; k + 1 < needs.length; k += 2) n = Math.min(n, Math.floor(inv.total(needs[k]!) / (q >= 0 ? blueprintCost(needs[k + 1]!, q) : needs[k + 1]!)));
@@ -93,8 +93,7 @@ export function unitsIn(reg: Registry, inv: Inventory, item: number, q = -1): nu
 }
 
 /** What one unit of `item` lacks in `inv`, as "3 stone, 1 flint", or "" when nothing. */
-function lacking(reg: Registry, inv: Inventory, item: number, q = -1): string {
-  const needs = reg.recipeOf[item];
+function lacking(reg: Registry, inv: Inventory, item: number, q = -1, needs = reg.recipeOf[item]): string {
   const out: string[] = [];
   for (let k = 0; needs && k + 1 < needs.length; k += 2) {
     const short = (q >= 0 ? blueprintCost(needs[k + 1]!, q) : needs[k + 1]!) - inv.total(needs[k]!);
@@ -119,6 +118,7 @@ export interface StationRow {
   why: string;
   /** Made by the fire by itself (CraftFacet.fired), with no buttons. */
   fired: boolean;
+  auto?: RefiningRecipe;
   learned: boolean;
 }
 
@@ -184,10 +184,11 @@ export class StationPanel {
     const out: StationRow[] = [];
     const add = (item: number, slot: number, q: number): void => {
       const def = reg.defs[item] as ItemDef;
-      const fired = reg.firedAt[item] !== 0;
-      const can = Math.min(MAX_MAKE, unitsIn(reg, inv, item, q));
-      const short = can === 0 ? lacking(reg, inv, item, q) : "";
-      const level = def.craft!.level ?? 0;
+      const auto = stationRecipe(reg, kind, item);
+      const fired = !!auto;
+      const can = Math.min(MAX_MAKE, unitsIn(reg, inv, item, q, auto?.needs));
+      const short = can === 0 ? lacking(reg, inv, item, q, auto?.needs) : "";
+      const level = def.craft?.level ?? 0;
       let why = "";
       if (fired) why = !lit ? "made by the fire while it burns" : short !== "" ? `lacks ${short}` : "";
       else if (slot < 0 && !known.has(def.id)) why = "engram not known";
@@ -195,7 +196,7 @@ export class StationPanel {
       else if (off) why = "must be on, with fuel";
       else if (full) why = "the queue is full";
       else if (short !== "") why = `lacks ${short}`;
-      out.push({ item, slot, can, why, fired, learned: slot >= 0 || known.has(def.id) });
+      out.push({ item, slot, can, why, fired, auto, learned: slot >= 0 || known.has(def.id) });
     };
     for (let s = 0; s < inv.cap; s++) if ((inv.flags[s]! & FLAG_BLUEPRINT) !== 0 && inv.item[s] !== 0 && stationMakes(reg, kind, inv.item[s]!)) add(inv.item[s]!, s, inv.quality[s]!);
     for (const item of stationRecipes(reg, kind)) add(item, -1, -1);
@@ -268,7 +269,7 @@ export class StationPanel {
     // What the fire makes by itself: done in so long, or waiting, and for what.
     lanes.forEach((lane, n) => {
       const label = itemLabel(reg, lane.item);
-      const short = lacking(reg, inv, lane.item);
+      const short = lacking(reg, inv, lane.item, -1, stationRecipe(reg, kind, lane.item)?.needs);
       const line = lane.doneAt > 0 ? `${label} in ${clockWords((lane.doneAt - tick) / TICK_RATE)}` : !lit ? `${label} waits for the fire` : short !== "" ? `${label} waits for ${short}` : `${label} waits for room`;
       f.text(KEY_STATION_LANE + n, x + PAD, y, inner, S_LABEL, cut(line, inner));
       y += lh;
@@ -297,15 +298,16 @@ export class StationPanel {
       const q = row.slot >= 0 ? inv.quality[row.slot]! : -1;
       const picture = f.picture(key + RECIPE_PICTURE, x + PAD, y, rowH - 4, rowH - 4, S_LABEL, def.id);
       if (picture && grey) picture.alpha = GREY;
-      const makes = def.craft!.count ?? 1;
-      const needs = reg.recipeOf[row.item]!;
+      const makes = row.auto?.makes ?? def.craft?.count ?? 1;
+      const needs = row.auto?.needs ?? reg.recipeOf[row.item]!;
       const cost: string[] = [];
       for (let k = 0; k + 1 < needs.length; k += 2) cost.push(`${q >= 0 ? blueprintCost(needs[k + 1]!, q) : needs[k + 1]} ${itemLabel(reg, needs[k]!)}`);
       const name = row.slot >= 0 ? `${QUALITY_NAMES[q] ?? ""} ${itemLabel(reg, row.item)} blueprint` : itemLabel(reg, row.item);
       const lineW = inner - indent;
       f.text(key, x + PAD + indent, y, lineW, S_LABEL, cut(`${name}${makes > 1 ? ` x${makes}` : ""}: ${cost.join(", ")}`, lineW)).alpha = grey ? GREY : 1;
       const statusW = lineW - (row.fired ? 0 : buttonsW + 6);
-      const status = grey ? row.why : row.fired ? "the fire makes it by itself" : `can make ${row.can}${row.can >= MAX_MAKE ? " a job" : ""}`;
+      const status = grey ? row.why : row.auto && row.auto.batches > 1 ? `up to ${row.auto.batches * makes} every ${clockWords(row.auto.seconds)}` :
+        row.fired ? "the fire makes it by itself" : `can make ${row.can}${row.can >= MAX_MAKE ? " a job" : ""}`;
       f.text(key + RECIPE_STATUS, x + PAD + indent, y + lh + (BUTTON_H - lh) / 2, statusW, S_LABEL, cut(status, statusW)).alpha = grey ? GREY : 1;
       if (!row.fired) {
         [...MAKE_COUNTS, 0].forEach((count, i) => {

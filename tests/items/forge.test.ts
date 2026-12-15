@@ -21,6 +21,7 @@ import { coreRegistry } from "../fixtures/world.ts";
 const reg = coreRegistry();
 const id = (name: string): number => reg.index.get(`core:${name}`)!;
 const [FORGE, LIT] = [id("forge"), id("forge_lit")];
+const INDUSTRIAL = id("forge_industrial"), INDUSTRIAL_LIT = id("forge_industrial_lit");
 const SECOND = TICK_RATE;
 
 /** The section headers are added for the caller. */
@@ -31,7 +32,7 @@ function rulesOf(mode: string[]) {
 }
 
 /** A Harness with ada joined, cheats on, standing beside a forge set on level ground. */
-function smithy(host: ConstructorParameters<typeof Harness>[3] = {}) {
+function smithy(host: ConstructorParameters<typeof Harness>[3] = {}, kind = FORGE) {
   const h = new Harness({}, 1, 60, { dev: true, startingCreatures: 0, ...host });
   const s = h.join("ada");
   h.run(400);
@@ -39,7 +40,7 @@ function smithy(host: ConstructorParameters<typeof Harness>[3] = {}) {
   h.say(s, "enablecheats");
   h.say(s, `tp ${at.x + 10} ${at.z + 10}`);
   const me = h.host.records.byPid.get(h.client(s)!.pid)!;
-  const ref = h.world.structs.add(FORGE, at.x + 11.5, at.y + reg.halfY[FORGE]!, at.z + 10, 0, me.team, 2500);
+  const ref = h.world.structs.add(kind, at.x + 11.5, at.y + reg.halfY[kind]!, at.z + 10, 0, me.team, 2500);
   return { h, s, me, at, ref, rec: h.host.fixtures.ensure(ref) };
 }
 
@@ -50,6 +51,88 @@ function send(h: Harness, s: ClientSession, cmd: number, write: (w: BitWriter) =
   h.run(150);
   return code;
 }
+
+test("industrial forge needs dry footing and gasoline, runs three automatic recipes and handles short batches", () => {
+  const { h, me, s, ref, rec, at } = smithy({}, INDUSTRIAL);
+  try {
+    const { items, stations } = h.host;
+    const wet = h.world.structs.add(INDUSTRIAL, at.x + 16, h.world.hf.seaLevel - 0.1 + reg.halfY[INDUSTRIAL]!, at.z + 16, 0, me.team, 2500);
+    items.mint(h.host.fixtures.ensure(wet), id("gasoline"), 1);
+    expect(stations.toggle(wet)).toBe(RESULT_DENIED);
+    for (const [name, n] of [["ore", 47], ["oil", 139], ["hide", 112], ["wood", 25], ["meat", 1]] as const) items.mint(rec, id(name), n);
+    expect(items.inv(rec).cap).toBe(100);
+    expect(stations.toggle(ref)).toBe(RESULT_SHORT);
+    items.mint(rec, id("gasoline"), 1);
+    expect(stations.toggle(ref)).toBe(RESULT_OK);
+    const lit = rec.fire!.at;
+    expect([rec.kind, rec.fire!.out]).toEqual([INDUSTRIAL_LIT, lit + 900 * SECOND]);
+    expect(send(h, s, CMD_STRUCT, (w) => (w.u32(ref), w.u8(STRUCT_USE), w.u16(NO_PIN)))).toBe(RESULT_OK);
+    expect(s.station!.lanes).toEqual(["ingot", "gasoline", "charcoal"].map((name) => ({ item: id(name), doneAt: lit + (name === "charcoal" ? 1 : 20) * SECOND })));
+    for (const name of ["ingot", "gasoline", "charcoal"]) expect(h.host.progression.craftAt(me, rec, id(name), 1)).toBe(RESULT_INVALID);
+    const counts = () => ["ingot", "gasoline", "charcoal", "ore", "oil", "hide", "wood", "meat"].map((name) => rec.inv!.total(id(name)));
+    h.run(19000);
+    expect(counts()).toEqual([0, 0, 19, 47, 139, 112, 6, 1]);
+    h.run(1000);
+    expect(counts()).toEqual([20, 100, 20, 7, 19, 12, 5, 1]);
+    h.run(20000);
+    expect(counts()).toEqual([23, 110, 25, 1, 7, 2, 0, 1]);
+    expect(rec.fire!.out).toBe(lit + 111 * 900 * SECOND);
+    expect(items.audit()).toEqual([]);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("industrial batches wait with inputs intact when full, then spend only what fits", () => {
+  const { h, rec, ref } = smithy({}, INDUSTRIAL);
+  try {
+    const { items, stations } = h.host;
+    const ore = id("ore"), ingot = id("ingot"), gas = id("gasoline"), stone = id("stone");
+    items.mint(rec, ore, 80);
+    items.mint(rec, gas, 2);
+    items.mint(rec, ingot, reg.stack[ingot]!);
+    items.mint(rec, stone, 97 * reg.stack[stone]!);
+    expect(items.inv(rec).used()).toBe(100);
+    expect(stations.toggle(ref)).toBe(RESULT_OK);
+    h.run(21000);
+    expect([rec.inv!.total(ore), rec.inv!.total(ingot)]).toEqual([80, reg.stack[ingot]!]);
+    items.burnItem(rec, ingot, 4);
+    h.run(500);
+    expect([items.inv(rec).total(ore), rec.inv!.total(ingot)]).toEqual([72, reg.stack[ingot]!]);
+    expect(items.audit()).toEqual([]);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("industrial forge reloads mid-cycle and completes 900 ingots on one gasoline", () => {
+  const dir = mkdtempSync(join(tmpdir(), "snark-industrial-"));
+  const dbPath = join(dir, "world.db");
+  let { h, ref, rec } = smithy({ dbPath }, INDUSTRIAL);
+  try {
+    h.host.items.mint(rec, id("ore"), 1802);
+    h.host.items.mint(rec, id("gasoline"), 1);
+    expect(h.host.stations.toggle(ref)).toBe(RESULT_OK);
+    const start = rec.fire!.at, config = h.host.rules;
+    h.run(12000);
+    h.host.items.inv(rec);
+    const lanes = rec.fire!.lanes!.map((l) => ({ ...l }));
+    h.host.shutdown();
+    h = new Harness({}, 1, 60, { dev: true, startingCreatures: 0, dbPath, config });
+    rec = h.host.fixtures.find(ref)!;
+    expect([rec.kind, rec.fire!.piece, rec.fire!.lanes]).toEqual([INDUSTRIAL_LIT, id("gasoline"), lanes]);
+    const at = (seconds: number) => {
+      h.world.tick = start + seconds * SECOND;
+      return h.host.items.inv(rec).total(id("ingot"));
+    };
+    expect([at(19), at(20), at(899), at(900)]).toEqual([0, 20, 880, 900]);
+    expect([rec.kind, rec.fire, rec.inv!.total(id("ore"))]).toEqual([INDUSTRIAL, null, 2]);
+    expect(h.host.items.audit()).toEqual([]);
+  } finally {
+    h.host.shutdown();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test("lit with the light action, a forge makes ingots and gasoline at once with nobody looking, cooks nothing, leaves charcoal for each piece of wood, and goes out when the wood does, its kind swapped back at that tick", () => {
   const { h, s, me, ref, rec } = smithy();

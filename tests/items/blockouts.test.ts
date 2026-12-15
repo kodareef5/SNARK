@@ -125,7 +125,7 @@ test("held items and placed shapes use their declared asset slots", () => {
     ["chemistry_bench", "station", "shape", 2500, 100, 16],
     ["cooker_industrial", "station", "shape", 13000, 80, 48],
   ]);
-  const hearths = new Set(["core:standing_torch", "core:cooking_pot", "core:fireplace"]);
+  const hearths = new Set(["core:standing_torch", "core:cooking_pot", "core:fireplace", "core:forge_industrial"]);
   for (const d of things) {
     const s = body(d);
     expect(CORE_CONTENT.some((x) => x.type === "item" && x.craft?.at === s.id)).toBe(false);

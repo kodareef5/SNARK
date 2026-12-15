@@ -69,7 +69,12 @@ test("station states compile their base, fuel, power and storage columns", () =>
   const structures = reg.defs.flatMap((d, k) => (d?.type === "structure" ? [k] : []));
   const forge = [id(reg, "forge"), id(reg, "forge_lit")];
   const fabricator = [id(reg, "fabricator"), id(reg, "fabricator_lit")];
-  const both = [...forge, ...fabricator].sort((a, b) => a - b);
+  const industrial = [id(reg, "forge_industrial"), id(reg, "forge_industrial_lit")];
+  const dryStations = [...forge, ...fabricator, ...industrial];
+  for (const k of industrial) {
+    expect([reg.stationBase[k], reg.stationFuel[k]![id(reg, "gasoline")], reg.stationFuel[k]!.filter(Boolean).length]).toEqual([industrial[0], 900 * TICK_RATE, 1]);
+    expect(stationRecipes(reg, k)).toEqual(["ingot", "gasoline", "charcoal"].map((name) => id(reg, name)));
+  }
   expect([reg.stationBase[id(reg, "campfire")], reg.stationBase[id(reg, "campfire_lit")], reg.stationBase[id(reg, "mortar")], reg.stationBase[id(reg, "stone")]]).toEqual([id(reg, "campfire"), id(reg, "campfire"), id(reg, "mortar"), 0]);
   const bin = [id(reg, "preserving_bin"), id(reg, "preserving_bin_lit")];
   // The soul vault (content/items/balls.ts): gasoline alone, an hour a piece; it makes and cooks nothing, keeps food no
@@ -82,12 +87,12 @@ test("station states compile their base, fuel, power and storage columns", () =>
   // The Tek Uplink burns element as the generator does, cooks nothing and is not lit under water.
   const dish = [id(reg, "uplink"), id(reg, "uplink_lit")];
   expect(reg.stationBase[dish[1]!]).toBe(dish[0]);
-  const litKinds = [...fires.map(pair => pair[1]), forge[1], fabricator[1], bin[1], vault[1], tek[1], dish[1]];
+  const litKinds = [...fires.map(pair => pair[1]), forge[1], industrial[1], fabricator[1], bin[1], vault[1], tek[1], dish[1]];
   expect(structures.filter(k => !litKinds.includes(k) && reg.stationBase[k] !== k)).toEqual([]);
   const byIndex = (ks: number[]): number[] => [...ks].sort((a, b) => a - b);
   // S2's fabricator: gasoline alone, powered, not lit under water, and it cooks nothing (stations-plan.md, S2).
   // S3's preserving bin: sparkpowder alone, half an hour a piece (Preserving Bin), and it cooks nothing.
-  expect(reg.stationFuel.flatMap((t, k) => (t === null ? [] : [k]))).toEqual(byIndex([...fabricator, ...bin, ...vault, ...tek, ...dish]));
+  expect(reg.stationFuel.flatMap((t, k) => (t === null ? [] : [k]))).toEqual(byIndex([...fabricator, ...industrial, ...bin, ...vault, ...tek, ...dish]));
   expect([reg.stationFuel[vault[0]!]![id(reg, "gasoline")], reg.stationFuel[vault[0]!]!.filter((v) => v !== 0).length]).toEqual([3600 * TICK_RATE, 1]);
   expect(vault.map((k) => [reg.stationBase[k], reg.stationCooks[k], reg.structKeeps[k], reg.keeps[k], reg.powered[k], reg.dry[k], reg.charges[k]])).toEqual([[vault[0], 0, 1, 1, 0, 1, 0], [vault[0], 0, 1, 1, 0, 1, 1]]);
   expect(structures.filter((k) => reg.charges[k] !== 0)).toEqual([vault[1]!]);
@@ -98,8 +103,8 @@ test("station states compile their base, fuel, power and storage columns", () =>
   expect(bin.map((k) => [reg.stationBase[k], reg.stationCooks[k], reg.structKeeps[k], reg.keeps[k], reg.powered[k], reg.dry[k]])).toEqual([[bin[0], 0, 1, 1, 0, 0], [bin[0], 0, 10, 10, 0, 0]]);
   // S1's forge: it burns every item's own fuel, is not powered, is dry and does not cook; the ingot and gasoline are fired
   // at it, and wood leaves charcoal. Since S6 the preserving bin makes both jerkies (tests/items/ark-stations.test.ts).
-  expect(structures.filter(k => reg.stationCooks[k] !== 1)).toEqual(byIndex([...both, ...bin, ...vault, ...tek, ...dish, ...fires.slice(1).flat()]));
-  expect(structures.filter(k => reg.dry[k] !== 0)).toEqual(byIndex([...both, ...vault, ...dish]));
+  expect(structures.filter(k => reg.stationCooks[k] !== 1)).toEqual(byIndex([...dryStations, ...bin, ...vault, ...tek, ...dish, ...fires.slice(1).flat()]));
+  expect(structures.filter(k => reg.dry[k] !== 0)).toEqual(byIndex([...dryStations, ...vault, ...dish]));
   expect([[...reg.firedAt].flatMap((v, k) => (v === 0 ? [] : [[reg.ids[k], reg.ids[v]]])).sort(), [...reg.burnsInto].flatMap((v, k) => (v === 0 ? [] : [[reg.ids[k], reg.ids[v]]]))]).toEqual([[["core:gasoline", "core:forge"], ["core:ingot", "core:forge"], ["core:jerky", "core:preserving_bin"], ["core:jerky_prime", "core:preserving_bin"]], [["core:wood", "core:charcoal"]]]);
   // Sparkpowder is made at the mortar, as before, and since S6 the narcotic, cementing paste and gunpowder (tests/items/ark-stations.test.ts).
   expect([reg.craftAt[id(reg, "sparkpowder")], stationRecipes(reg, id(reg, "mortar")).map((k) => reg.ids[k]!).filter((n) => !BLOCKED.has(n)).sort()]).toEqual([id(reg, "mortar"), ["core:gunpowder", "core:narcotic", "core:paste", "core:sparkpowder"]]);
@@ -121,6 +126,11 @@ const oven = compilePacks([CORE_PACK, OVEN()]).registry!;
 test("what the registry refuses of the new fields", () => {
   const faults = (pack: ContentPack): string[] => compilePacks([CORE_PACK, pack]).errors;
   expect(faults(OVEN())).toEqual([]);
+  const recipe = { item: "core:ingot", seconds: 20, batches: 20 };
+  expect(faults(OVEN({ refines: [recipe] }))).toEqual([]);
+  expect(faults(OVEN({ refines: [{ ...recipe, batches: 0 }] }))).toContain("test:oven: refines needs a positive cycle and batch limit");
+  expect(faults(OVEN({ refines: [recipe, recipe] }))).toContain("test:oven: refines names each product once");
+  expect(faults(OVEN({ refines: [{ ...recipe, item: "core:charcoal", from: "core:stone" }] }))).toContain("test:oven: refines needs another station's fired recipe or the product of burning its source");
   expect(faults(OVEN({}, { burns: [{ item: "core:sparkpowder", seconds: 3 }] }))).toEqual(["test:oven: it and test:oven_lit, lit and out, must agree on burns, cooks, powered, dry and wet"]);
   expect(faults(OVEN({}, { powered: true }))).toEqual(["test:oven: it and test:oven_lit, lit and out, must agree on burns, cooks, powered, dry and wet"]);
   expect(faults(OVEN({}, { wet: true }))).toEqual(["test:oven: it and test:oven_lit, lit and out, must agree on burns, cooks, powered, dry and wet"]);
