@@ -13,6 +13,7 @@ import { TICK_RATE } from "../shared/coords.ts";
 import { backlog, MESSAGE_BYTES_MAX, VOICE_BACKLOG, type Connection } from "../shared/net/transport.ts";
 import { RESTART_GO, stampWire } from "../shared/net/protocol.ts";
 import { PROBE_BODY, PROBE_CREATURE } from "../shared/world/proving.ts";
+import { startSpots } from "./start-spots.ts";
 import { createHost, type Host, type HostOptions } from "./host.ts";
 import { LIVE_FILE, formatReport } from "./settings/config.ts";
 import { TUNE_FILE } from "./ee/mind/tune.ts";
@@ -692,7 +693,7 @@ export function startServer(opts: ServerOptions = {}): RunningServer {
       // The scripts a page of an older build fetches afresh before it loads again (files.ts fixedFiles).
       if (path === "/fixed.json") return new Response(JSON.stringify(fixedFiles(clientDir)), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
       if (path === "/ready.json") return new Response(JSON.stringify({ started: meter.startedAt, wire, page: builtWire(clientDir), map: host.world.mapId } satisfies Ready), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
-      if (path === "/entry-world.json") return entryReply({ name:host.rules.text("SessionName") || mapLabel(registry,host.world.mapId), ...whole(), map:mapLabel(registry,host.world.mapId), mapId:host.world.mapId, version, password:!!host.game.opts.password, ...(host.signin.entry() ? { signin: host.signin.entry() } : {}), players:host.game.playerCount, max:host.game.opts.maxClients, listed, lists:asksLists, pve:host.rules.on("serverPVE"), about:cut(plain(host.rules.text("ServerDescription")),ABOUT_MAX), discord:discordOf(host.rules.text("DiscordUrl")), tags:tagsOf(host.rules.text("ServerTags")), spawns:host.world.spawns.map(p=>({name:p.name,x:p.x,z:p.z})), width:host.world.hf.sizeX,height:host.world.hf.sizeZ });
+      if (path === "/entry-world.json") return entryReply({ name:host.rules.text("SessionName") || mapLabel(registry,host.world.mapId), ...whole(), map:mapLabel(registry,host.world.mapId), mapId:host.world.mapId, version, password:!!host.game.opts.password, ...(host.signin.entry() ? { signin: host.signin.entry() } : {}), players:host.game.playerCount, max:host.game.opts.maxClients, listed, lists:asksLists, pve:host.rules.on("serverPVE"), about:cut(plain(host.rules.text("ServerDescription")),ABOUT_MAX), discord:discordOf(host.rules.text("DiscordUrl")), tags:tagsOf(host.rules.text("ServerTags")), spawns:startSpots(host.world).points, width:host.world.hf.sizeX,height:host.world.hf.sizeZ });
       if (entryBuilt && (path === "/" || path === "/index.html") && [...url.searchParams.keys()].every(k => ["screen","invite","survivor","signin"].includes(k))) return htmlResponse(startPage(worlds(req.headers.get("host") ?? ""),links(),{world:true,directory}));
       if (path === "/ws" || path === "/voice") {
         if (!local) {

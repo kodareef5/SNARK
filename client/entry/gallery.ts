@@ -1,3 +1,4 @@
+import { startLabel, type StartSpot } from "../../shared/start-spots.ts";
 import { esc, spawnButton } from "../core/entry-card.ts";
 import type { EntrySurvivor } from "../core/entry-state.ts";
 
@@ -140,7 +141,7 @@ export function survivorStats(r: EntrySurvivor) {
   );
 }
 export function regionTiles(
-  points: { name: string; x: number; z: number }[],
+  points: StartSpot[],
   art: MapArt | undefined,
   width: number,
   height: number,
@@ -163,8 +164,8 @@ export function regionTiles(
               y +
               '%"></span>'
             : imageTile(undefined);
-        const caption = `<span class="region-caption"><strong>${esc(p.name)}</strong><b class="choice-arrow" aria-hidden="true">→</b></span>`;
-        return spawnButton(i, p.name, "region-card", thumb + caption);
+        const caption = `<span class="region-caption"><strong>${esc(startLabel(p))}</strong><b class="choice-arrow" aria-hidden="true">→</b></span>`;
+        return spawnButton(i, startLabel(p), "region-card", thumb + caption);
       })
       .join("") +
     "</div>"

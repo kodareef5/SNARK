@@ -47,6 +47,7 @@ import { Client, type GameOptions, type GameStats } from "./game.ts";
 import { Allowance, Guesses, countedAs } from "./guesses.ts";
 import { freeAt, freePlace, placeFree } from "./place.ts";
 import { Signal } from "./signal.ts";
+import { startSpots } from "./start-spots.ts";
 import type { ServerWorld } from "./world.ts";
 import { event, type Bus } from "./events/bus.ts";
 
@@ -605,12 +606,14 @@ export class Sessions {
     const p = world.reg.move[kind]!;
     const saved = at ? null : (this.savedPosition?.(c.name) ?? null);
     const want = at ?? saved;
-    const cx = at ? at.x : world.spawn.x;
-    const cz = at ? at.z : world.spawn.z;
+    // Only a first arrival with no chosen marker may use a different public start.
+    const origin = at ?? (!saved && world.spawns.length > 1 ? world.spawns[startSpots(world).preferred] : undefined) ?? world.spawn;
+    const cx = origin.x;
+    const cz = origin.z;
     let x = cx;
     let z = cz;
     let y = 0;
-    let yaw = at ? at.yaw : world.spawn.yaw;
+    let yaw = origin.yaw;
     // A place on the ground is lifted to where the body rests there.
     // A bed is stood on as it is. A spawn point on ground too steep to stand on is taken as taken.
     const wantY = want ? (exact ? want.y : Math.max(want.y, groundUnder(world.hf, want.x, want.z, p.radius))) : 0;

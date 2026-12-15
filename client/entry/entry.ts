@@ -1,4 +1,5 @@
 import { mountChangelog } from "./changelog.ts";
+import { startLabel, type StartSpot } from "../../shared/start-spots.ts";
 import { imageTile, loadGallery, mapArt, mapChoices, regionTiles, serverCard, survivorStats, type WorldCard as World } from "./gallery.ts";
 import { worldUrl } from "../core/address.ts";
 import { defaultLook, randomLook, setFace, setRegion } from "../../shared/anim/look.ts";
@@ -30,7 +31,7 @@ interface Account {
 }
 interface Details extends World {
   signin?: { method: string };
-  spawns: { name: string; x: number; z: number }[];
+  spawns: StartSpot[];
   width: number;
   height: number;
 }
@@ -587,10 +588,10 @@ function render() {
     let places: string;
     if (chart && art?.overview) {
       const { width, height } = at;
-      const pins = points.map((p, i) => spawnButton(i, p.name, "pin", String(i + 1),
+      const pins = points.map((p, i) => spawnButton(i, startLabel(p), "pin", String(i + 1),
         { x: (1 - p.x / width) * 100, y: (1 - p.z / height) * 100 }));
-      const names = points.map((p, i) => spawnButton(i, p.name, "chart-place",
-        `<span aria-hidden="true">${i + 1}</span> ${esc(p.name)} <b class="choice-arrow" aria-hidden="true">→</b>`));
+      const names = points.map((p, i) => spawnButton(i, startLabel(p), "chart-place",
+        `<span aria-hidden="true">${i + 1}</span> ${esc(startLabel(p))} <b class="choice-arrow" aria-hidden="true">→</b>`));
       places = `<div class="chart" style="aspect-ratio:${width / height};background-image:url('${esc(art.overview)}')">${pins.join("")}</div>
         <div class="chart-names">${names.join("")}</div>`;
     } else places = regionTiles(points, art, at.width, at.height);
