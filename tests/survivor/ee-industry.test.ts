@@ -111,7 +111,7 @@ test("What the wrecks give is asked of the street and what prey gives of the hun
   // He has not learned pistol rounds and is too green to: they wait, and name nothing he could go and get.
   expect(look().stuck.get(id("round_pistol"))).toBe(id("round_pistol"));
   me.engrams.push(...["round_pistol", "round_shotgun", "round_advanced_rifle", "piece_turret_auto", "piece_fabricator", "electronics", "polymer", "paste"].map(name => id("engram-" + name)));
-  stock(box, { ingot: 500, stone: 500, flint: 50, hide: 100, wood: 2000, fiber: 100, sparkpowder: 100, obsidian: 100, chitin: 400, paste: 20 });
+  stock(box, { shotgun: 1, round_shotgun: 60, ingot: 500, stone: 500, flint: 50, hide: 100, wood: 2000, fiber: 100, sparkpowder: 100, obsidian: 100, chitin: 400, paste: 20 });
   const seen = look();
   // The fabricator's crystal and oil are the street's to give: he goes out for them, and nothing waits for good.
   expect([...seen.scrap]).toEqual([[id("crystal"), 15], [id("oil"), 10]]);
@@ -150,6 +150,95 @@ test("A want that waits holds what it is shortest of, and the rest is free for t
   const crafts = look().steps.filter(step => step.kind === "craft").map(step => [step.item, step.runs, step.station]);
   // The rifle rounds are first on the list and have it. The wants after them find none left.
   expect(crafts).toEqual([[id("round_rifle"), 1, smithy]]);
+  h.host.shutdown();
+});
+
+/** A grown survivor's home with a frame of its own, one of each station, and what he may learn learned as it is asked for. */
+function grown() {
+  const f = factory(), { h, me, place } = f, st = me.own(EE);
+  st.site!.fr = h.world.structs.frames.make(0, 0, 0, 0, me.team).gid;
+  st.engram = "auto";
+  me.xp = h.host.progression.most(me);
+  const mortar = place("mortar", 0, 4), smithy = place("smithy", 0, -4), fabricator = place("fabricator", 6, 4);
+  h.host.items.mint(fabricator, id("gasoline"), 5);
+  expect(h.host.build.light(f.c, fabricator.at, 20)).toBe(0);
+  h.host.items.mint(me, id("template_hammer"), 1);
+  // The gun he hunts with and its shells, which are the first things such a home makes itself.
+  h.host.items.mint(me, id("shotgun"), 1);
+  h.host.items.mint(me, id("round_shotgun"), 60);
+  h.host.tune.read("[Numbers]\nForges=0\nTurrets=3\n");
+  const crafts = () => f.look().steps.filter(s => s.kind === "craft").map(s => s.item);
+  // A large box holds forty-five stacks, and these homes have hundreds.
+  return { ...f, box: place("vault", 7, -4), st, mortar, smithy, fabricator, crafts };
+}
+
+test("What he has all the goods for is made before the stock he tops up, however long that has stood on the list", () => {
+  const { h, box, place, mortar, stock, look, crafts } = grown();
+  // A home once held the goods of three turrets for six hours and lacked the paste alone. Its mortar ground powder for
+  // rounds, which went into the ammunition box as they were made.
+  place("ammo_box", 5, -3);
+  place("turret_auto", 10, 6);
+  stock(box, { charcoal: 600, sparkpowder: 600, chitin: 700, stone: 2000, wood: 2000, thatch: 2000, silica_pearls: 655, electronics: 632, polymer: 2316, ingot: 9000, gasoline: 20 });
+  expect(look().ready).toContain(id("piece_turret_auto"));
+  const at = look().steps.find(s => s.kind === "craft" && s.station === mortar);
+  expect(at).toMatchObject({ item: id("paste"), runs: 100 });
+  expect(crafts()).not.toContain(id("gunpowder"));
+  // While the mortar has a long queue the paste waits for, he sets up another, and goes out for nothing on its account.
+  mortar.jobs.push({ item: id("gunpowder"), left: 100, doneAt: h.world.tick + 1e6, by: 0 });
+  expect(look().build).toBeUndefined();
+  stock(box, { hide: 15 });
+  expect(look().build).toEqual({ piece: id("piece_mortar"), kind: id("mortar"), count: 2 });
+  expect(look().wild.has(id("hide"))).toBe(false);
+  h.host.shutdown();
+});
+
+test("A goal he cannot finish keeps nothing from one he can", () => {
+  const { h, box, place, stock, look, crafts } = grown();
+  // All of a generator and the element in it, and some of a turret. The turret once held the pearls for six hours.
+  place("ammo_box", 5, -3);
+  stock(box, { silica_pearls: 150, electronics: 832, polymer: 2663, crystal: 1051, ingot: 2000, stone: 2000, wood: 2000, thatch: 2000, gasoline: 20 });
+  expect(look().ready).toContain(id("piece_tek_generator"));
+  expect(look().ready).not.toContain(id("piece_turret_auto"));
+  expect(crafts()).toContain(id("element"));
+  // What he goes out for next is what the nearest goal still lacks, and that alone.
+  const { next } = look();
+  expect(next?.item).toBe(id("piece_turret_auto"));
+  expect(next!.lacks.has(id("chitin"))).toBe(true);
+  expect(next!.lacks.has(id("crystal"))).toBe(false);
+  h.host.shutdown();
+});
+
+test("Stone that his paste and his walls wait on is fetched before anything further off", () => {
+  const { h, c, at, box, industry, stock } = grown();
+  stock(box, { wood: 2000, thatch: 2000, stone: 40 });
+  expect(industry.pressing(c, at)[0]).toBe("stone");
+  stock(box, { stone: 3000 });
+  expect(industry.pressing(c, at)).not.toContain("stone");
+  h.host.shutdown();
+});
+
+test("The house's pieces are made by his stations, and he sets to it when there is one to set down", () => {
+  const { h, me, c, at, box, st, stock, look } = grown(), { pilot } = h.host.ee.work!;
+  Object.assign(st.site!, { progressive: true, boxes: [box.pid] });
+  Object.assign(st, { home: box.pid, homeX: box.x, homeZ: box.z, boxes: [box.pid] });
+  st.policy = { ...EE_DEFAULTS, hunt: false, drops: false, water: "off", food: "off" };
+  for (const tool of ["pick_metal", "hatchet_metal"]) h.host.items.mint(me, id(tool), 1);
+  h.host.tune.read("[Numbers]\nForges=0\nTurrets=0\n");
+  stock(box, { stone: 2000, wood: 2000, thatch: 2000, ingot: 2000, fiber: 1000 });
+  // Metal comes next, and there is none of it: the job is not his to start, time after time, on the same shortage.
+  const { house } = look();
+  expect(house).toEqual({ item: id("piece_foundation_metal"), ready: 0, made: true });
+  expect(look().next).toMatchObject({ key: "house" });
+  const job = () => { const a = pilot.next(c, st); return a && a !== "thinking" ? a.auto : a; };
+  expect(job()).not.toBe("metal");
+  // With the goods at home the smithy makes the first of them, and once one is there he goes to set it down.
+  stock(box, { paste: 400 });
+  expect(look().steps.some(s => s.kind === "craft" && s.item === id("piece_foundation_metal") && s.runs > 1)).toBe(true);
+  expect(job()).toBe("works");
+  stock(box, { piece_foundation_metal: 4 });
+  expect(look().house!.ready).toBe(4);
+  expect(industryMaking()).toBe(false);
+  function industryMaking() { return h.host.ee.work!.production.industry.making(c, at, [{ item: id("piece_foundation_metal") }]); }
   h.host.shutdown();
 });
 
@@ -369,6 +458,39 @@ test("The lit industrial forge processes spare wood alongside ore and leaves the
   expect(held(box, "wood", "gasoline")).toEqual([1000, 1]);
   h.run(21_000);
   expect(held(large, "ingot", "charcoal")).toEqual([20, 21]);
+  expect(items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+test("A home that holds a tamed animal in its ball gets a soul vault, and the ball lies in it charged", () => {
+  const { h, box, place, stock, look, round, held, items } = grown(), full = id("soul_ball_full");
+  stock(box, { ingot: 900, crystal: 100, polymer: 200, silica_pearls: 90, gasoline: 60, stone: 2000, wood: 2000, thatch: 2000 });
+  // With nothing to keep in it he wants none. With a ball at home, and the goods, he sets to it.
+  expect(look().build?.kind).not.toBe(id("soul_vault"));
+  items.mint(box, full, 1);
+  expect(look().build).toMatchObject({ piece: id("piece_soul_vault"), kind: id("soul_vault"), count: 1 });
+  const vault = place("soul_vault", -5);
+  round();
+  expect([!!vault.fire, ...held(vault, "soul_ball_full", "gasoline")]).toEqual([true, 1, 23]);
+  // What lies there is let lie.
+  expect(look().steps.some(s => s.kind === "move" && (s.from === vault || s.to === vault))).toBe(false);
+  h.host.shutdown();
+});
+
+test("A home low on wood keeps one fire going for the ore that lies in its forges", () => {
+  const { h, box, stock, place, held, items, round } = factory();
+  // The ore in a cold forge was counted as ingots on the way, and no wood could be spared for it: the last foundation
+  // of a house waited on them for good.
+  const forges = [place("forge", 5), place("forge", -5)];
+  for (const forge of forges) stock(forge, { ore: 80 });
+  stock(box, { wood: 150 });
+  round();
+  expect(forges.filter(f => f.fire)).toHaveLength(1);
+  const burning = forges.find(f => f.fire)!;
+  expect(held(box, "wood")).toEqual([118]);
+  // What he gave it is enough for all of its ore.
+  h.run(900_000);
+  expect(held(burning, "ore", "ingot")).toEqual([0, 40]);
   expect(items.audit()).toEqual([]);
   h.host.shutdown();
 });

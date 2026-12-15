@@ -199,7 +199,7 @@ test("The tower is armed with what the home comes to hold: turrets on its roof, 
   };
   // Two turrets, a box for their rounds and a generator come to the home: from his stations, a drop, or his player's hands.
   for (const [name, n] of [["piece_turret_auto", 2], ["piece_ammo_box", 1], ["piece_tek_generator", 1]] as const) items.mint(boxes[3]!, id(name), n);
-  expect(production.projects.offer(c, st)).toEqual({ key: "tower", title: "Arming the watchtower", left: 4 });
+  expect(production.projects.offer(c, st)).toEqual({ key: "tower", title: "Arming the watchtower", left: 4, arm: true });
   const arming = () => !!production.projects.offer(c, st)?.title.startsWith("Arming");
   build(() => !arming());
   const turrets = standing("turret_auto"), ground = cellAt(h.reg, frame, d, [0, 0]).y;
@@ -215,7 +215,7 @@ test("The tower is armed with what the home comes to hold: turrets on its roof, 
   // The two places left on the roof wait for the next turrets. (The game switches a turret on as it is set down.)
   expect(arming()).toBe(false);
   items.mint(boxes[3]!, id("piece_turret_auto"), 1);
-  expect(production.projects.offer(c, st)).toEqual({ key: "tower", title: "Arming the watchtower", left: 1 });
+  expect(production.projects.offer(c, st)).toEqual({ key: "tower", title: "Arming the watchtower", left: 1, arm: true });
   expect(items.audit()).toEqual([]);
   h.host.shutdown();
 });

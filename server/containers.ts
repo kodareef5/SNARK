@@ -184,11 +184,17 @@ export class Containers {
     return this.ledOpen(c, box, "core:supply_capsule");
   }
 
-  private ledOpen(c: Client, box: EntityRecord, kind: string): boolean | undefined {
+  /** A led survivor opens the animal that lies knocked out under his use ray, to feed it: one the use key would open. */
+  openProne(c: Client, animal: EntityRecord): boolean | undefined {
+    if (!animal.out || animal.keyHash !== null || animal.egg != null || castBeast(animal)) return;
+    return this.ledOpen(c, animal, this.ctx.world.reg.ids[animal.kind]!, false);
+  }
+
+  private ledOpen(c: Client, box: EntityRecord, kind: string, prop = true): boolean | undefined {
     const { world, records } = this.ctx;
     if (c.ent < 0 || box.kind !== world.reg.index.get(kind) || !c.led || records.byPid.get(box.pid) !== box ||
       this.target(c, REACH) !== records.entOf.get(box.pid)) return;
-    if (c.open !== box.pid) this.openTarget(c, box, true);
+    if (c.open !== box.pid) this.openTarget(c, box, prop);
     return c.open === box.pid;
   }
 

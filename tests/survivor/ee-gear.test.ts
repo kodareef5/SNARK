@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { EE } from "../../server/ee/ee.ts";
 import type { ProductionTask } from "../../server/ee/production.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { camp, id, put } from "../kit/kit.ts";
@@ -63,6 +64,22 @@ test("What he cannot pay for he leaves, as he does a waterskin that is empty and
   h.host.shutdown();
 });
 
+test("A box on a floor he does not get to is no store of his, unless he reaches through floors or lives up there", () => {
+  const { h, ada, c, me, at, box } = store({ wood: 900 }), { stores } = h.host.jobs, kind = id("storage_large"), st = me.own(EE);
+  const put =(dx: number, up: number) => h.host.fixtures.ensure(h.world.structs.add(kind, at.x + dx, at.y + up + h.reg.halfY[kind]!, at.z + 3, 0, me.team, 2000));
+  // One a floor up, one on a foundation's height, and the home's own box.
+  const above = put(4, 3), low = put(-4, .6);
+  const seen = () => [above, low, box].map(b => stores.list(c).includes(b));
+  st.home = box.pid;
+  expect(seen()).toEqual([true, true, true]);
+  h.say(ada, "setting SirEEStorageReach 0");
+  expect(seen()).toEqual([false, true, true]);
+  // Where the home itself is up there, so are his boxes.
+  st.home = above.pid;
+  expect(seen()).toEqual([true, true, true]);
+  h.host.shutdown();
+});
+
 test("A box two walks in a row to which have failed is left out for a while, and the goods come from another", () => {
   const { h, ada, c, me, at, box, items, production } = store({ wood: 900 }), { stores } = h.host.jobs, kind = id("storage_large");
   const other = h.host.fixtures.ensure(h.world.structs.add(kind, at.x - 12, at.y + h.reg.halfY[kind]!, at.z, 0, me.team, 2000));
@@ -86,10 +103,17 @@ test("A box two walks in a row to which have failed is left out for a while, and
   fail();
   expect(stores.list(c).includes(box)).toBe(true);
   fail();
-  expect([stores.isShut(box), stores.list(c).includes(box), stores.list(c).includes(other)]).toEqual([true, false, true]);
+  expect([stores.isShut(c, box), stores.list(c).includes(box), stores.list(c).includes(other)]).toEqual([true, false, true]);
+  // It is shut to him alone: another of the tribe may come to it from a better side.
+  const bob = h.client(h.join("bob"))!;
+  expect(stores.isShut(bob, box)).toBe(false);
+  // What no other box has he looks for in it after all.
+  items.mint(box, id("flint"), 5);
+  expect([stores.shutWith(c, id("flint")), stores.shutWith(c, id("thatch"))]).toEqual([[box], []]);
+  expect(production.prefetch(c, task, [{ item: id("flint"), count: 5 }])).toMatchObject({ kind: "go" });
   // In half an hour he tries it again.
   h.world.tick += 1801 * TICK_RATE;
-  expect([stores.isShut(box), stores.list(c).includes(box)]).toEqual([false, true]);
+  expect([stores.isShut(c, box), stores.list(c).includes(box)]).toEqual([false, true]);
   h.host.shutdown();
 });
 

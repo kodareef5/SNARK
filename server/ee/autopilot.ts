@@ -1,5 +1,5 @@
 // A survivor keeps one commitment until it succeeds, becomes impossible or needs care.
-import { PAR, nextStage, chooseGoal, goalMoment, priority, Progress, resolveGoal } from "../../shared/autopilot/index.ts";
+import { PAR, chooseGoal, goalMoment, priority, Progress, resolveGoal } from "../../shared/autopilot/index.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { canon, holds } from "../../shared/sim/alike.ts";
 import { FLAG_BLUEPRINT } from "../../shared/sim/items.ts";
@@ -9,6 +9,7 @@ import { EE_DEFAULTS, type EePolicy } from "../../shared/net/ee.ts";
 import type { Client } from "../game.ts";
 import type { EntityRecord } from "../records.ts";
 import type { Advice } from "./advice.ts";
+import { TAME_ITEM } from "./collect.ts";
 import type { EeState } from "./ee.ts";
 import { found, landLeg, legOver, looked, newSearch, resting, spent, type Search } from "./mind/search.ts";
 import type { Tune } from "./mind/tune.ts";
@@ -18,6 +19,7 @@ import { JOB_KINDS, SITE_RADIUS, type Jobs, type JobsContext } from "./jobs.ts";
 import { freshBatch, spareSlot, type ProductionTask } from "./production.ts";
 import { vesselBatch } from "./provisions.ts";
 import { shore } from "./senses.ts";
+import { stageOf } from "./stage.ts";
 import { STORAGE_NEAR } from "./storage.ts";
 import { wildSource } from "./wildlife.ts";
 import type { Assignment } from "./work.ts";
@@ -36,6 +38,25 @@ interface Candidate {
 
 const NAMES = { wood: "Wood 3×3", stone: "Stone 5×5", metal: "Metal 6×6", vault: "Vault room", compound: "Perimeter", outpost: "Gated outpost" };
 
+/**
+ * The order of work of a home that runs as a factory. What can be done at home now comes first, since it changes the
+ * home at once: the stations before he leaves them for a trip, and the pieces they have made. Then one trip for what
+ * the goal nearest to done is short of, the quick ones first, and after a trip a building, so that the home grows
+ * between two hunts. Last what later goals and his stores will want.
+ *
+ * A trip once stood over the stations: two rounds in ninety minutes, the fires out, and twenty ingots left beside
+ * thirty thousand ore. And plain gathering was asked for only when nothing else was to do, so he had no stone for two
+ * hours while his paste and every wall waited on it.
+ */
+const ORDER = {
+  stations: 83, station: 82, pieces: 81, arm: 80,
+  gather: 78, hunt: 77, wrecks: 76, clams: 75, prey: 74,
+  build: 79, buildLater: 64, tame: 78.5, tameLater: 63.5,
+  huntLater: 63, wrecksLater: 62, preyLater: 61, clamsLater: 60, stow: 59, relay: 58,
+} as const;
+/** The trips after which a building has its turn. */
+const TRIPS = new Set(["trap", "tame", "salvage", "clams", "away", "relay", "scout"]);
+
 /** What only wildlife gives. */
 const WILD = ["hide", "chitin", "oil", "silica_pearls"];
 
@@ -52,7 +73,7 @@ function industrious(p: EePolicy): boolean {
 export function permitted(a: Assignment, p: EePolicy): boolean {
   if (a.auto === "relay") return p.stock && p.stores && p.inventory && p.gather;
   if (a.auto === "clams" || a.auto === "salvage") return industrious(p) && p.gather;
-  if (a.auto === "trap") return industrious(p) && p.gather && p.hunt && p.build;
+  if (a.auto === "trap" || a.auto === "tame") return industrious(p) && p.gather && p.hunt && p.build;
   if (a.auto?.startsWith("upgrade-")) return p.tools && p.stores && p.inventory && p.process && p.upgrade;
   if (a.task?.mode === "works" || a.task?.mode === "project") return industrious(p);
   switch (a.mode) {
@@ -73,31 +94,8 @@ export function permitted(a: Assignment, p: EePolicy): boolean {
   }
 }
 
-export function starterFloor(site: EeState["site"]): boolean {
-  return !!site?.corner && !!site.fr && !site.finished && !site.adopted && site.parts?.length === 1;
-}
-
 /** Metres round the spot of prey he went to that he does not go to again for a while. */
 const PREY_SPOT = 25;
-const TIERS = ["wood", "stone", "metal"] as const;
-
-/**
- * The tier a house of the older kind is part way to: a player's order began the upgrade and it was left. He finishes
- * it where it stands. It is no stage of the ladder, which that kind of house is not on.
- */
-export function unfinished(site: EeState["site"]): "stone" | "metal" | undefined {
-  if (!site || site.progressive || !site.fr || !site.finished || site.starter || site.tier === "wood") return;
-  return TIERS.indexOf(site.tier) > TIERS.indexOf(site.finished) ? site.tier : undefined;
-}
-
-function stage(st: EeState, policy: EePolicy) {
-  const s = st.site;
-  if (!policy.build) return;
-  const upgrade = unfinished(s);
-  if (upgrade) return upgrade;
-  if (s && !s.progressive && !starterFloor(s)) return;
-  return nextStage(s?.finished, { ...policy, vault: !!s?.vault, compound: s?.compound });
-}
 
 /** A stage's name: the ladder's, or for a house of the older kind its tier. */
 function stageName(key: keyof typeof NAMES, site: EeState["site"]): string {
@@ -114,6 +112,8 @@ export class Autopilot {
   /** What a stage is short of: `lack` more than home and pack held, which makes `count` at the first look after. */
   private readonly needs = new WeakMap<EeState, { key: string; item: number; lack: number; count?: number }>();
   private readonly searches = new WeakMap<EeState, Search>();
+  /** Those whose last job was a trip for goods: a building has its turn before the next one. */
+  private readonly fetched = new WeakSet<EeState>();
 
   constructor(ctx: Context) {
     this.ctx = ctx;
@@ -135,6 +135,11 @@ export class Autopilot {
 
   unload(st: EeState): void {
     this.heavy.add(st);
+  }
+
+  /** A job he leaves to his stations for now ends as work that came to something, whether or not a piece went down in it. */
+  handedOver(a: Assignment): void {
+    this.initial.set(a, Infinity);
   }
 
   retry(st: EeState, key: string): void {
@@ -299,6 +304,8 @@ export class Autopilot {
       if (reason && !spent(s)) return;
     }
     if (!reason && key === "works") this.nextRound.set(st, this.time() + 60_000);
+    if (TRIPS.has(key)) this.fetched.add(st);
+    else if (key === "project") this.fetched.delete(st);
     // A building that is finished is a gain, and what is then left to build is the next one's: counted together, every
     // building he finished read as work that came to nothing, and he left the next alone for minutes.
     const after = reason || a.mode === "trip" || key === "project" ? 0 : this.left(c, st, a, me);
@@ -357,9 +364,10 @@ export class Autopilot {
 
   /**
    * His next job. With `last`, nothing else of his is to do, not even a pack to fetch for the home (Mind.spare), and a
-   * home that runs as a factory may then look for prey.
+   * home that runs as a factory may then look for prey. `pack` finds the place for a pack of the plain goods that press
+   * (Industry.pressing, Mind.spare), where that comes next; "waiting" is its word while it looks.
    */
-  next(c: Client, st: EeState, last = false): Assignment | "thinking" | undefined {
+  next(c: Client, st: EeState, last = false, pack?: () => Assignment | "waiting" | undefined): Assignment | "thinking" | undefined {
     const { world, jobs, records, advice, items } = this.ctx, { ents, reg } = world;
     const me = records.byPid.get(c.pid);
     if (!me || c.ent < 0) return;
@@ -395,7 +403,7 @@ export class Autopilot {
     if (priority({ danger: false, critical: false, overloaded: loaded, needs: false, working: true }) === "unload" && fits) {
       add("empty", 100, "Free room before gathering", { ...pos, mode: "empty", label: "Unloading supplies" });
     }
-    let next: keyof typeof NAMES | undefined = stage(st, p);
+    let next: keyof typeof NAMES | undefined = stageOf(st.site, p);
     const site = st.site, homeBuilder = this.ctx.ee.work!.production.homestead;
     // One look at the home's stations and stock says what its industry can do now, and what it is short of.
     const works = boxes.length && this.industrial(st, p) ? this.ctx.ee.work!.production.industry.plan(c, pos) : undefined;
@@ -465,8 +473,9 @@ export class Autopilot {
         });
       }
     }
-    // Make a useful upgrade before another expansion. Never spend materials on a tool already carried or stored.
-    if (works && !loaded && p.upgrade && p.tools && p.inventory && p.process && p.stores) {
+    // Make a useful upgrade before another expansion. Never spend materials on a tool already carried or stored, nor the
+    // metal that the next goal is short of.
+    if (works && !works.next?.lacks.has(reg.index.get("core:ore")!) && !loaded && p.upgrade && p.tools && p.inventory && p.process && p.stores) {
       const smithy = works.stations.get(reg.index.get("core:smithy")!);
       for (const [name, material] of tools) {
         const item = reg.index.get("core:" + name + "_metal"), current = jobs.best(me, jobs.kind(material)!);
@@ -493,7 +502,10 @@ export class Autopilot {
     if (next) {
       const project = next === "compound" || next === "vault" || next === "outpost" ? next : undefined;
       const tier = next === "outpost" ? site!.finished! : next === "wood" || next === "stone" ? next : "metal";
-      add(next, supplied && next === need.key ? 89 : st.home || st.site ? 80 : 95, "Make progress on the next home stage", {
+      // Pieces that his stations make he sets down when they are made. He used to make each of them himself, standing by
+      // the mortar and then the smithy, and the job failed as often as he asked for it while its chitin was short.
+      const house = works?.house?.made && next !== "outpost" ? works.house : undefined;
+      if (!house || house.ready > 0) add(next, house ? ORDER.pieces : supplied && next === need.key ? 89 : st.home || st.site ? 80 : 95, "Make progress on the next home stage", {
         ...pos, mode: "settle", label: stageName(next, site), tier, project,
       });
     }
@@ -561,7 +573,7 @@ export class Autopilot {
           const item = look, blind = short || roams.has(item), leg = () => this.leg(c, st, me, pos, item, !blind || spent);
           const trip = short || !blind ? leg() : works?.workshop === "saving" && item === "chitin" ? this.leg(c, st, me, pos, item, true) : undefined;
           if (trip && short) add("scout", 83, "Look for what the build is short of", trip);
-          else if (trip) add("scout", 61, "Go to " + item.replace(/_/g, " ") + " prey he knows of, for what the stations lack", trip);
+          else if (trip) add("scout", works?.next?.lacks.has(id(item)) ? ORDER.prey : ORDER.preyLater, "Go to " + item.replace(/_/g, " ") + " prey he knows of, for what the stations lack", trip);
           else if (blind && !spent) idle = leg;
         }
       }
@@ -618,7 +630,7 @@ export class Autopilot {
             .map(b => items.inv(b).room(id, 0, items.table)));
           const count = Math.min(10000, room, field.inv.total(id), bag.room(id, 0, items.table),
             Math.floor((.8 - load) * limit / (items.table.weight[id] || 1)));
-          if (count > 0) add("relay", 58, "Bring the outpost load home", {
+          if (count > 0) add("relay", ORDER.relay, "Bring the outpost load home", {
             ...pos, mode: "take", item: w.resource, target: w.depot, amount: count, label: "Collecting a field load",
           }, count);
           if (count > 0) break;
@@ -629,49 +641,68 @@ export class Autopilot {
         ({ mode: "works", item, amount, plan: 0, autopilot: true, home: st.home, stores: st.boxes, anchor: { ...pos } });
       const { build } = works, piece = build && reg.defs[build.piece];
       if (build) {
-        add("station", 68, "Another station makes more at once", {
+        add("station", ORDER.station, "Another station makes more at once", {
           ...pos, mode: "make", task: task(build.piece, build.count), amount: build.count, item: reg.ids[build.piece]!,
           label: "Adding a " + (piece?.type === "item" && piece.label || "station"),
         });
       }
-      // He tends them when he is home. From further off he comes only for a forge that is out or low.
-      if (works.steps.length && (works.chores || now >= (this.nextRound.get(st) ?? 0) && Math.hypot(here.x - pos.x, here.z - pos.z) <= SITE_RADIUS)) {
-        // Its count is the steps of the round, so that his progress reads as theirs.
-        add("works", works.chores ? 66 : works.workshop === "saving" ? 65 : 59, "Keep the stations working", {
+      // He tends them when he is home. From further off he comes only for a forge that is out or low, or for a goal: what
+      // was ground for the house once lay in the mortar while he went from a building he had finished on to the next trip.
+      if (works.steps.length && (works.chores || now >= (this.nextRound.get(st) ?? 0) && (works.goalSteps || Math.hypot(here.x - pos.x, here.z - pos.z) <= SITE_RADIUS))) {
+        // Its count is the steps of the round, so that his progress reads as theirs. One that only puts goods away waits,
+        // unless they are the pieces he is to set down.
+        const makes = works.chores > 0 || works.steps.some(s => s.kind !== "move" || s.item === works.house?.item);
+        add("works", makes ? ORDER.stations : ORDER.stow, "Keep the stations working", {
           ...pos, mode: "make", task: task(reg.index.get("core:ingot")!, works.steps.length), amount: works.steps.length,
           item: "core:ingot", label: "Working the stations",
         });
       }
-      // What the home builds next, from a plan: a piece set down changes the home now, so it goes before a trip for what
-      // the stations lack, and after the round that keeps them working.
+      // What the goal nearest to done is short of. Stone, wood and the like come first: they lie near, and all waits on them.
+      const wanted = works.next?.lacks, industry = this.ctx.ee.work!.production.industry;
+      if (pack && p.gather && industry.pressing(c, pos).length) {
+        add("gather", ORDER.gather, "Fetch the plain goods that the next thing to make waits on", { ...pos, mode: "pack", label: "Gathering" }, 1);
+      }
+      // What the home builds next, from a plan. A turret for an empty place goes up at once. The rest has its turn when
+      // he comes home from a trip, and else after every trip for what the next goal is short of.
       const project = this.ctx.ee.work!.production.projects.offer(c, st), hammer = reg.index.get("core:template_hammer");
-      if (project && hammer && (p.gather || project.key === "foundry")) {
-        // One to spare comes after every trip for what the home is short of, and before he stands waiting for it.
-        add("project", project.key === "foundry" ? 85 : project.spare ? 57 : 64, "Build what the home has room and goods for", {
+      if (project && hammer && (p.gather || project.key === "foundry") && (project.arm || !works.halted)) {
+        const turn = project.arm ? ORDER.arm : !project.spare || this.fetched.has(st) ? ORDER.build : ORDER.buildLater;
+        add("project", project.key === "foundry" ? 85 : turn, "Build what the home has room and goods for", {
           ...pos, mode: "make", task: { ...task(hammer, project.left), mode: "project" }, amount: project.left,
           item: "core:template_hammer", label: project.title,
         });
       }
       // What no rock gives him the street's wrecks do: he takes them apart while one with it stands in reach.
-      const pearls = works.wild.get(reg.index.get("core:silica_pearls")!) ?? 0;
+      const pearl = reg.index.get("core:silica_pearls")!, pearls = works.wild.get(pearl) ?? 0;
       const clam = reg.index.get("core:clam");
       if (clam && p.gather && pearls && eligible("clams") && this.ctx.ee.work!.production.clams.any(c, pos)) {
-        add("clams", 65, "Gather nearby pearls", {
+        add("clams", wanted?.has(pearl) ? ORDER.clams : ORDER.clamsLater, "Gather nearby pearls", {
           ...pos, mode: "make", task: task(clam, pearls), amount: pearls, item: "core:clam", label: "Gathering pearls",
         });
       }
       // Keratin does for chitin, and what gives it stands in every district: he pens one and shoots it (trap.ts). It
       // comes before a flight to a far shore for trilobites, and first of all when the house itself waits on it.
+      // He hunts for what the next goal is short of and a quarter over, and then comes home and spends it. For all that
+      // every goal will want he once stayed out for twenty minutes while the house stood waiting for thirty-four.
       const chitin = canon(reg, reg.index.get("core:chitin") ?? 0), keratin = reg.index.get("core:keratin");
-      const held = shortage && canon(reg, shortage.item) === chitin ? shortage.lack : 0, lack = Math.max(held, works.wild.get(chitin) ?? 0);
+      const held = shortage && canon(reg, shortage.item) === chitin ? shortage.lack : 0, soon = Math.ceil(1.25 * (wanted?.get(chitin) ?? 0));
+      const lack = soon || Math.max(held, works.wild.get(chitin) ?? 0);
       if (keratin && lack && p.gather && p.hunt && p.build && eligible("trap") && this.ctx.ee.work!.production.trap.any(c, pos)) {
-        add("trap", held ? 88 : 63, "Pen what gives keratin and shoot it, for the paste the build waits on", {
+        add("trap", held ? 88 : soon ? ORDER.hunt : ORDER.huntLater, "Pen what gives keratin and shoot it, for the paste the build waits on", {
           ...pos, mode: "make", task: task(keratin, lack), amount: lack, item: "core:keratin", label: "Trapping for keratin",
         });
       }
+      // The animals on his list. Now and then one of them comes before his other trips, or a busy home would never see
+      // one; between two of them he goes only when there is nothing nearer to do.
+      const tame = reg.index.get(TAME_ITEM), { collector } = this.ctx.ee.work!.production;
+      if (tame && p.gather && p.hunt && p.build && eligible("tame") && collector.any(c, pos)) {
+        add("tame", collector.due(st.site) ? ORDER.tame : ORDER.tameLater, "Tame the best animal on the list and bring it home", {
+          ...pos, mode: "make", task: task(tame, 1), amount: 1, item: TAME_ITEM, label: "Taming an animal",
+        });
+      }
       const scrap = works.scrap.keys().next().value;
-      if (scrap !== undefined && p.gather && this.ctx.ee.work!.production.industry.scrap.any(c, pos, new Set(works.scrap.keys()))) {
-        add("salvage", 62, "Take the street's wrecks apart for what the stations lack", {
+      if (scrap !== undefined && p.gather && industry.scrap.any(c, pos, new Set(works.scrap.keys()))) {
+        add("salvage", [...works.scrap.keys()].some(item => wanted?.has(item)) ? ORDER.wrecks : ORDER.wrecksLater, "Take the street's wrecks apart for what the stations lack", {
           ...pos, mode: "make", task: task(scrap, 1), amount: 1, item: reg.ids[scrap]!, label: "Salvaging wrecks",
         });
       }
@@ -750,7 +781,14 @@ export class Autopilot {
     // Keep every fresh option ahead of a retry, even a low priority supply run.
     const retry = !options.length && retries.length > 0;
     if (retry) options.push(...retries);
-    const best = chooseGoal(options);
+    let best = chooseGoal(options);
+    if (pack && best === "gather") {
+      const load = pack();
+      if (load) return load === "waiting" ? "thinking" : load;
+      // There is none to be had in reach: he goes on to what comes after it.
+      options.splice(options.findIndex(o => o.key === best), 1);
+      best = chooseGoal(options);
+    }
     if (!best) {
       const starter = next === "wood" && !site?.finished && memory.barred("wood", now) ? memory.failure("wood") : undefined;
       const words = st.proposal ? "Review engrams to unlock more work"

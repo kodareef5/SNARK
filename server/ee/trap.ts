@@ -38,7 +38,7 @@ import { wildSource } from "./wildlife.ts";
 type Spot = { x: number; z: number };
 
 /** What he hunts so, the quicker kill first, and how each is held and shot. */
-interface Game {
+export interface Game {
   species: string;
   /**
    * Its pen: three-metre lengths to a side, and the low wall they are raised in. One without is so slow that he needs
@@ -50,15 +50,38 @@ interface Game {
   head: boolean;
   /** Metres he shoots from: from the pen's middle, past its side and the animal's reach; or from the animal itself. */
   stand: number;
-  /** What an arrow takes off its health where he aims, one with another. */
+  /** What an arrow takes off its health where he aims, one with another. 0 for one he hunts with the gun alone. */
   arrow: number;
+  /** The same of a shotgun's shell from GUN_STAND metres, misses counted in, and the most health of one he takes on with it. */
+  shell: number;
+  most: number;
+  /** The keratin its body gives to a hatchet at the server's harvest rate of 1, for what is worth the longer way. */
+  gives: number;
+  /** He goes with the shotgun: in the open, from near, and stands his ground. */
+  gun?: boolean;
 }
+//
 // Railings for the trike. A half wall holds it as well, but on its footing it stands a quarter metre higher than one
 // set on the ground, and from where a trike cannot reach him his arrows then meet the wall and not the trike.
+//
+// With a shotgun he needs no pen for any of them. Measured on Miami, in the open and standing still: a trike of level 1 to
+// 150 is down in 4 to 21 seconds and a stego in 17 to 51, and he kept 270 of his 350 health at the worst. The pen took
+// more than two minutes of making and laying for each trike. With a long rifle or a pistol he died of it, and their Tek
+// kinds stand too much for a shotgun as well: those are left to be tamed.
 const GAME: readonly Game[] = [
-  { species: "core:trike", pen: { cells: 3, wall: "railing" }, head: false, stand: 14, arrow: 85 },
-  { species: "core:carbonemys", head: true, stand: 12, arrow: 50 },
+  { species: "core:trike", pen: { cells: 3, wall: "railing" }, head: false, stand: 14, arrow: 85, shell: 190, most: 2600, gives: 4.9 },
+  { species: "core:carbonemys", head: true, stand: 12, arrow: 50, shell: 200, most: 2600, gives: 6.2 },
+  { species: "core:stego", head: false, stand: 12, arrow: 0, shell: 145, most: 4000, gives: 16 },
 ];
+/** Metres he shoots the gun from: a shell does its whole harm to ten. And how far past that the animal may be before he follows it. */
+const GUN_STAND = 9, GUN_FOLLOW = 3;
+/** The same animals as he hunts them with the gun. */
+const GUNNED = new Map(GAME.map((g): [string, Game] => [g.species, { ...g, pen: undefined, stand: GUN_STAND, arrow: g.shell, gun: true }]));
+const weaponOf = (game: Game) => game.gun ? "shotgun" : "crossbow", shotOf = (game: Game) => game.gun ? "round_shotgun" : "arrow_stone";
+/** The shells he sets out with, at the least and the most. */
+const SHELLS_LEAST = 20, SHELLS_MOST = 60;
+/** Metres of way that the rest of a hunt with the gun comes to, for weighing a near animal against one that gives more. */
+const GUN_PRICE = 250;
 /** One he hunts in the open: how near it may come, and how far he draws it from where it stood (its leash is 30 m). */
 const NEAR = 6.5, DRAWN = 22;
 /** How far round from its face he may stand, in radians, and still hit the head of one he shoots there. */
@@ -77,6 +100,9 @@ const ENOUGH = 0.6;
 const ARROWS_LEAST = 40, ARROWS_MOST = 100, HEALTH_LEAST = 0.55;
 /** The arrows an animal of this health takes, with more than half as many again for those that miss: in twenties, as he makes them. */
 const arrowsFor = (health: number, game: Game) => Math.max(ARROWS_LEAST, Math.ceil(1.6 * health / game.arrow / 20) * 20);
+const shellsFor = (health: number, game: Game) => Math.max(SHELLS_LEAST, Math.min(SHELLS_MOST, Math.ceil(1.6 * health / game.shell)));
+/** The arrows or shells he takes for one animal. */
+const shotsFor = (health: number, game: Game) => game.gun ? shellsFor(health, game) : Math.min(ARROWS_MOST, arrowsFor(health, game));
 /**
  * A struck animal calls others of its kind from its species' alarm range (a trike 22 m), and each of them comes for
  * him. He looks for one this much further than that from the next, and holds his fire while one is in that range.
@@ -102,6 +128,8 @@ const ARROW_SPEED = 70, FALL = 4.905;
 const MISS_TICKS = 4 * TICK_RATE, REAP_SIDES = 6;
 /** His eye over his feet, the sides of a pen he tries for a clear shot, and the looks with none before he tries another. */
 const EYE = 1.6, SIDES = 16, BLIND_LOOKS = 18;
+/** The same with the gun, where the animal stands in the open and may be on its way to him; and the sides he goes to for one animal. */
+const GUN_LOOKS = 4, MOVES_MOST = 6;
 
 interface Hunt {
   game: Game;
@@ -121,8 +149,9 @@ interface Hunt {
   last?: Spot;
   /** The animal's genome while it lived: its body is known by it. */
   genome?: EntityRecord["genome"];
-  /** Looks in a row with something between him and the animal. */
+  /** Looks in a row with something between him and the animal, and the times he has gone to another side for it. */
   blind?: number;
+  moves?: number;
   /** Its health and his arrows when they last took a good piece off it. */
   tally?: { health: number; arrows: number };
   /** What his pack weighed when a blow at the body last gave something, when that was, and the sides he has tried. */
@@ -156,7 +185,7 @@ export class Trap {
     this.shop = shop;
   }
 
-  private health(rec: EntityRecord): number {
+  health(rec: EntityRecord): number {
     return (rec.vitals?.at(V_HEALTH, this.ctx.world.tick) ?? 0) / 1e6;
   }
 
@@ -178,7 +207,7 @@ export class Trap {
    * that one, and no pen is left standing in the street.
    */
   private out(c: Client): { game: Game; pid: number; w: Works } | undefined {
-    const pen = this.ctx.records.byPid.get(c.pid)?.part(EE)?.site?.pen, game = pen && GAME.find(g => g.species === pen.species);
+    const pen = this.ctx.records.byPid.get(c.pid)?.part(EE)?.site?.pen, game = pen && !pen.tame ? GAME.find(g => g.species === pen.species) : undefined;
     return pen && game && { game, pid: pen.pid, w: pen.w };
   }
 
@@ -201,12 +230,12 @@ export class Trap {
     }
   }
 
-  private drawn(game: Game): Drawn | undefined {
+  drawn(game: Game): Drawn | undefined {
     return game.pen && draw(this.ctx.world.reg, pen(game.pen.cells, game.pen.wall));
   }
 
   /** Half the side of a game's pen, in metres. 0 for one he hunts in the open. */
-  private half(game: Game): number {
+  half(game: Game): number {
     return (game.pen?.cells ?? 0) * 1.5;
   }
 
@@ -214,17 +243,27 @@ export class Trap {
   private carries(me: EntityRecord, game: Game): boolean {
     const { table } = this.ctx.items, limit = me.carryWeight?.[1] ?? Infinity;
     const kit = (game.pen ? 4 * game.pen.cells * (table.weight[this.id("piece_fence_foundation_stone")]! + table.weight[this.id(`piece_${game.pen.wall}_stone`)]!)
-      + table.weight[this.id("piece_foundation_stone")]! : 0) + table.weight[this.id("crossbow")]! + ARROWS_MOST * table.weight[this.id("arrow_stone")]!;
+      + table.weight[this.id("piece_foundation_stone")]! : 0) + table.weight[this.id(weaponOf(game))]! + ARROWS_MOST * table.weight[this.id(shotOf(game))]!;
     // And what the body gives is to come home with him.
     return kit <= 0.7 * limit;
   }
 
+  /** Whether he goes with the shotgun: he has one that shoots, and shells for one hunt, on him or (not `carried`) at home. */
+  private armed(c: Client, me: EntityRecord, home: Spot, carried = false): boolean {
+    const { items, stores } = this.ctx, shotgun = this.id("shotgun"), shell = this.id("round_shotgun");
+    if (!shotgun || !shell) return false;
+    const holders = carried ? [me] : [me, ...stores.list(c, home)];
+    const guns = holders.some(r => { const inv = items.inv(r); return inv.item.some((k, s) => k === shotgun && !(inv.flags[s]! & FLAG_BLUEPRINT) && inv.dur[s]! >= SHELLS_LEAST); });
+    return guns && holders.reduce((n, r) => n + items.inv(r).total(shell), 0) >= SHELLS_LEAST;
+  }
+
   /**
-   * The animal to pen: the one that costs him least by its distance from where he starts and how long its kind takes, alive,
+   * The animal to hunt: the one that costs him least by its distance from where he starts and how long its kind takes, alive,
    * wild and nobody's, on dry ground his way to which is safe, with none of its like near enough to come when it is
-   * struck, no more health than his arrows take, and ground under it that takes the pen.
+   * struck, no more health than his arrows take, and ground under it that takes the pen. With the gun the one whose
+   * keratin costs the least way.
    */
-  private find(c: Client, me: EntityRecord, home: Spot, from = home): { game: Game; rec: EntityRecord; e: number } | undefined {
+  private find(c: Client, me: EntityRecord, home: Spot, from = home, gun = this.armed(c, me, home)): { game: Game; rec: EntityRecord; e: number } | undefined {
     const { world, records, tune, ee } = this.ctx, { dims, ents, reg, hf, tick } = world;
     // As far as he goes for any prey he knows of: the few that stood nearer were soon gone, and in a city the ground
     // takes a pen round one in four.
@@ -234,22 +273,27 @@ export class Trap {
     const herd: { e: number; x: number; z: number; d: number; game: Game; rec: EntityRecord }[] = [];
     for (let cz = lo(home.z); cz <= hi(home.z, dims.chunksZ); cz++) for (let cx = lo(home.x); cx <= hi(home.x, dims.chunksX); cx++) {
       for (let e = ents.chunkHead[cz * dims.chunksX + cx]!; e >= 0; e = ents.next[e]!) {
-        const game = GAME.find(g => g.species === reg.ids[ents.kind[e]!]);
-        if (!game || !this.carries(me, game)) continue;
+        const game = gun ? GUNNED.get(reg.ids[ents.kind[e]!]!) : GAME.find(g => g.species === reg.ids[ents.kind[e]!]);
+        // One pen at a time: where one stands with an animal he is taming in it he sets out no other (collect.ts).
+        if (!game?.arrow || !this.carries(me, game) || game.pen && me.part(EE)?.site?.pen) continue;
         const rec = wildSource(world, records, e, false, true);
-        if (!rec || rec.corpse) continue;
+        // One he would have alive is no prey.
+        if (!rec || rec.corpse || this.shop.collector.wishes(me.part(EE)?.site, rec.pid)) continue;
         const x = ents.x[e]!, z = ents.z[e]!;
         herd.push({ e, x, z, d: Math.hypot(x - home.x, z - home.z), game, rec });
       }
     }
     // A carbonemys takes five times as long to shoot as a trike, and needs no pen: the two come to much the same.
-    const price = (a: (typeof herd)[number]) => Math.hypot(a.x - from.x, a.z - from.z) + (a.game.pen ? 0 : 150);
+    const price = (a: (typeof herd)[number]) => {
+      const way = Math.hypot(a.x - from.x, a.z - from.z);
+      return gun ? (way + GUN_PRICE) / a.game.gives : way + (a.game.pen ? 0 : 150);
+    };
     herd.sort((a, b) => price(a) - price(b));
     let judged = 0;
     for (const a of herd) {
       if (a.d > r || a.d < 30 || (skip?.get(a.rec.pid) ?? 0) > tick) continue;
       if (hf.waterAt(a.x, a.z) > hf.heightAt(a.x, a.z) || !ee.safeTrip(c, a.x, a.z, false)) continue;
-      if (arrowsFor(this.health(a.rec), a.game) > ARROWS_MOST) continue;
+      if (gun ? this.health(a.rec) > a.game.most : arrowsFor(this.health(a.rec), a.game) > ARROWS_MOST) continue;
       if (this.company(a.e, ALONE)) continue;
       // The judge is asked of a few only: it reads every piece of the pen against the ground.
       if (judged++ >= 3) break;
@@ -259,7 +303,7 @@ export class Trap {
   }
 
   /** Whether another of its kind, wild, stands within `more` metres past the range a struck one calls them from. */
-  private company(e: number, more: number): boolean {
+  company(e: number, more: number): boolean {
     const { dims, ents, reg } = this.ctx.world, kind = ents.kind[e]!, x = ents.x[e]!, z = ents.z[e]!, r = reg.alarm[kind]! + more;
     const lo = (v: number) => Math.max(0, Math.floor((v - r) / CHUNK_SIZE));
     const hi = (v: number, n: number) => Math.min(n - 1, Math.floor((v + r) / CHUNK_SIZE));
@@ -304,12 +348,12 @@ export class Trap {
     return Math.abs(ents.x[e]! - kept.w.x) <= half && Math.abs(ents.z[e]! - kept.w.z) <= half;
   }
 
-  /** Where he carries the crossbow with the most uses left. -1 for none. */
-  private bow(me: EntityRecord): number {
-    const inv = this.ctx.items.inv(me), crossbow = this.id("crossbow");
+  /** Where he carries the crossbow, or the gun, with the most uses left. -1 for none. */
+  private bow(me: EntityRecord, game: Game): number {
+    const inv = this.ctx.items.inv(me), weapon = this.id(weaponOf(game));
     let best = -1;
     for (let s = 0; s < inv.cap; s++) {
-      if (inv.item[s] === crossbow && !(inv.flags[s]! & FLAG_BLUEPRINT) && (best < 0 || inv.dur[s]! > inv.dur[best]!)) best = s;
+      if (inv.item[s] === weapon &&!(inv.flags[s]! & FLAG_BLUEPRINT) && (best < 0 || inv.dur[s]! > inv.dur[best]!)) best = s;
     }
     return best;
   }
@@ -317,10 +361,10 @@ export class Trap {
   /** What of the kit his pack lacks: a crossbow that still shoots, arrows, the hammer, and the pen's pieces. */
   private bill(c: Client, me: EntityRecord, task: ProductionTask, game: Game, penned: boolean, arrows: number, spare: boolean): { item: number; count: number }[] {
     // A pen that stands already needs none of its pieces brought. A shot wears the crossbow by one use of its hundred.
-    const { items } = this.ctx, inv = items.inv(me), n = penned || !game.pen ? 0 : 4 * game.pen.cells, one = n ? 1 : 0, crossbow = this.id("crossbow"), enough = ENOUGH * arrows;
-    const bow = this.bow(me), sound = Number(bow >= 0 && inv.dur[bow]! >= enough);
+    const { items } = this.ctx, inv = items.inv(me), n = penned || !game.pen ? 0 : 4 * game.pen.cells, one = n ? 1 : 0, crossbow = this.id(weaponOf(game)), shot = this.id(shotOf(game)), enough = ENOUGH * arrows;
+    const bow = this.bow(me, game), sound = Number(bow >= 0 && inv.dur[bow]! >= enough);
     const want: [number, number][] = [
-      [crossbow, 1 - sound], [this.id("arrow_stone"), arrows - inv.total(this.id("arrow_stone"))],
+      [crossbow, 1 - sound], [shot, arrows - inv.total(shot)],
       [this.id("template_hammer"), one - inv.total(this.id("template_hammer"))],
       [this.id("piece_foundation_stone"), one - inv.total(this.id("piece_foundation_stone"))],
       [this.id("piece_fence_foundation_stone"), n - inv.total(this.id("piece_fence_foundation_stone"))],
@@ -334,16 +378,16 @@ export class Trap {
     }
     // And what mends the crossbow once, where his boxes have it: a few ingots and some fiber save him the way home.
     const craft = (this.ctx.world.reg.defs[crossbow] as ItemDef).craft;
-    const goods = spare && craft ? craft.needs.map(n => [this.ctx.world.reg.index.get(n.item)!, Math.ceil(n.count / 2)] as const) : [];
+    const goods = spare && craft && !game.gun ? craft.needs.map(n => [this.ctx.world.reg.index.get(n.item)!, Math.ceil(n.count / 2)] as const) : [];
     if (goods.every(([item, count]) => inv.total(item) + this.shop.boxed(c, task, item) >= 2 * count)) {
       for (const [item, count] of goods) if (!want.some(([k]) => k === item)) want.push([item, count - inv.total(item)]);
     }
     // What is left of the last hunt's arrows does, while it is as many as should do (arrowsFor allows for misses).
-    return want.filter(([item, count]) => item && count > (item === this.id("arrow_stone") ? arrows - enough : 0)).map(([item, count]) => ({ item, count }));
+    return want.filter(([item, count]) => item && count > (item === shot ? arrows - enough : 0)).map(([item, count]) => ({ item, count }));
   }
 
   /** A place on his own side of an animal, past where he stands to shoot it: where he comes to, and stands back to. */
-  private approach(c: Client, at: Spot, game: Game): Spot {
+  approach(c: Client, at: Spot, game: Game): Spot {
     const { ents } = this.ctx.world, dx = ents.x[c.ent]! - at.x, dz = ents.z[c.ent]! - at.z, far = Math.hypot(dx, dz) || 1;
     return { x: at.x + dx / far * (game.stand + 6), z: at.z + dz / far * (game.stand + 6) };
   }
@@ -352,7 +396,7 @@ export class Trap {
    * The pieces of a pen that stand, each with where it is and its turn to come up: a wall (0) before the footing it
    * stands on (1), and the foundation the plan was begun by (2) last.
    */
-  private pieces(w: Works, game: Game): { ref: number; turn: number; x: number; y: number; z: number }[] {
+  pieces(w: Works, game: Game): { ref: number; turn: number; x: number; y: number; z: number }[] {
     const { structs, reg } = this.ctx.world, out: { ref: number; turn: number; x: number; y: number; z: number }[] = [];
     if (!w.fr || !game.pen) return out;
     const r = this.half(game) + 6;
@@ -366,7 +410,7 @@ export class Trap {
   }
 
   /** Where his arrows go on an animal: its head for one whose shell turns them, else the upper middle of its body. */
-  private mark(e: number, game: Game): { x: number; y: number; z: number } {
+  mark(e: number, game: Game): { x: number; y: number; z: number } {
     const { ents, reg } = this.ctx.world, def = reg.defs[ents.kind[e]!] as SpeciesDef, head = game.head ? def.footprint?.head : undefined;
     const yaw = ents.yaw[e]! * Math.PI * 2 / 65536;
     return {
@@ -376,7 +420,7 @@ export class Trap {
   }
 
   /** Whether nothing of the world or of what is built stands between his eye at `from` and the mark: a pen's low wall is under the line. */
-  private sees(from: Spot, aim: { x: number; y: number; z: number }): boolean {
+  sees(from: Spot, aim: { x: number; y: number; z: number }): boolean {
     const { world } = this.ctx, y = world.hf.heightAt(from.x, from.z) + EYE;
     const dx = aim.x - from.x, dy = aim.y - y, dz = aim.z - from.z, len = Math.hypot(dx, dy, dz);
     // At arm's length there is nothing between them.
@@ -398,16 +442,17 @@ export class Trap {
    * where it stood that it gives him up and goes home to heal. With `face`, a place before its face, or a good way
    * nearer to it, for one he shoots in the head that has turned it from him: from behind, 4 of an arrow's 95 get
    * through the shell. One that comes for him faces him wherever he goes. Undefined where there is no such place:
-   * then he stands and shoots on.
+   * then he stands and shoots on. `apart` metres away from here at the least, for one who sees nothing from where he is:
+   * the nearest place was else the one he stood on, and he looked past a post at a stego for six minutes.
    */
-  private aside(c: Client, e: number, from: Spot, aim: { x: number; y: number; z: number }, game: Game, face: boolean): Spot | undefined {
+  aside(c: Client, e: number, from: Spot, aim: { x: number; y: number; z: number }, game: Game, face: boolean, apart = 0): Spot | undefined {
     const { world, ee } = this.ctx, { ents, hf } = world, x = ents.x[c.ent]!, z = ents.z[c.ent]!, beast = { x: ents.x[e]!, z: ents.z[e]! };
     const gap = Math.hypot(x - beast.x, z - beast.z), turned = this.round(e, { x, z });
     let best: Spot | undefined, least = Infinity;
     for (let k = 0; k < SIDES; k++) {
       const a = k * 2 * Math.PI / SIDES, p = { x: beast.x + Math.sin(a) * game.stand, z: beast.z + Math.cos(a) * game.stand };
       const dx = p.x - x, dz = p.z - z, way = Math.hypot(dx, dz) || 1, off = face ? this.round(e, p) : 0;
-      if (off > FRONT && off > turned - 0.7) continue;
+      if (off > FRONT && off > turned - 0.7 || way < apart) continue;
       const along = Math.max(0, Math.min(1, ((beast.x - x) * dx + (beast.z - z) * dz) / (way * way))), walk = way + 15 * Math.max(0, off - FRONT);
       if (walk >= least || Math.hypot(x + dx * along - beast.x, z + dz * along - beast.z) < 0.9 * Math.min(gap, 4)) continue;
       if (Math.hypot(p.x - from.x, p.z - from.z) > DRAWN || hf.waterAt(p.x, p.z) > hf.heightAt(p.x, p.z)) continue;
@@ -419,10 +464,20 @@ export class Trap {
   }
 
   /**
+   * Where he goes to from one he shoots in the open with arrows, or undefined where he stands well: it has come near,
+   * and he walks off to his distance again while it plods after him; or its tail is to him, and he walks round to its head.
+   */
+  keepOff(c: Client, e: number, from: Spot, aim: { x: number; y: number; z: number }, game: Game): Spot | undefined {
+    const { ents } = this.ctx.world, x = ents.x[c.ent]!, z = ents.z[c.ent]!;
+    const back = game.head && this.round(e, { x, z }) > FRONT + 0.2, near = !game.gun && Math.hypot(x - ents.x[e]!, z - ents.z[e]!) < NEAR;
+    return near || back ? this.aside(c, e, from, aim, game, !near) : undefined;
+  }
+
+  /**
    * Where he stands to shoot: `stand` metres from the pen's middle, on his own side of it first and then round it
    * either way, on dry ground his way to which is safe, with a clear line to the mark. Undefined where no side has one.
    */
-  private post(c: Client, mid: Spot, aim: { x: number; y: number; z: number }, game: Game): Spot | undefined {
+  post(c: Client, mid: Spot, aim: { x: number; y: number; z: number }, game: Game): Spot | undefined {
     const { world, ee } = this.ctx, { ents, hf } = world;
     const base = Math.atan2(ents.x[c.ent]! - mid.x, ents.z[c.ent]! - mid.z);
     for (let k = 0; k < SIDES; k++) {
@@ -449,7 +504,7 @@ export class Trap {
   }
 
   /** Takes one piece up, whole where the game lets him, else for what it gives back. A walk to it where it is out of reach. */
-  private take(c: Client, p: { ref: number; x: number; y: number; z: number }, words: string): ProductionStep | boolean {
+  take(c: Client, p: { ref: number; x: number; y: number; z: number }, words: string): ProductionStep | boolean {
     const { led } = this.ctx;
     led.face(c, p.x, p.y, p.z);
     let code = this.shop.act(c, p.ref, STRUCT_PICKUP);
@@ -516,8 +571,10 @@ export class Trap {
      */
     const onward = () => {
       const { before, tries = 0, why } = t!, [load, limit] = me.carryWeight ?? [0, Infinity];
-      const next = tries < TRIES && task.made! < task.amount && load < 0.7 * limit ? this.find(c, me, home, { x: ents.x[c.ent]!, z: ents.z[c.ent]! }) : undefined;
-      if (!next) return to("home");
+      const now = { x: ents.x[c.ent]!, z: ents.z[c.ent]! }, gun = !!game.gun && this.armed(c, me, home, true);
+      const next = tries < TRIES && task.made! < task.amount && load < 0.7 * limit && (gun || !game.gun) ? this.find(c, me, home, now, gun) : undefined;
+      // With something in his pack he does not go further for the next than home is: the stations wait for what he has.
+      if (!next || task.made && Math.hypot(ents.x[next.e]! - now.x, ents.z[next.e]! - now.z) > Math.max(GUN_PRICE, here(home))) return to("home");
       this.hunts.set(task, { game: next.game, d: this.drawn(next.game), pid: next.rec.pid, phase: "kit", since: tick, before, tries: tries + 1, why, left: new Set() });
     };
     /** It ends short of a body: what stands of the pen comes up if nothing lives in it, and he goes on to another. */
@@ -540,10 +597,13 @@ export class Trap {
     if ((t.phase === "kit" || t.phase === "go") && !alive && t.w) to("strike");
     if (t.phase === "kit") {
       if (!alive) return leave("It was gone before I set out"), wait("Looking again");
-      const arrows = Math.min(ARROWS_MOST, arrowsFor(this.health(rec!), game)), first = !t.w && !t.tries;
+      const first = !t.w && !t.tries, shot = this.id(shotOf(game));
+      // With the gun he takes shells for the whole trip, as many as there are, and waits for no more to be made.
+      const shells = game.gun && first ? Math.min(SHELLS_MOST, bag.total(shot) + this.shop.boxed(c, task, shot)) : 0;
+      const arrows = shells >= SHELLS_LEAST ? shells : shotsFor(this.health(rec!), game);
       // A crossbow wears by one use an arrow. He sets out with one that lasts the hunt, and between animals, or with one
       // penned and waiting, sees to it only when it will not do for the next.
-      const bow = this.bow(me);
+      const bow = this.bow(me, game);
       if (!task.pending && bow >= 0 && bag.dur[bow]! < (first ? arrows : ENOUGH * arrows)) {
         const step = this.shop.refit(c, me, task, bow);
         if (step) return step;
@@ -612,14 +672,14 @@ export class Trap {
       // Dead, the pen comes up before the body is seen to: most of it is still young enough to be lifted whole.
       if (!alive) to("strike");
       else {
-        const v = me.vitals!, arrows = bag.total(this.id("arrow_stone")), crossbow = this.id("crossbow");
+        const v = me.vitals!, arrows = bag.total(this.id(shotOf(game))), crossbow = this.id(weaponOf(game));
         const penned = game.pen ? ", and left it penned" : "";
         if (v.at(V_HEALTH, tick) < HEALTH_LEAST * v.max[V_HEALTH]!) return leave("I was hurt" + penned, false, true), wait("Getting clear");
         if (!arrows) return leave("I ran out of arrows" + penned, false, true), wait("Going for arrows");
         // A broken one looses nothing, and no arrow spent and no harm done tells him so: he mends it, with what he
         // carries or at home, and comes back to the same animal.
-        const bow = this.bow(me);
-        if (bow < 0 || !bag.dur[bow]) return to("kit"), wait("My crossbow is broken");
+        const bow = this.bow(me, game);
+        if (bow < 0 || !bag.dur[bow]) return to("kit"), wait(game.gun ? "My shotgun is broken" : "My crossbow is broken");
         if (tick - t.since > SHOOT_TICKS) return leave("It would not go down" + penned), wait("Leaving it");
         // Arrow after arrow that does next to nothing: a place where this one cannot be had, and there are others.
         const health = this.health(rec!);
@@ -629,29 +689,35 @@ export class Trap {
         if (!game.pen) {
           t.from ??= beast;
           this.facing.set(c.pid, { pid: t.pid, tick });
-          // It has come near: he walks off to his distance again, and it plods after him. Or its tail is to him, and he
-          // walks round to its head.
-          const back = game.head && this.round(e, { x: ents.x[c.ent]!, z: ents.z[c.ent]! }) > FRONT + 0.2;
-          const near = here(beast) < NEAR;
-          if ((near || back) && (!t.stand || here(t.stand) < 2)) t.stand = this.aside(c, e, t.from, aim, game, !near) ?? t.stand;
-          t.stand ??= { x: ents.x[c.ent]!, z: ents.z[c.ent]! };
+          if (!t.stand || here(t.stand) < 2) t.stand = this.keepOff(c, e, t.from, aim, game) ?? t.stand;
+          // With the gun he stands his ground when it comes, and goes after it when it does not: a shell is for ten metres.
+          if (game.gun && here(beast) > game.stand + GUN_FOLLOW) {
+            const dx = ents.x[c.ent]! - beast.x, dz = ents.z[c.ent]! - beast.z, far = Math.hypot(dx, dz);
+            return { kind: "go", x: beast.x + dx / far * game.stand, y: NaN, z: beast.z + dz / far * game.stand, reach: 1.2, pad: false, words: `Going up to the ${name}` };
+          }
+          if (!game.gun) t.stand ??= { x: ents.x[c.ent]!, z: ents.z[c.ent]! };
+          // He has a place to go to only where he saw nothing from the last one. From there he shoots on.
+          else if (t.stand && here(t.stand) < 2) delete t.stand;
         }
-        if (here(t.stand!) > (game.pen ? 2.5 : 1.8)) return { kind: "go", x: t.stand!.x, y: NaN, z: t.stand!.z, reach: 1.2, pad: false, words: game.pen ? `Taking my stand by the ${name}` : `Stepping away from the ${name}` };
+        if (t.stand && here(t.stand) > (game.pen ? 2.5 : 1.8)) return { kind: "go", x: t.stand.x, y: NaN, z: t.stand.z, reach: 1.2, pad: false, words: game.pen ? `Taking my stand by the ${name}` : `Stepping away from the ${name}` };
         if (!this.shop.projects.hold(c, me, crossbow)) return leave("I could not take the crossbow in hand"), wait("Leaving it");
         // It walks about, and may go behind what stands there: he shoots when he sees it, waits a little when he
         // does not, and then looks for another side to shoot from.
         if (!this.sees({ x: ents.x[c.ent]!, z: ents.z[c.ent]! }, aim)) {
           t.blind = (t.blind ?? 0) + 1;
-          if (t.blind < BLIND_LOOKS) return wait(`Waiting for a clear shot at the ${name}`, tick + SHOT_TICKS);
+          if (t.blind < (game.gun ? GUN_LOOKS : BLIND_LOOKS)) return wait(`Waiting for a clear shot at the ${name}`, tick + SHOT_TICKS);
           t.blind = 0;
-          t.stand = t.w ? this.post(c, { x: t.w.x, z: t.w.z }, aim, game) : this.aside(c, e, t.from!, aim, game, game.head);
-          if (!t.stand) return leave(`Nothing gives a clear shot at the ${name}`, true), wait("Leaving it");
+          t.moves = (t.moves ?? 0) + 1;
+          t.stand = t.w ? this.post(c, { x: t.w.x, z: t.w.z }, aim, game) : this.aside(c, e, t.from!, aim, game, game.head, 3);
+          if (!t.stand || t.moves > MOVES_MOST) return leave(`Nothing gives a clear shot at the ${name}`, true), wait("Leaving it");
           return wait(`Looking for a clear shot at the ${name}`);
         }
         t.blind = 0;
-        // One of its kind that has walked up is in earshot of the blow, and free to come for him.
-        if (this.company(e, 2)) return wait(`Holding fire: another ${name} is near`, tick + SHOT_TICKS);
-        const flight = Math.hypot(aim.x - ents.x[c.ent]!, aim.z - ents.z[c.ent]!) / ARROW_SPEED;
+        // One of its kind that has walked up is in earshot of the blow, and free to come for him. One that he has struck
+        // already, with no pen round it, is on its way to him, and he does not hold his fire then.
+        const roused = !!game.gun && health < 0.999 * rec!.vitals!.max[V_HEALTH]! / 1e6;
+        if (!roused && this.company(e, 2)) return wait(`Holding fire: another ${name} is near`, tick + SHOT_TICKS);
+        const flight = game.gun ? 0 : Math.hypot(aim.x - ents.x[c.ent]!, aim.z - ents.z[c.ent]!) / ARROW_SPEED;
         led.face(c, aim.x, aim.y + FALL * flight * flight, aim.z);
         led.press(c, BTN_PRIMARY, 2);
         return wait(`Shooting the ${name} · ${Math.round(this.health(rec!))} left`, tick + SHOT_TICKS);

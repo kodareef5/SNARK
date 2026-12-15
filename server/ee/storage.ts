@@ -6,6 +6,7 @@ import { TICK_RATE } from "../../shared/coords.ts";
 import { stanceEye } from "../../shared/sim/character.ts";
 import { FLAG_BLUEPRINT, stackOf } from "../../shared/sim/items.ts";
 import { capsuleFree } from "../../shared/world/collide.ts";
+import { HIT_STRUCTURE, castWorld, rayHit } from "../../shared/world/ray.ts";
 import { Found } from "../../shared/world/structures.ts";
 import { NO_PIN, STRUCT_USE } from "../../shared/world/upkeep.ts";
 import type { Build } from "../build.ts";
@@ -36,17 +37,26 @@ type Approach = { kind: "go"; x: number; y: number; z: number; reach: number; wo
  * long after it he may come back to the same box without another wait, as he does between two stacks of one load.
  */
 const OPEN_TICKS = Math.round(0.8 * TICK_RATE), AGAIN_TICKS = 6 * TICK_RATE;
+/** How far out from a box and on how many sides he looks for a place to stand before it. */
+const FRONT_OUT = [1.5, 1.9, 1.2], FRONT_SIDES = 12;
 /** How long he does without a box he found no way to. */
 const SHUT_TICKS = 1800 * TICK_RATE;
+/** How far off a box may be in one room with him. */
+const ROOM_METRES = 9;
+/** Metres from which a floor is another one: a wall is three high, and a house stands up to one over its ground. */
+const STOREY = 2;
 
 export class Stores {
   private readonly ctx: StoreContext;
   private readonly found = new Found();
   private readonly sides = new WeakMap<object, { pid: number; from: number; turn: number }>();
   private readonly shown = new WeakMap<Client, { pid: number; since: number; tick: number }>();
-  /** The box each is on his way to and how many walks to it have failed; and the boxes none could get to, with the tick they are tried again. */
+  /**
+   * The box each is on his way to and how many walks to it have failed; and the boxes he could not get to, with the tick
+   * they are tried again. Each has his own: what stops one who comes from the street is no wall to a tribe mate inside.
+   */
   private readonly walks = new WeakMap<Client, { pid: number; x: number; z: number; failed: number }>();
-  private readonly shut = new Map<number, number>();
+  private readonly shut = new WeakMap<Client, Map<number, number>>();
 
   constructor(ctx: StoreContext) {
     this.ctx = ctx;
@@ -98,7 +108,7 @@ export class Stores {
     if (boxes.size < 2) return [...boxes.values()];
     // One he found no way to, as a shed with a rock in its door, is left out while there are others: every job that
     // wanted wood set out for it again, with twenty boxes of wood beside it.
-    const open = [...boxes.values()].filter(box => !this.isShut(box));
+    const open = [...boxes.values()].filter(box => !this.isShut(c, box) && !this.upstairs(c, box));
     const rank = (box: EntityRecord) => {
       if (!item) return 0;
       const inv = items.inv(box);
@@ -245,10 +255,14 @@ export class Stores {
     }
     const words = `Going to ${box.name || "storage"}`;
     if (Math.hypot(dx, dz) > 2.8) {
-      const last = this.walks.get(c);
-      if (last?.pid !== box.pid) this.walks.set(c, { pid: box.pid, x, z, failed: 0 });
-      const reach = Math.min(this.reach(c, box), Math.hypot(dx, dz) - .6);
-      return { kind: "go", x, y, z, reach, words };
+      const last = this.walks.get(c), reach = Math.min(this.reach(c, box), Math.hypot(dx, dz) - .6);
+      // In a room with it he walks straight up to it. Sent to the box itself he was led to the nearest place beside it
+      // on the map, which for one against a wall is out in the street: out of the door, round the house, and stuck there.
+      const front = Math.hypot(dx, dz) < ROOM_METRES && !(this.ctx.own.rules.num("SirEEStorageReach") > 0) ? this.front(c, box) : undefined;
+      const to = front && this.straight(c, front) ? { ...front, reach: .6 } : { x, y, z, reach };
+      // Wherever he is sent, it is this box he is on his way to.
+      this.walks.set(c, { pid: box.pid, x: to.x, z: to.z, failed: last?.pid === box.pid ? last.failed : 0 });
+      return { kind: "go", ...to, words };
     }
     this.walks.delete(c);
     if (this.reached(c, box)) {
@@ -267,6 +281,9 @@ export class Stores {
     if (side?.pid !== box.pid) {
       side = { pid: box.pid, from: Math.atan2(dz, dx), turn: 0 };
       this.sides.set(owner, side);
+      // The side it is open to, and the others in turn only where he sees none.
+      const front = this.front(c, box);
+      if (front && Math.hypot(front.x - ents.x[c.ent]!, front.z - ents.z[c.ent]!) > 1) return { kind: "go", ...front, reach: 1, words };
     }
     const p = reg.tamedMove[ents.kind[c.ent]!]!;
     while (side.turn < 3) {
@@ -276,6 +293,35 @@ export class Stores {
       return { kind: "go", x: tx, y, z: tz, reach: 1, words };
     }
     return { kind: "blocked", words: "I can't reach storage from this side" };
+  }
+
+  /**
+   * The nearest place to stand by a box or a station from which he sees it: on its own floor, with no wall between. An
+   * ammunition box against a tower's wall is as near from the street as from the room, and he went to the street side of
+   * it every few minutes for hours, where it cannot be opened.
+   */
+  front(c: Client, box: EntityRecord): { x: number; y: number; z: number } | undefined {
+    const { world } = this.ctx.own, { ents, reg } = world, body = ents.kind[c.ent]!, p = reg.tamedMove[body]!;
+    const y = box.y - reg.halfY[box.kind]!, eye = y + stanceEye(reg.move[body]!, 0);
+    let best: { x: number; y: number; z: number } | undefined, least = Infinity;
+    for (const r of FRONT_OUT) for (let k = 0; k < FRONT_SIDES; k++) {
+      const a = k * 2 * Math.PI / FRONT_SIDES, x = box.x + Math.sin(a) * r, z = box.z + Math.cos(a) * r, d = Math.hypot(x - ents.x[c.ent]!, z - ents.z[c.ent]!);
+      if (d >= least || !capsuleFree(world, x, y + .1, z, p.radius, p.height) || capsuleFree(world, x, y - .6, z, p.radius, p.height)) continue;
+      const dx = box.x - x, dy = box.y - eye, dz = box.z - z, len = Math.hypot(dx, dy, dz);
+      if (castWorld(world, x, eye, z, dx / len, dy / len, dz / len, len, true) !== HIT_STRUCTURE || rayHit.ref !== box.at) continue;
+      best = { x, y, z };
+      least = d;
+    }
+    return best;
+  }
+
+  /** Whether he could walk to a place on his own floor in a straight line, with nothing in his way. */
+  private straight(c: Client, to: { x: number; y: number; z: number }): boolean {
+    const { world } = this.ctx.own, { ents, reg } = world, p = reg.tamedMove[ents.kind[c.ent]!]!, y = ents.y[c.ent]!;
+    const x = ents.x[c.ent]!, z = ents.z[c.ent]!, dx = to.x - x, dz = to.z - z, n = Math.ceil(Math.hypot(dx, dz) / .3);
+    if (Math.abs(to.y - y) > .5) return false;
+    for (let k = 1; k <= n; k++) if (!capsuleFree(world, x + dx * k / n, Math.max(y, to.y) + .1, z + dz * k / n, p.radius, p.height)) return false;
+    return true;
   }
 
   /** He sets out for a place. Where it is not the box he last made for, that one is off his mind. */
@@ -291,17 +337,40 @@ export class Stores {
   walkFailed(c: Client): void {
     const walk = this.walks.get(c);
     if (!walk || ++walk.failed < 2) return;
-    this.shut.set(walk.pid, this.ctx.own.world.tick + SHUT_TICKS);
+    let shut = this.shut.get(c);
+    if (!shut) this.shut.set(c, shut = new Map());
+    shut.set(walk.pid, this.ctx.own.world.tick + SHUT_TICKS);
     this.walks.delete(c);
   }
 
   /** Whether he has lately found no way to a box. */
-  isShut(box: EntityRecord): boolean {
-    const until = this.shut.get(box.pid);
+  isShut(c: Client, box: EntityRecord): boolean {
+    const shut = this.shut.get(c), until = shut?.get(box.pid);
     if (until === undefined) return false;
     if (until > this.ctx.own.world.tick) return true;
-    this.shut.delete(box.pid);
+    shut!.delete(box.pid);
     return false;
+  }
+
+  /**
+   * Whether a box stands on a floor he does not get to: over the ground, and over the floor his home box stands on. He is
+   * led by a place on the map and takes no stairs, so he ends up in the room below it. With a pack of stone for such a
+   * box he once stood under it until he gave up, and could gather nothing more. What he reaches through walls is no matter.
+   */
+  upstairs(c: Client, box: EntityRecord): boolean {
+    const { records, rules, world: { hf, reg } } = this.ctx.own, floor = box.y - reg.halfY[box.kind]!;
+    if (rules.num("SirEEStorageReach") > 0) return false;
+    if (floor - hf.heightAt(box.x, box.z) < STOREY) return false;
+    const home = records.byPid.get(this.ctx.ee.state(c)?.home ?? 0);
+    return !home || home.at < 0 || floor - (home.y - reg.halfY[home.kind]!) >= STOREY;
+  }
+
+  /** The boxes he leaves out for now that hold some of an item. Where no other box has it he tries them after all. */
+  shutWith(c: Client, item: number): EntityRecord[] {
+    return [...this.shut.get(c)?.keys() ?? []].flatMap(pid => {
+      const box = this.box(c, pid);
+      return box && this.isShut(c, box) && box.inv?.total(item) ? [box] : [];
+    });
   }
 
   /**

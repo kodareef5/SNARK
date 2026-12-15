@@ -143,12 +143,15 @@ export class Pins {
     return this.byTeam.get(team)?.version ?? 0;
   }
 
-  /** Places a pin of `kind` for `team` at (x, z), as its kind places one. The oldest goes past PINS_MOST. */
-  place(team: number, author: number, x: number, z: number, kind: number, shared: boolean, label: string): Pin {
+  /**
+   * Places a pin of `kind` for `team` at (x, z), as its kind places one. The oldest goes past PINS_MOST. With `pull` 0 it
+   * only shows a place: a kind's own pull draws the team's creatures to it.
+   */
+  place(team: number, author: number, x: number, z: number, kind: number, shared: boolean, label: string, pull = PIN_KINDS[kind]!.pull): Pin {
     const tick = this.ctx.world.tick;
     const k = PIN_KINDS[kind]!;
     const t = this.team(team);
-    const pin: Pin = { id: this.next++, x, z, radius: k.radius, kind, priority: k.priority, pull: k.pull, label: cleanLabel(label), author, shared, at: tick, expires: k.lasts > 0 ? tick + k.lasts * TICK_RATE : 0 };
+    const pin: Pin = { id: this.next++, x, z, radius: k.radius, kind, priority: k.priority, pull, label: cleanLabel(label), author, shared, at: tick, expires: k.lasts > 0 ? tick + k.lasts * TICK_RATE : 0 };
     t.list.push(pin);
     if (t.list.length > PINS_MOST) t.list.shift();
     this.lapse(team, pin);

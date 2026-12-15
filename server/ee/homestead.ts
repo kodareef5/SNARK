@@ -7,6 +7,7 @@ import {
   RESULT_BODY, RESULT_DAMAGED, RESULT_ENEMY_NEAR, RESULT_FAR, RESULT_LIMIT, RESULT_NO_SNAP, RESULT_NO_SUPPORT, RESULT_OBSTRUCTED,
   RESULT_OK, RESULT_RATE, RESULT_TERRAIN, RESULT_TOO_HIGH,
 } from "../../shared/net/protocol.ts";
+import { validFinds, validTames, type Find, type Tamed } from "./collect.ts";
 import { EE } from "./ee.ts";
 import { Learning, type EngramPolicy } from "./learning.ts";
 import { SKIN, capsuleBox, capsuleFree, capsuleKind, groundUnder } from "../../shared/world/collide.ts";
@@ -21,7 +22,7 @@ import type { Client } from "../game.ts";
 import { clearFault } from "../keep-clear.ts";
 import { placeFree } from "../place.ts";
 import type { EntityRecord } from "../records.ts";
-import type { ProductionContext, ProductionStep } from "./production.ts";
+import type { ProductionContext, ProductionStep, Supplies } from "./production.ts";
 import { validWorks, type Works } from "./projects.ts";
 
 type Context = Pick<ProductionContext, "world" | "records" | "items" | "build" | "fixtures" | "progression" | "led" | "tune">;
@@ -56,7 +57,10 @@ export interface HomeSite {
   /** What he has built by the house from plans, and what he is building (projects.ts). */
   works?: Works[];
   /** The pen he has out round an animal, until he has taken it up again (trap.ts). */
-  pen?: { species: string; pid: number; w: Works };
+  pen?: { species: string; pid: number; w: Works; tame?: boolean };
+  /** The animals he has seen and would have, and those he has tamed (collect.ts). */
+  finds?: Find[];
+  tames?: Tamed[];
 }
 
 /** Where a search for ground began, how far it has come, the best place so far, and the places that failed him. */
@@ -107,6 +111,7 @@ export function validSite(value: unknown): value is HomeSite {
     && (site.starter === undefined || typeof site.starter === "boolean")
     && (site.corner === undefined || typeof site.corner === "boolean")
     && (site.pen === undefined || !!site.pen && typeof site.pen.species === "string" && Number.isSafeInteger(site.pen.pid) && site.pen.pid > 0 && validWorks([site.pen.w]))
+    && (site.finds === undefined || validFinds(site.finds)) && (site.tames === undefined || validTames(site.tames))
     && (site.parts === undefined || (!!site.fr && Array.isArray(site.parts) && site.parts.every(pid => Number.isSafeInteger(pid) && pid > 0)))
     && Array.isArray(site.boxes) && site.boxes.every(pid => Number.isSafeInteger(pid) && pid > 0)
     && (site.fr === undefined || (Number.isSafeInteger(site.fr) && site.fr > 0 && site.fr < GID_UNMADE))
@@ -197,7 +202,7 @@ const windowSpots = [...[-3, -5].flatMap(col => [0, -1, -2, -3, -4, -5, 1].map((
 const YARD_TRY = 60, YARD_REST = 600;
 
 /** Stations that may stand in the yard, where the house has no place for one or for one more. */
-const YARD_STATIONS = new Set(["core:forge", "core:fabricator"]);
+const YARD_STATIONS = new Set(["core:forge", "core:fabricator", "core:mortar", "core:smithy", "core:soul_vault"]);
 
 const NO_PLOT = "No supported, unclaimed ground for a floor here";
 const blocked = (words: string): ProductionStep => ({ kind: "blocked", words });
@@ -208,6 +213,13 @@ const REFUSED: Readonly<Record<number, string>> = {
   [RESULT_NO_SNAP]: "it joins nothing built", [RESULT_FAR]: "it is out of reach",
 };
 const refused = (name: string, code: number): ProductionStep => blocked(`I cannot place ${name} here` + (REFUSED[code] ? ": " + REFUSED[code] : ""));
+
+/**
+ * Why a piece of the yard's wall has no place: the ground falls away or a rock lies there. He leaves it out and goes on
+ * with the rest: he once went back to one such footing a hundred times, and the other hundred pieces were never set down.
+ */
+const GAPS = new Set([RESULT_NO_SUPPORT, RESULT_TERRAIN, RESULT_OBSTRUCTED, RESULT_TOO_HIGH, RESULT_NO_SNAP]);
+const gapKey = (fr: number, p: Piece) => `${fr}/${p.k0}/${p.k1}/${p.kind}`;
 
 /** He places a station from at least this far out of its row, on the side of its standing place. */
 const AISLE_OUT = 1;
@@ -222,6 +234,8 @@ export class Homestead {
   private readonly designs = new Map<string, Piece[]>();
   /** The tick he first set out for each yard spot, by its place in the list. */
   private readonly yardTries = new WeakMap<HomeSite, Map<number, number>>();
+  /** The pieces of a yard's wall that the game would not have where they go, by their frame and place. */
+  private readonly gaps = new Set<string>();
 
   constructor(ctx: Context) {
     this.ctx = ctx;
@@ -793,6 +807,7 @@ export class Homestead {
       : site.project === "compound" ? [...house, ...this.design("metal", true, site.porch)] : house;
     let missing = frame.gid === GID_UNMADE ? pieces : this.missing(frame, pieces, site.parts);
     if (!missing) return "A changed piece occupies the next part of the base";
+    if (site.project === "compound") missing = missing.filter(p => !this.gaps.has(gapKey(frame.gid, p)));
     const present = (pid: number | undefined, kind: number) => {
       const r = pid && records.byPid.get(pid);
       return !!r && r.at >= 0 && (r.kind === kind || reg.stationBase[r.kind] === kind) && fixtures.find(r.at) === r
@@ -884,6 +899,16 @@ export class Homestead {
     if (!site.progressive && site.starter && !site.fr && this.spareFloor(c, site, me.team, box)) return this.totals([], box);
     const plan = this.plan(c, { ...site }, me.team, box);
     return typeof plan === "string" ? new Map() : this.cost(plan, box);
+  }
+
+  /** What sets down the first `most` pieces a house that stands still wants, in the order they go up. */
+  ahead(c: Client, site: HomeSite, most: number): Supplies {
+    const me = this.ctx.records.byPid.get(c.pid), { pieceItem } = this.ctx.world.reg;
+    if (!me || site.starter || !site.fr) return [];
+    const plan = this.plan(c, { ...site }, me.team);
+    if (typeof plan === "string" || plan.shelter) return [];
+    if (!plan.missing.length) return plan.shelf && plan.box ? [{ item: pieceItem[plan.box]!, count: 1 }] : [];
+    return [...this.totals(plan.missing.slice(0, most), 0)].map(([item, count]) => ({ item, count }));
   }
 
   container(c: Client, policy?: EngramPolicy, starter = false): number {
@@ -1216,6 +1241,10 @@ export class Homestead {
     if (code === RESULT_LIMIT) return blocked("This house has reached a building limit");
     if (code === RESULT_DAMAGED) return blocked("Choose Build → Repair before upgrading the damaged house");
     if (code === RESULT_ENEMY_NEAR) return blocked("Another tribe controls this plot");
+    if (code !== RESULT_OK && site.project === "compound" && GAPS.has(code)) {
+      this.gaps.add(gapKey(frame.gid, p));
+      return { kind: "wait", words: "Leaving a gap in the wall" };
+    }
     if (code !== RESULT_OK) return refused(name, code);
     if (fresh) {
       site.fr = structs.frameAt(build.last);

@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import { unfinished } from "../../server/ee/autopilot.ts";
 import { EE } from "../../server/ee/ee.ts";
 import { found, landLeg, legOver, looked, newSearch, resting } from "../../server/ee/mind/search.ts";
 import { tuneOf } from "../../server/ee/mind/tune.ts";
+import { unfinished } from "../../server/ee/stage.ts";
 import { Progress } from "../../shared/autopilot/index.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { EE_DEFAULTS } from "../../shared/net/ee.ts";

@@ -16,7 +16,7 @@ import { FLAG_BLUEPRINT, HOTBAR_SLOTS } from "../../shared/sim/items.ts";
 import { yawOf } from "../../shared/world/lattice/basis.ts";
 import { Frame, ownDir, poseOf, type LatticePose } from "../../shared/world/lattice/frames.ts";
 import { PLACE_REACH, makeVerdict, validateFree } from "../../shared/world/lattice/place.ts";
-import { GID_UNMADE, PLAN_PART_BYTES, PLAN_SET_REACH, frameFor, planFooting, planGround } from "../../shared/world/plan.ts";
+import { GID_UNMADE, PLAN_PART_BYTES, PLAN_SET_REACH, filledAt, frameFor, planFooting, planGround } from "../../shared/world/plan.ts";
 import { freePose, restPose, type Pose } from "../../shared/world/snap.ts";
 import { Found } from "../../shared/world/structures.ts";
 import { ENEMY_FOUNDATION, ENEMY_PILLAR } from "../build.ts";
@@ -46,7 +46,10 @@ export interface Works {
   shell?: boolean;
   /** Fittings seen to, in their order. */
   fit: number;
+  /** Nothing of it is under way: it is finished, or he gave it up and `left` says when. */
   done?: boolean;
+  /** The tick he left it unfinished, after the game had stopped him at it again and again. He goes back to it in some hours. */
+  left?: number;
   /** The number of its layout it was built to (Project.rev), where that is past the first. */
   rev?: number;
   /** Field store, its resource and the number of units relayed back to home storage. */
@@ -63,7 +66,7 @@ export function validWorks(value: unknown): value is Works[] {
     [w.ox, w.oy, w.oz, w.yaw].every(safe) && safe(w.fit) && w.fit >= 0 &&
     (w.resource === undefined || typeof w.resource === "string" && /^core:[a-z_]{1,30}$/.test(w.resource)) &&
     (w.delivered === undefined || safe(w.delivered) && w.delivered >= 0) &&
-    [w.fr, w.plan, w.rev, w.depot].every(n => n === undefined || safe(n) && n > 0) && [w.shell, w.done].every(b => b === undefined || typeof b === "boolean"));
+    [w.fr, w.plan, w.rev, w.depot, w.left].every(n => n === undefined || safe(n) && n > 0) && [w.shell, w.done].every(b => b === undefined || typeof b === "boolean"));
 }
 
 /** Metres from his home's middle that he looks for ground, nearest first, and the headings at each. */
@@ -74,6 +77,8 @@ const ASIDE: readonly (readonly number[])[] = [-1, -0.5, 0, 0.5, 1].flatMap(i =>
   .sort((a, b) => Math.hypot(a[0]!, a[1]!) - Math.hypot(b[0]!, b[1]!));
 /** How long a project with no ground is left before he looks again, and how often the game may stop him at one to spare. */
 const NOWHERE_TICKS = 3600 * TICK_RATE, STOPS = 4;
+/** How long a building he gave up unfinished is left: what stood in its way, a wreck or an animal, may be gone by then. */
+const LEFT_TICKS = 6 * 3600 * TICK_RATE;
 /** Places he judges in one turn of looking. */
 const LOOKS = 3;
 /** Free ground a floor needs over it, as a body's width and height. */
@@ -219,8 +224,16 @@ export class Projects {
       if (!w.done || !projectOf(w.key) || (w.rev ?? 1) >= rev) continue;
       w.rev = rev;
       delete w.done;
+      delete w.left;
       delete w.shell;
       delete w.plan;
+    }
+    // One he gave up comes round again, when nothing else of his is half built.
+    const { tick } = this.ctx.world, again = site.works?.some(w => !w.done) ? undefined : site.works?.find(w => w.left && tick >= w.left + LEFT_TICKS);
+    if (again) {
+      delete again.done;
+      delete again.left;
+      this.stopped.delete(again);
     }
     const works = site.works?.find(w => !w.done && projectOf(w.key));
     if (works && (works.key !== COLLECTION.key || works.plan || works.shell)) return { works, key: works.key };
@@ -232,7 +245,7 @@ export class Projects {
     if (!site.works?.some(w => w.key === FOUNDRY.key) && industry.workshop === "ready") return { key: FOUNDRY.key };
     const route = this.routes.get(site);
     if (route && industry.pad === "ready") return { key: COLLECTION.key, route };
-    const none = this.nowhere.get(site.fr ?? 0), { tick } = this.ctx.world;
+    const none = this.nowhere.get(site.fr ?? 0);
     const next = PROJECTS.find(p => !site.works?.some(w => w.key === p.key) && (none?.get(p.key) ?? 0) <= tick);
     return next && { key: next.key };
   }
@@ -296,12 +309,29 @@ export class Projects {
     return pieces + d.project.fittings.length - (w?.fit ?? 0);
   }
 
+  /** What sets down the next `most` pieces of the building he has begun, in its plan's order, or once it stands the things on its floors. */
+  ahead(site: HomeSite, most: number): { item: number; count: number }[] {
+    const w = site.works?.find(w => !w.done && projectOf(w.key)), plan = w?.plan ? this.ctx.plans.byId.get(w.plan) : undefined;
+    const { pieceItem, index } = this.ctx.world.reg, out = new Map<number, number>();
+    if (w?.shell) for (const f of projectOf(w.key)!.fittings.slice(w.fit)) {
+      const item = pieceItem[index.get("core:" + f.item) ?? 0];
+      if (item) out.set(item, (out.get(item) ?? 0) + 1);
+    }
+    for (let j = 0, n = 0; plan && j < plan.order.length && n < most; j++) {
+      const i = plan.order[j]!, item = filledAt(plan.filled, i) ? 0 : pieceItem[plan.placed.kind[i]!]!;
+      if (!item) continue;
+      out.set(item, (out.get(item) ?? 0) + 1);
+      n++;
+    }
+    return [...out].map(([item, count]) => ({ item, count }));
+  }
+
   /** What he may build now, for the planner: its name and what is left of it. */
-  offer(c: Client, st: EeState): { key: string; title: string; left: number; spare?: boolean } | undefined {
+  offer(c: Client, st: EeState): { key: string; title: string; left: number; spare?: boolean; arm?: boolean } | undefined {
     const site = st.site, me = this.ctx.records.byPid.get(c.pid);
     if (!site?.fr || !site.finished || site.starter || !me) return;
     const mount = this.mountable(c, me, site)[0], left = this.left(c, st);
-    if (mount) return { key: mount.w.key, title: `Arming the ${mount.d.project.title.toLowerCase()}`, left };
+    if (mount) return { key: mount.w.key, title: `Arming the ${mount.d.project.title.toLowerCase()}`, left, arm: true };
     const now = this.current(c, site), d = now && this.drawn(now.key);
     return now && d && left > 0 ? { key: now.key, title: d.project.title, left, spare: d.project.spare } : undefined;
   }
@@ -318,6 +348,7 @@ export class Projects {
     if (plan) this.ctx.plans.remove(plan);
     delete w.plan;
     w.done = true;
+    w.left = this.ctx.world.tick;
     return { kind: "done", words: `Leaving the ${projectOf(w.key)!.title.toLowerCase()} as it is` };
   }
 

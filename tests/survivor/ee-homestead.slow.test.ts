@@ -616,6 +616,9 @@ function raiseCompound(earlyYard: boolean) {
     expect(pilot.next(c, st)).toBeUndefined();
     st.policy.process = true;
     expect(pilot.next(c, st)).toMatchObject({ mode: "stock", item: "core:piece_turret_auto", amount: 1 });
+    // Of all that the home is to have the shotgun is nearest, beside the turret: it waits for the hide of one animal.
+    const { next } = h.host.ee.work!.production.industry.plan(c, { x: st.homeX || site.x, z: st.homeZ || site.z }, true);
+    expect([next?.item, ...next?.lacks ?? []]).toEqual([id("shotgun"), [id("hide"), 25]]);
   }
   expect(items.audit()).toEqual([]);
 }
@@ -695,32 +698,34 @@ test("Autopilot builds its workshop to finish a metal upgrade", () => {
   const frame = site.fr, kind = id("storage_large");
   const box = fixtures.ensure(h.world.structs.add(kind, at.x - 10, at.y + h.reg.halfY[kind]!, at.z, 0, me.team, 2000));
   st.boxes.push(box.pid);
-  // Leave one foundation to craft. Its smithy needs the first five ingots.
+  // Leave one foundation to craft. Its smithy needs the first five ingots, and he makes himself metal tools on the side.
   const bill = builder.bill(c, { ...site, tier: "metal" });
   for (const [item, count] of bill) {
     const have = item === id("piece_foundation_metal") ? count - 1 : count;
     expect(items.mint(box, item, have)).toBe(have);
   }
-  const supplies = { hide: 150, ore: 110, chitin: 60, stone: 400, flint: 10, wood: 250, fiber: 100, thatch: 100 };
+  const supplies = { hide: 150, ore: 130, chitin: 60, stone: 400, flint: 10, wood: 250, fiber: 100, thatch: 100 };
   for (const [name, n] of Object.entries(supplies)) expect(items.mint(box, id(name), n)).toBe(n);
   h.say(ada, "ee engram auto");
   h.say(ada, "ee auto build on");
   site.project = "outpost";
   h.say(ada, "ee auto");
-  const smelting = () => st.aside?.find(a => a.auto === "metal")?.house?.pending;
-  expect(until(h, () => !!smelting()?.fired, 60)).toBe(true);
-  expect(smelting()!.item).toBe(id("ingot"));
+  // His stations make what the house lacks: the forge its ingots, and while it burns he goes out to gather.
+  const forge = () => [...records.byPid.values()].find(rec => h.reg.stationBase[rec.kind] === id("forge"));
+  expect(until(h, () => !!forge()?.fire && items.inv(forge()!).total(id("ore")) > 0, 240)).toBe(true);
   const hits = h.host.harvest!.hits;
-  expect(until(h, () => h.host.harvest!.hits > hits, 120)).toBe(true);
-  expect(smelting()!.until).toBeGreaterThan(h.world.tick);
-  expect(until(h, () => st.site?.finished === "metal" || !!st.failures?.length, 2200)).toBe(true);
-  expect(st.failures ?? []).toEqual([]);
+  expect(until(h, () => h.host.harvest!.hits > hits, 240)).toBe(true);
+  // No rock is left on this map for the stone buildings he would put up beside it.
+  const stopped = () => (st.failures ?? []).filter(f => f.key !== "project");
+  expect(until(h, () => st.site?.finished === "metal" || stopped().length > 0, 2200)).toBe(true);
+  expect(stopped()).toEqual([]);
   expect(items.inv(box).total(id("ore"))).toBe(0);
   expect(items.inv(box).total(id("chitin"))).toBe(0);
   expect(st.site).toMatchObject({ finished: "metal", depth: 6, fr: frame });
   for (const name of ["smithy", "forge", "mortar"]) {
-    const benches = [...records.byPid.values()].filter(rec => rec.kind === id(name));
-    expect(benches).toHaveLength(1);
+    // The forge may still be burning, which is a kind of its own.
+    const benches = [...records.byPid.values()].filter(rec => h.reg.stationBase[rec.kind] === id(name));
+    expect([name, benches.length]).toEqual([name, 1]);
     expect(benches[0]!.team).toBe(me.team);
   }
   expect(st.active).toBe(true);

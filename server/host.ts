@@ -3176,7 +3176,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   readTune();
   const production = new Production({
     world, records, items, harvest, jobs, corpses, containers, fixtures, build, plans, progression, led, stores, tune, ee, move: moveForEe,
-    select: (c, slot) => selectSlot(own, c, slot),
+    select: (c, slot) => selectSlot(own, c, slot), pins, rules,
   });
   // His tribe hears where he is when something has him.
   const distress = (c: Client, why: string): void => {
@@ -3200,7 +3200,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   }, production);
   ee.work = work;
   // His ledger counts the pieces he sets down.
-  build.onPlaced.on(by => work.activity.placed(by.pid, work.production.trap.penning(by.pid)));
+  build.onPlaced.on(by => work.activity.placed(by.pid, work.production.trap.penning(by.pid) || work.production.collector.penning(by.pid)));
   game.sessions.onEnter.on(c => ee.returned(c));
   // A page that is back within seconds takes its open session over and enters nothing: that is a return as well, and
   // the one a reloaded tab or a phone that woke makes (Work.dropped).

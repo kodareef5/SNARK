@@ -31,8 +31,11 @@ import type { Stores } from "./storage.ts";
 import { Homestead } from "./homestead.ts";
 import { Industry } from "./industry.ts";
 import { Clams } from "./clams.ts";
+import { Collector } from "./collect.ts";
 import { Trap } from "./trap.ts";
 import type { Corpses } from "../corpses.ts";
+import type { Pins } from "../pins.ts";
+import type { Rules } from "../settings/rules.ts";
 import { Projects } from "./projects.ts";
 import { Salvage } from "./salvage.ts";
 import type { JobKind, Jobs, JobsContext } from "./jobs.ts";
@@ -61,6 +64,9 @@ export interface ProductionContext {
   /** Whether he may safely go to a place (Ee.safeTrip). */
   readonly ee: Pick<Ee, "safeTrip" | "touch">;
   readonly stores: Stores;
+  readonly rules: Pick<Rules, "num">;
+  /** The tribe's pins on the map, on which he marks an animal worth having (collect.ts). */
+  readonly pins?: Pick<Pins, "of" | "place" | "edit" | "remove">;
 }
 
 interface Pending {
@@ -162,6 +168,8 @@ export class Production {
   readonly clams: Clams;
   /** His pen and his crossbow, for the keratin of what fights back (trap.ts). */
   readonly trap: Trap;
+  /** The animals he has seen and would have, and the trips on which he tames them (collect.ts). */
+  readonly collector: Collector;
   /** What a finished home builds next, from plans (projects.ts). */
   readonly projects: Projects;
   private readonly ctx: ProductionContext;
@@ -174,6 +182,7 @@ export class Production {
     this.learning = new Learning(ctx);
     this.clams = new Clams(ctx, this);
     this.trap = new Trap(ctx, this);
+    this.collector = new Collector(ctx, this);
     this.industry = new Industry(ctx, this);
     this.projects = new Projects(ctx, this);
   }
@@ -224,7 +233,8 @@ export class Production {
     if (task.noStores) return [];
     const { stores } = this.ctx;
     const boxes = stores.list(c, task.anchor, 0, [task.home, ...task.stores ?? []]).filter(box => box.inv?.total(item));
-    return task.autopilot ? stores.forHome(c, boxes) : boxes;
+    const open = task.autopilot ? stores.forHome(c, boxes) : boxes;
+    return open.length ? open : stores.shutWith(c, item);
   }
 
   /** Prefer one stop for what fits this trip. A box already open takes precedence. */
@@ -666,6 +676,10 @@ export class Production {
     const { x, z } = box, y = box.y - reg.halfY[box.kind]!;
     const away = Math.hypot(x - ents.x[c.ent]!, z - ents.z[c.ent]!, y - ents.y[c.ent]!);
     if (away > 2.8) {
+      // One on the floor of a tower may have a wall at its back: he goes to the side it is open to, not the nearest. The
+      // stations in his house have their own places to stand (Homestead.approach).
+      const floor = world.structs.deck.at(box.at)?.fr, front = floor && floor !== me.part(EE)?.site?.fr && !stores.remotely(c) ? stores.front(c, box) : undefined;
+      if (front) return { kind: "go", ...front, reach: 1, words: `Going to ${box.name || "the box"}` };
       // He goes no nearer than he has to: the edge of his reach will do.
       return { kind: "go", x, y, z, reach: Math.max(2.2, Math.min(stores.reach(c, box), Math.hypot(x - ents.x[c.ent]!, z - ents.z[c.ent]!) - .6)), words: `Going to ${box.name || "the box"}` };
     }
@@ -676,7 +690,7 @@ export class Production {
       const code = this.act(c, box.at, STRUCT_USE);
       if (code === RESULT_FAR) {
         const site = me.part(EE)?.site;
-        const approach = site && this.homestead.approach(c, site, box);
+        const approach = site && this.homestead.approach(c, site, box) || stores.front(c, box);
         if (approach && Math.hypot(approach.x - ents.x[c.ent]!, approach.z - ents.z[c.ent]!) > 1.1) {
           return { kind: "go", ...approach, reach: 1, words: "Approaching the station from inside" };
         }

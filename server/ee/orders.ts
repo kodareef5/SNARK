@@ -172,11 +172,13 @@ export class Orders {
     const words = input.trim().toLowerCase().replace(/^(?:please |can you )/, "").replace(/[.?!]$/, "").split(/\s+/);
     const name = words.join(" ");
     if (!name || name === "status") return yes(this.status(c));
-    if (name === "help") return yes("Try ee auto, ee gather all, ee gather 100 wood, ee store, ee sort, ee make 2 picks, ee build wood or ee home. Use ee then to queue, ee why to hear what he is at and what failed, ee stop to pause and ee resume to continue.");
+    if (name === "help") return yes("Try ee auto, ee gather all, ee gather 100 wood, ee store, ee sort, ee make 2 picks, ee build wood or ee home. Use ee then to queue, ee why to hear what he is at and what failed, ee dinos for the animals he tamed and wants, ee stop to pause and ee resume to continue.");
     const failures = () => st?.failures?.map(f => f.key + " · " + f.why + " (" + ago(world.tick - f.tick) + " ago)").join(" / ") || "No recent failures";
     if (name === "failures") return yes(failures());
     // What he does now, and what he gave up lately.
     if (name === "why") return yes(this.status(c) + " Lately: " + failures());
+    // The animals he has seen and would have, and those he has tamed.
+    if (name === "dinos" || name === "collection") return yes(work.production.collector.list(st?.site));
     if (name === "call") return this.call(c);
     if (name === "dismiss") return this.dismiss(c);
     if (name === "box") return this.box(c);

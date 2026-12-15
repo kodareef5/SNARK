@@ -25,12 +25,12 @@ const kinds: Record<string, Kind> = {
   wood: "build", stone: "build", metal: "build", vault: "build", compound: "build", outpost: "build", storage: "build",
   "extra-vault": "build", repair: "build", station: "build", project: "build",
   works: "works", workshop: "works", meals: "works",
-  stock: "supply", relay: "supply", away: "supply", salvage: "supply", clams: "supply", trap: "supply", prey: "supply", drops: "supply", hunt: "supply", crystal: "supply", outing: "supply",
+  stock: "supply", relay: "supply", away: "supply", salvage: "supply", clams: "supply", trap: "supply", tame: "supply", prey: "supply", drops: "supply", hunt: "supply", crystal: "supply", outing: "supply",
   scout: "search",
 };
 
 const jobs = new Set(["wood", "stone", "metal", "vault", "compound", "outpost", "pick", "hatchet", "empty",
-  "storage", "extra-vault", "repair", "home", "scout", "recover", "meals", "vessel", "crystal", "water", "drops", "outing", "station", "works", "salvage", "clams", "trap", "prey", "away", "project", "relay"]);
+  "storage", "extra-vault", "repair", "home", "scout", "recover", "meals", "vessel", "crystal", "water", "drops", "outing", "station", "works", "salvage", "clams", "trap", "tame", "prey", "away", "project", "relay"]);
 
 function job(key: string): string {
   return jobs.has(key) ? key : key.startsWith("stock-") ? "stock" : key.startsWith("workshop-") ? "workshop"
@@ -50,6 +50,29 @@ function reason(words: string, fallback: string): string {
   if (/no measurable gain/i.test(words)) return "no-gain";
   if (/disabled|turned off/i.test(words)) return "disabled";
   return fallback;
+}
+
+/**
+ * What stopped a job, as one word for the log. `reason` sorts failures into a few kinds, and most of a finished home's
+ * fell into "blocked": a hunt that ended so after 71 seconds could not be explained afterwards. Only the phrases this
+ * code itself says are known here, and what is not known is "other": the words may hold what a player typed.
+ */
+const WHYS: readonly (readonly [RegExp, string])[] = [
+  [/^No progress/, "no-progress"], [/found no way/, "no-way"], [/was stopped at/, "stopped"],
+  [/^Route (home )?blocked/, "route-blocked"], [/not safe|unsafe/i, "unsafe"],
+  [/takes no pen/, "no-pen-ground"], [/does not stand alone/, "not-alone"], [/^Nothing to pen/, "no-prey"], [/^No safe prey/, "no-prey"],
+  [/clear shot/, "no-shot"], [/^It was gone/, "prey-gone"], [/out before the pen closed/, "escaped"], [/^The pen took too long/, "pen-late"],
+  [/^I ran out of arrows/, "no-arrows"], [/^I was hurt/, "hurt"], [/^It would not go down/, "too-tough"], [/ no harm$/, "no-harm"],
+  [/^I am not fit to hunt/, "unfit"], [/^I could not take the crossbow/, "no-hands"],
+  [/^No clear ground|^I need clear ground/, "no-ground"], [/was refused here$/, "plan-refused"], [/^Something stands where/, "occupied"],
+  [/^I cannot place/, "place-refused"], [/^No floor yet/, "no-floor"], [/^No wreck I could work/, "no-wreck"],
+  [/^I can't reach|^I cannot reach/, "out-of-reach"], [/^Close the other inventory/, "other-window"], [/storage is full|box is full/i, "storage-full"],
+  [/carry weight|too heavy/i, "too-heavy"], [/pack slots|pack slot/i, "no-slot"], [/regrow/i, "regrowing"],
+  [/no measurable gain/i, "no-gain"], [/engram|^Earning level/i, "engram"], [/died/i, "died"],
+];
+
+function whyOf(words: string): string {
+  return WHYS.find(([is]) => is.test(words))?.[1] ?? "other";
 }
 
 // An equipment clock can change the inventory version every second without changing a stack.
@@ -76,6 +99,8 @@ interface Session {
   passing: number;
   travel: number;
   waiting: number;
+  /** Seconds he stood while a thing was being made, by his hands or at a station. */
+  standing: number;
   searchWindow: number;
   searchSeconds: number;
   trail: { x: number; z: number }[];
@@ -112,9 +137,9 @@ export class Activity {
     this.book(s, tick, s.ledger);
     const seconds = Math.round((tick - s.ledger) / TICK_RATE), took = KINDS.map(k => Math.round(s.spent[k] / TICK_RATE));
     const idle = Math.max(0, seconds - took.reduce((n, t) => n + t, 0)), stock = this.stock?.(c);
-    this.line(c, "ledger", `seconds=${seconds} ${KINDS.map((k, i) => `${k}_s=${took[i]}`).join(" ")} idle_s=${idle} pieces=${s.pieces} pens=${s.passing} travel_s=${s.travel} route_wait_s=${s.waiting}` + (stock ? " " + stock : ""));
+    this.line(c, "ledger", `seconds=${seconds} ${KINDS.map((k, i) => `${k}_s=${took[i]}`).join(" ")} idle_s=${idle} pieces=${s.pieces} pens=${s.passing} travel_s=${s.travel} route_wait_s=${s.waiting} stand_s=${s.standing}` + (stock ? " " + stock : ""));
     s.ledger = tick;
-    s.pieces = s.passing = s.travel = s.waiting = 0;
+    s.pieces = s.passing = s.travel = s.waiting = s.standing = 0;
     for (const k of KINDS) s.spent[k] = 0;
   }
 
@@ -127,21 +152,34 @@ export class Activity {
     const current = this.pilots.get(c);
     const s = current ?? { began: tick, start: tick, job: "", starts: 0, done: 0, failed: 0,
       total: 0, longest: 0, muted: 0, sent: new Map<string, number>(),
-      ledger: tick, searchWindow: tick, searchSeconds: 0, trail: [], stuck: 0, escapes: 0, pieces: 0, passing: 0, travel: 0, waiting: 0, spent: { build: 0, works: 0, supply: 0, search: 0, upkeep: 0 } };
+      ledger: tick, searchWindow: tick, searchSeconds: 0, trail: [], stuck: 0, escapes: 0, pieces: 0, passing: 0, travel: 0, waiting: 0, standing: 0, spent: { build: 0, works: 0, supply: 0, search: 0, upkeep: 0 } };
     this.pilots.set(c, { ...s, x: ents.x[c.ent]!, y: ents.y[c.ent]!, z: ents.z[c.ent]!,
       version: bag?.version ?? 0, hash: stackHash(bag), since: tick, next: tick + TICK_RATE, quiet: 0, report: STILL });
     this.byPid.set(c.pid, c);
   }
 
-  private event(c: Client, s: Session, event: string, cause: string): void {
+  private event(c: Client, s: Session, event: string, cause: string, more = ""): void {
     const { tick } = this.ctx.world, key = event + "/" + s.job + "/" + cause;
     if (tick < (s.sent.get(key) ?? 0)) {
       s.muted++;
       return;
     }
     s.sent.set(key, tick + 30 * TICK_RATE);
-    this.line(c, event, `job=${s.job} cause=${cause} seconds=${Math.floor((tick - s.start) / TICK_RATE)}`);
+    this.line(c, event, `job=${s.job} cause=${cause} seconds=${Math.floor((tick - s.start) / TICK_RATE)}${more}`);
   }
+
+  /** What stopped a job and where he stood: a thing he is short of by its id and the count, else a word of WHYS. */
+  private stopped(c: Client, why: string): string {
+    const { ents, reg } = this.ctx.world, short = /^(?:Looking for|I need|Gathering) (\d+) more (.+?)(?: in my pack or home box)?$/.exec(why);
+    if (short && !this.names) {
+      this.names = new Map();
+      for (const [i, d] of reg.defs.entries()) if (d?.type === "item") this.names.set(d.label ?? d.id.slice(d.id.indexOf(":") + 1).replaceAll("_", " "), reg.ids[i]!);
+    }
+    const item = short && this.names!.get(short[2]!);
+    return (item ? ` why=short item=${item} lack=${short[1]}` : ` why=${whyOf(why)}`) + (c.ent < 0 ? "" : ` x=${Math.round(ents.x[c.ent]!)} z=${Math.round(ents.z[c.ent]!)}`);
+  }
+  /** Items by what he calls them, for `stopped`. */
+  private names?: Map<string, string>;
 
   begin(c: Client, key: string): void {
     const s = this.pilots.get(c);
@@ -158,7 +196,7 @@ export class Activity {
     if (!s?.job) return;
     if (why) s.failed++;
     else if (outcome === "complete") s.done++;
-    this.event(c, s, why ? "failed" : "finish", why ? reason(why, "blocked") : outcome);
+    this.event(c, s, why ? "failed" : "finish", why ? reason(why, "blocked") : outcome, why && this.stopped(c, why));
     this.book(s, this.ctx.world.tick, s.ledger);
     s.job = "";
   }
@@ -241,6 +279,7 @@ export class Activity {
     } else if (moving && hash === s.hash) s.stuck++;
     if (s.job && moved) s.travel++;
     else if (s.job && (phase === "trip" || phase === "walk") && hash === s.hash) s.waiting++;
+    if (s.job && !moved && /^(Making|Waiting to make) /.test(words)) s.standing++;
     this.account(c, s, tick);
     if (hash !== s.hash || moved) {
       s.x = x; s.y = y; s.z = z; s.hash = hash; s.since = tick; s.quiet = 0; s.report = STILL;

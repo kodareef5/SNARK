@@ -8,7 +8,7 @@ import { filledAt } from "../../shared/world/plan.ts";
 import type { Plan } from "../plans.ts";
 import type { Client } from "../game.ts";
 import { LED_ROOTED, LED_TOOK } from "../led.ts";
-import { Autopilot, permitted, starterFloor, unfinished } from "./autopilot.ts";
+import { Autopilot, permitted } from "./autopilot.ts";
 import { Activity } from "./activity.ts";
 import type { Advice } from "./advice.ts";
 import { playerOrders, resumable } from "./saved-work.ts";
@@ -26,6 +26,7 @@ import type { HomeSite, Survey } from "./homestead.ts";
 import { STORAGE_NEAR } from "./storage.ts";
 import { nextMove } from "./organize.ts";
 import { SAY_JOB_YOURS, SAY_OFF_TO, tally } from "./lines.ts";
+import { starterFloor, unfinished } from "./stage.ts";
 import type { Tune } from "./mind/tune.ts";
 import type { HandCraft, Production, ProductionStep, ProductionTask, Supplies } from "./production.ts";
 
@@ -757,6 +758,15 @@ export class Work {
     else this.finishOuting(c, r, step.words, step.kind !== "done");
   }
 
+  /**
+   * His next job: the pilot's, or the pack of plain goods that the pilot says comes first. With no job open he gathers
+   * somewhere new, and asks again when that pack is home. Last of all, a home that runs as a factory may look for prey:
+   * the look never takes the turn of a pack it needs.
+   */
+  private choose(c: Client, st: EeState): Assignment | "thinking" | "waiting" | undefined {
+    return this.pilot.next(c, st, false, () => this.mind.spare(c, st, true)) ?? this.mind.spare(c, st) ?? this.pilot.next(c, st, true);
+  }
+
   step(tick: number): void {
     if (this.waiting.size) this.checkWaits(tick);
     for (const [c, r] of this.running) {
@@ -774,6 +784,8 @@ export class Work {
       }
       if (r.st.active && a && !r.outing) this.activity.resume(c, a.known ? "prey" : a.auto ?? "other");
       if (r.st.active) this.activity.sample(c, tick, r.assembling && r.phase === "ready" ? "craft" : r.phase, r.st.doing);
+      // Wherever his work takes him he keeps an eye out for an animal worth having.
+      if (r.st.active) this.production.collector.look(c, r.st);
       if (!a && !r.st.active && !r.outing || (r.st.active || r.outing || a?.mode !== "trip") && !this.ctx.allowed()) {
         this.ctx.led.release(c, "jobs are turned off");
         continue;
@@ -818,9 +830,7 @@ export class Work {
           this.outing(c, r, trip);
           continue;
         }
-        // With no job open he gathers somewhere new, and asks again when that pack is home.
-        // Last of all, a home that runs as a factory may look for prey: the look never takes the turn of a pack it needs.
-        const choice = recovery ?? collect ?? detour ?? this.pilot.next(c, r.st) ?? this.mind.spare(c, r.st) ?? this.pilot.next(c, r.st, true);
+        const choice = recovery ?? collect ?? detour ?? this.choose(c, r.st);
         if (collect === r.st.cooking) delete r.st.cooking;
         else if (collect) r.st.aside = r.st.aside!.filter(job => job !== collect);
         if (choice === "waiting") {
@@ -1198,6 +1208,13 @@ export class Work {
   private place(c: Client, r: Run, a: Assignment, task: ProductionTask, next: ReturnType<Production["homestead"]["next"]>): string {
     const { st } = r;
     if (next.kind === "need") {
+      // The pieces his stations made are down. They make the next ones while he does other work (Autopilot.next ORDER).
+      if (a.auto && a.mode === "settle" && st.site?.finished && !task.opened && this.production.industry.making(c, { x: st.homeX, z: st.homeZ }, next.bill)) {
+        this.production.interrupt(c, task);
+        this.pilot.handedOver(a);
+        this.complete(c, r, "The pieces at hand are down");
+        return "";
+      }
       const step = this.production.prepare(c, task, next.bill);
       if (step.kind === "wait" && step.craft?.item === next.item) step.craft.approach = next.approach;
       // While his hands make one kind of piece he gathers for the rest of the house.
@@ -1717,6 +1734,12 @@ export class Work {
       const name = this.ctx.world.reg.ids[step.item]?.replace(/^core:/, "");
       if (a.auto && ee.care?.supply?.(c, step.item)) return "";
       if (name && this.ctx.jobs.supply(name)) return this.gather(c, r, a, name, step.amount, true, step.keep);
+      // A building that waits for what only prey or a wreck gives is left as it stands, and taken up when that is home.
+      if (a.auto === "project" && a.task?.anchor && this.production.industry.plan(c, a.task.anchor, true).halted) {
+        this.pilot.handedOver(a);
+        this.complete(c, r, step.words);
+        return "";
+      }
       this.pilot.shortage(r.st, a, step.item, step.amount);
       return step.words;
     }
@@ -1729,6 +1752,8 @@ export class Work {
       if (step.taken) this.progress(c, r);
       if (step.wake && step.wake > r.wake) {
         // A station works without him. He sets the job aside, does other work, and comes back when it is due.
+        // His own hands are no station. Tried for a building's walls, at which he stands for a quarter of the day: he
+        // stood for a twentieth, and put up half as many, as the building then waited for every long trip he went on.
         const station = (a.house ?? a.task)?.pending;
         if (r.st.active && a.auto && station && station.pid !== c.pid &&
             (a.auto === "meals" ? station.fired && !r.st.cooking : step.wake - this.ctx.world.tick >= this.tune.LeaveCraftSeconds * TICK_RATE)) {

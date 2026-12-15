@@ -6,7 +6,7 @@ import { draw } from "../../server/ee/blueprints.ts";
 import { EE } from "../../server/ee/ee.ts";
 import type { ProductionTask } from "../../server/ee/production.ts";
 import type { EntityRecord } from "../../server/records.ts";
-import { STAT_WEIGHT } from "../../server/survival.ts";
+import { STAT_HEALTH, STAT_WEIGHT } from "../../server/survival.ts";
 import { validSite } from "../../server/ee/homestead.ts";
 import type { ClientSession } from "../../client/core/session.ts";
 import { compile } from "../../shared/autopilot/layout.ts";
@@ -216,6 +216,32 @@ test("A carbonemys he shoots in the open, stepping away when it comes near, with
   expect(task.made).toBeGreaterThan(0);
   // It hardly reached him: it walks at two metres a second, and he does not let it come near.
   expect(me.vitals!.at(V_HEALTH, h.world.tick)).toBeGreaterThan(0.8 * most);
+  expect(items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+test("With a shotgun he hunts in the open, the stego before the nearer trike, and goes home when the next is further than home", () => {
+  const { h, ada, me, c, at, boxes, items, production, task, hunt } = hunter();
+  const { mind } = h.host.creatures, still = h.world.tick + 3600 * TICK_RATE;
+  for (let i = 0; i < 20; i++) h.host.progression.spend(me, STAT_HEALTH);
+  h.host.survival.add(me, V_HEALTH, 1e4);
+  items.mint(boxes[1]!, id("shotgun"), 1);
+  items.mint(boxes[1]!, id("round_shotgun"), 50);
+  const trike = creature(h, "trike", { x: at.x - 45, z: at.z + 5 }), stego = creature(h, "stego", { x: at.x + 60, z: at.z + 5 });
+  for (const t of [trike, stego]) mind.stay(t.e, still);
+  expect(production.trap.any(c, at)).toBe(true);
+  // What he is short of the stego gives by itself. He would go on to the trike for more.
+  task.amount = 5;
+  const said = hunt();
+  expect(`${said[said.length - 1]}: ${said.slice(-14).join(" | ")}`).toMatch(/^done: /);
+  const down = (pid: number) => { const r = h.host.records.byPid.get(pid); return !r || !!r.corpse || !!r.dead; };
+  expect([down(stego.rec.pid), down(trike.rec.pid)]).toEqual([true, false]);
+  expect(said).toContain("Shooting the stego · # left");
+  // No pen was made, carried or laid, and he did not back away.
+  expect(said.filter(w => /\bpen\b|fence|railing|Stepping/.test(w))).toEqual([]);
+  expect(task.made).toBeGreaterThan(5);
+  expect(Math.hypot(pos(h, ada).x - at.x, pos(h, ada).z - at.z)).toBeLessThan(8);
+  expect(me.vitals!.at(V_HEALTH, h.world.tick)).toBeGreaterThan(0.5 * me.vitals!.max[V_HEALTH]!);
   expect(items.audit()).toEqual([]);
   h.host.shutdown();
 });

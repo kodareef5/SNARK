@@ -68,7 +68,11 @@ export class Mind {
   constructor(ctx: MindContext) {
     this.ctx = ctx;
     this.land = new Land(ctx.world);
-    this.danger = new Danger({ ...ctx, spared: (c, e) => !!ctx.ee.work?.production.trap.spares(c, e) });
+    const spares = (c: Client, e: number) => {
+      const shop = ctx.ee.work?.production;
+      return !!shop && (shop.trap.spares(c, e) || shop.collector.spares(c, e));
+    };
+    this.danger = new Danger({ ...ctx, spared: spares });
     ctx.led.threats = c => this.danger.ranges(c);
     ctx.harm.on((victim, points, by, x, z) => {
       if (points <= 0) return;
@@ -77,7 +81,7 @@ export class Mind {
       if (!c || c.closed || c.ent < 0 || !ctx.led.has(c) && c.pid === victim.pid) return;
       // A nip from the slow beast he is shooting sends him a few steps off, by his own hunt, and not into flight.
       const striker = by && ctx.records.entOf.get(by.pid);
-      if (typeof striker === "number" && ctx.ee.work?.production.trap.spares(c, striker)) return;
+      if (typeof striker === "number" && spares(c, striker)) return;
       const { ents } = ctx.world, h = this.head(c);
       const known = x !== undefined && z !== undefined;
       h.threat = known ? { x, z } : { x: ents.x[c.ent]!, z: ents.z[c.ent]! };
@@ -149,9 +153,9 @@ export class Mind {
   /**
    * The work for when no job is open: a pack of what his home wants (Industry.fetch: the basics it is low on, what its
    * stations are short of, else ore), from the best place near home, and from that same place until it is used up.
-   * "waiting" while he still looks for it.
+   * "waiting" while he still looks for it. With `pressing`, only what the next thing to make waits on.
    */
-  spare(c: Client, st: EeState): Assignment | "waiting" | undefined {
+  spare(c: Client, st: EeState, pressing = false): Assignment | "waiting" | undefined {
     const { world, jobs, records, items, tune, ee } = this.ctx, me = records.byPid.get(c.pid);
     if (!me || c.ent < 0 || !st.active || !permission(st, "gather") || world.tick < (this.head(c).rest ?? 0)) return;
     if (items.inv(me).weight(items.table) > (me.carryWeight?.[1] ?? Infinity) * .7) return;
@@ -159,7 +163,8 @@ export class Mind {
     const boxes = jobs.stores.forHome(c, jobs.stores.list(c, home)), poor = this.head(c).poor ?? [], threats = this.danger.ranges(c);
     const skip = (x: number, z: number) => poor.some(p => Math.hypot(p.x - x, p.z - z) < 24 && p.until > world.tick) ||
       threats.some(t => Math.hypot(t.x - x, t.z - z) < t.radius);
-    for (const material of ee.work?.production.industry.fetch(c, home) ?? []) {
+    const industry = ee.work?.production.industry;
+    for (const material of (pressing ? industry?.pressing(c, home) : industry?.fetch(c, home)) ?? []) {
       const kind = jobs.supply(material), item = world.reg.index.get(kind?.keeps[0] ?? "") ?? 0;
       if (!kind || !item || boxes.length && !boxes.some(b => items.inv(b).room(item, 0, items.table))) continue;
       if (kind.tool && jobs.best(me, kind) < 0) continue;

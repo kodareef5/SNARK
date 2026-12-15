@@ -98,10 +98,10 @@ export function takeTool(ctx: CareContext, c: Client, rec: EntityRecord, slot: n
 }
 
 /**
- * What he pens before he shoots it (trap.ts): it fights back, so he never walks up to a living one as he does to a
- * dodo. Its body, once it lies in the pen, is taken apart as any other.
+ * What he hunts with a pen or a gun (trap.ts): it fights back, so he never walks up to a living one as he does to a
+ * dodo. Its body, once it lies there, is taken apart as any other.
  */
-export const PENNED: ReadonlySet<string> = new Set(["core:trike", "core:carbonemys"]);
+export const PENNED: ReadonlySet<string> = new Set(["core:trike", "core:carbonemys", "core:stego"]);
 
 /**
  * Check the server's current record again when the game resolves a pending action. With `penned`, a living animal of
@@ -109,12 +109,19 @@ export const PENNED: ReadonlySet<string> = new Set(["core:trike", "core:carbonem
  */
 export function wildSource(world: ServerWorld, records: Records, e: number, following = false, penned = false): EntityRecord | undefined {
   const { ents, reg } = world;
-  if (e < 0 || !(ents.flags[e]! & F_ALIVE) || ents.flags[e]! & (F_PLAYER | F_HELD) || ents.team[e]) return;
+  if (e < 0) return;
   const kind = reg.ids[ents.kind[e]!]!;
   const trapped = PENNED.has(kind);
   if (kind !== "core:dodo" && kind !== "core:parasaur" && kind !== "core:trilobite" && !trapped) return;
+  const rec = wildOne(world, records, e, following);
+  return trapped && !penned && !rec?.corpse ? undefined : rec;
+}
+
+/** An animal of any kind that is wild and nobody's, alive or a body with something left on it. */
+export function wildOne(world: ServerWorld, records: Records, e: number, following = false): EntityRecord | undefined {
+  const { ents } = world;
+  if (e < 0 || !(ents.flags[e]! & F_ALIVE) || ents.flags[e]! & (F_PLAYER | F_HELD) || ents.team[e]) return;
   const rec = records.byPid.get(ents.pid[e]!);
-  if (trapped && !penned && !rec?.corpse) return;
   if (!rec || rec.team || rec.sid || rec.keyHash || rec.extra.has(COMP_CAST) || !rec.genome || rec.grown || rec.stored || rec.te || rec.saddle) return;
   // An empty tame record is created automatically. Any tamer's interest ends this outing.
   if (rec.tame?.by || rec.tame?.affinity || rec.tame?.due || !following && (rec.out || rec.tame || ents.mflags[e]! & MF_OUT)) return;
