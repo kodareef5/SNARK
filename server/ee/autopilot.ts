@@ -51,9 +51,11 @@ const NAMES = { wood: "Wood 3×3", stone: "Stone 5×5", metal: "Metal 6×6", vau
 const ORDER = {
   stations: 83, station: 82, pieces: 81, arm: 80,
   gather: 78, hunt: 77, wrecks: 76, clams: 75, prey: 74,
-  build: 79, buildLater: 64, tame: 78.5, tameLater: 63.5,
+  build: 79, buildLater: 64, unload: 78.8, tame: 78.5, tameLater: 63.5,
   huntLater: 63, wrecksLater: 62, preyLater: 61, clamsLater: 60, stow: 59, relay: 58,
 } as const;
+/** The share of what he can carry from which he unloads before a trip. */
+const TRIP_LOAD = 0.5;
 /** Free slots of his pack under which he unloads before anything else: an animal's body or a rock fills that many. */
 const SLOTS_LEAST = 6;
 /** The trips after which a building has its turn. */
@@ -711,6 +713,10 @@ export class Autopilot {
           ...pos, mode: "make", task: task(scrap, 1), amount: 1, item: reg.ids[scrap]!, label: "Salvaging wrecks",
         });
       }
+    }
+    // He sets out light. Heavy he cannot fly, and he once walked home from a hunt two kilometres off.
+    if (load >= TRIP_LOAD && fits && options.some(o => TRIPS.has(o.key)) && !options.some(o => o.key === "empty")) {
+      add("empty", ORDER.unload, "Set out with a light pack", { ...pos, mode: "empty", label: "Unloading supplies" });
     }
     if (p.gather && !loaded && !options.length) {
       const stocking = p.stock && boxes.length > 0;

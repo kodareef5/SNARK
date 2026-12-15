@@ -164,6 +164,22 @@ test("He finds ground by his home, sets the warehouse out as a plan, builds it a
   h.host.shutdown();
 });
 
+test("He builds nothing where his own house has yet to grow", () => {
+  const { h, me, st, at, production, build } = home(), site = st.site!, { structs } = h.world, book = pieceBook(h.reg);
+  // A stone house that is to become the six by six one of metal, with its road. A watchtower once took its last corner.
+  site.progressive = true;
+  site.fr = structs.frames.make(Math.round(at.x * 512), Math.round(at.y * 512), Math.round(at.z * 512), 0, me.team).gid;
+  const spoken = production.homestead.grounds(site);
+  expect(spoken.length).toBeGreaterThan(36);
+  expect(Math.min(...spoken.map(p => Math.hypot(p.x - at.x, p.z - at.z)))).toBeLessThan(3);
+  build(() => !!site.works?.[0]?.shell);
+  const fr = site.works![0]!.fr!, floors: { x: number; z: number }[] = [];
+  for (const [ci, t] of structs.chunks.entries()) for (let s = 0; t && s < t.high; s++) if (t.kind[s] && book.name[t.kind[s]!] === "foundation" && structs.frameAt(ci << 16 | s) === fr) floors.push({ x: t.x[s]!, z: t.z[s]! });
+  expect(floors).toHaveLength(9);
+  expect(Math.min(...floors.flatMap(f => spoken.map(p => Math.hypot(p.x - f.x, p.z - f.z))))).toBeGreaterThan(4.2);
+  h.host.shutdown();
+});
+
 test("A warehouse whose plan is gone is asked for again in its frame, and what stands is not built twice", () => {
   const { h, st, build } = home();
   const site = st.site!, { plans } = h.host;

@@ -147,6 +147,26 @@ test("A hunter in sight makes him run, and he walks on when it is gone", () => {
   }
 });
 
+test("On his own work an escape lasts until he is out of the hunter's range, not only out of its sight", () => {
+  const { h, ada, c, st, head } = walking({ dz: 120, auto: true });
+  try {
+    const { mind } = h.host.ee.work!, at = pos(h, ada), raptor = creature(h, "raptor", { x: at.x + 10, z: at.z + 4 });
+    h.host.creatures.mind.stay(raptor.e, h.world.tick + 12_000);
+    expect(until(h, () => head() === "flee", 2)).toBe(true);
+    const now = (mind as unknown as { head(c: unknown): { threatAt: number } }).head(c), flee = st.queue[0]!;
+    // It is behind a wall for him now, six metres off. Every way from there leads by it, and he once stood so for a
+    // quarter of an hour.
+    now.threatAt = h.world.tick - 3 * TICK_RATE;
+    expect(mind.danger.inside(c, pos(h, ada).x, pos(h, ada).z)).toBe(true);
+    expect(mind.dwell(c, st, flee)).toBe("go");
+    // Not for ever: what he has not seen for long is gone.
+    now.threatAt = h.world.tick - 30 * TICK_RATE;
+    expect(mind.dwell(c, st, flee)).toBe("done");
+  } finally {
+    h.host.shutdown();
+  }
+});
+
 test("A blow from an unseen attacker sends him away from where it came", () => {
   const { h, ada, me, st, head } = walking({ dz: 120 });
   try {

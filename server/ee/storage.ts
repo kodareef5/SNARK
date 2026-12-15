@@ -46,8 +46,6 @@ const SHUT_TICKS = 1800 * TICK_RATE;
  * he slid in, could not walk out again, and stood there for eighty minutes.
  */
 const ELBOW = 0.12;
-/** How far off a box may be in one room with him. */
-const ROOM_METRES = 9;
 /** Metres from which a floor is another one: a wall is three high, and a house stands up to one over its ground. */
 const STOREY = 2;
 
@@ -261,10 +259,11 @@ export class Stores {
     const words = `Going to ${box.name || "storage"}`;
     if (Math.hypot(dx, dz) > 2.8) {
       const reach = Math.min(this.reach(c, box), Math.hypot(dx, dz) - .6);
-      // In a room with it he walks straight up to it. Sent to the box itself he was led to the nearest place beside it
-      // on the map, which for one against a wall is out in the street: out of the door, round the house, and stuck there.
-      const front = Math.hypot(dx, dz) < ROOM_METRES && !(this.ctx.own.rules.num("SirEEStorageReach") > 0) ? this.front(c, box) : undefined;
-      const to = front && this.straight(c, front) ? { ...front, reach: .6 } : { x, y, z, reach };
+      // By hand he goes to a place before it, not to the box: the nearest place beside one that stands against a wall is
+      // out in the street, and he was led out of the door and round the house, or found no way at all. Of sixty-three
+      // boxes on the ground floors of two homes he gets to the front of every one.
+      const front = this.ctx.own.rules.num("SirEEStorageReach") > 0 ? undefined : this.front(c, box);
+      const to = front ? { ...front, reach: .6 } : { x, y, z, reach };
       return { kind: "go", ...this.toward(c, box, to), words };
     }
     if (this.reached(c, box)) {
@@ -326,15 +325,6 @@ export class Stores {
       least = d;
     }
     return best;
-  }
-
-  /** Whether he could walk to a place on his own floor in a straight line, with nothing in his way. */
-  private straight(c: Client, to: { x: number; y: number; z: number }): boolean {
-    const { world } = this.ctx.own, { ents, reg } = world, p = reg.tamedMove[ents.kind[c.ent]!]!, y = ents.y[c.ent]!;
-    const x = ents.x[c.ent]!, z = ents.z[c.ent]!, dx = to.x - x, dz = to.z - z, n = Math.ceil(Math.hypot(dx, dz) / .3);
-    if (Math.abs(to.y - y) > .5) return false;
-    for (let k = 1; k <= n; k++) if (!capsuleFree(world, x + dx * k / n, Math.max(y, to.y) + .1, z + dz * k / n, p.radius, p.height)) return false;
-    return true;
   }
 
   /** He sets out for a place. Where it is not the box he last made for, that one is off his mind. */

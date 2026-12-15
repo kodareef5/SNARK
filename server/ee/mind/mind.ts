@@ -33,6 +33,8 @@ export interface MindContext extends SideContext, DangerContext {
 }
 
 const TURN = Math.ceil(TICK_RATE / 4);
+/** How long after his last sight of a threat he goes on getting out of its range. */
+const CLEAR_TICKS = 20 * TICK_RATE;
 /** Ticks a place that gave him nothing is left alone: a rock he cannot get at now is no nearer in five minutes. */
 const POOR_TICKS = 1800 * TICK_RATE;
 
@@ -315,15 +317,17 @@ export class Mind {
       const h = this.head(c);
       // Out of its sight and reach the escape is over: he goes back to work at once, somewhere it is not.
       const near = Math.hypot(a.x - f.x, a.z - f.z) <= (a.reach ?? 1) + .5 && (a.y === undefined || Math.abs(a.y - f.y) < .1);
-      if (world.tick - h.threatAt > TICK_RATE) {
+      // In its range still, though out of its sight, he is not clear of it: from there every way he is asked to go leads
+      // through it, and he once stood six metres from a raptor for a quarter of an hour.
+      const unseen = world.tick - h.threatAt, close = st.active && unseen < CLEAR_TICKS && this.danger.inside(c, f.x, f.z);
+      if (unseen > TICK_RATE && !close) {
         // An unseen blow gives just one sighting. Finish reaching cover before turning back.
-        if (!near && h.hitAt === h.threatAt && world.tick - h.hitAt < 15 * TICK_RATE &&
-            (!st.active || this.danger.inside(c, f.x, f.z))) return "go";
+        if (!near && h.hitAt === h.threatAt && unseen < 15 * TICK_RATE && !st.active) return "go";
         h.turn = 0;
         return "done";
       }
       if (near) {
-        if (world.tick > h.threatAt + 2 * TURN) return "stay";
+        if (world.tick > h.threatAt + 2 * TURN && !close) return "stay";
         const to = this.danger.refuge(c, st, h.threat!, h.turn++);
         a.x = to.x;
         a.z = to.z;

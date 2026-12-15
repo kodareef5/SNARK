@@ -85,6 +85,8 @@ const LEFT_TICKS = 6 * 3600 * TICK_RATE;
 const LOOKS = 3;
 /** Free ground a floor needs over it, as a body's width and height. */
 const CLEAR_R = 1.3, CLEAR_H = 2.5;
+/** Metres between the middle of a floor of his and that of one his house is to have: two floors side by side, turned any way. */
+const HOUSE_GAP = 4.3;
 /** The most the ground may fall across a building's floor, in metres. */
 const SLOPE_MOST = 1.6;
 /** Ticks he waits for the answer to a plan he set down, and before he sets down another after a refusal. */
@@ -566,7 +568,7 @@ export class Projects {
     const foundry = d.project === FOUNDRY, st = me.part(EE);
     const center = route ?? (foundry && st && (st.home || st.anchored) ? { x: st.homeX, z: st.homeZ } : site);
     const { apart = 0, rings = foundry || route ? WORKSHOP_RINGS : RINGS } = d.project;
-    const headings = foundry || route || d.project.rings ? 24 : HEADINGS;
+    const headings = foundry || route || d.project.rings ? 24 : HEADINGS, spoken = this.shop.homestead.grounds(site);
     for (let looks = 0; looks < LOOKS; s.at++) {
       const ring = rings[Math.floor(s.at / headings)];
       if (ring === undefined) {
@@ -587,6 +589,8 @@ export class Projects {
         low = Math.min(low, y);
         high = Math.max(high, y);
         if (hf.waterTop(p.x, y, p.z) >= y || !placeFree(world, p.x, y, p.z, CLEAR_R, CLEAR_H)) clear = false;
+        // Where the house has yet to grow is no free ground.
+        if (spoken.some(q => Math.hypot(q.x - p.x, q.z - p.z) < HOUSE_GAP)) clear = false;
       }
       if (!clear || high - low > SLOPE_MOST || plans.fits(me.team, d.placed, frame) !== d.placed.n) continue;
       s.at++;

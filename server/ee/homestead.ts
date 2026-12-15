@@ -996,6 +996,20 @@ export class Homestead {
     }
   }
 
+  /**
+   * The middles of the floors that the house and its road have once they are finished, in metres. Nothing else of his is
+   * to stand there: a watchtower set out beside the stone house once took the last corner of the metal one, which could
+   * then never be finished.
+   */
+  grounds(site: HomeSite): { x: number; z: number }[] {
+    const frame = site.fr && this.ctx.world.structs.frames.get(site.fr);
+    if (!frame || !site.progressive) return [];
+    return [...this.design("metal", false, site.porch), ...outpostLayout().map(p => this.cell("stone", p))].filter(p => this.book.name[p.kind] === "foundation").map(p => {
+      const { x, z } = this.pose(frame, p);
+      return { x: x / U, z: z / U };
+    });
+  }
+
   /** Open ground beside a finished house for one more box, with room to stand at it and no door near. */
   private yardSpot(c: Client, site: HomeSite, kind: number) {
     const { world, records, build } = this.ctx, { reg, hf, structs, claims } = world;
