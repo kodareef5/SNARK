@@ -662,6 +662,11 @@ const YAW_TO_RAD = TAU / YAW_UNITS;
 const MAX_SUBSTEPS = 16;
 const TERMINAL_SPEED = 60;
 const GROUND_PROBE = 0.02;
+/**
+ * A body that set out to fall this fast, a centimetre in a tick, and was moved less than HELD_WITHIN metres is held up by
+ * something, and may stand there once it is no faster than HELD_SPEED. At the top of a jump it is slower than that.
+ */
+const HELD_FALL = -0.3, HELD_WITHIN = 0.001, HELD_SPEED = 2;
 const RESOLVE_ITERATIONS = 4;
 /**
  * A ghost's or a flyer's speed, in metres per second: GHOST_SPEED, and with sprint GHOST_SPRINT times that at once, gaining
@@ -1843,6 +1848,19 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
     }
     if (grounded) {
       if (-vy > fall) fall = -vy;
+      vy = 0;
+    }
+  }
+  // A body that fell into a crack too narrow for it, between two roof vents or a slab and its broken edge, had its step
+  // refused and kept its speed. The faster it means to go the surer the next step is refused, so it hung there falling
+  // at 60 m/s, with nothing to stand on or jump from: a led survivor did for two hours, until he died of thirst. One that
+  // set out to fall and got nowhere is held, and loses half its speed a tick, and once it is slow it stands. What is under
+  // it is not asked: in an even crack the space below counts as free, by the hair that a body may lean into a wall.
+  if (!grounded && vy <= 0 && wishY < HELD_FALL && !breach
+      && Math.abs(x - b.x) < HELD_WITHIN && Math.abs(y - b.y) < HELD_WITHIN && Math.abs(z - b.z) < HELD_WITHIN) {
+    if (vy < -HELD_SPEED) vy *= 0.5;
+    else {
+      grounded = true;
       vy = 0;
     }
   }

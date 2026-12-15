@@ -8,7 +8,7 @@ import type { Def, ShapeBox } from "../../shared/content/defs.ts";
 import { compileContent } from "../../shared/content/registry.ts";
 import { STRUCT_UNITS, TICK_DT, chunkAt } from "../../shared/coords.ts";
 import { Rng } from "../../shared/rng.ts";
-import { BTN_CROUCH, BTN_PRONE, BTN_SPRINT, Body, stanceHeight, stepBody, type MoveParams } from "../../shared/sim/character.ts";
+import { BTN_CROUCH, BTN_JUMP, BTN_PRONE, BTN_SPRINT, Body, stanceHeight, stepBody, type MoveParams } from "../../shared/sim/character.ts";
 import { SKIN, capsuleFree, groundUnder } from "../../shared/world/collide.ts";
 import { Heightfield, TERRAIN_CELL } from "../../shared/world/heightfield.ts";
 import { nodeForms } from "../../shared/world/nodes.ts";
@@ -358,6 +358,44 @@ test("a raptor turning as it walks round an elder's trunk is not stepped up onto
     if (!capsuleFree(world, b.x, b.y, b.z, p.radius, p.height)) throw new Error(`in the trunk at tick ${t}: ${b.x}, ${b.y}, ${b.z}`);
     expect(b.y).toBe(0);
   }
+});
+
+test("a body that falls into a crack too narrow for it stands in it, however fast it fell, and can jump out again", () => {
+  const hung: string[] = [];
+  let caught = 0;
+  for (const gap of [0.66, 0.72, 0.76, 0.78, 0.79]) for (const yaw of [0, 900, 8192]) {
+    const w = world(), a = (yaw / 65536) * 2 * Math.PI, off = 1 + gap / 2;
+    const top = block(w, 64 - Math.cos(a) * off, 64 + Math.sin(a) * off, 5, yaw);
+    block(w, 64 + Math.cos(a) * off, 64 - Math.sin(a) * off, 5, yaw);
+    for (const down of [0, 8, 20, 45, 59]) for (const side of [-0.03, 0, 0.02]) for (const push of [0, 4]) {
+      const b = new Body();
+      b.x = 64 + Math.cos(a) * side;
+      b.z = 64 - Math.sin(a) * side;
+      b.y = top + 1.5;
+      b.vy = -down;
+      b.vx = push;
+      for (let t = 0; t < 240; t++) stepBody(w, b, 0, 0, 0, 0, 0, survivor, TICK_DT);
+      // It stands, or stands again a tick later: what holds it up is too steep to stand on by itself.
+      let stood = false;
+      for (let t = 0; t < 4; t++) {
+        stood ||= b.grounded;
+        stepBody(w, b, 0, 0, 0, 0, 0, survivor, TICK_DT);
+      }
+      if (!stood || b.vy < -5) hung.push(`gap ${gap} yaw ${yaw} fell at ${down} side ${side} push ${push}: ${b.y.toFixed(2)} at ${b.vy.toFixed(1)} m/s`);
+      if (b.y < top - 0.02 && b.y > 1) {
+        caught++;
+        const from = b.y;
+        let high = b.y;
+        for (let t = 0; t < 45; t++) {
+          stepBody(w, b, 0, 0, 0, 0, BTN_JUMP, survivor, TICK_DT);
+          high = Math.max(high, b.y);
+        }
+        if (high < from + 0.5) hung.push(`gap ${gap} yaw ${yaw}: no jump from ${from.toFixed(2)}`);
+      }
+    }
+  }
+  expect(hung).toEqual([]);
+  expect(caught).toBeGreaterThan(50);
 });
 
 test("fuzz: among blocks higher than a step, turned and overlapping, no body of any species gets onto one without jumping, and none enters one", () => {
