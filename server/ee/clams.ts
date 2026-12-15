@@ -22,9 +22,9 @@ interface Trip {
   looks: number;
 }
 
-const SHELF = 3.35, SWIM = 24, CACHE = 20 * TICK_RATE;
+const SHELF = 3.35, SWIM = 45, CACHE = 20 * TICK_RATE;
 const go = (spot: Spot, words: string, water = false): ProductionStep =>
-  ({ kind: "go", ...spot, y: NaN, reach: water ? 1 : 2, words, ...(water && { fly: false, pad: false }) });
+  ({ kind: "go", x: spot.x, z: spot.z, y: NaN, reach: water ? 1 : 2, words, ...(water && { fly: false, pad: false }) });
 
 export class Clams {
   private readonly trips = new WeakMap<ProductionTask, Trip>();
@@ -37,15 +37,24 @@ export class Clams {
     this.shop = shop;
   }
 
-  private ready(c: Client, me: EntityRecord, item: number): boolean {
+  private ready(c: Client, me: EntityRecord, item: number, home: Spot): boolean {
     const { items, harvest, world: { tick } } = this.ctx, v = me.vitals;
     if (!harvest || c.ent < 0 || me.out || !v || v.at(V_HEALTH, tick) < .6 * v.max[V_HEALTH]!) return false;
     // Leave at least half a minute of air even if movement under the surface consumes three points per second.
     if (v.max[V_OXYGEN]! && v.at(V_OXYGEN, tick) < Math.max(.75 * v.max[V_OXYGEN]!, 90 * MICRO)) return false;
-    const n = Math.max(1, Math.round(4 * (harvest.rules?.num("HarvestAmountMultiplier") ?? 1)
-      * (harvest.lists?.multipliers("HarvestResourceItemAmountClassMultipliers")?.get(item) ?? 1)));
+    const clam = this.ctx.world.reg.defs[this.ctx.world.reg.index.get("core:clam") ?? 0];
+    const max = clam?.type === "node" && clam.yields.find(y => y.item === "core:silica_pearls")?.max;
+    if (!max) return false;
+    const n = Math.round(max * (harvest.rules?.num("HarvestAmountMultiplier") ?? 1)
+      * (harvest.lists?.multipliers("HarvestResourceItemAmountClassMultipliers")?.get(item) ?? 1));
     const [load, cap] = me.carryWeight ?? [0, Infinity];
-    return load + n * items.table.weight[item]! <= cap * .8 && items.inv(me).room(item, 0, items.table) >= n;
+    if (!n || load + n * items.table.weight[item]! > cap * .8 || items.inv(me).room(item, 0, items.table) < n) return false;
+    let room = 0;
+    for (const box of this.ctx.stores.list(c, home)) {
+      room += items.inv(box).room(item, 0, items.table);
+      if (room >= n) return true;
+    }
+    return false;
   }
 
   private stands(key: number): boolean {
@@ -100,7 +109,7 @@ export class Clams {
 
   any(c: Client, home: Spot): boolean {
     const { records, world: { reg } } = this.ctx, me = records.byPid.get(c.pid), item = reg.index.get("core:silica_pearls");
-    return !!(me && item && this.ready(c, me, item) && this.find(c, me, home));
+    return !!(c.ent >= 0 && me && item && this.find(c, me, home) && this.ready(c, me, item, home));
   }
 
   step(c: Client, me: EntityRecord, task: ProductionTask): ProductionStep {
@@ -110,7 +119,7 @@ export class Clams {
     const blocked: ProductionStep = { kind: "blocked", words: "No shallow clam in reach" };
     let t = this.trips.get(task);
     if (!t) {
-      if (!this.ready(c, me, item) || !ee.safeTrip(c, home.x, home.z, false)) return blocked;
+      if (!this.ready(c, me, item, home) || !ee.safeTrip(c, home.x, home.z, false)) return blocked;
       const bed = this.find(c, me, home);
       if (!bed) return blocked;
       this.trips.set(task, t = { bed, before: bag.total(item), phase: "bank", walks: 0, looks: 0 });
@@ -122,7 +131,7 @@ export class Clams {
       t.walks = 0;
     }
     if (t.phase === "pick") {
-      if (this.ready(c, me, item) && this.stands(bed.key) && ee.safeTrip(c, bed.x, bed.z, false)
+      if (this.ready(c, me, item, home) && this.stands(bed.key) && ee.safeTrip(c, bed.x, bed.z, false)
         && ee.safeTrip(c, bank.x, bank.z, false) && ee.safeTrip(c, home.x, home.z, false)
         && !world.claims.enemyNear(me.team, bed.x, bed.z, ENEMY_FOUNDATION, ENEMY_PILLAR)
         && led.reachable(c, bank.x, NaN, bank.z, 1)) {
