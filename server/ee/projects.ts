@@ -46,6 +46,8 @@ export interface Works {
   /** Fittings seen to, in their order. */
   fit: number;
   done?: boolean;
+  /** The number of its layout it was built to (Project.rev), where that is past the first. */
+  rev?: number;
 }
 
 const safe = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n);
@@ -54,7 +56,7 @@ export function validWorks(value: unknown): value is Works[] {
   return Array.isArray(value) && value.length <= 32 && value.every((w: Works) => !!w && typeof w === "object" &&
     typeof w.key === "string" && w.key.length > 0 && w.key.length <= 24 && Number.isFinite(w.x) && Number.isFinite(w.z) &&
     [w.ox, w.oy, w.oz, w.yaw].every(safe) && safe(w.fit) && w.fit >= 0 &&
-    [w.fr, w.plan].every(n => n === undefined || safe(n) && n > 0) && [w.shell, w.done].every(b => b === undefined || typeof b === "boolean"));
+    [w.fr, w.plan, w.rev].every(n => n === undefined || safe(n) && n > 0) && [w.shell, w.done].every(b => b === undefined || typeof b === "boolean"));
 }
 
 /** Metres from his home's middle that he looks for ground, nearest first, and the headings at each. */
@@ -69,6 +71,10 @@ const SLOPE_MOST = 1.6;
 const ANSWER_TICKS = 3 * TICK_RATE, AGAIN_TICKS = 12 * TICK_RATE;
 /** Turns he gives a fitting the game refuses before he goes on to the next. */
 const FIT_TRIES = 4;
+/** Metres from one storey's floor to the next. */
+const STOREY = 3;
+/** Ticks he leaves a mount alone after the game refused the thing for it. */
+const MOUNT_REST = 600 * TICK_RATE;
 
 const blocked = (words: string): ProductionStep => ({ kind: "blocked", words });
 const wait = (words: string): ProductionStep => ({ kind: "wait", words });
@@ -92,6 +98,8 @@ export class Projects {
   private readonly searches = new WeakMap<HomeSite, Search>();
   private readonly asked = new WeakMap<Works, Asked>();
   private readonly refused = new WeakMap<Works, number>();
+  /** Mounts the game refused, by their place in the project's list, and the tick each may be tried again. */
+  private readonly passed = new WeakMap<Works, Map<number, number>>();
   private seq = 1;
 
   constructor(ctx: ProductionContext, shop: Production) {
@@ -104,35 +112,100 @@ export class Projects {
     return project && draw(this.ctx.world.reg, project);
   }
 
-  /** The project under way at a home, or the next it has not built. */
+  /**
+   * The project under way at a home, or the next it has not built. One that stands from an earlier number of its
+   * layout is under way again: its plan is asked for in its own frame, and only what is new is left to build.
+   */
   private current(site: HomeSite): { works?: Works; key: string } | undefined {
+    for (const w of site.works ?? []) {
+      const rev = projectOf(w.key)?.rev ?? 1;
+      if (!w.done || !projectOf(w.key) || (w.rev ?? 1) >= rev) continue;
+      w.rev = rev;
+      delete w.done;
+      delete w.shell;
+      delete w.plan;
+    }
     const works = site.works?.find(w => !w.done && projectOf(w.key));
     if (works) return { works, key: works.key };
     const next = PROJECTS.find(p => !site.works?.some(w => w.key === p.key));
     return next && { key: next.key };
   }
 
-  /** What is left of his project: its pieces and fittings still to stand. 0 with nothing to build. */
-  left(st: EeState | undefined): number {
-    const site = st?.site, now = site && this.current(site), d = now && this.drawn(now.key);
-    if (!site || !now || !d) return 0;
+  /** Whether a thing of `kind` stands where a fitting goes, on the floor of its storey. */
+  private stands(frame: Frame, d: Drawn, f: Fitting, kind: number): boolean {
+    const { reg, structs } = this.ctx.world, at = fittingAt(reg, frame, d, f, kind), floor = cellAt(reg, frame, d, f.cell).y + STOREY * f.level;
+    const n = structs.query(at.x - 1, at.z - 1, at.x + 1, at.z + 1, this.found);
+    for (let i = 0; i < n; i++) {
+      const ref = this.found.refs[i]!, t = structs.chunks[ref >>> 16]!, s = ref & 65535;
+      if (t.kind[s] === kind && Math.hypot(t.x[s]! - at.x, t.z[s]! - at.z) < 0.5 && Math.abs(t.y[s]! - reg.halfY[kind]! - floor) < 1.2) return true;
+    }
+    return false;
+  }
+
+  /**
+   * The mounts he can fill now: of what he has built, each place that stands empty and whose thing his pack or the
+   * home's boxes hold. A place the game refused is left alone for a while.
+   */
+  private mountable(c: Client, me: EntityRecord, site: HomeSite): { w: Works; d: Drawn; f: Fitting; frame: Frame; index: number }[] {
+    const { world: { reg, structs, tick }, items, stores } = this.ctx, out: { w: Works; d: Drawn; f: Fitting; frame: Frame; index: number }[] = [];
+    let holders: EntityRecord[] | undefined;
+    for (const w of site.works ?? []) {
+      const d = w.shell && w.fr ? this.drawn(w.key) : undefined, frame = d && structs.frames.get(w.fr!), mounts = d?.project.mounts;
+      if (!d || !frame || !mounts?.length) continue;
+      const left = new Map<number, number>();
+      for (const [index, f] of mounts.entries()) {
+        const kind = reg.index.get("core:" + f.item) ?? 0, item = reg.pieceItem[kind] ?? 0;
+        if (!kind || !item || (this.passed.get(w)?.get(index) ?? 0) > tick || this.stands(frame, d, f, kind)) continue;
+        if (!left.has(item)) {
+          holders ??= [me, ...stores.list(c, { x: site.x, z: site.z })];
+          left.set(item, holders.reduce((n, r) => n + items.inv(r).total(item), 0));
+        }
+        if (left.get(item)! < 1) continue;
+        left.set(item, left.get(item)! - 1);
+        out.push({ w, d, f, frame, index });
+      }
+    }
+    return out;
+  }
+
+  /** What is left of his project: mounts he can fill now, else its pieces and fittings still to stand. 0 with nothing to build. */
+  left(c: Client, st: EeState | undefined): number {
+    const site = st?.site, me = this.ctx.records.byPid.get(c.pid);
+    if (!site || !me) return 0;
+    const mounts = this.mountable(c, me, site).length;
+    if (mounts) return mounts;
+    const now = this.current(site), d = now && this.drawn(now.key);
+    if (!now || !d) return 0;
     const w = now.works, plan = w?.plan ? this.ctx.plans.byId.get(w.plan) : undefined;
     const pieces = w?.shell ? 0 : plan ? plan.left : d.placed.n;
     return pieces + d.project.fittings.length - (w?.fit ?? 0);
   }
 
-  /** The project he may work on now, for the planner: its name and what is left of it. */
-  offer(st: EeState): { key: string; title: string; left: number } | undefined {
-    const site = st.site, now = site?.fr && site.finished && !site.starter ? this.current(site) : undefined, d = now && this.drawn(now.key);
-    if (!site || !now || !d) return;
-    const left = this.left(st);
-    return left > 0 ? { key: now.key, title: d.project.title, left } : undefined;
+  /** What he may build now, for the planner: its name and what is left of it. */
+  offer(c: Client, st: EeState): { key: string; title: string; left: number } | undefined {
+    const site = st.site, me = this.ctx.records.byPid.get(c.pid);
+    if (!site?.fr || !site.finished || site.starter || !me) return;
+    const mount = this.mountable(c, me, site)[0], left = this.left(c, st);
+    if (mount) return { key: mount.w.key, title: `Arming the ${mount.d.project.title.toLowerCase()}`, left };
+    const now = this.current(site), d = now && this.drawn(now.key);
+    return now && d && left > 0 ? { key: now.key, title: d.project.title, left } : undefined;
   }
 
-  /** One step of his project: ground for it, its plan, its pieces, its fittings. */
+  /** One step of his building: a mount he can fill, else his project: ground for it, its plan, its pieces, its fittings. */
   step(c: Client, me: EntityRecord, task: ProductionTask): ProductionStep {
     const { world } = this.ctx, st = me.part(EE), site = st?.site;
     if (!st || !site?.fr || c.ent < 0) return blocked("I need a home to build by");
+    const mount = this.mountable(c, me, site)[0];
+    if (mount) {
+      const step = this.fit(c, me, task, site, mount.frame, mount.d, mount.f);
+      if (step === true) return wait(`Armed the ${mount.d.project.title.toLowerCase()}`);
+      if (step.kind !== "blocked") return step;
+      // The game will not have it there now: he leaves that place a while, and goes on.
+      let passed = this.passed.get(mount.w);
+      if (!passed) this.passed.set(mount.w, passed = new Map());
+      passed.set(mount.index, world.tick + MOUNT_REST);
+      return wait(step.words);
+    }
     const now = this.current(site), d = now && this.drawn(now.key);
     if (!now || !d) return { kind: "done", words: "Nothing more to build" };
     let w = now.works;
@@ -140,7 +213,8 @@ export class Projects {
       const ground = this.ground(c, me, site, d);
       if (ground === undefined) return wait(`Looking for ground for the ${d.project.title.toLowerCase()}`);
       if (!ground) return blocked(`No clear ground by home for the ${d.project.title.toLowerCase()}`);
-      (site.works ??= []).push(w = { key: d.project.key, x: ground.x, z: ground.z, ox: ground.commit.ox, oy: ground.commit.oy, oz: ground.commit.oz, yaw: ground.commit.yaw, fit: 0 });
+      const rev = d.project.rev ?? 1;
+      (site.works ??= []).push(w = { key: d.project.key, x: ground.x, z: ground.z, ox: ground.commit.ox, oy: ground.commit.oy, oz: ground.commit.oz, yaw: ground.commit.yaw, fit: 0, ...(rev > 1 && { rev }) });
     }
     const title = d.project.title;
     if (!w.shell) {
@@ -307,8 +381,8 @@ export class Projects {
       if (restPose(structs, reg, ref, kind, at.x, at.z, at.yaw, pose)) floors.push({ ref, y: pose.y / U - reg.halfY[kind]!, pose });
     }
     floors.sort((a, b) => a.y - b.y);
-    const storeys = floors.filter((fl, i) => !i || fl.y - floors[i - 1]!.y > 1);
-    const floor = storeys[f.level];
+    // By height, not by count: a stairwell leaves a storey out of the floors under a place.
+    const up = (floors[0]?.y ?? 0) + STOREY * f.level, floor = floors.find(fl => Math.abs(fl.y - up) < 1);
     if (!floor) return blocked(`No floor yet for ${name}`);
     // The same thing stands there already: after a save that lost his count, or set down by his player. It is the fitting.
     const there = same.find(o => Math.abs(o.y - floor.y) < 0.4);

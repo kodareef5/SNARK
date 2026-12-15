@@ -266,7 +266,7 @@ export class Autopilot {
     const bag = items.inv(me);
     if (a.mode === "empty") return a.auto?.startsWith("hunt-") ? -(a.done ?? 0) : bag.weight(items.table);
     if (a.task?.mode === "works") return this.ctx.ee.work!.production.industry.left(c, a.task);
-    if (a.task?.mode === "project") return this.ctx.ee.work!.production.projects.left(st);
+    if (a.task?.mode === "project") return this.ctx.ee.work!.production.projects.left(c, st);
     if (a.task?.worn) return bag.item.filter((id, i) => id === a.task?.item && bag.dur[i]! > 0 && bag.dur[i]! <= a.task!.worn!).length;
     if (a.mode === "make") return a.auto === "vessel" ? -(a.task?.made ?? 0) : jobs.best(me, jobs.kind(a.item === "core:pick" ? "stone" : "wood")!) < 0 ? 1 : 0;
     const id = world.reg.index.get(a.item!) ?? 0;
@@ -573,7 +573,7 @@ export class Autopilot {
       }
       // What the home builds next, from a plan: a piece set down changes the home now, so it goes before a trip for what
       // the stations lack, and after the round that keeps them working.
-      const project = this.ctx.ee.work!.production.projects.offer(st), hammer = reg.index.get("core:template_hammer");
+      const project = this.ctx.ee.work!.production.projects.offer(c, st), hammer = reg.index.get("core:template_hammer");
       if (project && hammer) {
         add("project", 64, "Build what the home has room and goods for", {
           ...pos, mode: "make", task: { ...task(hammer, project.left), mode: "project" }, amount: project.left,

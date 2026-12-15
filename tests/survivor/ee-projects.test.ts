@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { draw, fittingAt } from "../../server/ee/blueprints.ts";
+import { cellAt, draw, fittingAt } from "../../server/ee/blueprints.ts";
 import { EE } from "../../server/ee/ee.ts";
 import { validSite } from "../../server/ee/homestead.ts";
 import type { ProductionTask } from "../../server/ee/production.ts";
@@ -102,7 +102,7 @@ test("What he has built is kept with the home, and a save with anything else in 
 test("He finds ground by his home, sets the warehouse out as a plan, builds it and puts its boxes in", () => {
   const { h, me, c, at, st, boxes, items, production, build } = home();
   const site = st.site!, { plans } = h.host, d = draw(h.reg, projectOf("warehouse")!);
-  expect(production.projects.offer(st)).toEqual({ key: "warehouse", title: "Warehouse", left: d.placed.n + 18 });
+  expect(production.projects.offer(c, st)).toEqual({ key: "warehouse", title: "Warehouse", left: d.placed.n + 18 });
   // He makes the hammer, finds ground, and the plan stands as holograms of his tribe's before a piece is built.
   const first = build(() => !!site.works?.[0]?.plan);
   const works = site.works![0]!, plan = plans.byId.get(works.plan!)!;
@@ -117,10 +117,10 @@ test("He finds ground by his home, sets the warehouse out as a plan, builds it a
   const frame = h.world.structs.frames.get(works.fr!)!;
   expect(frame.team).toBe(me.team);
   // The count the planner goes by falls with every piece, and is the fittings once the shell stands.
-  expect(production.projects.left(st)).toBe(18);
+  expect(production.projects.left(c, st)).toBe(18);
   build(() => !!works.done);
   // With the warehouse done, what is left to build is the next project's: the tower, not yet begun.
-  expect([works.done, works.fit, production.projects.left(st)]).toEqual([true, 18, draw(h.reg, projectOf("tower")!).placed.n]);
+  expect([works.done, works.fit, production.projects.left(c, st)]).toEqual([true, 18, draw(h.reg, projectOf("tower")!).placed.n]);
   // Eighteen large boxes are the home's now, each where its fitting says, nine to a floor.
   const large = id("storage_large"), added = site.boxes.slice(boxes.length).map(pid => h.host.records.byPid.get(pid)!);
   expect(added.map(b => b.kind)).toEqual(Array(18).fill(large));
@@ -133,7 +133,7 @@ test("He finds ground by his home, sets the warehouse out as a plan, builds it a
   expect([floors.length, floors[1]! - floors[0]!]).toEqual([2, 3]);
   expect(added.filter(b => Math.round(b.y) === floors[1]).length).toBe(9);
   // The next project is the tower.
-  expect(production.projects.offer(st)?.key).toBe("tower");
+  expect(production.projects.offer(c, st)?.key).toBe("tower");
   expect(items.audit()).toEqual([]);
   expect(c.closed).toBe(false);
   h.host.shutdown();
@@ -156,5 +156,65 @@ test("A warehouse whose plan is gone is asked for again in its frame, and what s
   expect([again.fr, again.placed.n - again.left]).toEqual([fr!, stood]);
   build(() => !!works.shell);
   expect(works.shell).toBe(true);
+  h.host.shutdown();
+});
+
+test("The tower is armed with what the home comes to hold: turrets on its roof, their box and generator at its foot", () => {
+  const { h, me, c, st, boxes, items, production, build } = home();
+  const site = st.site!, { structs } = h.world;
+  // The warehouse is taken as built, so the tower is his next.
+  site.works = [{ key: "warehouse", x: 0, z: 0, ox: 0, oy: 0, oz: 0, yaw: 0, fit: 18, shell: true, done: true }];
+  build(() => !!site.works![1]?.done);
+  const tower = site.works![1]!, d = draw(h.reg, projectOf("tower")!), frame = structs.frames.get(tower.fr!)!;
+  // It is built to its second layout, the one with a roof, and is finished with no turret on it: he waits for none.
+  expect([tower.key, tower.rev, tower.done, production.projects.offer(c, st)]).toEqual(["tower", 2, true, undefined]);
+  const standing = (name: string) => {
+    const kind = id(name), out: { x: number; y: number; z: number; ref: number }[] = [];
+    for (const [ci, t] of structs.chunks.entries()) for (let s = 0; t && s < t.high; s++) if (t.kind[s] === kind && t.owner[s] === me.team) out.push({ x: t.x[s]!, y: t.y[s]!, z: t.z[s]!, ref: ci * 65536 + s });
+    return out;
+  };
+  // Two turrets, a box for their rounds and a generator come to the home: from his stations, a drop, or his player's hands.
+  for (const [name, n] of [["piece_turret_auto", 2], ["piece_ammo_box", 1], ["piece_tek_generator", 1]] as const) items.mint(boxes[3]!, id(name), n);
+  expect(production.projects.offer(c, st)).toEqual({ key: "tower", title: "Arming the watchtower", left: 4 });
+  build(() => production.projects.left(c, st) === 0);
+  const turrets = standing("turret_auto"), ground = cellAt(h.reg, frame, d, [0, 0]).y;
+  expect([turrets.length, standing("ammo_box").length, standing("tek_generator").length]).toEqual([2, 1, 1]);
+  // On the roof, three storeys up, each in the middle of its cell, where nothing stands in its line of fire.
+  for (const [i, t] of turrets.entries()) {
+    const cell = cellAt(h.reg, frame, d, d.project.mounts![i]!.cell);
+    expect(Math.hypot(t.x - cell.x, t.z - cell.z)).toBeLessThan(0.05);
+    // Three storeys of three metres over the foundation, and half its own height.
+    expect(t.y - ground).toBeGreaterThan(9);
+    expect(t.y - ground).toBeLessThan(10.2);
+  }
+  // The two places left on the roof wait for the next turrets. (The game switches a turret on as it is set down.)
+  expect(production.projects.offer(c, st)).toBeUndefined();
+  items.mint(boxes[3]!, id("piece_turret_auto"), 1);
+  expect(production.projects.offer(c, st)?.left).toBe(1);
+  expect(items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+test("A tower built before it had a roof is set out again in its frame, and only the roof is left to build", () => {
+  const { h, c, st, production, build } = home();
+  const site = st.site!;
+  site.works = [{ key: "warehouse", x: 0, z: 0, ox: 0, oy: 0, oz: 0, yaw: 0, fit: 18, shell: true, done: true }];
+  build(() => !!site.works![1]?.done);
+  const tower = site.works![1]!, d = draw(h.reg, projectOf("tower")!), fr = tower.fr;
+  // As a save from before the roof has it: finished, with no number. Its roof is taken away to match.
+  delete tower.rev;
+  const { structs } = h.world, top = Math.max(...[...structs.chunks].flatMap(t => t ? Array.from({ length: t.high }, (_, s) => t.fr?.[s] === fr ? t.y[s]! : -Infinity) : []));
+  let roof = 0;
+  for (let ci = 0; ci < structs.chunks.length; ci++) {
+    const t = structs.chunks[ci];
+    for (let s = 0; t && s < t.high; s++) if (t.fr?.[s] === fr && t.kind[s] === id("ceiling_stone") && Math.abs(t.y[s]! - top) < 0.5) (structs.remove(ci * 65536 + s), roof++);
+  }
+  expect(roof).toBe(4);
+  expect(production.projects.offer(c, st)).toEqual({ key: "tower", title: "Watchtower", left: d.placed.n });
+  build(() => !!tower.plan && !!h.host.plans.byId.get(tower.plan));
+  // The plan joins the frame that stands: every piece but the four of the roof counts as built.
+  expect([h.host.plans.byId.get(tower.plan!)!.fr, h.host.plans.byId.get(tower.plan!)!.left]).toEqual([fr!, 4]);
+  build(() => !!tower.done);
+  expect([tower.done, tower.rev, tower.fr]).toEqual([true, 2, fr]);
   h.host.shutdown();
 });

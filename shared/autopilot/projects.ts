@@ -25,8 +25,20 @@ export interface Project {
   title: string;
   /** The material it goes up in. */
   tier: "stone" | "metal";
+  /**
+   * Raised when its layout gains pieces: one that stands from an earlier number is set out again in its own frame,
+   * where what stands counts as built and only what is new is left to build. 1 where left out.
+   */
+  rev?: number;
   layout: Layout;
+  /** What he makes for it and sets down as part of building it. */
   fittings: Fitting[];
+  /**
+   * Places for what is hard to come by: a turret, the box that feeds it, the generator that powers it. The project is
+   * finished without them. One is filled when the home holds the thing for it, however that came: made at his
+   * stations, taken from a drop, or left in a box by his player.
+   */
+  mounts?: Fitting[];
 }
 
 /** Large boxes against the walls of one storey: two to a corner cell, each moved along its wall clear of the other. */
@@ -55,16 +67,26 @@ export const PROJECTS: readonly Project[] = [
     ],
   },
   {
-    key: "tower", title: "Watchtower", tier: "stone",
+    // A turret fires along its own height, and a window's sill is above that: behind the top storey's window frames it
+    // had no field of fire and the game refused it. So the tower has a flat roof (its second number), and the turrets
+    // stand on that, nine metres up with nothing round them.
+    key: "tower", title: "Watchtower", tier: "stone", rev: 2,
     layout: {
-      about: "A lookout, 2 by 2: two closed storeys with stairs up each, and an open top behind window frames.",
-      rooms: [
-        { at: [0, 0], size: [2, 2], height: 2, doors: ["s0"], windows: ["1:n0", "1:e1", "1:s1", "1:w0"] },
-        { at: [0, 0], size: [2, 2], level: 2, roofless: true, windows: ["n0", "n1", "e0", "e1", "s0", "s1", "w0", "w1"] },
-      ],
+      about: "A turret tower, 2 by 2: three storeys with stairs up the first two, windows all round the top one, and a flat roof for the turrets.",
+      rooms: [{
+        at: [0, 0], size: [2, 2], height: 3, doors: ["s0"],
+        windows: ["1:n0", "1:e1", "1:s1", "1:w0", "2:n0", "2:n1", "2:e0", "2:e1", "2:s0", "2:s1", "2:w0", "2:w1"],
+      }],
       stairs: [{ at: [1, 0], level: 0, up: "w" }, { at: [0, 1], level: 1, up: "e" }],
     },
     fittings: [],
+    mounts: [
+      // On the roof, one to a cell. Each is switched on as it is set down, and fires on what the server's rules allow.
+      ...([[0, 0], [1, 0], [0, 1], [1, 1]] as const).map(([i, j]): Fitting => ({ item: "turret_auto", cell: [i, j], level: 3, side: "c" })),
+      // At its foot, within the thirty metres an ammunition box feeds turrets over and the sixty a generator powers them.
+      { item: "ammo_box", cell: [0, 0], level: 0, side: "n" },
+      { item: "tek_generator", cell: [1, 1], level: 0, side: "c" },
+    ],
   },
 ];
 
