@@ -279,6 +279,8 @@ const FLAMES: Readonly<Record<string, StructureDef["flames"]>> = {
   standing_torch: [[-0.02, 1.43, 0.01, 0.52, 0.2]],
   cooking_pot: [[-0.03, 0.03, -0.14, 0.34, 0.42]],
   fireplace: [[-0.02, 0.3, -0.17, 0.78, 0.72]],
+  // Above the hearth inside the front arch in industrial-stations/heat.py.
+  forge_industrial: [[0, 1.36, -1.34, 0.78, 0.8]],
 };
 
 const THINGS: readonly Thing[] = [
@@ -335,7 +337,12 @@ const SET_DOWN: Def[] = THINGS.flatMap((t): Def[] => {
   return [
     { type: "shape", id: shape, role: "thing", boxes: [{ at: [0, 0, 0], half: [...t.half] }] },
     structure,
-    ...(t.fire ? [{ ...structure, id: id(`${t.name}_lit`), color: 8, lights: structure.id, lit: true, ...(FLAMES[t.name] ? { flames: FLAMES[t.name] } : {}) }] : []),
+    ...(t.fire ? [{
+      ...structure, id: id(`${t.name}_lit`), color: 8, lights: structure.id, lit: true,
+      // Both industrial states use the same model. The lit one adds the fire at its mouth.
+      mesh: t.name === "forge_industrial" ? structure.id : structure.mesh,
+      ...(FLAMES[t.name] ? { flames: FLAMES[t.name] } : {}),
+    }] : []),
     { type: "item", class: "structure", id: id(`piece_${t.name}`), stack: t.stack, weight: t.weight, label: t.label, color: t.color, places: [structure.id] },
     ...made(`piece_${t.name}`, `${t.label[0]!.toUpperCase()}${t.label.slice(1)}`, t.level, t.cost, 1, t.seconds, t.needs, t.at, t.after),
   ];
