@@ -1112,6 +1112,7 @@ test("the engram grid answers to a search, the arrows, Enter and E; the recipe g
   build();
   expect([pickTile.key, f.find(pickTile.key)!.alpha, f.find(pickTile.key + 3)]).toEqual([pickTile.key, 0.45, null]);
   expect(f.find(KEY_CHAR_SHOW + 5 + 2 * 3 + 2)!.panelClass).toContain("station-short");
+  expect(f.find(pickTile.key)!.label).toContain("Gather from trees");
   press("KeyA");
   expect(sent.length).toBe(3);
 });

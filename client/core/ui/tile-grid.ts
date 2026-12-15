@@ -4,6 +4,7 @@
 // Arrows move the choice. The grid is the panel page, which leaves the head's band uncovered (PanelPage.head); the head
 // is the frame's middle page, so it does not scroll.
 
+import { resourceHint } from "../../../shared/resource-hints.ts";
 import type { EngramDef, ItemDef } from "../../../shared/content/defs.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
 import { CMD_CRAFT, CMD_LEARN } from "../../../shared/net/protocol.ts";
@@ -118,7 +119,9 @@ function recipeTiles(counts: CraftCounts): Tile[] {
     const def = reg.defs[k] as ItemDef;
     const can = counts.canMake(k),
       making = counts.making(k);
-    const why = counts.why(k) === MAKE_LEVEL ? `Needs level ${def.craft!.level}` : can ? `${can} can be made` : "Short of materials";
+    const missing = !can && def.craft!.needs.find(n => counts.available(reg.index.get(n.item)!) < n.count && resourceHint(n.item));
+    const why = counts.why(k) === MAKE_LEVEL ? `Needs level ${def.craft!.level}` : can ? `${can} can be made`
+      : missing ? `${itemLabel(reg, reg.index.get(missing.item)!)} · ${resourceHint(missing.item)}` : "Short of materials";
     const status = `${clockWords(def.craft!.seconds)} a unit · ${why}` + (making ? ` · ${making} queued` : "");
     const name = def.label ?? itemLabel(reg, k),
       needs = def.craft!.needs.map((need) => `${need.count} ${itemLabel(reg, reg.index.get(need.item)!)}`).join(", ");

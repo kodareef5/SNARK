@@ -1,3 +1,4 @@
+import { resourceHint } from "../../../shared/resource-hints.ts";
 import { TICK_RATE } from "../../../shared/coords.ts";
 import type { ItemDef } from "../../../shared/content/defs.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
@@ -10,7 +11,7 @@ import { itemLabel } from "./item-words.ts";
 import { finishPanel, panelBox, panelButton, panelField, panelWords } from "./panel-layout.ts";
 import { burnsIn, clockWords, MAX_MAKE, type StationRow } from "./station.ts";
 import type { TakeAll } from "./take-all.ts";
-import { fitText, K_PANEL, type UiFrame } from "./nodes.ts";
+import { fitText, wrapText, K_PANEL, type UiFrame } from "./nodes.ts";
 import { S_HUD_HIT, S_LABEL, S_PANEL } from "./style.ts";
 import { RAIL_BAND } from "./rail-band.ts";
 
@@ -365,6 +366,15 @@ export class StationWork {
         const value = text(haveX, ry, recipeW * 0.22, String(available));
         if (available < needed) value.panelClass = "station-short panel-label";
         ry += 26 * u;
+        const hint = available + (session.inventory?.total(id) ?? 0) < needed && resourceHint(reg.ids[id]!);
+        if (hint) {
+          const lines: string[] = [];
+          wrapText(hint, recipeW - 4 * u, S_LABEL, lines);
+          for (const line of lines) {
+            text(recipeX + 4 * u, ry, recipeW - 4 * u, line, true);
+            ry += 22 * u;
+          }
+        }
       }
       this.offer = shown === row ? supplyOffer(session, reg, row, count) : null;
       if (this.offer) {
