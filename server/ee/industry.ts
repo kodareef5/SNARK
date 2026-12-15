@@ -547,6 +547,11 @@ export class Industry {
         if (to) look.steps.push({ kind: "move", item, count: n, from: holder, to });
       }
     }
+    // No special trip when there is already station work. The next round can clear more if needed.
+    if (industrial && !look.steps.length && !look.build) {
+      const move = stores.overflow(c, boxes, loose, (from, to, item) => this.hauls.available(c, tick, from, to, item));
+      if (move) look.steps.push({ kind: "move", ...move });
+    }
     return look;
   }
 

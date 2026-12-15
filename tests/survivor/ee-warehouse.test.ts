@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import type { ProductionTask } from "../../server/ee/production.ts";
+import { stackOf } from "../../shared/sim/items.ts";
 import type { Works } from "../../server/ee/projects.ts";
 import { woods } from "../fixtures/wood-run.ts";
 import { id, put, until } from "../kit/kit.ts";
@@ -79,6 +80,52 @@ test("New ore stages at the industrial workshop and flows to the warehouse once 
   expect(production.inventory(c, task, gas, true).pid).toBe(foundry.pid);
   items.mint(foundry, ore, 5900);
   expect(production.inventory(c, task, ore, true).pid).toBe(warehouse.pid);
+  expect(items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+test("A box of heavy stacks waits until a full stack can be moved in one trip", () => {
+  const { h, c, box, shelf, items, production, warehouse } = compound();
+  const store = shelf("tower", -5), wood = id("wood"), total = stackOf(wood, 0, items.table) * items.inv(store).bag;
+  expect(items.mint(store, wood, total)).toBe(total);
+  const plan = production.industry.plan(c, box, true);
+  expect(plan.steps.some(s => s.kind === "move" && s.to === warehouse)).toBe(false);
+  h.host.shutdown();
+});
+
+test("An idle round clears crowded managed boxes in bulk, respecting holds, the home box and work reserves", () => {
+  const { h, ada, c, box, st, warehouse, shelf, items, production, task } = compound();
+  const store = shelf("tower", -5), fiber = id("fiber"), stack = stackOf(fiber, 0, items.table);
+  const source = items.inv(store), total = stack * source.bag;
+  expect(items.mint(store, fiber, total)).toBe(total);
+  const plan = () => production.industry.plan(c, box, true);
+  const overflow = () => plan().steps.find(s => s.kind === "move" && s.to === warehouse);
+  const actual = overflow();
+  expect(actual?.kind).toBe("move");
+  if (actual?.kind !== "move") throw Error("Expected warehouse transfer");
+  expect([actual.from.pid, actual.item, actual.count]).toEqual([store.pid, fiber, stack * 4]);
+  const { stores } = h.host.jobs;
+  expect(stores.overflow(c, [store, warehouse], plan().loose, () => false)).toBeUndefined();
+  st.home = store.pid;
+  expect(overflow()).toBeUndefined();
+  st.home = box.pid;
+  const stock = new Map([[store, new Map([[fiber, 2000 + stack]])]]);
+  expect(stores.overflow(c, [store, warehouse], stock, () => true)).toBeUndefined();
+  st.site!.boxes = [warehouse.pid, box.pid];
+  expect(overflow()).toBeUndefined();
+  st.site!.boxes.push(store.pid);
+  const run: ProductionTask = { ...task, mode: "works", item: id("ingot") };
+  for (let i = 0; i < 24; i++) {
+    const step = production.next(c, run);
+    if (step.kind === "done") break;
+    if (step.kind === "go") put(h, ada, { x: step.x, z: step.z - 1.5 });
+    else expect(step.kind).toBe("wait");
+    h.run(200);
+  }
+  const moved = items.inv(warehouse).total(fiber);
+  expect(moved).toBeGreaterThanOrEqual(2 * stack);
+  expect(source.total(fiber)).toBe(total - moved);
+  expect(overflow()).toBeUndefined();
   expect(items.audit()).toEqual([]);
   h.host.shutdown();
 });

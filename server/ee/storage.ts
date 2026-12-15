@@ -105,6 +105,41 @@ export class Stores {
     return works?.some(w => w.depot) ? boxes.filter(box => !works.some(w => w.depot === box.pid)) : boxes;
   }
 
+  private workingStock(name: string): number {
+    return name === "core:ore" ? 6000 : name === "core:stone" ? 4000 : 2 * (PAR[name.replace(/^core:/, "")] ?? 0);
+  }
+
+  /** Clear a crowded working box into the completed warehouse. Leave the player's home box,
+   * the workshop, field caches and every unassigned tribe container alone. */
+  overflow(c: Client, boxes: EntityRecord[], loose: Map<EntityRecord, Map<number, number>>,
+      allowed: (from: number, to: number, item: number) => boolean) {
+    const st = this.ctx.ee.state(c), site = st?.site;
+    const warehouse = site?.works?.find(w => w.done && w.key === "warehouse")?.fr;
+    if (!warehouse || !site) return;
+    const foundry = site.works?.find(w => w.done && w.key === "foundry")?.fr;
+    const { world: { structs, reg }, items } = this.ctx.own;
+    const managed = this.forHome(c, boxes).filter(b => b.pid !== st.home && site.boxes.includes(b.pid));
+    const shelves = managed.filter(b => structs.deck.at(b.at)?.fr === warehouse);
+    const me = this.ctx.own.records.byPid.get(c.pid);
+    if (!shelves.length || !me) return;
+    const bag = items.inv(me), free = .8 * (me.carryWeight?.[1] ?? Infinity) - bag.weight(items.table);
+    for (const from of managed) {
+      const frame = structs.deck.at(from.at)?.fr, inv = items.inv(from);
+      if (frame === warehouse || foundry && frame === foundry || inv.bag - inv.used() >= 2) continue;
+      for (const [item, n] of loose.get(from) ?? []) {
+        const keep = this.workingStock(reg.ids[item]!);
+        if (!keep) continue;
+        const stack = stackOf(item, 0, items.table), count = Math.min(4, Math.floor((n - keep) / stack)) * stack;
+        if (count < 2 * stack) continue;
+        // A full stack should take at most one trip. Two boxes both in reach can transfer directly.
+        const fits = bag.room(item, 0, items.table) >= stack && free >= stack * items.table.weight[item]!;
+        const to = shelves.find(box => (fits || this.serves(c, from) && this.serves(c, box)) &&
+          items.inv(box).room(item, 0, items.table) >= count && allowed(from.pid, box.pid, item));
+        if (to) return { from, to, item, count };
+      }
+    }
+  }
+
   /** Rank new automatic deliveries only. Keep working stock by the workshops, with excess bulky loads in the warehouse.
    * Never send him across the compound for a handful of leftovers, or split a load just to use the preferred building. */
   delivery(c: Client, boxes: EntityRecord[], item: number, amount: number): EntityRecord[] {
@@ -117,7 +152,7 @@ export class Stores {
     const { world: { structs, reg, ents }, items } = this.ctx.own;
     const name = reg.ids[item]!, workshop = name === "core:ore" || name === "core:gasoline";
     // Match the industrial stock targets. Gasoline is for the machines even in small batches.
-    const keep = name === "core:ore" ? 6000 : name === "core:stone" ? 4000 : 2 * (PAR[name.replace(/^core:/, "")] ?? 0);
+    const keep = this.workingStock(name);
     const small = amount < 100 && name !== "core:gasoline";
     let local = 0;
     const rows = boxes.map(box => {
