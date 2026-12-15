@@ -56,7 +56,7 @@ export const RANK_BLOCKED = 254;
 export const RANK_UNSUPPORTED = 255;
 
 /** The materials a blueprint's tiers name, in order. Any other takes the next number as the registry lists it. */
-const TIERS: readonly string[] = ["thatch", "wood", "stone", "metal"];
+const TIERS: readonly string[] = ["thatch", "wood", "stone", "metal", "tek"];
 
 /** What a registry's pieces are to a blueprint: each kind's form name and tier, and the kind of each. */
 export interface PieceBook {
@@ -95,7 +95,8 @@ export function pieceBook(reg: Registry): PieceBook {
     const shape = def.shape ?? reg.ids[k]!;
     const short = shape.slice(shape.indexOf(":") + 1);
     const word = short.startsWith("shape_") ? short.slice(6) : short;
-    const mat = (def.material ?? "").replace(/^.*:(mat_)?/, "");
+    // Tek and metal share surface art. Preserve the distinct construction tier in plans.
+    const mat = def.trimTier ?? (def.material ?? "").replace(/^.*:(mat_)?/, "");
     let t = tiers.indexOf(mat);
     if (t < 0) t = tiers.push(mat) - 1;
     if (t >= TIER_ANY) continue;

@@ -764,3 +764,13 @@ test("a plan of 2,000 pieces: a few parts up, judged a part a tick, a few kiloby
   expect([h.world.structs.frames.get(fr)!.live, h.host.build.fallen, h.host.items.audit()]).toEqual([2000, 0, []]);
   for (const item of new Set(bp.pieces.map((p) => reg.pieceItem[book.kindOf(p.form, p.tier)]!))) expect(h.host.items.inv(recs[0]!).total(item)).toBe(0);
 });
+
+test("a metal blueprint and a Tek blueprint keep their respective recipes despite sharing metal surfaces", () => {
+  for (const form of ["foundation", "wall", "ceiling"]) {
+    const metal = id(form + "_metal"), tek = id(form + "_tek");
+    expect(book.tier[metal]).toBe(3);
+    expect(book.tier[tek]).not.toBe(book.tier[metal]);
+    expect(book.kindOf(form, book.tier[metal]!)).toBe(metal);
+    expect(book.kindOf(form, book.tier[tek]!)).toBe(tek);
+  }
+});
