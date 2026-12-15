@@ -232,7 +232,7 @@ export class Mind {
       return;
     }
     if (ee.care?.busy(c) || this.owns(top)) return;
-    return this.thirst(f, h) ?? this.hunger(f, h);
+    return this.thirst(f, h) ?? this.hunger(f, h) ?? (f.auto && f.policy.inventory ? ee.work?.production.bags.next(c, st) : undefined);
   }
 
   /** Where he looks for a home: around him, or around the nearest water when that is a long walk. undefined while the land is read. */
@@ -336,6 +336,7 @@ export class Mind {
       }
       return "go";
     }
+    if (a.auto === "loot") return this.ctx.ee.work!.production.bags.turn(c, st, a);
     if (a.auto !== "drink") return "go";
     if (f.water >= this.ctx.tune.DrinkTo) return "done";
     if (f.depth > 0) return "stay";
@@ -350,5 +351,6 @@ export class Mind {
     if (a.auto === "drink") h.bars.set("water@" + cell(a.x, a.z), until);
     else if (a.auto === "pantry") h.bars.set(a.mode === "make" ? "cook" : "box@" + a.target, until);
     else if (a.auto === "forage") h.bars.set("berries@" + cell(a.x, a.z), until);
+    else if (a.auto === "loot") this.ctx.ee.work?.production.bags.failed(c, a, why);
   }
 }

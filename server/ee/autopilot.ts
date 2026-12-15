@@ -51,7 +51,7 @@ const NAMES = { wood: "Wood 3×3", stone: "Stone 5×5", metal: "Metal 6×6", vau
 const ORDER = {
   stations: 83, station: 82, pieces: 81, arm: 80,
   gather: 78, hunt: 77, wrecks: 76, clams: 75, prey: 74,
-  build: 79, buildLater: 64, unload: 78.8, tame: 78.5, tameLater: 63.5,
+  build: 79, buildLater: 64, unload: 78.8, deliver: 82.5, tame: 78.5, tameLater: 63.5,
   huntLater: 63, wrecksLater: 62, preyLater: 61, clamsLater: 60, stow: 59, relay: 58,
 } as const;
 /** The share of what he can carry from which he unloads before a trip. */
@@ -706,6 +706,9 @@ export class Autopilot {
         add("tame", collector.due(st.site) ? ORDER.tame : ORDER.tameLater, "Tame the best animal on the list and bring it home", {
           ...pos, mode: "make", task: task(tame, 1), amount: 1, item: TAME_ITEM, label: "Taming an animal",
         });
+      }
+      if (tame && collector.bringing(me)) {
+        add("deliver", ORDER.deliver, "Bring the animal in his pack home", { ...pos, mode: "make", task: task(tame, 1), amount: 1, item: TAME_ITEM, label: "Bringing an animal home" });
       }
       const scrap = works.scrap.keys().next().value;
       if (scrap !== undefined && p.gather && industry.scrap.any(c, pos, new Set(works.scrap.keys()))) {

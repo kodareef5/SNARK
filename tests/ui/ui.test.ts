@@ -52,7 +52,7 @@ import { barebackRegistry } from "../fixtures/bareback.ts";
 import { CORE_CONTENT } from "../../content/core.ts";
 import type { Def } from "../../shared/content/defs.ts";
 import { compileContent } from "../../shared/content/registry.ts";
-import { BTN_BRAKE, BTN_CROUCH, BTN_JUMP, BTN_MELEE, BTN_MOD, BTN_PRIMARY, BTN_PRONE, BTN_RELOAD, BTN_ROLL, BTN_SECONDARY, BTN_SPRINT, BTN_USE } from "../../shared/sim/character.ts";
+import { BTN_BRAKE, BTN_CROUCH, BTN_JUMP, BTN_MELEE, BTN_MOD, BTN_PRIMARY, BTN_PRONE, BTN_RELOAD, BTN_ROLL, BTN_SECONDARY, BTN_SPRINT, BTN_USE, MF_LED } from "../../shared/sim/character.ts";
 
 const ASPECTS: [string, number][] = [["4:3", 4 / 3], ["16:9", 16 / 9], ["21:9", 21 / 9], ["phone upright", 9 / 16]];
 
@@ -1778,6 +1778,14 @@ test("a creature looked into says how its taming goes; one just tamed is asked a
     ui.key("Escape", true, false, session);
     ui.build(aspect, fullHud(), session);
     expect([ui.screen<NamePrompt>("naming").open, sent.length, session.tamed.length, f.find(KEY_NAME_PANEL)]).toEqual([false, 4, 0, null]);
+    // What Sir. EE tames while he leads he names himself: no panel takes the view or the keyboard, then or afterwards.
+    const { own } = session, flags = own.mflags;
+    own.mflags |= MF_LED;
+    session.tamed.push({ handle: 0x55, kind: reg.index.get("core:parasaur")!, level: 9, te: 100 });
+    ui.build(aspect, fullHud(), session);
+    own.mflags = flags;
+    ui.build(aspect, fullHud(), session);
+    expect([ui.screen<NamePrompt>("naming").open, ui.captureKeyboard, session.tamed.length, f.find(KEY_NAME_PANEL)]).toEqual([false, false, 0, null]);
   }
 });
 

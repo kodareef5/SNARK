@@ -4,6 +4,7 @@
 
 import { MATING_STEPS } from "../../../shared/anim/pose.ts";
 import { CMD_NAME, MAX_NAME_BYTES, SESSION_CREATING } from "../../../shared/net/protocol.ts";
+import { MF_LED } from "../../../shared/sim/character.ts";
 import { BAR_FOOD, BAR_HEALTH, BAR_TAMING, BAR_TORPOR, MAX_BUBBLES, MAX_HEARTS, OVER_RANGE, OWNER_OTHER, OWNER_TRIBE, OWNER_WILD, type OverheadModel } from "../hud.ts";
 import { K_BAR, K_IMAGE, K_PANEL, fitText, lineHeight, textWidth, wrapText, type UiFrame, type UiImage } from "./nodes.ts";
 import type { Screen, ScreenCtx } from "./screen.ts";
@@ -254,6 +255,12 @@ export class NamePrompt implements Screen {
     const session = c.session;
     if (!session || !c.registry || session.sessionState === SESSION_CREATING) return;
     if (!this.open && session.tamed.length > 0) {
+      // What Sir. EE tames he names himself (server/ee/collect.ts). The panel would take the keyboard from a player who
+      // only looks on, and stay over the view until it was answered.
+      if ((session.own.mflags & MF_LED) !== 0) {
+        session.tamed.length = 0;
+        return;
+      }
       this.open = true;
       this.typed = "";
     }

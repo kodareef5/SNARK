@@ -777,10 +777,15 @@ export class Taming {
     const handle = r.u32();
     const name = r.string(MAX_NAME_BYTES);
     if (r.overflow) return RESULT_INVALID;
-    const { world, records, tribes } = this.ctx;
-    const e = world.ents.resolve(handle);
+    const { world, records } = this.ctx, e = world.ents.resolve(handle);
     const rec = e >= 0 ? records.byPid.get(world.ents.pid[e]!) : undefined;
-    if (!rec || world.reg.defs[rec.kind]?.type !== "species" || rec.keyHash !== null) return RESULT_INVALID;
+    return rec ? this.call(c, rec, name) : RESULT_INVALID;
+  }
+
+  /** Gives a creature of `c`'s tribe a name, as CMD_NAME asks. A RESULT_ code. Sir. EE names what he tames by it too. */
+  call(c: Client, rec: EntityRecord, name: string): number {
+    const { world, records, tribes } = this.ctx;
+    if (world.reg.defs[rec.kind]?.type !== "species" || rec.keyHash !== null) return RESULT_INVALID;
     if (rec.team === 0 || !tribes.may(records.byPid.get(c.pid), rec.team)) return RESULT_NOT_YOURS;
     // Letters, digits, spaces and a few marks.
     // A module may refuse the name or reword it.

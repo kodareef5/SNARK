@@ -4,7 +4,7 @@ import { validSweep } from "./foraging.ts";
 import type { ProductionTask } from "./production.ts";
 import type { Assignment } from "./work.ts";
 
-const interruptions = new Set(["flee", "drink", "pantry", "forage"]);
+const interruptions = new Set(["flee", "drink", "pantry", "forage", "loot"]);
 
 export function interrupts(a: Assignment | undefined): boolean {
   return !!a?.auto && interruptions.has(a.auto);

@@ -463,17 +463,35 @@ test("The lit industrial forge processes spare wood alongside ore and leaves the
 });
 
 test("A home that holds a tamed animal in its ball gets a soul vault, and the ball lies in it charged", () => {
-  const { h, box, place, stock, look, round, held, items } = grown(), full = id("soul_ball_full");
+  const { h, st, box, place, stock, look, round, held, items } = grown(), full = id("soul_ball_full");
   stock(box, { ingot: 900, crystal: 100, polymer: 200, silica_pearls: 90, gasoline: 60, stone: 2000, wood: 2000, thatch: 2000 });
   // With nothing to keep in it he wants none. With a ball at home, and the goods, he sets to it.
   expect(look().build?.kind).not.toBe(id("soul_vault"));
-  items.mint(box, full, 1);
+  // One that its player keeps there is none of his: he sets up no vault for it.
+  items.mintRef(box, full, 4242);
+  expect(look().build?.kind).not.toBe(id("soul_vault"));
+  st.site!.tames = [{ species: "core:trike", level: 90, tick: 1, pid: 4242 }];
   expect(look().build).toMatchObject({ piece: id("piece_soul_vault"), kind: id("soul_vault"), count: 1 });
   const vault = place("soul_vault", -5);
   round();
   expect([!!vault.fire, ...held(vault, "soul_ball_full", "gasoline")]).toEqual([true, 1, 23]);
   // What lies there is let lie.
   expect(look().steps.some(s => s.kind === "move" && (s.from === vault || s.to === vault))).toBe(false);
+  h.host.shutdown();
+});
+
+test("With ore in heaps and no industrial forge in reach he sets up more of the small ones, and no more than that", () => {
+  const { h, box, place, stock, look } = grown(), forge = id("forge");
+  for (let i = 0; i < 4; i++) place("forge", -8 + 3 * i, 10);
+  h.host.tune.read("[Numbers]\nForges=4\nTurrets=0\n");
+  stock(box, { stone: 4000, hide: 1200, flint: 400, fiber: 2000, wood: 2000, thatch: 2000, ore: 5000 });
+  expect(look().build?.kind).not.toBe(forge);
+  // One home sat on thirty-one thousand for hours with four fires.
+  stock(box, { ore: 9000 });
+  expect(look().build).toMatchObject({ kind: forge, count: 5 });
+  place("forge", 4, 10);
+  h.run(100);
+  expect(look().build?.kind).not.toBe(forge);
   h.host.shutdown();
 });
 

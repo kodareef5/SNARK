@@ -771,7 +771,8 @@ export class Work {
     if (this.waiting.size) this.checkWaits(tick);
     for (const [c, r] of this.running) {
       const urgent = this.mind.tend(c, r.st, tick);
-      if (urgent && r.phase !== "care" && (r.st.active || r.st.queue.length)) {
+      // A flight to a drop is not broken off for a bag.
+      if (urgent && !(urgent.auto === "loot" && r.outing) && r.phase !== "care" && (r.st.active || r.st.queue.length)) {
         this.preempt(c, r, urgent);
         continue;
       }

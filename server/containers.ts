@@ -190,6 +190,12 @@ export class Containers {
     return this.ledOpen(c, animal, this.ctx.world.reg.ids[animal.kind]!, false);
   }
 
+  /** A led survivor opens the bag, or what a thing spilled, that lies under his use ray. A fallen survivor's pack is `recover`'s. */
+  openBag(c: Client, bag: EntityRecord): boolean | undefined {
+    const kind = this.ctx.world.reg.ids[bag.kind]!;
+    return (kind === "core:bag" || kind === "core:cache") && !bag.deathKit ? this.ledOpen(c, bag, kind) : undefined;
+  }
+
   private ledOpen(c: Client, box: EntityRecord, kind: string, prop = true): boolean | undefined {
     const { world, records } = this.ctx;
     if (c.ent < 0 || box.kind !== world.reg.index.get(kind) || !c.led || records.byPid.get(box.pid) !== box ||

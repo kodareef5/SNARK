@@ -7,7 +7,7 @@ import {
   RESULT_BODY, RESULT_DAMAGED, RESULT_ENEMY_NEAR, RESULT_FAR, RESULT_LIMIT, RESULT_NO_SNAP, RESULT_NO_SUPPORT, RESULT_OBSTRUCTED,
   RESULT_OK, RESULT_RATE, RESULT_TERRAIN, RESULT_TOO_HIGH,
 } from "../../shared/net/protocol.ts";
-import { validFinds, validTames, type Find, type Tamed } from "./collect.ts";
+import { SPURNED_MOST, validFinds, validTames, type Find, type Tamed } from "./collect.ts";
 import { EE } from "./ee.ts";
 import { Learning, type EngramPolicy } from "./learning.ts";
 import { SKIN, capsuleBox, capsuleFree, capsuleKind, groundUnder } from "../../shared/world/collide.ts";
@@ -61,6 +61,8 @@ export interface HomeSite {
   /** The animals he has seen and would have, and those he has tamed (collect.ts). */
   finds?: Find[];
   tames?: Tamed[];
+  /** Animals whose pin was taken off his tribe's map: he lists none of them again. */
+  spurned?: number[];
 }
 
 /** Where a search for ground began, how far it has come, the best place so far, and the places that failed him. */
@@ -112,6 +114,7 @@ export function validSite(value: unknown): value is HomeSite {
     && (site.corner === undefined || typeof site.corner === "boolean")
     && (site.pen === undefined || !!site.pen && typeof site.pen.species === "string" && Number.isSafeInteger(site.pen.pid) && site.pen.pid > 0 && validWorks([site.pen.w]))
     && (site.finds === undefined || validFinds(site.finds)) && (site.tames === undefined || validTames(site.tames))
+    && (site.spurned === undefined || Array.isArray(site.spurned) && site.spurned.length <= SPURNED_MOST && site.spurned.every(pid => Number.isSafeInteger(pid) && pid > 0))
     && (site.parts === undefined || (!!site.fr && Array.isArray(site.parts) && site.parts.every(pid => Number.isSafeInteger(pid) && pid > 0)))
     && Array.isArray(site.boxes) && site.boxes.every(pid => Number.isSafeInteger(pid) && pid > 0)
     && (site.fr === undefined || (Number.isSafeInteger(site.fr) && site.fr > 0 && site.fr < GID_UNMADE))

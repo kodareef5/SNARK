@@ -82,11 +82,19 @@ test("He marks the animals worth having on the tribe's map: Tek ones at any leve
   h.world.ents.team[tek.e] = tek.rec.team = 77;
   look();
   expect(pins()).toEqual(["trike 140"]);
-  // His player takes a pin off the map: that one is not wanted, and is not listed again.
+  // A pin that went by itself, as the oldest does past the most a tribe has, is set again: nobody said it was not wanted.
   h.host.pins.remove(me.team, before.id);
   look();
+  expect(pins()).toEqual(["trike 140"]);
+  // His player takes it off the map: that animal is not wanted, and is not listed again.
+  const own = h.host.pins.of(me.team)[0]!;
+  expect((h.host.pins as unknown as { removeFor(c: unknown, id: number): number }).removeFor(h.client(ada)!, own.id)).toBe(0);
   look();
-  expect([pins(), st.site!.finds]).toEqual([[], []]);
+  look();
+  expect([pins(), st.site!.finds, st.site!.spurned]).toEqual([[], [], [good.rec.pid]]);
+  expect(validSite(JSON.parse(JSON.stringify(st.site)))).toBe(true);
+  // That holds for him alone. A survivor of another tribe may want it, and what he could not have himself is no bar to them.
+  expect(col["missed"].size).toBe(0);
   h.host.shutdown();
 });
 
@@ -160,6 +168,40 @@ test("With no berries left for an animal that sleeps he goes home at once, and h
   expect(said.at(-1)).toBe("blocked: I have no berries left for it");
   expect((h.world.tick - before) / TICK_RATE).toBeLessThan(180);
   expect(st.site!.pen).toBeUndefined();
+  h.host.shutdown();
+});
+
+test("A catch that a broken-off trip left in his pack he brings home first, to the vault, and his player's own animals stay where they are", () => {
+  const { h, ada, me, c, at, st, boxes, items, production, task, trip, look } = collector(), { collector: col, industry } = production, full = id("soul_ball_full");
+  const beast = creature(h, "parasaur", { x: at.x + 60, z: at.z + 5 }, 80);
+  h.host.creatures.mind.stay(beast.e, h.world.tick + 3600 * TICK_RATE);
+  look();
+  // Driven off on the way home, with the animal in its ball on his hotbar.
+  expect(trip(6000, words => words.startsWith("Bringing my")).at(-1)).toBe("unfinished");
+  production.interrupt(c, task);
+  expect([col.bringing(me), items.inv(me).total(full), st.site!.tames!.map(t => t.pid)]).toEqual([true, 1, [beast.rec.pid]]);
+  // He gave it a name, and tells it.
+  const { name } = st.site!.tames![0]!;
+  expect([name!.length > 0, beast.rec.name]).toEqual([true, name!]);
+  expect(h.say(ada, "ee dinos").join("\n")).toContain(`${name} (parasaur ${st.site!.tames![0]!.level})`);
+  // The next thing he does is to bring it home, into the vault that stands there by now.
+  const pilot = h.host.ee.work!.pilot, kind = id("soul_vault");
+  const vault = h.host.fixtures.ensure(h.world.structs.add(kind, at.x, at.y + h.reg.halfY[kind]!, at.z + 6, 0, me.team, 2000));
+  for (const tool of ["pick_metal", "hatchet_metal"]) items.mint(me, id(tool), 1);
+  expect(pilot.next(c, st)).toMatchObject({ auto: "deliver", item: TAME_ITEM });
+  const said = trip(3000, undefined, { ...task });
+  expect(said.at(-1)).toBe("done: Brought the parasaur home");
+  expect([items.inv(vault).total(full), items.inv(me).total(full), col.bringing(me)]).toEqual([1, 0, false]);
+  // An animal in its ball that is not of his taming is his player's: it is no load of his, wherever it lies.
+  const slot = items.inv(vault).item.indexOf(full);
+  expect(items.inv(vault).refOf(slot)).toBe(beast.rec.pid);
+  const moves = () => industry.plan(c, at, true).steps.filter(s => s.kind === "move" && s.item === full).length;
+  expect(items.move(vault, slot, boxes[0]!, items.inv(boxes[0]!).item.indexOf(0), 1)).toBe(1);
+  h.run(100);
+  expect(moves()).toBe(1);
+  st.site!.tames![0]!.pid = 0;
+  expect([moves(), col.balls(me, items.inv(boxes[0]!))]).toEqual([0, []]);
+  expect(items.audit()).toEqual([]);
   h.host.shutdown();
 });
 

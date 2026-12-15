@@ -103,6 +103,8 @@ const AHEAD = 500;
  * least goods he lights one for, since the first piece is burnt by the light itself.
  */
 const FUEL_LOAD = 2, LIT_LEAST = 100;
+/** Ore at home that one more forge is worth, and the most forges he sets up for it. */
+const HEAP = 2500, FORGES_MOST = 9;
 /** The gasoline he gives a soul vault, which burns one an hour. */
 const VAULT_FUEL = 24;
 /** The most steps of one round, so that a fault cannot hold him at home; and the most turns of one made by hand, of which a window takes some. */
@@ -331,8 +333,10 @@ export class Industry {
       }
       if (held.size) loose.set(holder, held);
     };
-    tally(me);
-    for (const box of boxes) tally(box);
+    // Of animals in their balls only those he tamed himself are his to carry about (collect.ts).
+    const caught = id(TAME_ITEM), his = (holder: EntityRecord) => (item: number, n: number) => item === caught ? this.shop.collector.balls(me, items.inv(holder)).length : n;
+    tally(me, his(me));
+    for (const box of boxes) tally(box, his(box));
     /** What his pack and the boxes hold, which is what his own hands craft from. */
     const hand = new Map(have);
     for (const [base, list] of stations) for (const station of list) {
@@ -501,6 +505,10 @@ export class Industry {
       return n;
     };
     const vault = id("core:soul_vault"), tamed = id(TAME_ITEM);
+    // Where ore lies in heaps and the industrial forge is out of reach yet, as where pearls are short, more of the small
+    // ones burn: one home sat on thirty-one thousand ore for hours with four of them.
+    const heap = (hand.get(ore) ?? 0) + forges.reduce((n, f) => n + items.inv(f).total(ore), 0);
+    const kilns = standing(bulk) || (have.get(id("core:piece_forge_industrial")) ?? 0) > 0 ? tune.Forges : Math.max(tune.Forges, Math.min(FORGES_MOST, Math.floor(heap / HEAP)));
     const goals: Want[] = [], stock: Want[] = [], policy = st?.policy ?? EE_DEFAULTS;
     // The house comes first of two that are as near: its next pieces, made by the stations while he is out.
     const stage = industrial && site.fr && (policy.expand || unfinished(site)) ? stageOf(site, policy) : undefined;
@@ -537,8 +545,10 @@ export class Industry {
     // A turret with next to no rounds is a statue, so its first are a goal like another, and the rest are stock.
     const turret = id("core:piece_turret_auto"), rounds = (defences.get(ammoBox) ?? []).reduce((n, b) => n + items.inv(b).total(advanced), have.get(advanced) ?? 0);
     for (const [list, lines] of [[goals, GOALS], [stock, STOCK]] as const) for (const [name, most] of industrial ? lines : []) {
-      const item = id(name), tuned = name === "core:forge" ? tune.Forges : item === turret ? tune.Turrets : Infinity;
-      const count = Math.min(most || tuned, tuned) - placed(item) - (asked.get(item) ?? 0);
+      const item = id(name), tuned = name === "core:forge" ? kilns : item === turret ? tune.Turrets : Infinity;
+      // Of a station the number is how many are to stand, the first one among them; of a thing, how many more he wants. The
+      // one forge that is a goal was once taken off the others, and a home that was to have four got three.
+      const all = Math.min(most || tuned, tuned), count = reg.defs[item]?.type === "structure" ? all : all - placed(item) - (asked.get(item) ?? 0);
       if (!item || count <= 0) continue;
       // Element in store is for a generator, and there is none yet.
       if (item === vault && (!have.get(tamed) && !standing(vault) || !this.makes(me, st, reg.pieceItem[vault]!))) continue;

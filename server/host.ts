@@ -3177,6 +3177,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   const production = new Production({
     world, records, items, harvest, jobs, corpses, containers, fixtures, build, plans, progression, led, stores, tune, ee, move: moveForEe,
     select: (c, slot) => selectSlot(own, c, slot), pins, rules,
+    name: (c, rec, name) => taming.call(c, rec, name), bagOwner: (pid) => death.ownerOf(pid),
   });
   // His tribe hears where he is when something has him.
   const distress = (c: Client, why: string): void => {

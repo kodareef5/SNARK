@@ -30,6 +30,7 @@ import { fits, kilograms } from "./loads.ts";
 import type { Stores } from "./storage.ts";
 import { Homestead } from "./homestead.ts";
 import { Industry } from "./industry.ts";
+import { Bags } from "./bags.ts";
 import { Clams } from "./clams.ts";
 import { Collector } from "./collect.ts";
 import { Trap } from "./trap.ts";
@@ -66,7 +67,11 @@ export interface ProductionContext {
   readonly stores: Stores;
   readonly rules: Pick<Rules, "num">;
   /** The tribe's pins on the map, on which he marks an animal worth having (collect.ts). */
-  readonly pins?: Pick<Pins, "of" | "place" | "edit" | "remove">;
+  readonly pins?: Pick<Pins, "of" | "place" | "edit" | "remove" | "onTaken">;
+  /** Names a creature of his tribe's (Taming.call). */
+  readonly name?: (c: Client, rec: EntityRecord, name: string) => number;
+  /** The survivor whose harvest or pack left a bag that lies on the ground, or 0 (Death.ownerOf). */
+  readonly bagOwner?: (pid: number) => number;
 }
 
 interface Pending {
@@ -170,6 +175,8 @@ export class Production {
   readonly trap: Trap;
   /** The animals he has seen and would have, and the trips on which he tames them (collect.ts). */
   readonly collector: Collector;
+  /** The bags that lie about him, and which of them are worth a step aside (bags.ts). */
+  readonly bags: Bags;
   /** What a finished home builds next, from plans (projects.ts). */
   readonly projects: Projects;
   private readonly ctx: ProductionContext;
@@ -183,6 +190,7 @@ export class Production {
     this.clams = new Clams(ctx, this);
     this.trap = new Trap(ctx, this);
     this.collector = new Collector(ctx, this);
+    this.bags = new Bags(ctx, c => this.trap.busy(c) || this.collector.busy(c));
     this.industry = new Industry(ctx, this);
     this.projects = new Projects(ctx, this);
   }
@@ -705,7 +713,8 @@ export class Production {
     const action = this.open(c, me, task, box);
     if (action) return action;
     const inv = this.ctx.items.inv(take ? box : me);
-    const slot = take === "tool" ? spareSlot(inv, item) : slotOf(inv, item, false, prior);
+    // Of animals in their balls he moves his own catches alone: what else lies in a box is where its player put it.
+    const slot = take === "tool" ? spareSlot(inv, item) : this.ctx.world.reg.ballEmpty[item] ? this.collector.balls(me, inv)[0] ?? -1 : slotOf(inv, item, false, prior);
     if (slot < 0) return blocked("The supplies moved");
     const before = inv.count[slot]!, count = Math.min(n, before - (prior?.[slot] ?? 0));
     const code = this.ctx.stores.isBox(box.kind) ? this.ctx.stores.move(c, box, slot, item, count, !!take)

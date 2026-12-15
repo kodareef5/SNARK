@@ -48,7 +48,8 @@ stock-thatch=55
 Use `[Numbers]` for needs, search distances, crafting batches and retry times.
 `[Jobs]` sets scores by job or family. A specific key wins over its family.
 `[Expect]` sets replay targets only. In play, `ee why` reports current work and recent failures,
-and `ee dinos` the animals he has tamed and those he has seen and wants.
+and `ee dinos` the animals he has tamed and those he has seen and wants. `ee bags` tells which
+bags on the ground he leaves and why, and `ee skip bag` marks the nearest one as not wanted.
 
 Autopilot runs with the built-in planner. To enable optional Jev advice, set
 `SirEEJev=True` under `[SnarkSettings]` in `GameUserSettings.ini` and supply

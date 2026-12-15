@@ -107,6 +107,12 @@ export class Death {
     return null;
   }
 
+  /** The survivor who left the bag or spill cache `pid`, or 0: for one nobody is known to have left. */
+  ownerOf(pid: number): number {
+    for (const [owner, list] of this.lyingOf) if (list.includes(pid)) return owner;
+    return 0;
+  }
+
   /** Counts a new bag or spill cache as `owner`'s. One survivor has LYING_MOST at most: the oldest goes, with what is in it. */
   private lie(owner: number, made: EntityRecord): void {
     const records = this.ctx.records;

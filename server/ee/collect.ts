@@ -8,9 +8,9 @@
 import { draw } from "./blueprints.ts";
 import { pen, type PenWall } from "../../shared/autopilot/projects.ts";
 import { CHUNK_SIZE, TICK_RATE } from "../../shared/coords.ts";
-import { BOX_OPEN, BOX_SELF, MOVE_AUTO, RESULT_OK } from "../../shared/net/protocol.ts";
+import { BOX_OPEN, BOX_SELF, MAX_NAME_BYTES, MOVE_AUTO, RESULT_OK } from "../../shared/net/protocol.ts";
 import { BTN_PRIMARY } from "../../shared/sim/character.ts";
-import { FLAG_BLUEPRINT } from "../../shared/sim/items.ts";
+import { FLAG_BLUEPRINT, type Inventory } from "../../shared/sim/items.ts";
 import { piecesNeeded } from "../../shared/sim/taming.ts";
 import { V_FOOD, V_HEALTH, V_TORPOR, V_WATER } from "../../shared/sim/vitals.ts";
 import type { Client } from "../game.ts";
@@ -19,7 +19,7 @@ import { EE, type EeState } from "./ee.ts";
 import type { HomeSite } from "./homestead.ts";
 import type { Production, ProductionContext, ProductionStep, ProductionTask } from "./production.ts";
 import type { Works } from "./projects.ts";
-import type { Game } from "./trap.ts";
+import { WORKING_TICKS, type Game } from "./trap.ts";
 import { wildOne } from "./wildlife.ts";
 
 type Spot = { x: number; z: number };
@@ -38,17 +38,20 @@ export interface Find {
   pin?: number;
 }
 
-/** One he has tamed, for the list his player can ask for. */
+/** One he has tamed, for the list his player can ask for: its record, by which its ball is told from others, and the name he gave it. */
 export interface Tamed {
   species: string;
   level: number;
   tick: number;
+  pid?: number;
+  name?: string;
 }
 
 const whole = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
 const kindOf = (s: unknown): s is string => typeof s === "string" && /^core:[a-z_]{1,30}$/.test(s);
 /** The most he keeps of each. */
 const FINDS_MOST = 10, TAMES_MOST = 60;
+export const SPURNED_MOST = 40;
 
 export function validFinds(value: unknown): value is Find[] {
   return Array.isArray(value) && value.length <= FINDS_MOST && value.every((f: Find) => !!f && typeof f === "object" && kindOf(f.species) &&
@@ -56,7 +59,8 @@ export function validFinds(value: unknown): value is Find[] {
 }
 
 export function validTames(value: unknown): value is Tamed[] {
-  return Array.isArray(value) && value.length <= TAMES_MOST && value.every((t: Tamed) => !!t && typeof t === "object" && kindOf(t.species) && whole(t.level) && whole(t.tick));
+  return Array.isArray(value) && value.length <= TAMES_MOST && value.every((t: Tamed) => !!t && typeof t === "object" && kindOf(t.species) && whole(t.level) && whole(t.tick) &&
+    (t.pid === undefined || whole(t.pid)) && (t.name === undefined || typeof t.name === "string" && t.name.length <= MAX_NAME_BYTES));
 }
 
 const RAILED: { cells: number; wall: PenWall } = { cells: 3, wall: "railing" }, SMALL: typeof RAILED = { cells: 2, wall: "railing" };
@@ -115,6 +119,10 @@ const FRESH = 0.45, OWN_BERRIES = 40;
 const STARVED_TICKS = 60 * TICK_RATE;
 /** The level from which he can make a soul ball. */
 const BALL_LEVEL = 51;
+/** What he calls what he tames, each once. Past the last of them one goes by its kind alone. */
+const NAMES = ["Biscuit", "Clover", "Rocket", "Pickle", "Maple", "Thunder", "Waffles", "Juniper", "Bandit", "Pebble", "Ziggy", "Olive", "Tank", "Mango", "Nova", "Pepper",
+  "Moose", "Sunny", "Comet", "Hazel", "Gizmo", "Willow", "Truffle", "Ranger", "Cricket", "Dusty", "Echo", "Fern", "Goliath", "Indigo", "Jasper", "Kiwi", "Lucky", "Marble",
+  "Nugget", "Otis", "Poppy", "Quill", "Rusty", "Saffron", "Toffee", "Uno", "Velvet", "Wasabi", "Yonder", "Zephyr", "Acorn", "Boomer", "Cosmo", "Daisy"] as const;
 /** How many of each he names when he is asked for his list. */
 const LISTED = 12;
 /** Metres from which he watches over it. */
@@ -142,6 +150,8 @@ interface Trip {
   next?: boolean;
   won?: number;
   pressed?: number;
+  /** The vault would not have the ball: it goes into a box. */
+  boxed?: boolean;
 }
 
 const wait = (words: string, wake?: number): ProductionStep => ({ kind: "wait", words, ...(wake !== undefined && { wake }) });
@@ -154,11 +164,12 @@ export class Collector {
   private readonly shop: Production;
   private readonly trips = new WeakMap<ProductionTask, Trip>();
   private readonly looked = new WeakMap<Client, number>();
-  /** The animals whose pin his player took off the map: he lists none of them again. */
-  private readonly unwanted = new Set<number>();
+  /** Pins that a survivor took off his tribe's map, by their ids, until whoever set them has looked. */
+  private readonly taken = new Set<number>();
   private readonly seen = new WeakMap<Client, { tick: number; any: boolean }>();
   private readonly wanted = new WeakMap<Client, { tick: number; arrows: number }>();
-  private readonly missed = new Map<number, number>();
+  /** Till when each survivor leaves an animal alone: what one could not have may be another's for the asking. */
+  private readonly missed = new Map<string, number>();
   /** The tick from which each survivor tries again after a trip that came to nothing: his list may hold ten such. */
   private readonly rests = new Map<number, number>();
   /** The animal each is on his way to. Where a trip is cut short before the pen stands it is left alone for a while: what drove him off is still there. */
@@ -167,10 +178,51 @@ export class Collector {
   private readonly facing = new Map<number, { pid: number; tick: number }>();
   /** The survivor who sets a pen's pieces down now: they are no part of what he builds. */
   private raising = 0;
+  private readonly working = new Map<number, number>();
 
   constructor(ctx: ProductionContext, shop: Production) {
     this.ctx = ctx;
     this.shop = shop;
+    ctx.pins?.onTaken.on((_team, pin) => {
+      if (pin.kind === PIN_RESOURCE) this.taken.add(pin.id);
+    });
+  }
+
+  private miss(c: Client, pid: number, until: number): void {
+    const { tick } = this.ctx.world;
+    if (this.missed.size > 400) for (const [key, t] of this.missed) if (t <= tick) this.missed.delete(key);
+    this.missed.set(c.pid + "/" + pid, until);
+  }
+
+  /**
+   * The slots of an inventory in which an animal he tamed himself lies in its ball. Others are his player's, who put them
+   * where they are: he once carried a pteranodon of theirs off to his vault.
+   */
+  balls(me: EntityRecord, inv: Inventory): number[] {
+    const { reg } = this.ctx.world, his = new Set(me.part(EE)?.site?.tames?.flatMap(t => t.pid || []) ?? []), out: number[] = [];
+    for (let s = 0; s < inv.cap; s++) if (inv.item[s] && reg.ballEmpty[inv.item[s]!] && his.has(inv.refOf(s))) out.push(s);
+    return out;
+  }
+
+  /** A catch of his in his pack: a trip that was broken off on the way home left it there. It is brought to the vault or a box. */
+  bringing(me: EntityRecord): boolean {
+    return this.balls(me, this.ctx.items.inv(me)).length > 0;
+  }
+
+  /** The catches of an older save are told by no record: he finds each by its kind and level among the balls he can get to. */
+  private recall(c: Client, me: EntityRecord, site: HomeSite, home: Spot): void {
+    const { items, records, stores, world: { reg } } = this.ctx, lost = site.tames?.filter(t => t.pid === undefined) ?? [];
+    if (!lost.length) return;
+    const known = new Set(site.tames!.map(t => t.pid)), vaults = this.shop.industry.plan(c, home).stations.get(this.id("soul_vault")) ?? [];
+    for (const r of [me, ...stores.list(c, home), ...vaults]) {
+      const inv = items.inv(r);
+      for (let s = 0; s < inv.cap; s++) {
+        const pid = inv.item[s] && reg.ballEmpty[inv.item[s]!] ? inv.refOf(s) : 0, rec = pid && !known.has(pid) ? records.byPid.get(pid) : undefined;
+        const t = rec && lost.find(t => t.pid === undefined && reg.ids[rec.kind] === t.species && rec.genome?.level === t.level);
+        if (t) known.add(t.pid = pid);
+      }
+    }
+    for (const t of lost) t.pid ??= 0;
   }
 
   private id(name: string): number {
@@ -200,7 +252,7 @@ export class Collector {
         const species = reg.ids[ents.kind[e]!]!;
         if (!TAMEABLE.has(species) || Math.hypot(ents.x[e]! - x, ents.z[e]! - z) > SIGHT) continue;
         const rec = wildOne(world, records, e), level = rec?.genome?.level ?? 0;
-        if (!rec || rec.corpse || this.unwanted.has(rec.pid) || !this.worth(site, species, level)) continue;
+        if (!rec || rec.corpse || site.spurned?.includes(rec.pid) || !this.worth(site, species, level)) continue;
         const known = finds.find(f => f.pid === rec.pid);
         if (known) {
           known.x = Math.round(ents.x[e]!);
@@ -215,14 +267,19 @@ export class Collector {
     const { pins } = this.ctx, marks = pins?.of(me.team) ?? [];
     for (const f of finds) {
       const mark = f.pin !== undefined && marks.find(p => p.id === f.pin);
-      if (f.pin !== undefined && !mark) this.unwanted.add(f.pid);
+      // His tribe took the pin off: this one is not wanted. A pin that went in some other way is set anew.
+      if (f.pin !== undefined && !mark) {
+        if (this.taken.delete(f.pin)) site.spurned = [...site.spurned ?? [], f.pid].slice(-SPURNED_MOST);
+        else delete f.pin;
+        changed = true;
+      }
       // The pin goes after the animal.
       else if (mark && Math.hypot(mark.x - f.x, mark.z - f.z) > STRAY) pins!.edit(me.team, mark.id, f.x, f.z, mark.kind, mark.shared, mark.label);
     }
     // What is dead, another's, unwanted or long not seen goes, and past the most the least worth of them.
     const keep = finds.filter(f => {
       const rec = records.byPid.get(f.pid);
-      return !!rec && !rec.team && !rec.dead && !rec.corpse && !this.unwanted.has(f.pid) && tick - f.seen < LOST_TICKS && this.worth(site, f.species, f.level) > 0;
+      return !!rec && !rec.team && !rec.dead && !rec.corpse && !site.spurned?.includes(f.pid) && tick - f.seen < LOST_TICKS && this.worth(site, f.species, f.level) > 0;
     }).sort((a, b) => this.worth(site, b.species, b.level) - this.worth(site, a.species, a.level)).slice(0, FINDS_MOST);
     if (!changed && keep.length === finds.length) return;
     for (const f of finds) if (!keep.includes(f)) this.unpin(me, f);
@@ -236,10 +293,14 @@ export class Collector {
     const { pins } = this.ctx;
     if (!pins) return;
     for (const [k, f] of finds.entries()) {
+      const label = `${nameOf(f.species)} ${f.level}`;
       const there = f.pin !== undefined && pins.of(me.team).some(p => p.id === f.pin);
       if (k >= PINS_MOST) {
         if (there) this.unpin(me, f);
-      } else if (!there && pins.of(me.team).length < PINS_FULL) f.pin = pins.place(me.team, me.pid, f.x, f.z, PIN_RESOURCE, true, `${nameOf(f.species)} ${f.level}`, 0).id;
+      } else if (!there && pins.of(me.team).length < PINS_FULL && !pins.of(me.team).some(p => p.label === label && Math.hypot(p.x - f.x, p.z - f.z) < 2 * STRAY)) {
+        // A tribe mate's Sir. EE may have marked the same animal.
+        f.pin = pins.place(me.team, me.pid, f.x, f.z, PIN_RESOURCE, true, label, 0).id;
+      }
     }
   }
 
@@ -251,6 +312,11 @@ export class Collector {
   /** Whether an animal is on his wish list: he does not shoot that one for its keratin (trap.ts). */
   wishes(site: HomeSite | undefined, pid: number): boolean {
     return !!site?.finds?.some(f => f.pid === pid);
+  }
+
+  /** Whether he is at an animal or its pen now. */
+  busy(c: Client): boolean {
+    return this.ctx.world.tick - (this.working.get(c.pid) ?? -Infinity) < WORKING_TICKS;
   }
 
   /** Whether the piece `pid` is setting down now is a pen's. */
@@ -285,20 +351,20 @@ export class Collector {
     let judged = 0;
     for (const find of [...site.finds ?? []].sort((a, b) => this.worth(site, b.species, b.level) - this.worth(site, a.species, a.level))) {
       const game = TAMEABLE.get(find.species), rec = records.byPid.get(find.pid), e = records.entOf.get(find.pid) ?? -1;
-      if (!game || !rec || e < 0 || (this.missed.get(find.pid) ?? 0) > tick || !wildOne(this.ctx.world, records, e)) continue;
+      if (!game || !rec || e < 0 || (this.missed.get(c.pid + "/" + find.pid) ?? 0) > tick || !wildOne(this.ctx.world, records, e)) continue;
       const x = ents.x[e]!, z = ents.z[e]!, { arrows } = this.kit(rec, game);
       if (Math.hypot(x - home.x, z - home.z) > tune.PreyFarMetres || hf.waterAt(x, z) > hf.heightAt(x, z) || !ee.safeTrip(c, x, z, false)) continue;
       // The arrows that put it to sleep must not be what kills it.
       if (arrows / MARGIN * game.arrow > HARM_MOST * this.health(rec) || arrows / MARGIN > most || arrows > ARROWS_MOST) continue;
       // Another of its kind near by comes to its help when it is struck, and stands in no pen.
       if (this.shop.trap.company(e, ALONE)) {
-        this.missed.set(find.pid, tick + STANDS_TICKS);
+        this.miss(c, find.pid, tick + STANDS_TICKS);
         continue;
       }
       // The judge reads every piece of the pen against the ground, so it is asked of a few. They walk about: one that
       // stands badly now is looked at again soon.
       if (game.pen && !this.shop.projects.groundAt(me, draw(reg, pen(game.pen.cells, game.pen.wall)), x, z, game.give)) {
-        this.missed.set(find.pid, tick + STANDS_TICKS);
+        this.miss(c, find.pid, tick + STANDS_TICKS);
         if (++judged >= JUDGED_MOST) return;
         continue;
       }
@@ -341,6 +407,7 @@ export class Collector {
   any(c: Client, home: Spot): boolean {
     const { records, progression, world: { tick } } = this.ctx, me = records.byPid.get(c.pid), site = me?.part(EE)?.site, v = me?.vitals;
     if (!me || !site || !v || c.ent < 0 || !this.id("soul_ball") || progression.level(me) < BALL_LEVEL) return false;
+    this.recall(c, me, site, home);
     if (v.at(V_HEALTH, tick) < 0.8 * v.max[V_HEALTH]!) return false;
     if (site.pen?.tame) return true;
     // Thirst on the way takes him off to the nearest shore with the pen half set out.
@@ -350,7 +417,7 @@ export class Collector {
     const cut = this.bound.get(c.pid);
     if (cut !== undefined) {
       this.bound.delete(c.pid);
-      this.missed.set(cut, tick + MISSED_TICKS);
+      this.miss(c, cut, tick + MISSED_TICKS);
       this.seen.delete(c);
     }
     const last = this.seen.get(c);
@@ -383,6 +450,8 @@ export class Collector {
 
   step(c: Client, me: EntityRecord, task: ProductionTask): ProductionStep {
     const step = this.turn(c, me, task), phase = this.trips.get(task)?.phase;
+    if (phase && phase !== "kit" && phase !== "go" && phase !== "home" && phase !== "stow") this.working.set(c.pid, this.ctx.world.tick);
+    else this.working.delete(c.pid);
     // Each part has its own end, and he may stand by a sleeping animal for minutes with nothing to show for it.
     if (step.kind === "wait" && phase && phase !== "kit" && phase !== "stow") step.progress = Math.floor(this.ctx.world.tick / (5 * TICK_RATE));
     return step;
@@ -395,6 +464,14 @@ export class Collector {
     const here = (at: Spot) => Math.hypot(ents.x[c.ent]! - at.x, ents.z[c.ent]! - at.z);
     let t = this.trips.get(task);
     if (!t) {
+      // A catch still in his pack is brought home before anything else.
+      const slot = this.balls(me, bag)[0], caught = slot === undefined ? undefined : site.tames?.find(t => t.pid === bag.refOf(slot));
+      if (caught) {
+        const game = TAMEABLE.get(caught.species) ?? [...TAMEABLE.values()][0]!;
+        t = { find: { pid: 0, species: caught.species, level: caught.level, x: home.x, z: home.z, seen: tick }, game, phase: "home", since: tick, arrows: 0, berries: 0, left: new Set(), tries: TRIES, won: caught.level };
+        this.trips.set(task, t);
+        return wait(`Bringing ${caught.name ?? "my " + nameOf(caught.species)} home`);
+      }
       // A pen he left with one in it, by a restart: it comes up, and the animal is his to find again.
       const has = this.stock(c, me, home), kept = site.pen?.tame ? site.pen : undefined;
       const pick = kept ? undefined : this.choose(c, me, site, home, has("arrow_tranq") + has("narcotic"));
@@ -424,7 +501,7 @@ export class Collector {
     const leave = (why: string, next = false) => {
       t!.why ??= why;
       t!.next = next;
-      this.missed.set(find.pid, tick + (next ? STANDS_TICKS : MISSED_TICKS));
+      this.miss(c, find.pid, tick + (next ? STANDS_TICKS : MISSED_TICKS));
       if (t!.w?.fr) to("clear");
       else onward();
     };
@@ -595,18 +672,20 @@ export class Collector {
       }
     }
     if (t.phase === "ball") {
-      const ball = this.id("soul_ball"), full = this.id("soul_ball_full");
+      const ball = this.id("soul_ball"), kept = this.balls(me, bag).some(s => bag.refOf(s) === find.pid);
       if (!t.won) {
         // Its levels grew as it was tamed. It is his now, whatever comes of the ball.
         t.won = rec?.genome?.level ?? find.level;
-        (site.tames ??= []).push({ species: find.species, level: t.won, tick });
+        const used = new Set(site.tames?.map(t => t.name)), given = Array.from(NAMES, (_, k) => NAMES[(find.pid + k) % NAMES.length]!).find(n => !used.has(n));
+        if (given && rec && !rec.name) this.ctx.name?.(c, rec, given);
+        (site.tames ??= []).push({ species: find.species, level: t.won, tick, pid: find.pid, ...(rec?.name && { name: rec.name.slice(0, MAX_NAME_BYTES) }) });
         if (site.tames.length > TAMES_MOST) site.tames.shift();
         this.unpin(me, find);
         site.finds = site.finds?.filter(f => f.pid !== find.pid);
         task.made = (task.made ?? 0) + 1;
         ee.touch(c);
       }
-      if (!alive && bag.total(full)) to("home");
+      if (kept) to("home");
       else if (!alive || over(BALL_TICKS)) (t.why ??= "It would not go into the ball"), to("home");
       else {
         this.facing.set(c.pid, { pid: find.pid, tick });
@@ -627,8 +706,20 @@ export class Collector {
       if (here(home) > 6) return { kind: "go", x: home.x, y: NaN, z: home.z, reach: 4, words: t.won ? `Bringing my ${name} home` : "Coming home" };
       to("stow");
     }
-    // The ball goes into a box, and so do the pen's pieces until the next time: they weigh as much as a load of ore.
-    for (const part of ["soul_ball_full", "piece_fence_foundation_stone", "piece_railing_stone", "piece_foundation_stone"]) {
+    // The ball goes into his vault, where it keeps, and into a box while there is none.
+    const full = this.id("soul_ball_full"), fits = (r: EntityRecord) => items.inv(r).room(full, 0, items.table) > 0;
+    if (this.bringing(me)) {
+      const vault = t.boxed ? undefined : this.shop.industry.plan(c, home).stations.get(this.id("soul_vault"))?.find(fits), box = vault ? undefined : stores.list(c, home, full).find(fits);
+      const step = vault ? this.shop.transfer(c, me, task, vault, full, 1, false) : box && this.shop.store(c, task, box.pid, full, 1);
+      if (step && step.kind !== "blocked") return step.kind === "done" ? wait("Putting it away") : step;
+      if (vault) {
+        this.shop.interrupt(c, task);
+        t.boxed = true;
+        return wait("Looking for a box for it");
+      }
+    }
+    // So do the pen's pieces until the next time: they weigh as much as a load of ore.
+    for (const part of ["piece_fence_foundation_stone", "piece_railing_stone", "piece_foundation_stone"]) {
       const item = this.id(part), n = bag.total(item);
       const box = n ? stores.list(c, home, item).find(b => items.inv(b).room(item, 0, items.table) > 0) : undefined;
       if (!box) continue;
@@ -636,7 +727,9 @@ export class Collector {
       if (step.kind !== "blocked") return step.kind === "done" ? wait("Putting things away") : step;
     }
     this.trips.delete(task);
-    return t.won ? { kind: "done", words: `Tamed a ${name}, level ${t.won}` } : blocked(t.why ?? "It came to nothing");
+    if (!t.won) return blocked(t.why ?? "It came to nothing");
+    task.made ||= 1;
+    return { kind: "done", words: find.pid ? `Tamed a ${name}, level ${t.won}` : `Brought the ${name} home` };
   }
 
   /** How far its taming has come, in hundredths. */
@@ -650,7 +743,7 @@ export class Collector {
     // A line of chat holds some three hundred letters.
     const some = (list: string[]) => list.slice(0, LISTED).join(", ") + (list.length > LISTED ? ` and ${list.length - LISTED} more` : "");
     const finds = (site?.finds ?? []).map(f => `${nameOf(f.species)} ${f.level}`);
-    const tames = [...site?.tames ?? []].sort((a, b) => b.level - a.level).map(t => `${nameOf(t.species)} ${t.level}`);
+    const tames = [...site?.tames ?? []].sort((a, b) => b.level - a.level).map(t => (t.name ? `${t.name} (${nameOf(t.species)} ${t.level})` : `${nameOf(t.species)} ${t.level}`));
     return `Tamed (${tames.length}): ${some(tames) || "none yet"}\nWanted, on the map: ${some(finds) || "nothing seen yet"}`;
   }
 }

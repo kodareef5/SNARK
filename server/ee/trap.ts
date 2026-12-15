@@ -112,6 +112,8 @@ const ALONE = 12;
 const SUIT_TICKS = 20 * TICK_RATE;
 /** The goods he takes along to mend a pen between two hunts: near what two pens lose. */
 const SPARE: readonly (readonly [name: string, count: number])[] = [["stone", 420], ["wood", 240], ["thatch", 210]];
+/** How long a step of his work at an animal may take, a walk round its pen among them. */
+export const WORKING_TICKS = 15 * TICK_RATE;
 /** How long after his last shot at one in the open it is still no threat to run from: a step aside takes two seconds. */
 const FACING_TICKS = 6 * TICK_RATE;
 /** Pieces of a pen he sets down in a turn, and the animals he goes on to with what he has in one trip. */
@@ -178,6 +180,8 @@ export class Trap {
   private readonly genomes = new Map<number, EntityRecord["genome"]>();
   /** The survivor who is setting a pen's pieces down, while he does: they are no part of what he builds (penning). */
   private raising = 0;
+  /** The tick each was last at an animal or its pen. */
+  private readonly working = new Map<number, number>();
   private readonly found = new Found(128);
 
   constructor(ctx: ProductionContext, shop: Production) {
@@ -209,6 +213,11 @@ export class Trap {
   private out(c: Client): { game: Game; pid: number; w: Works } | undefined {
     const pen = this.ctx.records.byPid.get(c.pid)?.part(EE)?.site?.pen, game = pen && !pen.tame ? GAME.find(g => g.species === pen.species) : undefined;
     return pen && game && { game, pid: pen.pid, w: pen.w };
+  }
+
+  /** Whether he is at an animal or its pen now: a bag on the ground waits until he is done with it. */
+  busy(c: Client): boolean {
+    return this.ctx.world.tick - (this.working.get(c.pid) ?? -Infinity) < WORKING_TICKS;
   }
 
   /** Whether the piece `pid` is setting down now is a pen's. */
@@ -532,7 +541,10 @@ export class Trap {
     const step = this.turn(c, me, task), phase = this.hunts.get(task)?.phase;
     // By an animal each part has its own end (SHOOT_TICKS and the like), and he may stand there for longer than his
     // work lets pass without a gain: holding his fire, or waiting for a trike to walk on to ground that takes a pen.
-    if (step.kind === "wait" && (phase === "pen" || phase === "shoot" || phase === "strike" || phase === "reap")) {
+    const at = phase === "pen" || phase === "shoot" || phase === "strike" || phase === "reap";
+    if (at) this.working.set(c.pid, this.ctx.world.tick);
+    else this.working.delete(c.pid);
+    if (step.kind === "wait" && at) {
       step.progress = Math.floor(this.ctx.world.tick / (5 * TICK_RATE));
     }
     return step;

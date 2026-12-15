@@ -100,6 +100,8 @@ export class Pins {
   dirty = false;
   /** A pin of a team was edited: its new object, with the same id. */
   readonly onEdit = new Signal<[team: number, pin: Pin]>();
+  /** A survivor took a pin of its team off the map. One that lapsed, or made room for another, is not told. */
+  readonly onTaken = new Signal<[team: number, pin: Pin, by: number]>();
   private readonly ctx: PinsContext;
   private readonly byTeam = new Map<number, TeamPins>();
   /** Every change of any team takes the next number, so no two teams' pins as they stand share a version. */
@@ -362,6 +364,7 @@ export class Pins {
     if (typeof got === "number") return got;
     if (!this.spend(got.rec.pid)) return RESULT_RATE;
     this.remove(got.rec.team, id);
+    this.onTaken.emit(got.rec.team, got.pin, got.rec.pid);
     return RESULT_OK;
   }
 
