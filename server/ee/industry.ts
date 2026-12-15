@@ -4,6 +4,7 @@
 //
 // One walk of the recipes (plan) over what the boxes and stations hold says what can be done now. The planner asks it
 // whether there is work and the round does what it says, so he starts nothing he cannot finish and waits at no station.
+import { resourceSource } from "../../shared/resource-hints.ts";
 import type { ItemDef } from "../../shared/content/defs.ts";
 import { RESULT_OK } from "../../shared/net/protocol.ts";
 import { FLAG_BLUEPRINT } from "../../shared/sim/items.ts";
@@ -52,7 +53,7 @@ const WILD = new Set(["core:hide", "core:chitin", "core:silica_pearls"]);
 /** What a home holds before he gathers for the list, by the job that gathers it. */
 const BASICS: readonly (readonly [material: string, enough: number])[] = [["stone", 1000], ["wood", 1000], ["thatch", 1000]];
 
-const RADIUS = 32;
+const RADIUS = 32, WORKSHOP_RADIUS = 54;
 /** A forge's load: ore for some 50 minutes, and wood that burns an hour. He tops one up when it is under half of it. */
 const ORE_LOAD = 300, WOOD_LOAD = 120;
 /** The least ore worth a load, the least wood a fire is lit on, and the wood that stays in the boxes for building. */
@@ -80,6 +81,8 @@ type Step =
 export interface Look {
   /** What a round would do now, in order. The first `chores` of them keep the forges burning, and are worth coming home for. */
   steps: Step[];
+  /** Only offer the workshop when its most expensive fitting is physically available. */
+  workshop?: "saving" | "ready";
   chores: number;
   /** A station the list calls for, whose piece or its goods are at home. `count` is how many then stand. */
   build?: { piece: number; kind: number; count: number };
@@ -152,14 +155,14 @@ export class Industry {
   private stations(c: Client, me: EntityRecord, anchor: Spot): Map<number, EntityRecord[]> {
     const { world, fixtures } = this.ctx, { structs, reg } = world, forge = reg.index.get("core:forge")!;
     if (!this.benches) {
-      this.benches = new Set([forge]);
+      this.benches = new Set([forge, reg.index.get("core:forge_industrial") ?? -1]);
       for (let i = 1; i < reg.defs.length; i++) if (reg.craftAt[i]) this.benches.add(reg.craftAt[i]!);
     }
     const { x, z } = anchor, out = new Map<number, EntityRecord[]>();
-    const n = structs.query(x - RADIUS, z - RADIUS, x + RADIUS, z + RADIUS, this.found);
+    const n = structs.query(x - WORKSHOP_RADIUS, z - WORKSHOP_RADIUS, x + WORKSHOP_RADIUS, z + WORKSHOP_RADIUS, this.found);
     for (let i = 0; i < n; i++) {
       const ref = this.found.refs[i]!, s = ref & 0xffff, t = structs.chunks[ref >>> 16]!, base = reg.stationBase[t.kind[s]!] ?? 0;
-      if (!this.benches.has(base) || !world.trust.sameTribe(me.team, t.owner[s]!) || Math.hypot(t.x[s]! - x, t.z[s]! - z) > RADIUS) continue;
+      if (!this.benches.has(base) || !world.trust.sameTribe(me.team, t.owner[s]!) || Math.hypot(t.x[s]! - x, t.z[s]! - z) > (reg.ids[base] === "core:forge_industrial" ? WORKSHOP_RADIUS : RADIUS)) continue;
       const station = fixtures.ensure(ref);
       if (!this.shop.owns(c, me, station)) continue;
       const list = out.get(base);
@@ -225,7 +228,9 @@ export class Industry {
     if (!me || c.ent < 0) return look;
     const st = me.part(EE), site = st?.site, id = (name: string) => reg.index.get(name) ?? 0;
     const ore = id("core:ore"), wood = id("core:wood"), ingot = id("core:ingot"), charcoal = id("core:charcoal"), forge = id("core:forge");
-    const boxes = stores.list(c, anchor), stations = look.stations = this.stations(c, me, anchor), taken = this.taken(st);
+    const boxes = stores.forHome(c, stores.list(c, anchor)), stations = look.stations = this.stations(c, me, anchor), taken = this.taken(st);
+    const bulk = id("core:forge_industrial"), gasoline = id("core:gasoline");
+    const large = (stations.get(bulk) ?? []).filter(f => !taken.has(f.pid));
     const forges = (stations.get(forge) ?? []).filter(f => !taken.has(f.pid));
 
     // What lies loose and who holds it, and what the stations will make of what is in them.
@@ -247,7 +252,7 @@ export class Industry {
     const hand = new Map(have);
     for (const [base, list] of stations) for (const station of list) {
       if (taken.has(station.pid)) continue;
-      if (base === forge) {
+      if (base === forge || base === bulk) {
         const inv = items.inv(station);
         add(coming, ingot, Math.floor(inv.total(ore) / 2));
         add(coming, charcoal, inv.total(wood));
@@ -340,7 +345,7 @@ export class Industry {
       // What no recipe makes lies under the sea or comes in a drop. What the hands make is not this list's.
       if (!craft || craft.fired || !at || path.includes(item) || path.length >= DEPTH || !this.makes(me, st, item)) return never(item);
       // What is only made into something else is not made far ahead of the rest that goes with it.
-      if (path.length && (have.get(item) ?? 0) + (coming.get(item) ?? 0) >= AHEAD) return true;
+      if (path.length && path[0] !== id("core:piece_forge_industrial") && (have.get(item) ?? 0) + (coming.get(item) ?? 0) >= AHEAD) return true;
       if (!standing(at)) return station(at, 1, [...path, item]);
       const idle = stations.get(at)!.filter(s => !s.jobs.length && !busy.has(s.pid) && !taken.has(s.pid));
       // One that runs on fuel has to be lit for it. One that is out is lit only for a queue worth its fuel.
@@ -391,6 +396,25 @@ export class Industry {
     };
     /** What an earlier line of the list asked for of a thing, beyond what the home holds: a later line does not ask it again. */
     const asked: Counts = new Map();
+    // Commit only to an affordable production upgrade. Materials are reserved ahead of speculative stock.
+    const upgrade = id("core:piece_forge_industrial"), fab = id("core:fabricator");
+    const fuel = (hand.get(gasoline) ?? 0) + (stations.get(fab) ?? []).reduce((n, f) => n + items.inv(f).total(gasoline), 0);
+    const backlog = (hand.get(ore) ?? 0) + forges.reduce((n, f) => n + items.inv(f).total(ore), 0);
+    const ready = (hand.get(upgrade) ?? 0) > 0;
+    const building = (have.get(upgrade) ?? 0) + (coming.get(upgrade) ?? 0) > 0;
+    if (industrial && site.fr && upgrade && !standing(bulk) && standing(fab) && this.ctx.progression.level(me) >= 80 &&
+        !site.works?.some(w => w.key === "foundry") && (building || backlog >= 5000 && fuel >= 2 && this.makes(me, st, upgrade))) {
+      look.workshop = ready ? "ready" : "saving";
+      if (!building) {
+        const recipe = (reg.defs[upgrade] as ItemDef).craft!;
+        need(upgrade, 1, []);
+        // Count stock already consumed by the planning walk toward the reservation.
+        for (const n of recipe.needs) {
+          const k = id(n.item);
+          left.set(k, Math.min(left.get(k) ?? 0, Math.max(0, (have.get(k) ?? 0) - n.count)));
+        }
+      }
+    }
     for (const [name, most] of industrial ? WANTS : []) {
       const item = id(name), all = (name === "core:forge" ? tune.Forges : name === "core:piece_turret_auto" ? most || tune.Turrets : most) - placed(item);
       const count = all - (asked.get(item) ?? 0);
@@ -418,6 +442,27 @@ export class Industry {
 
     // The forges: ore that the list wants smelted, spread over those that are low, wood under it, and a light.
     const chores: Step[] = [];
+    // One piece of gasoline sustains 45 bulk loads. Keep the second load in reserve when the first is running.
+    for (const f of large) {
+      const inv = items.inv(f), raw = inv.total(ore), gas = inv.total(gasoline);
+      const canFuel = !!f.fire || gas > 0 || (hand.get(gasoline) ?? 0) > 0;
+      if (!canFuel) {
+        if (smelt >= 40 || raw >= 2) look.scrap.set(gasoline, FUEL_LOAD);
+        continue;
+      }
+      const load = Math.min(smelt, 1800 - raw);
+      const src = raw < 400 && load >= 40 ? nearest(ore, f) : undefined;
+      if (src) {
+        const count = Math.min(load, loose.get(src)!.get(ore)!);
+        chores.push({ kind: "move", item: ore, count, from: src, to: f });
+        smelt -= count;
+      }
+      if (!src && raw < 2) continue;
+      if (!gas && !f.fire) {
+        const from = nearest(gasoline, f);
+        if (from) chores.push({ kind: "move", item: gasoline, count: 1, from, to: f });
+      } else if (!f.fire) chores.push({ kind: "light", station: f });
+    }
     const hungry = forges.filter(f => items.inv(f).total(ore) < ORE_LOAD / 2);
     const share = Math.min(ORE_LOAD, Math.floor(smelt / Math.max(1, hungry.length)));
     let spare = Math.max(0, (have.get(wood) ?? 0) - WOOD_KEEP);
@@ -466,9 +511,10 @@ export class Industry {
     // Last, what the stations hold and have no use for goes to the nearest box with room.
     for (const [holder, held] of loose) {
       if (holder === me || stores.isBox(holder.kind)) continue;
-      const idle = reg.stationBase[holder.kind] === forge ? !holder.fire : !holder.jobs.length;
+      const base = reg.stationBase[holder.kind];
+      const idle = base === forge || base === bulk ? !holder.fire : !holder.jobs.length;
       for (const [item, n] of held) {
-        if (n < OUT_LEAST && !idle) continue;
+        if (n < (base === bulk ? 200 : OUT_LEAST) && !idle) continue;
         let to: EntityRecord | undefined, least = Infinity;
         for (const box of boxes) {
           const d = Math.hypot(box.x - holder.x, box.z - holder.z);
@@ -485,9 +531,11 @@ export class Industry {
    * what the wrecks give, then what no step of his leads to, then what only prey gives, which he no longer walks the
    * land to look for. His chip holds forty letters, so the want itself is left out.
    */
-  words(look: Look): string {
+  words(look: Look, hint = false): string {
     const [want, lack] = look.stuck.entries().next().value ?? [0, 0], scrap = look.scrap.keys().next().value;
     const need = scrap ?? ((lack !== want ? lack : 0) || look.wild.keys().next().value);
+    const where = need && hint && resourceSource[this.ctx.world.reg.ids[need]!];
+    if (where) return this.ctx.progression.made(need) + " · " + where;
     return "Stations at work" + (need ? " · need " + this.ctx.progression.made(need) : "");
   }
 
@@ -496,7 +544,7 @@ export class Industry {
     const { reg } = this.ctx.world, look = this.plan(c, task.anchor!), kind = reg.stationBase[reg.places[task.item]?.[0] ?? 0] ?? 0;
     if (kind) return Math.max(0, task.amount - (look.stations.get(kind)?.length ?? 0));
     if (reg.ids[task.item] === "core:clam") return Math.max(0, task.amount - (task.made ?? 0));
-    if (!SCRAP.has(reg.ids[task.item]!) && reg.ids[task.item] !== "core:silica_pearls") return look.steps.length;
+    if (!SCRAP.has(reg.ids[task.item]!) && reg.ids[task.item] !== "core:silica_pearls") return Math.max(0, Math.min(look.steps.length, task.amount - (task.made ?? 0)));
     let short = 0;
     for (const n of look.scrap.values()) short += n;
     return short;
@@ -510,7 +558,8 @@ export class Industry {
     const { items, stores, tune, world: { reg } } = this.ctx, boxes = stores.list(c, anchor);
     const held = (name: string) => boxes.reduce((n, b) => n + items.inv(b).total(reg.index.get("core:" + name) ?? 0), 0);
     const low = boxes.length ? BASICS.filter(([name, enough]) => held(name) < enough).map(([name]) => name) : BASICS.map(([name]) => name);
-    return [...new Set([...low, ...this.plan(c, anchor).fetch, ...(held("ore") < tune.OreKeep ? ["metal"] : [])])];
+    const look = this.plan(c, anchor);
+    return [...new Set([...low, ...look.fetch, ...(held("ore") < tune.OreKeep ? ["metal"] : [])])];
   }
 
   /** The next step of an order of his: of a station to build when its item is a station's piece, of a trip to the wrecks when it is a thing they give, else of a round. */
@@ -542,7 +591,9 @@ export class Industry {
    * from a place between them where there is one, and else through his pack. Null where it would not go.
    */
   private move(c: Client, me: EntityRecord, task: ProductionTask, visit: Visit, item: number, count: number, from: EntityRecord, to: EntityRecord, words: string): ProductionStep | null {
+    const inv = this.ctx.items.inv(to), before = inv.total(item);
     const step = this.shift(c, me, task, visit, item, count, from, to, words);
+    if (inv.total(item) > before) task.made = (task.made ?? 0) + 1;
     return this.hauls.track(task, this.ctx.world.tick, from.pid, to.pid, item, count, step);
   }
 
@@ -608,6 +659,7 @@ export class Industry {
         const step = this.put(c, me, task, target, item, Math.min(held, count)), rest = count - (held - bag.total(item));
         this.hauls.track(task, this.ctx.world.tick, from, to, item, count, step);
         if (step.kind === "blocked") return refuse(to);
+        if (rest < count) task.made = (task.made ?? 0) + 1;
         if (rest > 0) visit.carry = { item, from, to, count: rest };
         return step.kind === "done" ? wait("Loading " + progression.made(item)) : step;
       }
@@ -638,6 +690,7 @@ export class Industry {
         const st = me.part(EE);
         if (!progression.knowsRecipe(me, item) && this.shop.learning.learn(me, item, st?.engram, "menu")) return refuse(pid);
         if (progression.craftAt(me, station, item, runs) !== RESULT_OK) return refuse(pid);
+        task.made = (task.made ?? 0) + 1;
         return wait(`Making ${runs * (craft.count ?? 1)} ${name}`);
       }
     }
@@ -655,7 +708,9 @@ export class Industry {
         return step.kind === "blocked" ? refuse(next.station.pid) : step;
       }
       const what = progression.made(reg.pieceItem[reg.stationBase[next.station.kind]!]!);
-      return this.shop.light(c, next.station) === RESULT_OK ? wait(`Lighting the ${what}`) : refuse(next.station.pid);
+      if (this.shop.light(c, next.station) !== RESULT_OK) return refuse(next.station.pid);
+      task.made = (task.made ?? 0) + 1;
+      return wait(`Lighting the ${what}`);
     }
     const out = stores.isBox(next.to.kind), name = progression.made(next.item);
     return this.move(c, me, task, visit, next.item, next.count, next.from, next.to, out ? `Storing ${name}` : `Loading ${name}`) ?? refuse(key(next));

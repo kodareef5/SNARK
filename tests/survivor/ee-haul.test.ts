@@ -38,3 +38,23 @@ test("an interruption and return to the existing build leave no unassigned minut
   expect(ledger).toContain("upkeep_s=15 idle_s=0");
   h.host.shutdown();
 });
+
+test("the scouting allowance survives interruptions and renews each hour", () => {
+  const { h, ada } = camp(), c = h.client(ada)!;
+  const activity = new Activity({ world: h.world, records: h.host.records });
+  activity.enter(c);
+  activity.begin(c, "scout");
+  for (let i = 1; i <= 300; i++) {
+    if (i === 150) {
+      activity.end(c, "", "paused");
+      h.world.tick += 50 * TICK_RATE;
+      activity.resume(c, "scout");
+    }
+    h.world.tick += TICK_RATE;
+    activity.sample(c, h.world.tick, "trip", "");
+    expect(activity.searchSpent(c)).toBe(i === 300);
+  }
+  h.world.tick += 3250 * TICK_RATE;
+  expect(activity.searchSpent(c)).toBe(false);
+  h.host.shutdown();
+});

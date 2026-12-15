@@ -48,6 +48,7 @@ function industrious(p: EePolicy): boolean {
 }
 
 export function permitted(a: Assignment, p: EePolicy): boolean {
+  if (a.auto === "relay") return p.stock && p.stores && p.inventory && p.gather;
   if (a.auto === "clams" || a.auto === "salvage") return industrious(p) && p.gather;
   if (a.auto?.startsWith("upgrade-")) return p.tools && p.stores && p.inventory && p.process && p.upgrade;
   if (a.task?.mode === "works" || a.task?.mode === "project") return industrious(p);
@@ -267,6 +268,7 @@ export class Autopilot {
     if (a.mode === "storage") return -st.boxes.length;
     if (a.mode === "trip") return Math.max(0, Math.hypot(world.ents.x[c.ent]! - a.x, world.ents.z[c.ent]! - a.z) - (a.reach ?? 1) - .5);
     const bag = items.inv(me);
+    if (a.auto === "relay") return (a.amount ?? 0) - (a.done ?? 0);
     if (a.mode === "empty") return a.auto?.startsWith("hunt-") ? -(a.done ?? 0) : bag.weight(items.table);
     if (a.task?.mode === "works") return this.ctx.ee.work!.production.industry.left(c, a.task);
     if (a.task?.mode === "project") return this.ctx.ee.work!.production.projects.left(c, st);
@@ -370,11 +372,11 @@ export class Autopilot {
       options.push(candidate);
       return candidate;
     };
-    const boxes = p.stock || p.tools && p.stores ? jobs.stores.list(c, home) : [];
+    const boxes = p.stock || p.tools && p.stores ? jobs.stores.forHome(c, jobs.stores.list(c, home)) : [];
     const bag = items.inv(me), limit = me.carryWeight?.[1] ?? Infinity;
     const load = bag.weight(items.table) / limit;
     if (load < .3) this.heavy.delete(st);
-    const loaded = load >= .85 || !bag.item.subarray(0, bag.bag).includes(0) || this.heavy.has(st);
+    const loaded = this.ctx.ee.work!.production.projects.returning(c) && load > 0 || load >= .85 || !bag.item.subarray(0, bag.bag).includes(0) || this.heavy.has(st);
     // With no room for anything he carries a trip to the boxes is wasted: the new box goes up first.
     const carried = boxes.length ? stowable(reg, JOB_KINDS).filter(id => bag.total(id)) : [];
     const fits = boxes.some(b => carried.some(id => items.inv(b).room(id, 0, items.table)));
@@ -467,7 +469,7 @@ export class Autopilot {
         add("upgrade-" + name, 86, "Upgrade gathering tools", {
           ...pos, mode: "make", item: reg.ids[item]!, amount: 1, target: spare?.pid,
           label: (spare ? "Collecting " : "Making ") + def.label,
-        });
+        }, 1);
       }
     }
     if (p.build && p.repair && this.damaged(st)) add("repair", 90, "Repair the home before upgrading it", { ...pos, mode: "repair", label: "Repairing home" });
@@ -524,6 +526,10 @@ export class Autopilot {
         for (const [item, lack] of works?.wild ?? []) {
           const name = reg.ids[item]!.slice("core:".length);
           needs[name] = Math.max(needs[name] ?? 0, have(name) + lack);
+          if (name === "chitin" && works?.workshop === "saving") {
+            roams.add(name);
+            look ??= name;
+          }
         }
         for (const [name, target] of Object.entries(needs)) {
           if (seen) break;
@@ -534,10 +540,10 @@ export class Autopilot {
         const search = this.search(st);
         if (seen) found(search);
         // A search has its rounds and its rests, and a rest is kept whatever else there is to do.
-        else if (look && !missing.length && !memory.barred("scout", now) && !resting(search, this.ctx.tune, now)) {
+        else if (look && !missing.length && !this.ctx.ee.work!.activity.searchSpent(c) && !memory.barred("scout", now) && !resting(search, this.ctx.tune, now)) {
           // No prey in sight: he ranges out to look. Only sight can identify prey.
           const item = look, blind = short || roams.has(item), leg = () => this.leg(c, st, me, pos, item, !blind);
-          const trip = short || !blind ? leg() : undefined;
+          const trip = short || !blind ? leg() : works?.workshop === "saving" && item === "chitin" ? this.leg(c, st, me, pos, item, true) : undefined;
           if (trip && short) add("scout", 83, "Look for what the build is short of", trip);
           else if (trip) add("scout", 61, "Go to " + item.replace(/_/g, " ") + " prey he knows of, for what the stations lack", trip);
           else if (blind) idle = leg;
@@ -555,7 +561,7 @@ export class Autopilot {
     const shortages: Record<string, number> = {};
     const nearby: string[] = [];
     let noRoom = false;
-    if (!loaded && !options.length && site?.progressive && site.finished === "metal" && site.vault && site.compound &&
+    if (!loaded && !options.length && !works?.workshop && site?.progressive && site.finished === "metal" && site.vault && site.compound &&
         p.stock && p.build && p.expand && p.process && p.inventory && p.stores && jobs.stores.free(c, pos, 8)) {
       const shop = this.ctx.ee.work!.production;
       for (const [name, target] of WORKSHOP) {
@@ -577,7 +583,27 @@ export class Autopilot {
         }, amount - stored)) break;
       }
     }
-    if (works && !loaded) {
+    // While a home upgrade is smelting, keep a small bill intact. A well stocked yard can still expand.
+    const building = st.aside?.some(a => a.mode === "settle");
+    const spare = !building || supply(reg.index.get("core:stone")!) >= 4000 &&
+      supply(reg.index.get("core:wood")!) >= 2000 && supply(reg.index.get("core:thatch")!) >= 1000;
+    if (works && !loaded && spare) {
+      // A real load through an outpost takes precedence over a new gathering trip.
+      if (p.gather && site?.works && eligible("relay")) {
+        for (const w of site.works) {
+          if (!w.done || !w.depot || !w.resource) continue;
+          const field = jobs.stores.box(c, w.depot), id = reg.index.get(w.resource);
+          if (!field || !id || !field.inv?.total(id) || !this.ctx.ee.safeTrip(c, field.x, field.z, false)) continue;
+          const room = Math.max(0, ...boxes.filter(b => b.pid !== field.pid && Math.hypot(b.x - pos.x, b.z - pos.z) <= 54)
+            .map(b => items.inv(b).room(id, 0, items.table)));
+          const count = Math.min(10000, room, field.inv.total(id), bag.room(id, 0, items.table),
+            Math.floor((.8 - load) * limit / (items.table.weight[id] || 1)));
+          if (count > 0) add("relay", 58, "Bring the outpost load home", {
+            ...pos, mode: "take", item: w.resource, target: w.depot, amount: count, label: "Collecting a field load",
+          }, count);
+          if (count > 0) break;
+        }
+      }
       // The home's industry: a station the list calls for, then one round of them all. Both name only what can be done now.
       const task = (item: number, amount: number): ProductionTask =>
         ({ mode: "works", item, amount, plan: 0, autopilot: true, home: st.home, stores: st.boxes, anchor: { ...pos } });
@@ -591,7 +617,7 @@ export class Autopilot {
       // He tends them when he is home. From further off he comes only for a forge that is out or low.
       if (works.steps.length && (works.chores || now >= (this.nextRound.get(st) ?? 0) && Math.hypot(here.x - pos.x, here.z - pos.z) <= SITE_RADIUS)) {
         // Its count is the steps of the round, so that his progress reads as theirs.
-        add("works", works.chores ? 66 : 63, "Keep the stations working", {
+        add("works", works.chores ? 66 : works.workshop === "saving" ? 65 : 59, "Keep the stations working", {
           ...pos, mode: "make", task: task(reg.index.get("core:ingot")!, works.steps.length), amount: works.steps.length,
           item: "core:ingot", label: "Working the stations",
         });
@@ -599,8 +625,8 @@ export class Autopilot {
       // What the home builds next, from a plan: a piece set down changes the home now, so it goes before a trip for what
       // the stations lack, and after the round that keeps them working.
       const project = this.ctx.ee.work!.production.projects.offer(c, st), hammer = reg.index.get("core:template_hammer");
-      if (project && hammer) {
-        add("project", 64, "Build what the home has room and goods for", {
+      if (project && hammer && (p.gather || project.key === "foundry")) {
+        add("project", project.key === "foundry" ? 85 : 64, "Build what the home has room and goods for", {
           ...pos, mode: "make", task: { ...task(hammer, project.left), mode: "project" }, amount: project.left,
           item: "core:template_hammer", label: project.title,
         });
@@ -703,7 +729,7 @@ export class Autopilot {
         : loaded && !boxes.length ? starter || st.note || "Need storage to unload supplies"
         : noRoom || loaded && !jobs.stores.free(c, home, 1) ? "Need space in home storage"
         : loaded ? st.note || "Waiting to unload supplies"
-        : st.note || (low.length ? "Waiting for supplies or tools" : works ? this.ctx.ee.work!.production.industry.words(works)
+        : st.note || (low.length ? "Waiting for supplies or tools" : works ? this.ctx.ee.work!.production.industry.words(works, true)
           : p.gather ? "Stock ready. Watching for work" : "Watching for work");
       this.ctx.ee.doing(c, words);
       return;

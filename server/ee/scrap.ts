@@ -62,7 +62,7 @@ export class Scrap {
   private readonly shop: Production;
   private readonly trips = new WeakMap<ProductionTask, Trip>();
   /** Per survivor: whether a wreck with what was asked for stood in reach at the last look, and when that was. */
-  private readonly known = new WeakMap<Client, { tick: number; key: string; any: boolean }>();
+  private readonly known = new WeakMap<Client, Map<string, { tick: number; any: boolean }>>();
 
   constructor(ctx: ProductionContext, shop: Production) {
     this.ctx = ctx;
@@ -107,10 +107,15 @@ export class Scrap {
 
   /** Whether a wreck that gives one of `wanted` stands in his reach of home. Looked for again only now and then. */
   any(c: Client, home: Spot, wanted: ReadonlySet<number>): boolean {
-    const { tune, world: { tick } } = this.ctx, key = [...wanted].join(","), seen = this.known.get(c);
-    if (seen && seen.key === key && tick - seen.tick < KNOWN_TICKS) return seen.any;
+    const { tune, world: { tick } } = this.ctx;
+    const key = [home.x, home.z, tune.PatchMetres, ...[...wanted].sort((a, b) => a - b)].join(",");
+    let cache = this.known.get(c);
+    if (!cache) this.known.set(c, cache = new Map());
+    const seen = cache.get(key);
+    if (seen && tick - seen.tick < KNOWN_TICKS) return seen.any;
     const any = this.find(c, home, tune.PatchMetres, wanted) !== undefined;
-    this.known.set(c, { tick, key, any });
+    if (cache.size >= 16) cache.clear();
+    cache.set(key, { tick, any });
     return any;
   }
 

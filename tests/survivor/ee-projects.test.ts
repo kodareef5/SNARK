@@ -218,3 +218,86 @@ test("A tower built before it had a roof is set out again in its frame, and only
   expect([tower.done, tower.rev, tower.fr]).toEqual([true, 2, fr]);
   h.host.shutdown();
 });
+
+test("The workshop uses its funded forge, fits stores and starts an actual load of ore", () => {
+  const { h, me, c, at, st, boxes, items, production, build } = home();
+  const site = st.site!, { industry, projects } = production;
+  const fab = id("fabricator"), bulk = id("forge_industrial");
+  h.host.fixtures.ensure(h.world.structs.add(fab, at.x - 6, at.y + h.reg.halfY[fab]!, at.z, 0, me.team, 2000));
+  me.xp = h.host.progression.most(me);
+  expect(items.mint(boxes[3]!, id("piece_forge_industrial"), 1)).toBe(1);
+  expect(items.mint(boxes[3]!, id("gasoline"), 2)).toBe(2);
+  expect(items.mint(boxes[3]!, id("ore"), 80)).toBe(80);
+  expect(projects.offer(c, st)?.key).toBe("foundry");
+  build(() => !!site.works?.[0]?.done, 1500);
+  expect(site.works?.[0]).toMatchObject({ key: "foundry", done: true, fit: 3 });
+  expect(site.boxes.length).toBe(boxes.length + 2);
+  const forge = industry.plan(c, at, true).stations.get(bulk)?.[0];
+  expect(forge).toBeDefined();
+  const order: ProductionTask = { mode: "works", item: id("ingot"), amount: 3, plan: 0, autopilot: true, anchor: { x: at.x, z: at.z } };
+  for (let n = 0; n < 60 && !forge!.fire; n++) {
+    const step = production.next(c, order);
+    if (step.kind === "go") {
+      expect(h.host.led.take(c)).toBe("");
+      expect(h.host.led.go(c, step.x, step.y, step.z, { reach: step.reach, run: true, pad: false })).toBe("");
+      expect(until(h, () => h.host.led.progress(c) === null, 60)).toBe(true);
+    }
+    h.run(200);
+  }
+  expect(forge!.fire).toBeTruthy();
+  h.run(21_000);
+  expect(forge!.inv!.total(id("ingot"))).toBe(20);
+  expect(industry.plan(c, at, true).workshop).toBeUndefined();
+  expect(items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+test("a field store follows a productive route and a second one waits for a load through the first", () => {
+  const { h, me, c, at, st, boxes, items, production, build } = home();
+  const site = st.site!, { projects } = production, homeBox = boxes[3]!;
+  const bulk = id("forge_industrial"), ore = id("ore");
+  h.host.fixtures.ensure(h.world.structs.add(bulk, at.x - 6, at.y + h.reg.halfY[bulk]!, at.z, 0, me.team, 2000));
+  me.xp = h.host.progression.most(me);
+  expect(items.mint(me, id("piece_foundation_metal"), 4)).toBe(4);
+  expect(items.mint(me, id("piece_storage_large"), 1)).toBe(1);
+  const route = { resource: "core:ore", x: at.x + 81, z: at.z + 81 };
+  projects.depart(c, route, 4);
+  projects.delivered(c, site, homeBox.pid, ore, 4, 4);
+  expect(projects.offer(c, st)?.key).toBe("warehouse");
+  projects.delivered(c, site, homeBox.pid, ore, 100, 80);
+  expect(projects.offer(c, st)?.key).toBe("collection");
+  build(() => !!site.works?.[0]?.done, 500);
+  const pad = site.works![0]!;
+  expect(pad).toMatchObject({ key: "collection", fit: 1, done: true, resource: "core:ore" });
+  expect(site.boxes.includes(pad.depot!)).toBe(false);
+  expect(validWorks([pad])).toBe(true);
+  expect(validWorks([{ ...pad, delivered: -1 }])).toBe(false);
+  const next = { ...route, x: at.x - 82 };
+  projects.depart(c, next, 0);
+  projects.delivered(c, site, homeBox.pid, ore, 50, 50);
+  expect(projects.offer(c, st)?.key).toBe("warehouse");
+  projects.depart(c, route, 0);
+  const task: ProductionTask = { mode: "make", item: ore, amount: 40, plan: 0 };
+  expect(items.mint(me, ore, 40)).toBe(40);
+  let stage = projects.stage(c, site, task, ore, 40);
+  for (let n = 0; stage?.kind === "go" && n < 5; n++) {
+    expect(h.host.led.take(c)).toBe("");
+    expect(h.host.led.go(c, stage.x, stage.y, stage.z, { reach: stage.reach, run: true, pad: false })).toBe("");
+    expect(until(h, () => h.host.led.progress(c) === null, 60)).toBe(true);
+    stage = projects.stage(c, site, task, ore, 40);
+  }
+  expect(stage?.kind).toBe("wait");
+  const field = h.host.records.byPid.get(pad.depot!)!;
+  expect(items.inv(field).total(ore)).toBe(10);
+  expect(items.inv(me).total(ore)).toBe(30);
+  expect(production.store(c, task, field.pid, ore, 10, true).kind).toBe("wait");
+  expect(items.inv(me).total(ore)).toBe(40);
+  projects.pickup(c, pad, 30);
+  projects.delivered(c, site, pad.depot!, ore, 40, 10);
+  expect(pad.delivered).toBeUndefined();
+  projects.delivered(c, site, homeBox.pid, ore, 40, 10);
+  expect(pad.delivered).toBe(10);
+  expect(projects.offer(c, st)?.key).toBe("collection");
+  expect(items.audit()).toEqual([]);
+  h.host.shutdown();
+});

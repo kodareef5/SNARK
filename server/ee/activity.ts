@@ -25,12 +25,12 @@ const kinds: Record<string, Kind> = {
   wood: "build", stone: "build", metal: "build", vault: "build", compound: "build", outpost: "build", storage: "build",
   "extra-vault": "build", repair: "build", station: "build", project: "build",
   works: "works", workshop: "works", meals: "works",
-  stock: "supply", away: "supply", salvage: "supply", clams: "supply", drops: "supply", hunt: "supply", crystal: "supply", outing: "supply",
+  stock: "supply", relay: "supply", away: "supply", salvage: "supply", clams: "supply", drops: "supply", hunt: "supply", crystal: "supply", outing: "supply",
   scout: "search",
 };
 
 const jobs = new Set(["wood", "stone", "metal", "vault", "compound", "outpost", "pick", "hatchet", "empty",
-  "storage", "extra-vault", "repair", "home", "scout", "recover", "meals", "vessel", "crystal", "water", "drops", "outing", "station", "works", "salvage", "clams", "away", "project"]);
+  "storage", "extra-vault", "repair", "home", "scout", "recover", "meals", "vessel", "crystal", "water", "drops", "outing", "station", "works", "salvage", "clams", "away", "project", "relay"]);
 
 function job(key: string): string {
   return jobs.has(key) ? key : key.startsWith("stock-") ? "stock" : key.startsWith("workshop-") ? "workshop"
@@ -74,6 +74,11 @@ interface Session {
   pieces: number;
   travel: number;
   waiting: number;
+  searchWindow: number;
+  searchSeconds: number;
+  trail: { x: number; z: number }[];
+  stuck: number;
+  escapes: number;
 }
 
 export class Activity {
@@ -120,7 +125,7 @@ export class Activity {
     const current = this.pilots.get(c);
     const s = current ?? { began: tick, start: tick, job: "", starts: 0, done: 0, failed: 0,
       total: 0, longest: 0, muted: 0, sent: new Map<string, number>(),
-      ledger: tick, pieces: 0, travel: 0, waiting: 0, spent: { build: 0, works: 0, supply: 0, search: 0, upkeep: 0 } };
+      ledger: tick, searchWindow: tick, searchSeconds: 0, trail: [], stuck: 0, escapes: 0, pieces: 0, travel: 0, waiting: 0, spent: { build: 0, works: 0, supply: 0, search: 0, upkeep: 0 } };
     this.pilots.set(c, { ...s, x: ents.x[c.ent]!, y: ents.y[c.ent]!, z: ents.z[c.ent]!,
       version: bag?.version ?? 0, hash: stackHash(bag), since: tick, next: tick + TICK_RATE, quiet: 0, report: STILL });
     this.byPid.set(c.pid, c);
@@ -182,6 +187,27 @@ export class Activity {
     return true;
   }
 
+  /** A long route can strand every assignment at the same point. Retrace part of the actual approach first. */
+  backtrack(c: Client): { x: number; z: number } | undefined {
+    const s = this.pilots.get(c);
+    if (!s || s.stuck < 15 || s.escapes >= 3) return;
+    const distance = 5 + s.escapes * 5;
+    s.escapes++;
+    s.stuck = 0;
+    return s.trail.find(p => Math.hypot(p.x - s.x, p.z - s.z) >= distance);
+  }
+
+  /** Limit speculative trips to five minutes per hour. Known resources stay eligible. */
+  searchSpent(c: Client): boolean {
+    const s = this.pilots.get(c);
+    if (!s) return false;
+    if (this.ctx.world.tick - s.searchWindow >= 3600 * TICK_RATE) {
+      s.searchSeconds = 0;
+      s.searchWindow = this.ctx.world.tick;
+    }
+    return s.searchSeconds >= 300;
+  }
+
   still(c: Client): number {
     return this.pilots.get(c)?.total ?? 0;
   }
@@ -199,6 +225,15 @@ export class Activity {
     s.version = version;
     const moved = (x - s.x) ** 2 + (y - s.y) ** 2 + (z - s.z) ** 2 >= 1;
     // These samples overlap the assignment budgets. A stationary craft isn't a route wait.
+    if (s.job === "scout") s.searchSeconds++;
+    if (moved) {
+      s.stuck = s.escapes = 0;
+      const prev = s.trail[0];
+      if (!prev || Math.hypot(x - prev.x, z - prev.z) >= 4) {
+        s.trail.unshift({ x, z });
+        if (s.trail.length > 8) s.trail.pop();
+      }
+    } else if (moving && hash === s.hash) s.stuck++;
     if (s.job && moved) s.travel++;
     else if (s.job && (phase === "trip" || phase === "walk") && hash === s.hash) s.waiting++;
     this.account(c, s, tick);

@@ -57,6 +57,7 @@ function task(t: ProductionTask): boolean {
 export function validOrder(value: unknown): value is Assignment {
   const a = value as Assignment;
   if (a?.auto !== undefined && (typeof a.auto !== "string" || !a.auto || a.auto.length > 40)) return false;
+  if (a?.mode === "take" && a.auto === "relay") return !!a.target && validOrder({ ...a, mode: "stock" });
   if (a?.project === "outpost") {
     if (a.mode !== "settle" || a.tier !== "stone" && a.tier !== "metal") return false;
   } else if (a?.project !== undefined && (a.tier !== "metal" || !["vault", "compound"].includes(a.project))) return false;

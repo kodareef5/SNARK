@@ -620,7 +620,7 @@ export class Work {
   }
 
   private retry(c: Client, r: Run, why: string, depleted = false): boolean {
-    if (why.includes("not yours") || why.includes("locked")) return false;
+    if (why.includes("not yours") || /\blocked\b/i.test(why)) return false;
     // The walker searched and found no way: waiting longer does not open one. One short wait, then other work.
     if (!depleted && r.attempts >= 1 && /found no way/.test(why)) return false;
     if (!depleted && ++r.attempts > 4) return false;
@@ -635,7 +635,7 @@ export class Work {
 
   private stationWalk(c: Client, r: Run, why: string): boolean {
     const a = r.st.queue[0];
-    if (r.phase !== "walk" || a?.auto !== "works" || !a.task || /unsafe|danger|locked|not yours/i.test(why)) return false;
+    if (r.phase !== "walk" || a?.auto !== "works" || !a.task || /unsafe|danger|\blocked\b|not yours/i.test(why)) return false;
     const failure = this.production.industry.reroute(c, a.task);
     if (!failure) return false;
     this.activity.leg(c, why, failure.leg, !!failure.walk);
@@ -766,7 +766,7 @@ export class Work {
       }
       delete r.assembling;
       if (this.ctx.ee.care?.busy(c)) continue;
-      const { led, jobs } = this.ctx;
+      const { led, jobs, ee } = this.ctx;
       if (r.st.active && ((r.outing || a?.auto === "works") && r.phase === "walk" || r.phase === "trip" || r.phase === "job") &&
           led.progress(c) !== null && !led.resting(c) && this.activity.stalled(c, tick)) {
         if (r.phase === "job" && jobs.unstick(c)) continue;
@@ -787,7 +787,10 @@ export class Work {
             (!batch || tick >= batch.until - 15 * TICK_RATE || (batch.fired ? !station?.fire : !station?.jobs.length));
         };
         const collect = recovery ? undefined : [r.st.cooking, ...r.st.aside ?? []].find(due);
-        const trip = !recovery && !collect && this.trips.automatic(c, r.st, this.tune.DropTiers);
+        const back = !recovery && !collect && this.activity.backtrack(c);
+        const detour: Assignment | undefined = back && ee.safeTrip(c, back.x, back.z, false)
+          ? { ...back, mode: "trip", auto: "backtrack", label: "Retracing my route", reach: 1.5, fly: true } : undefined;
+        const trip = !recovery && !collect && !detour && this.trips.automatic(c, r.st, this.tune.DropTiers);
         if (trip) {
           this.activity.begin(c, "drops");
           r.outing = trip;
@@ -796,7 +799,7 @@ export class Work {
         }
         // With no job open he gathers somewhere new, and asks again when that pack is home.
         // Last of all, a home that runs as a factory may look for prey: the look never takes the turn of a pack it needs.
-        const choice = recovery ?? collect ?? this.pilot.next(c, r.st) ?? this.mind.spare(c, r.st) ?? this.pilot.next(c, r.st, true);
+        const choice = recovery ?? collect ?? detour ?? this.pilot.next(c, r.st) ?? this.mind.spare(c, r.st) ?? this.pilot.next(c, r.st, true);
         if (collect === r.st.cooking) delete r.st.cooking;
         else if (collect) r.st.aside = r.st.aside!.filter(job => job !== collect);
         if (choice === "waiting") {
@@ -838,7 +841,7 @@ export class Work {
       }
       if (r.phase === "trip") {
         // Prey in sight ends a leg of his search where he stands: the hunt is his next job.
-        if (a.auto === "scout" && this.pilot.sights(c, r.st, a)) {
+        if (a.auto === "scout" && (this.activity.searchSpent(c) || this.pilot.sights(c, r.st, a))) {
           led.halt(c);
           this.complete(c, r, a.label);
           continue;
@@ -1124,7 +1127,7 @@ export class Work {
         (r.checkSite ?? 0) <= this.ctx.world.tick) {
       r.checkSite = this.ctx.world.tick + 5 * TICK_RATE;
       const status = this.production.homestead.status(c, site);
-      const stage = a.label + " · " + status.missing + " left";
+      const stage = (status.stage ?? a.label) + " · " + status.missing + " left";
       if (stage !== st.stage) {
         st.stage = stage;
         this.progress(c, r);
@@ -1369,6 +1372,8 @@ export class Work {
       const step = left > 0 ? this.production.store(c, task, a.target!, item, left, true) : undefined;
       const moved = this.bag(c, item) - before;
       if (moved > 0) {
+        const field = a.auto === "relay" && r.st.site?.works?.find(w => w.depot === a.target);
+        if (field) this.production.projects.pickup(c, field, before - (a.done ?? 0));
         a.done = (a.done ?? 0) + moved;
         this.progress(c, r);
       }
@@ -1508,6 +1513,14 @@ export class Work {
       a.deposit = n;
       this.progress(c, r);
     }
+    if (a.auto === "empty" && r.st.site && permission(r.st, "stores") && permission(r.st, "inventory")) {
+      const before = this.bag(c, item);
+      const stage = this.production.projects.stage(c, r.st.site, task, item, before);
+      if (stage) {
+        a.deposit! -= before - this.bag(c, item);
+        return this.act(c, r, a, stage);
+      }
+    }
     const { pid, space } = this.production.inventory(c, task, item, !!a.auto);
     if (!space) {
       if (this.expand(c, r.st, a)) return "";
@@ -1524,6 +1537,7 @@ export class Work {
     const step = this.production.store(c, task, pid, item, a.deposit!);
     const moved = before - this.bag(c, item);
     if (moved > 0) {
+      if (r.st.site && a.auto === "empty") this.production.projects.delivered(c, r.st.site, pid, item, before, moved);
       a.deposit! -= moved;
       a.done = (a.done ?? 0) + moved;
       this.progress(c, r);
@@ -1749,6 +1763,10 @@ export class Work {
     }
     r.phase = "job";
     const resume = a.started;
+    if (!resume && a.auto === "away" && a.mode === "pack" && a.item) {
+      const item = this.ctx.world.reg.index.get(a.item);
+      if (item) this.production.projects.depart(c, { x: a.x, z: a.z, resource: a.item }, this.bag(c, item));
+    }
     a.started = true;
     if (!bag && a.stored !== undefined) {
       r.st.trips = a.trips ?? 0;

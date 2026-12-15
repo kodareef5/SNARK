@@ -230,3 +230,67 @@ test("A reserve of his own he may look for, but only when nothing else is to do"
   expect(job(true)).toMatchObject({ auto: "scout" });
   h.host.shutdown();
 });
+
+test("industrial reserves require station, level, fuel and backlog, and never request a second forge", () => {
+  const { h, me, stock, place, look, box, items } = factory();
+  const st = me.own(EE);
+  st.site!.fr = h.world.structs.frames.make(0, 0, 0, 0, me.team).gid;
+  st.engram = "auto";
+  const vault = place("vault", 7);
+  stock(vault, { ore: 4999 });
+  stock(box, { gasoline: 2 });
+  expect(look().workshop).toBeUndefined();
+  place("fabricator", -5);
+  expect(look().workshop).toBeUndefined();
+  me.xp = h.host.progression.most(me);
+  expect(look().workshop).toBeUndefined();
+  stock(vault, { ore: 1 });
+  const saving = look();
+  expect(saving.workshop).toBe("saving");
+  expect(saving.scrap.get(id("crystal"))).toBeGreaterThanOrEqual(250);
+  expect(saving.scrap.get(id("oil"))).toBeGreaterThanOrEqual(400);
+  expect(saving.scrap.get(id("polymer"))).toBeGreaterThanOrEqual(400);
+  const forge = place("forge_industrial", 0, 6);
+  const reuse = look();
+  expect(reuse.workshop).toBeUndefined();
+  expect(reuse.steps.some(s => s.kind === "move" && s.to === forge && s.item === id("ore"))).toBe(true);
+  expect(items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+test("an idle, unfueled industrial forge keeps ore available to the ordinary fires", () => {
+  const { h, box, stock, place, look } = factory();
+  const large = place("forge_industrial", 0, 6), ordinary = place("forge", -3);
+  stock(box, { wood: 2000, ore: 200 });
+  const dry = look();
+  expect(dry.scrap.has(id("gasoline"))).toBe(true);
+  expect(dry.steps.some(s => s.kind === "move" && s.to === large)).toBe(false);
+  expect(dry.steps.some(s => s.kind === "move" && s.to === ordinary && s.item === id("ore"))).toBe(true);
+  h.host.shutdown();
+});
+
+test("a route reported as blocked takes an alternate approach before deferring the exact transfer", () => {
+  const { h, me, c, box, place, stock, industry } = factory();
+  const work = h.host.ee.work!, st = me.own(EE);
+  st.home = box.pid;
+  st.homeX = box.x;
+  st.homeZ = box.z;
+  st.policy = { ...EE_DEFAULTS, food: "off", water: "off", gather: false, hunt: false, tools: false, mend: false };
+  const f = place("forge_industrial", 27);
+  stock(box, { ore: 100, gasoline: 2 });
+  expect(work.automatic(c)).toBe("");
+  h.run(400);
+  const task = st.queue[0]?.task;
+  expect(task?.mode).toBe("works");
+  const route = () => industry.hauls.available(c, h.world.tick, box.pid, f.pid, id("ore"));
+  expect(h.host.led.progress(c)).not.toBeNull();
+  expect(work.tripped(c, false, "Route blocked")).toBe(true);
+  expect(st.queue[0]?.task).toBe(task);
+  expect(route()).toBe(true);
+  h.run(200);
+  expect(work.tripped(c, false, "Route blocked")).toBe(true);
+  expect(route()).toBe(false);
+  expect(st.active).toBe(true);
+  expect(industry.hauls.available(c, h.world.tick, box.pid, f.pid, id("gasoline"))).toBe(true);
+  h.host.shutdown();
+});

@@ -6,7 +6,7 @@
 // his player sees it as holograms, and a tribe mate with pieces in hand may fill it too. So he keeps no second model of
 // the building: only where it is, and how far he has come with it (HomeSite.works).
 
-import { PROJECTS, projectOf, type Fitting } from "../../shared/autopilot/projects.ts";
+import { COLLECTION, FOUNDRY, PROJECTS, projectOf, type Fitting } from "../../shared/autopilot/projects.ts";
 import { STRUCT_UNITS as U, TICK_RATE } from "../../shared/coords.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { writeRest } from "../../shared/net/place.ts";
@@ -48,6 +48,10 @@ export interface Works {
   done?: boolean;
   /** The number of its layout it was built to (Project.rev), where that is past the first. */
   rev?: number;
+  /** Field store, its resource and the number of units relayed back to home storage. */
+  depot?: number;
+  resource?: string;
+  delivered?: number;
 }
 
 const safe = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n);
@@ -56,10 +60,13 @@ export function validWorks(value: unknown): value is Works[] {
   return Array.isArray(value) && value.length <= 32 && value.every((w: Works) => !!w && typeof w === "object" &&
     typeof w.key === "string" && w.key.length > 0 && w.key.length <= 24 && Number.isFinite(w.x) && Number.isFinite(w.z) &&
     [w.ox, w.oy, w.oz, w.yaw].every(safe) && safe(w.fit) && w.fit >= 0 &&
-    [w.fr, w.plan, w.rev].every(n => n === undefined || safe(n) && n > 0) && [w.shell, w.done].every(b => b === undefined || typeof b === "boolean"));
+    (w.resource === undefined || typeof w.resource === "string" && /^core:[a-z_]{1,30}$/.test(w.resource)) &&
+    (w.delivered === undefined || safe(w.delivered) && w.delivered >= 0) &&
+    [w.fr, w.plan, w.rev, w.depot].every(n => n === undefined || safe(n) && n > 0) && [w.shell, w.done].every(b => b === undefined || typeof b === "boolean"));
 }
 
 /** Metres from his home's middle that he looks for ground, nearest first, and the headings at each. */
+const WORKSHOP_RINGS = [14, 18, 22, 26, 30, 34, 38, 42, 46];
 const RINGS = [14, 18, 22, 26, 30], HEADINGS = 12;
 /** Places he judges in one turn of looking. */
 const LOOKS = 3;
@@ -84,6 +91,12 @@ interface Search {
   at: number;
 }
 
+interface Route {
+  x: number;
+  z: number;
+  resource: string;
+}
+
 interface Asked {
   seq: number;
   tick: number;
@@ -101,10 +114,66 @@ export class Projects {
   /** Mounts the game refused, by their place in the project's list, and the tick each may be tried again. */
   private readonly passed = new WeakMap<Works, Map<number, number>>();
   private seq = 1;
+  private readonly routes = new WeakMap<HomeSite, Route>();
+  private readonly loads = new WeakMap<Client, { route: Route; before: number; depot?: Works; staged?: boolean }>();
 
   constructor(ctx: ProductionContext, shop: Production) {
     this.ctx = ctx;
     this.shop = shop;
+  }
+
+  /** Record a real harvest, excluding what was in the pack before departure. */
+  depart(c: Client, route: Route, before: number): void {
+    this.loads.set(c, { route, before });
+  }
+
+  /** Leave a share at the loading pad for a consolidated trip, keeping most of this load bound for home. */
+  stage(c: Client, site: HomeSite, task: ProductionTask, item: number, held: number): ProductionStep | undefined {
+    const load = this.loads.get(c);
+    if (!load || load.staged || load.depot || this.ctx.world.reg.ids[item] !== load.route.resource) return;
+    const w = site.works?.find(w => w.done && w.depot && w.resource === load.route.resource && Math.hypot(w.x - load.route.x, w.z - load.route.z) < 64);
+    const n = Math.floor((held - load.before) / 4);
+    if (!w?.depot || n < 1 || !this.ctx.ee.safeTrip(c, w.x, w.z, false)) return;
+    const box = this.ctx.stores.box(c, w.depot);
+    if (!box || this.ctx.items.inv(box).room(item, 0, this.ctx.items.table) < n) return;
+    const before = this.ctx.items.inv(box).total(item);
+    const step = this.shop.store(c, task, box.pid, item, n);
+    if (step.kind === "go") return step;
+    load.staged = true;
+    const moved = this.ctx.items.inv(box).total(item) - before;
+    if (!moved) return;
+    this.shop.interrupt(c, task);
+    return wait("Load staged at the outpost");
+  }
+
+  /** Mark only goods actually taken from a field box. The trip counts once they reach a home box. */
+  pickup(c: Client, w: Works, before: number): void {
+    if (w.resource) this.loads.set(c, { route: { x: w.x, z: w.z, resource: w.resource }, depot: w, before });
+  }
+
+  returning(c: Client): boolean {
+    const load = this.loads.get(c), me = this.ctx.records.byPid.get(c.pid);
+    if (!load || !me || !load.depot) return false;
+    const item = this.ctx.world.reg.index.get(load.route.resource);
+    if (item && this.ctx.items.inv(me).total(item) > load.before) return true;
+    this.loads.delete(c);
+    return false;
+  }
+
+  delivered(c: Client, site: HomeSite, pid: number, item: number, held: number, moved: number): void {
+    const load = this.loads.get(c), box = this.ctx.stores.box(c, pid);
+    if (!load || this.ctx.world.reg.ids[item] !== load.route.resource || moved <= 0 || held <= load.before ||
+        !box || Math.hypot(box.x - site.x, box.z - site.z) > 70 || site.works?.some(w => w.depot === pid)) return;
+    this.loads.delete(c);
+    if (load.depot) {
+      const w = load.depot;
+      if (site.works?.includes(w)) w.delivered = (w.delivered ?? 0) + Math.min(moved, held - load.before);
+      return;
+    }
+    const { x, z } = load.route;
+    if (Math.hypot(site.x - x, site.z - z) >= 110 && !site.works?.some(w => w.depot && Math.hypot(w.x - x, w.z - z) < 110)) {
+      this.routes.set(site, load.route);
+    }
   }
 
   private drawn(key: string): Drawn | undefined {
@@ -116,7 +185,7 @@ export class Projects {
    * The project under way at a home, or the next it has not built. One that stands from an earlier number of its
    * layout is under way again: its plan is asked for in its own frame, and only what is new is left to build.
    */
-  private current(site: HomeSite): { works?: Works; key: string } | undefined {
+  private current(c: Client, site: HomeSite): { works?: Works; key: string; route?: Route } | undefined {
     for (const w of site.works ?? []) {
       const rev = projectOf(w.key)?.rev ?? 1;
       if (!w.done || !projectOf(w.key) || (w.rev ?? 1) >= rev) continue;
@@ -127,6 +196,14 @@ export class Projects {
     }
     const works = site.works?.find(w => !w.done && projectOf(w.key));
     if (works) return { works, key: works.key };
+    if ((site.works?.length ?? 0) >= 32) return;
+    const st = this.ctx.records.byPid.get(c.pid)?.part(EE);
+    const anchor = st && (st.home || st.anchored) ? { x: st.homeX, z: st.homeZ } : site;
+    const industry = this.shop.industry.plan(c, anchor);
+    if (!site.works?.some(w => w.key === FOUNDRY.key) && industry.workshop === "ready") return { key: FOUNDRY.key };
+    const route = this.routes.get(site), bulk = this.ctx.world.reg.index.get("core:forge_industrial")!;
+    if (route && industry.stations.has(bulk) && !site.works?.some(w => w.key === COLLECTION.key && !w.delivered) &&
+        this.ctx.ee.safeTrip(c, route.x, route.z, false)) return { key: COLLECTION.key, route };
     const next = PROJECTS.find(p => !site.works?.some(w => w.key === p.key));
     return next && { key: next.key };
   }
@@ -137,7 +214,7 @@ export class Projects {
     const n = structs.query(at.x - 1, at.z - 1, at.x + 1, at.z + 1, this.found);
     for (let i = 0; i < n; i++) {
       const ref = this.found.refs[i]!, t = structs.chunks[ref >>> 16]!, s = ref & 65535;
-      if (t.kind[s] === kind && Math.hypot(t.x[s]! - at.x, t.z[s]! - at.z) < 0.5 && Math.abs(t.y[s]! - reg.halfY[kind]! - floor) < 1.2) return true;
+      if ((reg.stationBase[t.kind[s]!] || t.kind[s]) === kind && Math.hypot(t.x[s]! - at.x, t.z[s]! - at.z) < 0.5 && Math.abs(t.y[s]! - reg.halfY[kind]! - floor) < 1.2) return true;
     }
     return false;
   }
@@ -174,7 +251,7 @@ export class Projects {
     if (!site || !me) return 0;
     const mounts = this.mountable(c, me, site).length;
     if (mounts) return mounts;
-    const now = this.current(site), d = now && this.drawn(now.key);
+    const now = this.current(c, site), d = now && this.drawn(now.key);
     if (!now || !d) return 0;
     const w = now.works, plan = w?.plan ? this.ctx.plans.byId.get(w.plan) : undefined;
     const pieces = w?.shell ? 0 : plan ? plan.left : d.placed.n;
@@ -187,7 +264,7 @@ export class Projects {
     if (!site?.fr || !site.finished || site.starter || !me) return;
     const mount = this.mountable(c, me, site)[0], left = this.left(c, st);
     if (mount) return { key: mount.w.key, title: `Arming the ${mount.d.project.title.toLowerCase()}`, left };
-    const now = this.current(site), d = now && this.drawn(now.key);
+    const now = this.current(c, site), d = now && this.drawn(now.key);
     return now && d && left > 0 ? { key: now.key, title: d.project.title, left } : undefined;
   }
 
@@ -206,17 +283,29 @@ export class Projects {
       passed.set(mount.index, world.tick + MOUNT_REST);
       return wait(step.words);
     }
-    const now = this.current(site), d = now && this.drawn(now.key);
+    const now = this.current(c, site), d = now && this.drawn(now.key);
     if (!now || !d) return { kind: "done", words: "Nothing more to build" };
     let w = now.works;
     if (!w) {
-      const ground = this.ground(c, me, site, d);
+      const ground = this.ground(c, me, site, d, now.route);
       if (ground === undefined) return wait(`Looking for ground for the ${d.project.title.toLowerCase()}`);
-      if (!ground) return blocked(`No clear ground by home for the ${d.project.title.toLowerCase()}`);
+      if (!ground) {
+        if (now.route) this.routes.delete(site);
+        return blocked(`No clear ground for the ${d.project.title.toLowerCase()}`);
+      }
       const rev = d.project.rev ?? 1;
-      (site.works ??= []).push(w = { key: d.project.key, x: ground.x, z: ground.z, ox: ground.commit.ox, oy: ground.commit.oy, oz: ground.commit.oz, yaw: ground.commit.yaw, fit: 0, ...(rev > 1 && { rev }) });
+      (site.works ??= []).push(w = { key: d.project.key, ...(now.route && { resource: now.route.resource }), x: ground.x, z: ground.z, ox: ground.commit.ox, oy: ground.commit.oy, oz: ground.commit.oz, yaw: ground.commit.yaw, fit: 0, ...(rev > 1 && { rev }) });
     }
     const title = d.project.title;
+    if (d.project === COLLECTION && !w.plan && !w.shell) {
+      // Bring a complete kit before leaving for the field.
+      const bill = [["piece_foundation_metal", 4], ["piece_storage_large", 1]] as const;
+      const missing = bill.map(([name, n]) => {
+        const item = world.reg.index.get("core:" + name)!;
+        return { item, count: n - this.ctx.items.inv(me).total(item) };
+      }).filter(n => n.count > 0);
+      if (missing.length) return this.shop.prepare(c, task, missing);
+    }
     if (!w.shell) {
       const plan = w.plan ? this.ctx.plans.byId.get(w.plan) : undefined;
       if (!plan) return this.lay(c, me, task, site, w, d);
@@ -243,6 +332,7 @@ export class Projects {
         return wait(`Fitting out the ${title.toLowerCase()} · ${w.fit}/${fittings.length}`);
       }
       if (step.kind !== "blocked") return step;
+      if (d.project === COLLECTION || d.project === FOUNDRY) return step;
       // The game will not have this one: he does not stop the rest for it.
       const tries = (this.refused.get(w) ?? 0) + 1;
       this.refused.set(w, tries);
@@ -251,6 +341,7 @@ export class Projects {
       this.refused.delete(w);
       return wait(`Leaving one place in the ${title.toLowerCase()} empty`);
     }
+    if (d.project === COLLECTION) this.routes.delete(site);
     w.done = true;
     return { kind: "done", words: `${title} finished` };
   }
@@ -259,14 +350,21 @@ export class Projects {
    * Ground for a project by his home: the nearest place where every piece of it is judged fine, the floor is free of
    * trees, rocks and what is built, and the land is near level. Undefined while he looks, null where there is none.
    */
-  private ground(c: Client, me: EntityRecord, site: HomeSite, d: Drawn): { x: number; z: number; commit: PlanCommit } | null | undefined {
+  private ground(c: Client, me: EntityRecord, site: HomeSite, d: Drawn, route?: Route): { x: number; z: number; commit: PlanCommit } | null | undefined {
     const { world, plans } = this.ctx, { hf, reg, claims } = world;
     let s = this.searches.get(site);
     if (!s || s.key !== d.project.key) this.searches.set(site, s = { key: d.project.key, at: 0 });
+    const foundry = d.project === FOUNDRY, st = me.part(EE);
+    const center = route ?? (foundry && st && (st.home || st.anchored) ? { x: st.homeX, z: st.homeZ } : site);
+    const headings = foundry || route ? 24 : HEADINGS;
     for (let looks = 0; looks < LOOKS; s.at++) {
-      const ring = RINGS[Math.floor(s.at / HEADINGS)];
-      if (ring === undefined) return null;
-      const a = (s.at % HEADINGS) * 2 * Math.PI / HEADINGS, x = site.x + Math.sin(a) * ring, z = site.z + Math.cos(a) * ring;
+      const ring = (foundry || route ? WORKSHOP_RINGS : RINGS)[Math.floor(s.at / headings)];
+      if (ring === undefined) {
+        this.searches.delete(site);
+        return null;
+      }
+      const a = (s.at % headings) * 2 * Math.PI / headings, x = center.x + Math.sin(a) * ring, z = center.z + Math.cos(a) * ring;
+      if (route && !this.ctx.ee.safeTrip(c, x, z, false)) continue;
       if (!(x > 16 && z > 16 && x < hf.sizeX - 16 && z < hf.sizeZ - 16) || claims.enemyNear(me.team, x, z, ENEMY_FOUNDATION, ENEMY_PILLAR)) continue;
       const commit = makePlanCommit();
       if (!planGround((gx, gz) => hf.heightAt(gx, gz), reg, reg.forms, d.placed, x, z, 0, 0, commit)) continue;
@@ -375,7 +473,7 @@ export class Projects {
     const floors: { ref: number; y: number; pose: { x: number; y: number; z: number; yaw: number } }[] = [], same: { ref: number; y: number }[] = [];
     for (let i = 0; i < n; i++) {
       const ref = this.found.refs[i]!, t = structs.chunks[ref >>> 16]!, s = ref & 65535;
-      if (t.kind[s] === kind && Math.hypot(t.x[s]! - at.x, t.z[s]! - at.z) < 0.5) same.push({ ref, y: t.y[s]! - reg.halfY[kind]! });
+      if ((reg.stationBase[t.kind[s]!] || t.kind[s]) === kind && Math.hypot(t.x[s]! - at.x, t.z[s]! - at.z) < 0.5) same.push({ ref, y: t.y[s]! - reg.halfY[kind]! });
       if (structs.frameAt(ref) !== frame.gid) continue;
       const pose = { x: 0, y: 0, z: 0, yaw: 0 };
       if (restPose(structs, reg, ref, kind, at.x, at.z, at.yaw, pose)) floors.push({ ref, y: pose.y / U - reg.halfY[kind]!, pose });
@@ -393,11 +491,12 @@ export class Projects {
     const x = ents.x[c.ent]!, y = ents.y[c.ent]!, z = ents.z[c.ent]!, flat = Math.hypot(x - at.x, z - at.z);
     // From the middle of its ground floor every place in it is within his reach.
     if (Math.hypot(flat, floor.y - y) > PLACE_REACH - 1.5) {
-      const mid = cellAt(reg, frame, d, d.ground[Math.floor(d.ground.length / 2)] ?? f.cell);
+      const mid = cellAt(reg, frame, d, d.project === FOUNDRY ? [1, 2] : d.ground[Math.floor(d.ground.length / 2)] ?? f.cell);
       return { kind: "go", x: mid.x, y: mid.y, z: mid.z, reach: 2, pad: false, words: `Going in to place ${name}` };
     }
     // He does not set a box down on himself.
-    if (flat < 1.2 && Math.abs(floor.y - y) < 1.5) {
+    if (flat < (f.item === "forge_industrial" ? 2.3 : 1.2) && Math.abs(floor.y - y) < 1.5) {
+      if (f.item === "forge_industrial") return { kind: "go", ...cellAt(reg, frame, d, [1, 2]), reach: .5, pad: false, words: "Clearing the forge floor" };
       const mid = cellAt(reg, frame, d, f.cell), dx = mid.x - at.x, dz = mid.z - at.z, far = Math.hypot(dx, dz) || 1;
       return { kind: "go", x: at.x + dx / far * 2.2, y: floor.y, z: at.z + dz / far * 2.2, reach: 1, pad: false, words: `Stepping clear of ${name}` };
     }
@@ -411,6 +510,10 @@ export class Projects {
   }
 
   private keep(site: HomeSite, f: Fitting, pid: number): true {
+    if (COLLECTION.fittings.includes(f)) {
+      const w = site.works?.find(w => !w.done && w.key === COLLECTION.key);
+      if (w) w.depot = pid;
+    }
     if (f.store && !site.boxes.includes(pid)) site.boxes.push(pid);
     return true;
   }

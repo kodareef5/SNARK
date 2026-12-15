@@ -90,7 +90,29 @@ export const PROJECTS: readonly Project[] = [
   },
 ];
 
-/** The project of a key, or undefined. */
+/** Only offered for actual production demand. A forge is four metres tall, so the yard stays open above it. */
+export const FOUNDRY: Project = {
+  key: "foundry", title: "Industrial workshop", tier: "stone",
+  layout: {
+    about: "Open-roof workshop with accessible stores for bulk ore and output.",
+    rooms: [{ at: [0, 0], size: [3, 3], roofless: true, open: ["s", "w", "e"] }],
+  },
+  fittings: [
+    { item: "forge_industrial", cell: [1, 1], level: 0, side: "c" },
+    ...shelves(0, [[0, 0, "w"], [2, 0, "e"]]),
+  ],
+};
+
+/** A raised loading pad. This box serves its route, separate from the home inventory. */
+export const COLLECTION: Project = {
+  key: "collection", title: "Collection outpost", tier: "metal",
+  layout: {
+    about: "Four metal foundations and a field store to consolidate loads.",
+    rooms: [{ at: [0, 0], size: [2, 2], roofless: true, open: ["n", "e", "s", "w"] }],
+  },
+  fittings: [{ item: "storage_large", cell: [0, 0], level: 0, side: "n" }],
+};
+
 export function projectOf(key: string): Project | undefined {
-  return PROJECTS.find(p => p.key === key);
+  return key === COLLECTION.key ? COLLECTION : key === FOUNDRY.key ? FOUNDRY : PROJECTS.find(p => p.key === key);
 }
