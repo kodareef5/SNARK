@@ -1,4 +1,5 @@
 // The survivor's open inventory belongs to the player. A reach transfer never opens one on their behalf.
+import { PAR } from "../../shared/autopilot/index.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { MOVE_AUTO, RESULT_DENIED, RESULT_FAR, RESULT_OK, SESSION_ALIVE } from "../../shared/net/protocol.ts";
 import { stanceEye } from "../../shared/sim/character.ts";
@@ -96,6 +97,40 @@ export class Stores {
     };
     return [...boxes.values()].map(box => ({ box, rank: rank(box), d: Math.hypot(box.x - x, box.z - z) }))
       .sort((a, b) => b.rank - a.rank || a.d - b.d || a.box.pid - b.box.pid).map(r => r.box);
+  }
+
+  /** Remote caches have their own resupply orders. Leave their goods and free slots out of automatic work at home. */
+  forHome(c: Client, boxes: EntityRecord[]): EntityRecord[] {
+    const works = this.ctx.ee.state(c)?.site?.works;
+    return works?.some(w => w.depot) ? boxes.filter(box => !works.some(w => w.depot === box.pid)) : boxes;
+  }
+
+  /** Rank new automatic deliveries only. Keep working stock by the workshops, with excess bulky loads in the warehouse.
+   * Never send him across the compound for a handful of leftovers, or split a load just to use the preferred building. */
+  delivery(c: Client, boxes: EntityRecord[], item: number, amount: number): EntityRecord[] {
+    boxes = this.forHome(c, boxes);
+    const site = this.ctx.ee.state(c)?.site;
+    if (boxes.length < 2 || !site?.works?.length || !amount) return boxes;
+    const warehouse = site.works.find(w => w.done && w.key === "warehouse")?.fr;
+    const foundry = site.works.find(w => w.done && w.key === "foundry")?.fr;
+    if (!warehouse && !foundry) return boxes;
+    const { world: { structs, reg, ents }, items } = this.ctx.own;
+    const name = reg.ids[item]!, workshop = name === "core:ore" || name === "core:gasoline";
+    // Match the industrial stock targets. Gasoline is for the machines even in small batches.
+    const keep = name === "core:ore" ? 6000 : name === "core:stone" ? 4000 : 2 * (PAR[name.replace(/^core:/, "")] ?? 0);
+    const small = amount < 100 && name !== "core:gasoline";
+    let local = 0;
+    const rows = boxes.map(box => {
+      const frame = structs.deck.at(box.at)?.fr;
+      const inv = items.inv(box), room = inv.room(item, 0, items.table);
+      const bulk = !!warehouse && frame === warehouse;
+      if (!bulk) local += inv.total(item);
+      const distance = small ? Math.hypot(box.x - ents.x[c.ent]!, box.z - ents.z[c.ent]!) : 0;
+      return { box, bulk, shop: !!foundry && frame === foundry, fit: Math.min(amount, room), distance };
+    });
+    const excess = keep > 0 && local >= keep;
+    const rank = (r: typeof rows[number]) => r.bulk ? (excess ? 3 : 0) : r.shop ? (workshop ? 2 : 0) : 1;
+    return rows.sort((a, b) => b.fit - a.fit || a.distance - b.distance || rank(b) - rank(a)).map(r => r.box);
   }
 
   remember(c: Client, box: EntityRecord): void {

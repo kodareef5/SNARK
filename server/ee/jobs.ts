@@ -1096,13 +1096,19 @@ export class Jobs implements EeJobs {
     this.homeward(job, occasion, why);
   }
 
+  /** Use the same storage preference for the weight check and the actual delivery. */
+  private destinations(job: Job, load: Map<number, number>, item = 0): EntityRecord[] {
+    const boxes = this.stores.list(job.c, job, item);
+    return job.options.bulk ? this.stores.delivery(job.c, boxes, item, load.get(item) ?? 0) : boxes;
+  }
+
   /** A full, missing or inaccessible box can leave a partial load for a carrier. */
   private homeward(job: Job, occasion = SAY_NO_BOX, why = ""): void {
     const c = job.c, st = job.st;
     const load = pending(job), item = load.keys().next().value;
     let box = this.stores.box(c, job.haulTo);
     if (!box || job.triedStores.has(box.pid) || item && !this.ctx.items.inv(box).room(item, 0, this.ctx.items.table)) {
-      const boxes = this.stores.list(c, job, item).filter(b => !job.triedStores.has(b.pid));
+      const boxes = this.destinations(job, load, item).filter(b => !job.triedStores.has(b.pid));
       box = boxes[0];
       if (job.options.bulk && boxes.length > 1) {
         const { items } = this.ctx;
@@ -1385,7 +1391,7 @@ export class Jobs implements EeJobs {
       const chosen = this.stores.box(job.c, job.haulTo);
       if (chosen && safe(chosen)) return false;
     }
-    for (const box of this.stores.list(job.c, job, item)) {
+    for (const box of this.destinations(job, load, item)) {
       if (box.pid === job.haulTo || !safe(box)) continue;
       job.haulTo = box.pid;
       return false;

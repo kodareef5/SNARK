@@ -210,7 +210,24 @@ export class Production {
 
   private supplies(c: Client, task: ProductionTask, item: number): EntityRecord[] {
     if (task.noStores) return [];
-    return this.ctx.stores.list(c, task.anchor, 0, [task.home, ...task.stores ?? []]).filter(box => box.inv?.total(item));
+    const { stores } = this.ctx;
+    const boxes = stores.list(c, task.anchor, 0, [task.home, ...task.stores ?? []]).filter(box => box.inv?.total(item));
+    return task.autopilot ? stores.forHome(c, boxes) : boxes;
+  }
+
+  /** Prefer one stop for what fits this trip. A box already open takes precedence. */
+  private supply(c: Client, task: ProductionTask, item: number, count: number): EntityRecord | undefined {
+    const boxes = this.supplies(c, task, item);
+    if (!task.autopilot || boxes.length < 2) return boxes[0];
+    const opened = task.opened && boxes.find(b => b.pid === task.opened);
+    if (opened) return opened;
+    let best = boxes[0], most = 0;
+    for (const box of boxes) {
+      const held = box.inv!.total(item);
+      if (held >= count) return box;
+      if (held > most) (most = held), (best = box);
+    }
+    return best;
   }
 
   /** The task that mends a tool of `kind` with no more than `worn` uses left, or makes one. */
@@ -294,11 +311,12 @@ export class Production {
     for (const n of bill) {
       // Leave room for the workshop when the next part still has to be made.
       if (task.autopilot && n !== bill[0]) break;
-      const box = this.supplies(c, task, n.item)[0];
-      if (!box || (task.opened && box.pid !== task.opened)) continue;
       const kg = items.table.weight[n.item]!;
       const take = Math.min(n.count, inv.room(n.item, 0, items.table), kg ? Math.floor(room / kg) : n.count);
-      if (take > 0) return this.transfer(c, me, task, box, n.item, take, true);
+      if (take <= 0) continue;
+      const box = this.supply(c, task, n.item, take);
+      if (!box || (task.opened && box.pid !== task.opened)) continue;
+      return this.transfer(c, me, task, box, n.item, take, true);
     }
   }
 
@@ -318,18 +336,18 @@ export class Production {
 
   /** With `near`, the box with room that is nearest him comes before a fuller stack across the house. */
   inventory(c: Client, task: ProductionTask, item: number, near = false): { pid: number; count: number; space: number } {
-    const { stores, items } = this.ctx;
-    const { ents } = this.ctx.world;
-    let count = 0, pid = 0, space = 0, least = Infinity;
-    for (const box of stores.list(c, task.anchor, item, [task.home, ...task.stores ?? []])) {
+    const { stores, items, records } = this.ctx;
+    let boxes = stores.list(c, task.anchor, near ? 0 : item, [task.home, ...task.stores ?? []]);
+    if (task.autopilot) boxes = stores.delivery(c, boxes, item, records.byPid.get(c.pid)?.inv?.total(item) ?? 0);
+    let count = 0, pid = 0, space = 0;
+    for (const box of boxes) {
       const inv = items.inv(box);
       count += inv.total(item);
       const room = inv.room(item, 0, items.table);
-      const d = near && room > 0 && c.ent >= 0 ? Math.hypot(box.x - ents.x[c.ent]!, box.z - ents.z[c.ent]!) : Infinity;
-      if (!pid || d < least) (pid = box.pid), (least = d);
+      if (!pid && room > 0) pid = box.pid;
       space += room;
     }
-    return { pid, count, space };
+    return { pid: pid || boxes[0]?.pid || 0, count, space };
   }
 
   stocked(c: Client, pid: number, item: number): number | null {
@@ -613,7 +631,9 @@ export class Production {
     for (const item of [...spare.keys()].sort((a, b) => weight(b) - weight(a))) {
       const amount = spare.get(item)!;
       if (amount <= 0) continue;
-      for (const box of stores.list(c, task.anchor, item, [task.home, ...task.stores ?? []])) {
+      let boxes = stores.list(c, task.anchor, item, [task.home, ...task.stores ?? []]);
+      if (task.autopilot) boxes = stores.delivery(c, boxes, item, amount);
+      for (const box of boxes) {
         if (inReach && !stores.reached(c, box)) continue;
         const n = Math.min(amount, items.inv(box).room(item, 0, table));
         if (n <= 0) continue;
@@ -625,11 +645,11 @@ export class Production {
   }
 
   private source(c: Client, me: EntityRecord, task: ProductionTask, item: number, n: number, path: number[], keep: Supplies = []): ProductionStep {
-    const home = this.supplies(c, task, item)[0];
+    const { items } = this.ctx, bag = items.inv(me), kg = items.table.weight[item]!;
+    const remaining = (me.carryWeight?.[1] ?? Infinity) * .96 - bag.weight(items.table);
+    const fit = Math.min(bag.room(item, 0, items.table), kg ? Math.floor(remaining / kg) : n);
+    const home = this.supply(c, task, item, Math.min(fit, n));
     if (home) {
-      const { items } = this.ctx, bag = items.inv(me), kg = items.table.weight[item]!;
-      const remaining = (me.carryWeight?.[1] ?? Infinity) * .96 - bag.weight(items.table);
-      const fit = Math.min(bag.room(item, 0, items.table), kg ? Math.floor(remaining / kg) : n);
       if (fit < 1) return this.lighten(c, task, keep) ?? blocked("I need more carrying room for the next recipe");
       return this.transfer(c, me, task, home, item, Math.min(fit, n), true);
     }
