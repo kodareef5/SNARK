@@ -620,7 +620,7 @@ export class Work {
   }
 
   private retry(c: Client, r: Run, why: string, depleted = false): boolean {
-    if (why.includes("not yours") || /\blocked\b/i.test(why)) return false;
+    if (why.includes("not yours") || /\b(?:locked)\b/i.test(why)) return false;
     // The walker searched and found no way: waiting longer does not open one. One short wait, then other work.
     if (!depleted && r.attempts >= 1 && /found no way/.test(why)) return false;
     if (!depleted && ++r.attempts > 4) return false;
@@ -635,7 +635,7 @@ export class Work {
 
   private stationWalk(c: Client, r: Run, why: string): boolean {
     const a = r.st.queue[0];
-    if (r.phase !== "walk" || a?.auto !== "works" || !a.task || /unsafe|danger|\blocked\b|not yours/i.test(why)) return false;
+    if (r.phase !== "walk" || a?.auto !== "works" || !a.task || /unsafe|danger|\b(?:locked)\b|not yours/i.test(why)) return false;
     const failure = this.production.industry.reroute(c, a.task);
     if (!failure) return false;
     this.activity.leg(c, why, failure.leg, !!failure.walk);
@@ -643,6 +643,12 @@ export class Work {
     r.phase = "ready";
     r.last = r.wake = this.ctx.world.tick + 1;
     delete r.distance;
+    const { ents } = this.ctx.world;
+    // From outside the compound, changing boxes cannot fix a blocked return. End the round so the
+    // supervisor can retrace the approach before taking a fresh order.
+    if (!failure.walk && Math.hypot(ents.x[c.ent]! - a.x, ents.z[c.ent]! - a.z) > 2 * STORAGE_NEAR) {
+      this.fail(c, r, "Route home blocked");
+    }
     return true;
   }
 
@@ -899,6 +905,13 @@ export class Work {
     }
     if (r.st.active) {
       if (why === BAG_FULL) {
+        const a = r.st.queue[0], item = this.production.projects.fieldItem(c);
+        if (a?.auto === "away" && a.mode === "pack" && this.production.projects.harvested(c, item, this.bag(c, item))) {
+          this.mind.gathered(c, a, true);
+          this.pilot.unload(r.st);
+          this.complete(c, r, "Pack ready to unload");
+          return;
+        }
         // A big harvest takes several slots, so one free slot does not make weight the reason.
         const [load, limit] = this.ctx.records.byPid.get(c.pid)?.carryWeight ?? [0, 0];
         why = load > limit * .6 ? "Next harvest exceeds safe carry weight" : "Need free pack slots for the harvest";
@@ -1487,9 +1500,11 @@ export class Work {
         return ok;
       };
       let n = 0, left = false;
+      const field = a.auto === "empty" && !a.carrier ? this.production.projects.fieldItem(c) : 0;
+      const first = field && raw.includes(field) && fit(field) && inv.total(field) ? field : 0;
       for (let i = 0; i < inv.bag; i++) {
         const id = inv.item[i]!;
-        if (!id || inv.flags[i] || !raw.includes(id) || n && item !== id) continue;
+        if (!id || inv.flags[i] || !raw.includes(id) || first && id !== first || n && item !== id) continue;
         if (!fit(id)) {
           left = true;
           continue;

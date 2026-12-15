@@ -127,13 +127,25 @@ export class Projects {
     this.loads.set(c, { route, before });
   }
 
+  /** Put the field stop ahead of other goods in a mixed load, before setting off for home. */
+  fieldItem(c: Client): number {
+    const load = this.loads.get(c);
+    return load && !load.depot && !load.staged ? this.ctx.world.reg.index.get(load.route.resource) ?? 0 : 0;
+  }
+
+  harvested(c: Client, item: number, held: number): boolean {
+    return item > 0 && this.fieldItem(c) === item && held > this.loads.get(c)!.before;
+  }
+
   /** Leave a share at the loading pad for a consolidated trip, keeping most of this load bound for home. */
   stage(c: Client, site: HomeSite, task: ProductionTask, item: number, held: number): ProductionStep | undefined {
     const load = this.loads.get(c);
     if (!load || load.staged || load.depot || this.ctx.world.reg.ids[item] !== load.route.resource) return;
     const w = site.works?.find(w => w.done && w.depot && w.resource === load.route.resource && Math.hypot(w.x - load.route.x, w.z - load.route.z) < 64);
     const n = Math.floor((held - load.before) / 4);
-    if (!w?.depot || n < 1 || !this.ctx.ee.safeTrip(c, w.x, w.z, false)) return;
+    const { ents } = this.ctx.world;
+    if (!w?.depot || n < 1 || c.ent < 0 || Math.hypot(ents.x[c.ent]! - w.x, ents.z[c.ent]! - w.z) > 80 ||
+        !this.ctx.ee.safeTrip(c, w.x, w.z, false)) return;
     const box = this.ctx.stores.box(c, w.depot);
     if (!box || this.ctx.items.inv(box).room(item, 0, this.ctx.items.table) < n) return;
     const before = this.ctx.items.inv(box).total(item);
@@ -176,6 +188,16 @@ export class Projects {
     }
   }
 
+  /** Order a pad only for a proven route, after a delivery through every previous outpost. */
+  collecting(c: Client, site: HomeSite): boolean {
+    const pending = site.works?.find(w => !w.done && projectOf(w.key));
+    if (pending) return pending.key === COLLECTION.key && !pending.plan && !pending.shell;
+    const route = this.routes.get(site);
+    return !!route && (site.works?.length ?? 0) < 32 &&
+      !site.works?.some(w => w.key === COLLECTION.key && !w.delivered) &&
+      this.ctx.ee.safeTrip(c, route.x, route.z, false);
+  }
+
   private drawn(key: string): Drawn | undefined {
     const project = projectOf(key);
     return project && draw(this.ctx.world.reg, project);
@@ -195,15 +217,15 @@ export class Projects {
       delete w.plan;
     }
     const works = site.works?.find(w => !w.done && projectOf(w.key));
-    if (works) return { works, key: works.key };
-    if ((site.works?.length ?? 0) >= 32) return;
+    if (works && (works.key !== COLLECTION.key || works.plan || works.shell)) return { works, key: works.key };
+    if (!works && (site.works?.length ?? 0) >= 32) return;
     const st = this.ctx.records.byPid.get(c.pid)?.part(EE);
     const anchor = st && (st.home || st.anchored) ? { x: st.homeX, z: st.homeZ } : site;
     const industry = this.shop.industry.plan(c, anchor);
+    if (works) return industry.pad === "ready" ? { works, key: works.key } : undefined;
     if (!site.works?.some(w => w.key === FOUNDRY.key) && industry.workshop === "ready") return { key: FOUNDRY.key };
-    const route = this.routes.get(site), bulk = this.ctx.world.reg.index.get("core:forge_industrial")!;
-    if (route && industry.stations.has(bulk) && !site.works?.some(w => w.key === COLLECTION.key && !w.delivered) &&
-        this.ctx.ee.safeTrip(c, route.x, route.z, false)) return { key: COLLECTION.key, route };
+    const route = this.routes.get(site);
+    if (route && industry.pad === "ready") return { key: COLLECTION.key, route };
     const next = PROJECTS.find(p => !site.works?.some(w => w.key === p.key));
     return next && { key: next.key };
   }

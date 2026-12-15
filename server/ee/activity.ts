@@ -190,11 +190,14 @@ export class Activity {
   /** A long route can strand every assignment at the same point. Retrace part of the actual approach first. */
   backtrack(c: Client): { x: number; z: number } | undefined {
     const s = this.pilots.get(c);
-    if (!s || s.stuck < 15 || s.escapes >= 3) return;
-    const distance = 5 + s.escapes * 5;
-    s.escapes++;
+    if (!s || s.stuck < 15 || s.escapes >= 8) return;
+    const turn = s.escapes++;
     s.stuck = 0;
-    return s.trail.find(p => Math.hypot(p.x - s.x, p.z - s.z) >= distance);
+    const previous = turn < 3 && s.trail.find(p => Math.hypot(p.x - s.x, p.z - s.z) >= 5 + turn * 5);
+    if (previous) return previous;
+    // A reconnect can start with no trail. Probe a short leg in a fresh direction, using the normal walker.
+    const angle = turn * 3 * Math.PI / 4;
+    return { x: s.x + 6 * Math.cos(angle), z: s.z + 6 * Math.sin(angle) };
   }
 
   /** Limit speculative trips to five minutes per hour. Known resources stay eligible. */

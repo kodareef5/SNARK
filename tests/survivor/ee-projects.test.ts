@@ -265,6 +265,7 @@ test("a field store follows a productive route and a second one waits for a load
   projects.delivered(c, site, homeBox.pid, ore, 4, 4);
   expect(projects.offer(c, st)?.key).toBe("warehouse");
   projects.delivered(c, site, homeBox.pid, ore, 100, 80);
+  h.run(100);
   expect(projects.offer(c, st)?.key).toBe("collection");
   build(() => !!site.works?.[0]?.done, 500);
   const pad = site.works![0]!;
@@ -297,6 +298,11 @@ test("a field store follows a productive route and a second one waits for a load
   expect(pad.delivered).toBeUndefined();
   projects.delivered(c, site, homeBox.pid, ore, 40, 10);
   expect(pad.delivered).toBe(10);
+  h.run(100);
+  expect(production.industry.plan(c, { x: st.homeX, z: st.homeZ }).pad).toBe("saving");
+  expect(projects.offer(c, st)?.key).toBe("warehouse");
+  expect(items.mint(me, id("piece_foundation_metal"), 4)).toBe(4);
+  h.run(100);
   expect(projects.offer(c, st)?.key).toBe("collection");
   expect(items.audit()).toEqual([]);
   h.host.shutdown();

@@ -130,6 +130,10 @@ export class Autopilot {
     if (a?.auto) this.memory(st).cancel(a.auto);
   }
 
+  unload(st: EeState): void {
+    this.heavy.add(st);
+  }
+
   retry(st: EeState, key: string): void {
     this.memory(st).gain(key);
   }
@@ -214,7 +218,7 @@ export class Autopilot {
     const { jobs, items, ee, world: { reg, ents } } = this.ctx, st = ee.state(c);
     if (!st || c.ent < 0) return "";
     const home = st.home || st.anchored ? { x: st.homeX, z: st.homeZ } : st.site ?? { x: ents.x[c.ent]!, z: ents.z[c.ent]! };
-    const boxes = jobs.stores.list(c, home);
+    const boxes = jobs.stores.forHome(c, jobs.stores.list(c, home));
     let free = 0, slots = 0;
     for (const box of boxes) {
       const inv = items.inv(box);
@@ -223,7 +227,7 @@ export class Autopilot {
     }
     const held = (name: string) => boxes.reduce((n, b) => n + items.inv(b).total(reg.index.get("core:" + name) ?? 0), 0);
     return `boxes=${boxes.length} slots=${slots} free=${free} ` +
-      ["ore", "ingot", "wood", "thatch", "stone", "gunpowder", "round_advanced_rifle", "silica_pearls", "crystal"].map(name => `${name}=${held(name)}`).join(" ");
+      ["ore", "ingot", "wood", "thatch", "stone", "gunpowder", "round_advanced_rifle", "silica_pearls", "crystal", "paste", "chitin"].map(name => `${name}=${held(name)}`).join(" ");
   }
 
   clearApprovals(st: EeState): void {
@@ -293,7 +297,9 @@ export class Autopilot {
     }
     if (!reason && key === "works") this.nextRound.set(st, this.time() + 60_000);
     const after = reason || a.mode === "trip" ? 0 : this.left(c, st, a, me);
-    const before = this.initial.get(a) ?? (after === 0 ? 1 : after);
+    // A spare trip comes directly from Mind, outside the candidate list. Its gain counter
+    // starts at departure, so a stack already in the pack never counts as a fresh harvest.
+    const before = this.initial.get(a) ?? (key === "away" && a.mode === "pack" ? after + (a.done ?? 0) : after === 0 ? 1 : after);
     // A harvest his pack had no room for: he unloads before he gathers again, whatever the pack weighs.
     if (a.mode === "empty") this.heavy.delete(st);
     else if (reason && /carry weight|pack slots/.test(reason)) this.heavy.add(st);
@@ -375,8 +381,9 @@ export class Autopilot {
     const boxes = p.stock || p.tools && p.stores ? jobs.stores.forHome(c, jobs.stores.list(c, home)) : [];
     const bag = items.inv(me), limit = me.carryWeight?.[1] ?? Infinity;
     const load = bag.weight(items.table) / limit;
-    if (load < .3) this.heavy.delete(st);
-    const loaded = this.ctx.ee.work!.production.projects.returning(c) && load > 0 || load >= .85 || !bag.item.subarray(0, bag.bag).includes(0) || this.heavy.has(st);
+    const projects = this.ctx.ee.work!.production.projects, field = projects.fieldItem(c);
+    if (load < .3 && !projects.harvested(c, field, bag.total(field))) this.heavy.delete(st);
+    const loaded = projects.returning(c) && load > 0 || load >= .85 || !bag.item.subarray(0, bag.bag).includes(0) || this.heavy.has(st);
     // With no room for anything he carries a trip to the boxes is wasted: the new box goes up first.
     const carried = boxes.length ? stowable(reg, JOB_KINDS).filter(id => bag.total(id)) : [];
     const fits = boxes.some(b => carried.some(id => items.inv(b).room(id, 0, items.table)));
@@ -561,7 +568,7 @@ export class Autopilot {
     const shortages: Record<string, number> = {};
     const nearby: string[] = [];
     let noRoom = false;
-    if (!loaded && !options.length && !works?.workshop && site?.progressive && site.finished === "metal" && site.vault && site.compound &&
+    if (!loaded && !options.length && !works?.workshop && !works?.pad && site?.progressive && site.finished === "metal" && site.vault && site.compound &&
         p.stock && p.build && p.expand && p.process && p.inventory && p.stores && jobs.stores.free(c, pos, 8)) {
       const shop = this.ctx.ee.work!.production;
       for (const [name, target] of WORKSHOP) {
@@ -590,8 +597,12 @@ export class Autopilot {
     if (works && !loaded && spare) {
       // A real load through an outpost takes precedence over a new gathering trip.
       if (p.gather && site?.works && eligible("relay")) {
+        let demand: string[] | undefined;
         for (const w of site.works) {
           if (!w.done || !w.depot || !w.resource) continue;
+          // A cached load replaces a mining trip when the home next needs that resource.
+          demand ??= this.ctx.ee.work!.production.industry.fetch(c, pos);
+          if (!demand.some(material => jobs.supply(material)?.keeps[0] === w.resource)) continue;
           const field = jobs.stores.box(c, w.depot), id = reg.index.get(w.resource);
           if (!field || !id || !field.inv?.total(id) || !this.ctx.ee.safeTrip(c, field.x, field.z, false)) continue;
           const room = Math.max(0, ...boxes.filter(b => b.pid !== field.pid && Math.hypot(b.x - pos.x, b.z - pos.z) <= 54)

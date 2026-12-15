@@ -91,6 +91,25 @@ test("After a harvest that found no room he unloads, though the pack is under th
   }
 });
 
+test("A spare trip credits only the units gathered after departure and unloads even a light harvest", () => {
+  const { h, c, st, me } = woods({ off: 8, items: { pick: 1, hatchet: 1, ore: 1 } });
+  try {
+    const { pilot, production } = h.host.ee.work!, { items } = h.host;
+    const trip = { mode: "pack", auto: "away", item: "core:ore", x: 8, z: 8, label: "Gathering metal" } as const;
+    const ore = id("ore");
+    production.projects.depart(c, { x: trip.x, z: trip.z, resource: trip.item }, items.inv(me).total(ore));
+    expect(items.mint(me, ore, 2)).toBe(2);
+    pilot.unload(st);
+    pilot.finish(c, st, { ...trip, done: 2 });
+    expect(st.note).toBe("");
+    expect(pilot.next(c, st)).toMatchObject({ auto: "empty", mode: "empty" });
+    pilot.finish(c, st, { ...trip, done: 0 });
+    expect(st.note).toBe("No measurable gain");
+  } finally {
+    h.host.shutdown();
+  }
+});
+
 test("An early retry shares a cooldown and keeps the ordinary bar until a gain", () => {
   const log = new Progress();
   log.strike("wood", 0, "blocked");

@@ -258,6 +258,39 @@ test("industrial reserves require station, level, fuel and backlog, and never re
   h.host.shutdown();
 });
 
+test("The workshop reports its own remaining chitin after accounting for stored paste", () => {
+  const { h, me, stock, place, look, industry } = factory();
+  const st = me.own(EE);
+  st.site!.fr = h.world.structs.frames.make(0, 0, 0, 0, me.team).gid;
+  st.engram = "auto";
+  me.xp = h.host.progression.most(me);
+  const vault = place("vault", 7);
+  stock(vault, { ore: 5000, gasoline: 2, paste: 565, stone: 300 });
+  place("fabricator", -5);
+  place("mortar", 0, 4);
+  expect(industry.words(look(), true)).toBe("140 chitin · Coastal trilobites");
+  stock(vault, { chitin: 40 });
+  expect(look().projectChitin).toBe(100);
+  stock(vault, { paste: 25 });
+  expect(look().projectChitin).toBeUndefined();
+  h.host.shutdown();
+});
+
+test("The lit industrial forge processes spare wood alongside ore and leaves the building reserve intact", () => {
+  const { h, box, stock, place, held, items, round } = factory();
+  const large = place("forge_industrial", 4);
+  place("mortar", -4);
+  stock(box, { wood: 1060, ore: 120, gasoline: 2 });
+  round();
+  expect(large.fire).toBeTruthy();
+  expect(held(large, "wood", "ore")).toEqual([60, 120]);
+  expect(held(box, "wood", "gasoline")).toEqual([1000, 1]);
+  h.run(21_000);
+  expect(held(large, "ingot", "charcoal")).toEqual([20, 21]);
+  expect(items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
 test("an idle, unfueled industrial forge keeps ore available to the ordinary fires", () => {
   const { h, box, stock, place, look } = factory();
   const large = place("forge_industrial", 0, 6), ordinary = place("forge", -3);

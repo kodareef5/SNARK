@@ -153,13 +153,23 @@ export class Mind {
     if (!me || c.ent < 0 || !st.active || !permission(st, "gather") || world.tick < (this.head(c).rest ?? 0)) return;
     if (items.inv(me).weight(items.table) > (me.carryWeight?.[1] ?? Infinity) * .7) return;
     const home = st.home || st.anchored ? { x: st.homeX, z: st.homeZ } : st.site ?? { x: world.ents.x[c.ent]!, z: world.ents.z[c.ent]! };
-    const boxes = jobs.stores.list(c, home), poor = this.head(c).poor ?? [], threats = this.danger.ranges(c);
+    const boxes = jobs.stores.forHome(c, jobs.stores.list(c, home)), poor = this.head(c).poor ?? [], threats = this.danger.ranges(c);
     const skip = (x: number, z: number) => poor.some(p => Math.hypot(p.x - x, p.z - z) < 24 && p.until > world.tick) ||
       threats.some(t => Math.hypot(t.x - x, t.z - z) < t.radius);
     for (const material of ee.work?.production.industry.fetch(c, home) ?? []) {
       const kind = jobs.supply(material), item = world.reg.index.get(kind?.keeps[0] ?? "") ?? 0;
       if (!kind || !item || boxes.length && !boxes.some(b => items.inv(b).room(item, 0, items.table))) continue;
       if (kind.tool && jobs.best(me, kind) < 0) continue;
+      // Give a new depot its first run while its patch still yields. A depleted or unsafe patch never blocks work.
+      const field = st.site?.works?.find(w => w.done && w.depot && !w.delivered && w.resource === kind.keeps[0]);
+      const depot = field?.depot && jobs.stores.box(c, field.depot);
+      if (depot && permission(st, "stock") && permission(st, "stores") && permission(st, "inventory") &&
+          Math.hypot(depot.x - home.x, depot.z - home.z) <= tune.PatchMetres && ee.safeTrip(c, depot.x, depot.z, false)) {
+        const near = jobs.patch(kind, depot, 55, (x, z) => skip(x, z) || Math.hypot(x - home.x, z - home.z) > tune.PatchMetres);
+        if (near && ee.safeTrip(c, near.x, near.z, false)) {
+          return { auto: "away", mode: "pack", x: near.x, z: near.z, material, item: kind.keeps[0]!, label: "Gathering at the outpost" };
+        }
+      }
       const at = jobs.patch(kind, home, tune.PatchMetres, skip);
       if (at === undefined) return "waiting";
       if (at) return { auto: "away", mode: "pack", x: at.x, z: at.z, material, item: kind.keeps[0]!, label: "Gathering " + material };

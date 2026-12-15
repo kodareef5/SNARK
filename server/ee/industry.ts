@@ -83,6 +83,10 @@ export interface Look {
   steps: Step[];
   /** Only offer the workshop when its most expensive fitting is physically available. */
   workshop?: "saving" | "ready";
+  /** The four foundations travel together. Let the stations report shortages until the kit is in hand. */
+  pad?: "saving" | "ready";
+  /** Chitin still needed for this build alone, before discretionary restocking. */
+  projectChitin?: number;
   chores: number;
   /** A station the list calls for, whose piece or its goods are at home. `count` is how many then stand. */
   build?: { piece: number; kind: number; count: number };
@@ -415,6 +419,13 @@ export class Industry {
         }
       }
     }
+    if (industrial && standing(bulk) && this.shop.projects.collecting(c, site)) {
+      const piece = id("core:piece_foundation_metal");
+      look.pad = (hand.get(piece) ?? 0) >= 4 ? "ready" : "saving";
+      if (look.pad === "saving") need(piece, 4, []);
+    }
+    const chitin = look.wild.get(id("core:chitin"));
+    if (chitin && (look.workshop === "saving" || look.pad === "saving")) look.projectChitin = chitin;
     for (const [name, most] of industrial ? WANTS : []) {
       const item = id(name), all = (name === "core:forge" ? tune.Forges : name === "core:piece_turret_auto" ? most || tune.Turrets : most) - placed(item);
       const count = all - (asked.get(item) ?? 0);
@@ -463,9 +474,22 @@ export class Industry {
         if (from) chores.push({ kind: "move", item: gasoline, count: 1, from, to: f });
       } else if (!f.fire) chores.push({ kind: "light", station: f });
     }
+    // Charcoal runs alongside ore. Use only spare wood on a fire already burning,
+    // and never light a second fire or spend gasoline just to cover a small shortage.
+    let spare = Math.max(0, (have.get(wood) ?? 0) - WOOD_KEEP);
+    for (const f of large) {
+      const inv = items.inv(f);
+      if (!f.fire || inv.total(ore) < 2 || burn < OUT_LEAST || spare < OUT_LEAST) continue;
+      const from = nearest(wood, f);
+      if (!from) continue;
+      const count = Math.min(burn, spare, loose.get(from)!.get(wood)!, 900 - inv.total(wood), inv.room(wood, 0, items.table));
+      if (count < OUT_LEAST) continue;
+      look.steps.push({ kind: "move", item: wood, count, from, to: f });
+      burn -= count;
+      spare -= count;
+    }
     const hungry = forges.filter(f => items.inv(f).total(ore) < ORE_LOAD / 2);
     const share = Math.min(ORE_LOAD, Math.floor(smelt / Math.max(1, hungry.length)));
-    let spare = Math.max(0, (have.get(wood) ?? 0) - WOOD_KEEP);
     for (const f of forges) {
       const inv = items.inv(f), o = inv.total(ore), w = inv.total(wood);
       const from = hungry.includes(f) && share - o >= ORE_LEAST ? nearest(ore, f) : undefined;
@@ -532,6 +556,7 @@ export class Industry {
    * land to look for. His chip holds forty letters, so the want itself is left out.
    */
   words(look: Look, hint = false): string {
+    if (hint && look.projectChitin) return look.projectChitin + " chitin · " + resourceSource["core:chitin"];
     const [want, lack] = look.stuck.entries().next().value ?? [0, 0], scrap = look.scrap.keys().next().value;
     const need = scrap ?? ((lack !== want ? lack : 0) || look.wild.keys().next().value);
     const where = need && hint && resourceSource[this.ctx.world.reg.ids[need]!];
@@ -555,7 +580,7 @@ export class Industry {
    * to what his tuning says a home keeps (OreKeep). With all of it there he stays by his stations.
    */
   fetch(c: Client, anchor: Spot): string[] {
-    const { items, stores, tune, world: { reg } } = this.ctx, boxes = stores.list(c, anchor);
+    const { items, stores, tune, world: { reg } } = this.ctx, boxes = stores.forHome(c, stores.list(c, anchor));
     const held = (name: string) => boxes.reduce((n, b) => n + items.inv(b).total(reg.index.get("core:" + name) ?? 0), 0);
     const low = boxes.length ? BASICS.filter(([name, enough]) => held(name) < enough).map(([name]) => name) : BASICS.map(([name]) => name);
     const look = this.plan(c, anchor);
