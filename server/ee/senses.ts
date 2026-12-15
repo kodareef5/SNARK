@@ -103,7 +103,7 @@ export class Watch {
   }
 
   /** Give a moving hunter room to turn before it spots prey. Only active attacks count for other players. */
-  scan(ctx: Pick<CareContext, "world" | "mind" | "visible" | "pvp">, c: Client): Spot | null {
+  scan(ctx: Pick<CareContext, "world" | "mind" | "visible" | "pvp"> & { spared?(c: Client, e: number): boolean }, c: Client): Spot | null {
     const { world, mind } = ctx, { ents, dims, trust, reg, tick } = world, me = c.ent;
     const x = ents.x[me]!, z = ents.z[me]!, ride = carrier(world, c);
     const lo = (v: number): number => Math.max(0, Math.floor((v - SIGHT) / CHUNK_SIZE));
@@ -122,6 +122,8 @@ export class Watch {
             if (!ctx.pvp() || d > 24 * 24 || !(a === ACT_SWING && d < 16 || a === ACT_DRAW || a === ACT_HOLD)) continue;
             if (dx * Math.sin(yaw) + dz * Math.cos(yaw) < 0.94 * Math.hypot(dx, dz)) continue;
           } else if (!chasing && !(ents.team[e] === 0 && mind.temper(e) === TEMPER_HUNTS)) continue;
+          // What he has penned and shoots at has him for its prey, and cannot come at him: no threat to run from.
+          if (!player && ctx.spared?.(c, e)) continue;
           if (!ctx.visible(c, e) || !mind.sees(me, e)) continue;
           const radius = player ? 24 : Math.max(16, reg.sight[kind]! + 10);
           this.remember(ents.pid[e]!, ents.x[e]!, ents.y[e]! + reg.bodyHeight[kind]! * 0.55, ents.z[e]!, radius, tick);

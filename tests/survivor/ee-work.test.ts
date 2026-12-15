@@ -733,6 +733,49 @@ test("ordinary logout leaves autopilot paused across the next restart", () => {
   }
 });
 
+test("a page that drops while he works and is back within minutes finds him at work again, and one back later finds him paused", () => {
+  const { h, ada, me } = camp();
+  const st = me.own(EE);
+  h.say(ada, "ee auto");
+  expect(until(h, () => !!st.active, 3)).toBe(true);
+  // The page goes: a phone that slept, a tab reloaded. He is paused, and the drop is noted.
+  h.ends[0]!.close();
+  expect(until(h, () => !st.active, 3)).toBe(true);
+  expect(st.droppedAt).toBeDefined();
+  // Back in two seconds, as a reloaded page is, he goes on with no word from his player.
+  h.run(2000);
+  survivor(h, "ada", { cheats: false });
+  expect(until(h, () => !!st.active, 5)).toBe(true);
+  expect(st.droppedAt).toBeUndefined();
+  // Gone again, and back after a quarter of an hour: its player had left, and he stays paused.
+  h.ends[h.ends.length - 1]!.close();
+  expect(until(h, () => !st.active, 3)).toBe(true);
+  expect(st.droppedAt).toBeDefined();
+  st.droppedAt = h.world.tick - 900 * TICK_RATE;
+  h.run(2000);
+  survivor(h, "ada", { cheats: false });
+  h.run(2000);
+  expect(!!st.active).toBe(false);
+  expect(st.droppedAt).toBeUndefined();
+  h.host.shutdown();
+});
+
+test("told to stop, he does not take his work up again when the page returns", () => {
+  const { h, ada, me } = camp();
+  const st = me.own(EE);
+  h.say(ada, "ee auto");
+  expect(until(h, () => !!st.active, 3)).toBe(true);
+  h.say(ada, "ee stop");
+  expect(until(h, () => !st.active, 3)).toBe(true);
+  h.ends[0]!.close();
+  h.run(2000);
+  expect(st.droppedAt).toBeUndefined();
+  survivor(h, "ada", { cheats: false });
+  h.run(2000);
+  expect(!!st.active).toBe(false);
+  h.host.shutdown();
+});
+
 test("a server disabling jobs on restart keeps control with the survivor", () => {
   const { h, ada } = camp({ save: true });
   h.say(ada, "ee auto");

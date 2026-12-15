@@ -113,6 +113,41 @@ export const COLLECTION: Project = {
   fittings: [{ item: "storage_large", cell: [0, 0], level: 0, side: "n" }],
 };
 
+/** The low walls a pen is raised in: a half wall stops what charges, a railing leaves a low head to shoot at. */
+export type PenWall = "half_wall" | "railing";
+
+const pens = new Map<string, Project>();
+
+/**
+ * A pen: a square of fence foundations `cells` to a side, a low wall on each, set round an animal that stands still.
+ * It has no floor and no door. Measured on Miami with stone pieces: a trike does not leave nine metres of railings,
+ * harms no piece of them, and he shoots over them from where it cannot reach him. It is taken up again when its work
+ * is done.
+ */
+export function pen(cells: number, wall: PenWall): Project {
+  const key = `pen-${cells}-${wall}`, known = pens.get(key);
+  if (known) return known;
+  const edges: { cell: [number, number]; side: Side }[] = [];
+  for (let i = 0; i < cells; i++) {
+    edges.push({ cell: [i, 0], side: "n" }, { cell: [i, cells - 1], side: "s" }, { cell: [0, i], side: "w" }, { cell: [cells - 1, i], side: "e" });
+  }
+  const project: Project = {
+    key, title: "Pen", tier: "stone",
+    layout: {
+      about: "A pen of low walls on fence foundations, with no way out.",
+      rooms: [],
+      // A plan on open ground is begun by a foundation, and by nothing else: the game takes a fence foundation set
+      // down by hand, and its judge passes one in a plan, but the first piece filled into a frame not yet made must be
+      // one that stands anywhere (server/build.ts standsAt). So one foundation lies outside the pen, by its corner.
+      // Then every footing before any wall: a wall stands on its own footing, and a plan is filled in this order.
+      extra: [{ form: "foundation", cell: [-1, 0], level: 0 }, ...edges.map(e => ({ form: "fence_foundation", level: 0, ...e })), ...edges.map(e => ({ form: wall, level: 0, ...e }))],
+    },
+    fittings: [],
+  };
+  pens.set(key, project);
+  return project;
+}
+
 export function projectOf(key: string): Project | undefined {
   return key === COLLECTION.key ? COLLECTION : key === FOUNDRY.key ? FOUNDRY : PROJECTS.find(p => p.key === key);
 }

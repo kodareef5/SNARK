@@ -23,6 +23,8 @@ export interface DangerContext {
   readonly tune: Tune;
   visible(c: Client, e: number): boolean;
   pvp(): boolean;
+  /** An animal that is no threat although it would have him: one that stands in a pen of his (trap.ts). */
+  spared?(c: Client, e: number): boolean;
 }
 
 export interface Refuge extends Spot {
@@ -49,7 +51,7 @@ export class Danger {
 
   /** What threatens him now, by sight: a hunter within its own range of him, or anything that has him as its prey. */
   scan(c: Client): Spot | null {
-    return c.ent < 0 ? null : this.watch(c).scan({ world: this.ctx.world, mind: this.ctx.behavior, visible: this.ctx.visible, pvp: this.ctx.pvp }, c);
+    return c.ent < 0 ? null : this.watch(c).scan({ world: this.ctx.world, mind: this.ctx.behavior, visible: this.ctx.visible, pvp: this.ctx.pvp, spared: this.ctx.spared }, c);
   }
 
   /** A blow landed from `from`. It counts as a threat there even unseen. */

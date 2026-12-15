@@ -7,6 +7,7 @@
 import { resourceSource } from "../../shared/resource-hints.ts";
 import type { ItemDef } from "../../shared/content/defs.ts";
 import { RESULT_OK } from "../../shared/net/protocol.ts";
+import { canon, group, holds } from "../../shared/sim/alike.ts";
 import { FLAG_BLUEPRINT } from "../../shared/sim/items.ts";
 import { Found } from "../../shared/world/structures.ts";
 import type { Client } from "../game.ts";
@@ -216,6 +217,19 @@ export class Industry {
       const craft = (reg.defs[job.item] as ItemDef | undefined)?.craft, units = job.left - (job.doneAt || job.rest !== undefined ? 1 : 0);
       for (const n of craft?.needs ?? []) add(out, reg.index.get(n.item)!, units * n.count);
     }
+    // Each is told as the stacks the queue will pay with, the named material first and what stands for it next
+    // (Items.pay): counted as chitin alone, the keratin he had just loaded for a queue was carried out again.
+    const inv = this.ctx.items.inv(station);
+    for (const [item, n] of [...out]) {
+      if (!reg.alike[item]) continue;
+      out.delete(item);
+      let left = n;
+      for (const k of group(reg, item)) {
+        const part = Math.min(left, inv.total(k));
+        if (part > 0) add(out, k, part);
+        left -= part;
+      }
+    }
     return out;
   }
 
@@ -230,7 +244,9 @@ export class Industry {
     const look: Look = { steps: [], chores: 0, fetch: [], wild: new Map(), scrap: new Map(), stuck: new Map(), loose: new Map(), stations: new Map() };
     this.looks.set(c, { tick, x: anchor.x, z: anchor.z, look });
     if (!me || c.ent < 0) return look;
-    const st = me.part(EE), site = st?.site, id = (name: string) => reg.index.get(name) ?? 0;
+    // The walk counts a material and what stands for it under one name (chitin for keratin, shared/sim/alike.ts), so
+    // a recipe that asks for either finds both. `loose` alone keeps them apart, for the moves.
+    const st = me.part(EE), site = st?.site, id = (name: string) => canon(reg, reg.index.get(name) ?? 0);
     const ore = id("core:ore"), wood = id("core:wood"), ingot = id("core:ingot"), charcoal = id("core:charcoal"), forge = id("core:forge");
     const boxes = stores.forHome(c, stores.list(c, anchor)), stations = look.stations = this.stations(c, me, anchor), taken = this.taken(st);
     const bulk = id("core:forge_industrial"), gasoline = id("core:gasoline");
@@ -246,7 +262,7 @@ export class Industry {
         const spare = free(item, n);
         if (spare <= 0) continue;
         held.set(item, spare);
-        add(have, item, spare);
+        add(have, canon(reg, item), spare);
       }
       if (held.size) loose.set(holder, held);
     };
@@ -269,12 +285,16 @@ export class Industry {
       tally(station, (item, n) => item === fuel ? 0 : n - (reserved.get(item) ?? 0));
     }
 
-    /** Who holds some of an item loose, nearest a station. His pack is nearest of all. */
+    /**
+     * Who holds some of an item loose, nearest a station. His pack is nearest of all. One that holds what stands for
+     * it holds it: `loose` keeps the materials apart, as a move takes one of them, and the counts of the walk do not.
+     */
     const nearest = (item: number, to: EntityRecord): EntityRecord | undefined => {
       let best: EntityRecord | undefined, least = Infinity;
       for (const [holder, held] of loose) {
         const d = holder === me ? 0 : Math.hypot(holder.x - to.x, holder.z - to.z);
-        if (holder !== to && held.get(item) && d < least && this.hauls.available(c, tick, holder.pid, to.pid, item)) (best = holder), (least = d);
+        if (holder === to || d >= least) continue;
+        if (group(reg, item).some(k => held.get(k) && this.hauls.available(c, tick, holder.pid, to.pid, k))) (best = holder), (least = d);
       }
       return best;
     };
@@ -525,7 +545,7 @@ export class Industry {
       const craft = (reg.defs[step.item] as ItemDef).craft!;
       return craft.needs.every(n => {
         const item = id(n.item);
-        if (items.inv(step.station).total(item) >= n.count * step.runs) return true;
+        if (holds(reg, items.inv(step.station), item) >= n.count * step.runs) return true;
         return !!nearest(item, step.station);
       });
     });
@@ -573,7 +593,7 @@ export class Industry {
   left(c: Client, task: ProductionTask): number {
     const { reg } = this.ctx.world, look = this.plan(c, task.anchor!), kind = reg.stationBase[reg.places[task.item]?.[0] ?? 0] ?? 0;
     if (kind) return Math.max(0, task.amount - (look.stations.get(kind)?.length ?? 0));
-    if (reg.ids[task.item] === "core:clam") return Math.max(0, task.amount - (task.made ?? 0));
+    if (reg.ids[task.item] === "core:clam" || reg.ids[task.item] === "core:keratin") return Math.max(0, task.amount - (task.made ?? 0));
     if (!SCRAP.has(reg.ids[task.item]!) && reg.ids[task.item] !== "core:silica_pearls") return Math.max(0, Math.min(look.steps.length, task.amount - (task.made ?? 0)));
     let short = 0;
     for (const n of look.scrap.values()) short += n;
@@ -598,6 +618,7 @@ export class Industry {
     // What his pack holds counts as the home's, so the things still wanted shrink as he takes wrecks apart.
     const step = reg.places[task.item]?.length ? this.build(c, me, task)
       : reg.ids[task.item] === "core:clam" ? this.shop.clams.step(c, me, task)
+      : reg.ids[task.item] === "core:keratin" ? this.shop.trap.step(c, me, task)
       : SCRAP.has(reg.ids[task.item]!) || reg.ids[task.item] === "core:silica_pearls" ? this.scrap.step(c, me, task, new Set(this.plan(c, task.anchor!, true).scrap.keys()))
       : this.round(c, me, task);
     // What it did is not in the last look.
@@ -701,15 +722,19 @@ export class Industry {
       else {
         const inv = items.inv(station);
         for (const n of craft.needs) {
-          const k = reg.index.get(n.item)!, lack = runs * n.count - inv.total(k);
+          // The station makes it from the ingredient and what stands for it together, so he loads either.
+          const named = reg.index.get(n.item)!, lack = runs * n.count - holds(reg, inv, named);
           if (lack <= 0) continue;
-          let from: EntityRecord | undefined, least = Infinity;
+          let from: EntityRecord | undefined, least = Infinity, k = named;
           for (const [holder, held] of look.loose) {
-            const available = held.get(k) ?? 0;
-            if (!available || holder === station || !this.hauls.available(c, this.ctx.world.tick, holder.pid, pid, k)) continue;
-            // A full load is worth a longer walk. Avoid visiting every fire for its first unit of output.
-            const d = holder === me ? 0 : (1 + Math.hypot(holder.x - station.x, holder.z - station.z)) / Math.min(lack, available);
-            if (d < least) (from = holder), (least = d);
+            if (holder === station) continue;
+            for (const kin of group(reg, named)) {
+              const available = held.get(kin) ?? 0;
+              if (!available || !this.hauls.available(c, this.ctx.world.tick, holder.pid, pid, kin)) continue;
+              // A full load is worth a longer walk. Avoid visiting every fire for its first unit of output.
+              const d = holder === me ? 0 : (1 + Math.hypot(holder.x - station.x, holder.z - station.z)) / Math.min(lack, available);
+              if (d < least) (from = holder), (least = d), (k = kin);
+            }
           }
           const step = from && this.move(c, me, task, visit, k, Math.min(lack, look.loose.get(from)!.get(k)!), from, station, `Loading ${progression.made(k)} for ${name}`);
           if (step) return step;

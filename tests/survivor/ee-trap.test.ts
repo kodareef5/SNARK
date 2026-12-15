@@ -1,0 +1,169 @@
+// Trap and arrows (server/ee/trap.ts): he pens what gives keratin and fights back, shoots it from outside the pen,
+// takes the body apart and takes the pen up again.
+
+import { expect, test } from "bun:test";
+import { draw } from "../../server/ee/blueprints.ts";
+import { EE } from "../../server/ee/ee.ts";
+import type { ProductionTask } from "../../server/ee/production.ts";
+import type { EntityRecord } from "../../server/records.ts";
+import { STAT_WEIGHT } from "../../server/survival.ts";
+import { compile } from "../../shared/autopilot/layout.ts";
+import { pen } from "../../shared/autopilot/projects.ts";
+import { TICK_RATE } from "../../shared/coords.ts";
+import { EE_DEFAULTS } from "../../shared/net/ee.ts";
+import { V_HEALTH } from "../../shared/sim/vitals.ts";
+import { camp, creature, id, pos, until } from "../kit/kit.ts";
+
+/** A finished home on open ground with a smithy and the goods a crossbow, arrows and a pen take, and him beside it. */
+function hunter() {
+  const { h, ada, me, at } = camp({ host: { startingCreatures: 0 } });
+  const c = h.client(ada)!, { items, fixtures, led } = h.host, production = h.host.ee.work!.production;
+  const place = (name: string, dx: number, dz = 0) => {
+    const kind = id(name);
+    return fixtures.ensure(h.world.structs.add(kind, at.x + dx, at.y + h.reg.halfY[kind]!, at.z + dz, 0, me.team, 2000));
+  };
+  const floor = h.world.structs.frames.make(0, 0, 0, 0, me.team);
+  const boxes = [place("storage_large", 3), place("storage_large", -3)];
+  place("smithy", 0, 4);
+  const st = me.own(EE);
+  Object.assign(st, { site: { tier: "stone", finished: "stone", x: at.x, z: at.z, boxes: boxes.map(b => b.pid), fr: floor.gid }, boxes: boxes.map(b => b.pid),
+    home: boxes[0]!.pid, homeX: boxes[0]!.x, homeZ: boxes[0]!.z, policy: { ...EE_DEFAULTS }, engram: "auto" });
+  me.xp = h.host.progression.most(me);
+  // A grown survivor's back: a pen in stone weighs 144.
+  for (let i = 0; i < 40; i++) h.host.progression.spend(me, STAT_WEIGHT);
+  me.engrams.push(...["template_hammer", "crossbow", "arrow_stone", "piece_foundation_stone", "piece_fence_foundation_stone", "piece_half_wall_stone", "piece_railing_stone"].map(name => id("engram-" + name)));
+  const stock = (rec: EntityRecord, goods: Record<string, number>) => {
+    for (const [name, n] of Object.entries(goods)) items.mint(rec, id(name), n);
+  };
+  stock(boxes[0]!, { stone: 2400, wood: 1600, thatch: 900 });
+  stock(boxes[1]!, { fiber: 700, flint: 120, ingot: 40, hide: 20 });
+  stock(me, { hatchet_metal: 1 });
+  const task: ProductionTask = { mode: "works", item: id("keratin"), amount: 12, plan: 0, autopilot: true, approved: "menu", home: st.home, stores: st.boxes, anchor: { x: at.x, z: at.z } };
+  /** His trip, a step at a time, as his own work runs it: a walk by the walker, and time for his hands and his arrows. */
+  const hunt = (most = 4000): string[] => {
+    const said: string[] = [];
+    for (let i = 0; i < most; i++) {
+      // His work holds the lead all through: his aim and his trigger are the lead's.
+      if (!led.has(c)) expect(led.take(c)).toBe("");
+      const step = production.next(c, task);
+      if (said[said.length - 1] !== step.words.replace(/\d+/g, "#")) said.push(step.words.replace(/\d+/g, "#"));
+      if (step.kind === "done" || step.kind === "blocked") return [...said, step.kind];
+      if (step.kind === "go") {
+        expect(led.go(c, step.x, step.y, step.z, { reach: step.reach, run: true, fly: step.fly !== false, ...(step.pad === false && { pad: false }) })).toBe("");
+        until(h, () => led.progress(c) === null, 90);
+      } else if (step.kind === "wait") h.run(step.wake !== undefined ? Math.max(33, (step.wake - h.world.tick) * 1000 / TICK_RATE) : 150);
+      else throw new Error(`${step.kind}: ${step.words} (after ${said.slice(-4).join(" | ")})`);
+    }
+    return [...said, "unfinished"];
+  };
+  return { h, ada, me, c, at, st, boxes, items, production, task, hunt };
+}
+
+test("A pen draws as a plan the game takes on open ground: footings first, a low wall on each", () => {
+  const { h, me, at, production } = hunter();
+  for (const [cells, wall] of [[3, "half_wall"], [2, "railing"]] as const) {
+    const project = pen(cells, wall), laid = compile(project.layout);
+    expect(laid.problems).toEqual([]);
+    // One foundation by its corner begins the plan: the game fills a new frame from nothing else.
+    expect([laid.counts.foundation, laid.counts.fence_foundation, laid.counts[wall]]).toEqual([1, 4 * cells, 4 * cells]);
+    const d = draw(h.reg, project);
+    expect(d.placed.n).toBe(8 * cells + 1);
+    // Every piece of it is judged fine where the ground is open, forty metres from his house.
+    expect(production.projects.groundAt(me, d, at.x + 40, at.z + 10)).toBeDefined();
+  }
+  // One and the same pen is drawn once.
+  expect(pen(3, "half_wall")).toBe(pen(3, "half_wall"));
+  h.host.shutdown();
+});
+
+test("He pens a trike, shoots it from outside, takes its keratin and takes the pen up again", () => {
+  const { h, ada, me, c, at, boxes, items, production, task, hunt } = hunter();
+  const trike = creature(h, "trike", { x: at.x + 60, z: at.z + 5 });
+  h.host.creatures.mind.stay(trike.e, h.world.tick + 3600 * TICK_RATE);
+  expect(production.trap.any(c, at)).toBe(true);
+  const health = me.vitals!.at(V_HEALTH, h.world.tick);
+  const said = hunt();
+  // What he said on the way is told with the end, for the day this fails.
+  expect(`${said[said.length - 1]}: ${said.join(" | ")}`).toMatch(/^done: /);
+  expect(said.join(" | ")).toContain("Shooting the trike");
+  // It is dead, he is unhurt, and the keratin is his.
+  const lives = h.host.records.byPid.get(trike.rec.pid);
+  expect(!lives || !!lives.corpse || !!lives.dead).toBe(true);
+  // In this order: the pen, the arrows, the pen again while it can be lifted whole, the body, and home.
+  const order = ["Set out the pen", "Placed stone", "Shooting the trike", "Taking the pen up", "Taking keratin from the trike", "Coming home from the hunt", "Brought # keratin home"];
+  const turn = order.map(words => said.findIndex(w => w.startsWith(words)));
+  expect(turn.every((i, k) => i >= 0 && (k === 0 || i > turn[k - 1]!))).toBe(true);
+  expect(me.vitals!.at(V_HEALTH, h.world.tick)).toBeGreaterThanOrEqual(health);
+  expect(task.made).toBeGreaterThan(0);
+  expect(items.inv(me).total(id("keratin"))).toBe(task.made!);
+  // The pen is up again: no piece of it stands. What the game let him lift whole is put away in his boxes for the next
+  // hunt, and what had stood too long for that came down for half its stone, wood and thatch.
+  const pieces = ["foundation_stone", "fence_foundation_stone", "railing_stone"].map(name => id(name));
+  let standing = 0;
+  for (const t of h.world.structs.chunks) for (let s = 0; t && s < t.high; s++) if (pieces.includes(t.kind[s]!)) standing++;
+  expect(standing).toBe(0);
+  const stored = (name: string) => boxes.reduce((n, r) => n + items.inv(r).total(id(name)), 0), carried = (name: string) => items.inv(me).total(id(name));
+  expect(stored("piece_railing_stone")).toBeGreaterThan(0);
+  expect(["piece_foundation_stone", "piece_fence_foundation_stone", "piece_railing_stone"].map(carried)).toEqual([0, 0, 0]);
+  // He is home.
+  expect(Math.hypot(pos(h, ada).x - at.x, pos(h, ada).z - at.z)).toBeLessThan(8);
+  expect(items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+test("One that has its tail to him he walks round to the front of, and does not shoot in the shell", () => {
+  const { h, c, at, items, task, hunt } = hunter();
+  const turtle = creature(h, "carbonemys", { x: at.x + 50, z: at.z + 10 }), { ents } = h.world;
+  // It faces away from his house, and does not stir until it is struck.
+  ents.yaw[turtle.e] = Math.round(Math.atan2(50, 10) / (2 * Math.PI) * 65536) & 0xffff;
+  h.host.creatures.mind.stay(turtle.e, h.world.tick + 3600 * TICK_RATE);
+  const health = turtle.rec.vitals!.max[V_HEALTH]! / 1e6;
+  const said = hunt();
+  expect(`${said[said.length - 1]}: ${said.slice(-12).join(" | ")}`).toMatch(/^done: /);
+  expect(task.made).toBeGreaterThan(0);
+  // Into the shell an arrow takes four: at that he would have spent them all and not have had it.
+  const shot = 40 - items.inv(h.host.records.byPid.get(c.pid)!).total(id("arrow_stone"));
+  expect(shot).toBeLessThan(3 * health / 95);
+  h.host.shutdown();
+});
+
+test("A carbonemys he shoots in the open, stepping away when it comes near, with no pen", () => {
+  const { h, me, c, at, items, task, hunt, production } = hunter();
+  const turtle = creature(h, "carbonemys", { x: at.x + 50, z: at.z + 10 });
+  expect(production.trap.any(c, at)).toBe(true);
+  const most = me.vitals!.max[V_HEALTH]!;
+  const said = hunt();
+  expect(`${said[said.length - 1]}: ${said.slice(-12).join(" | ")}`).toMatch(/^done: /);
+  const lives = h.host.records.byPid.get(turtle.rec.pid);
+  expect(!lives || !!lives.corpse || !!lives.dead).toBe(true);
+  expect(said).toContain("Going after a carbonemys");
+  expect(said).toContain("Stepping away from the carbonemys");
+  expect(said.some(w => /pen/.test(w.replace("open", "")))).toBe(false);
+  expect(task.made).toBeGreaterThan(0);
+  // It hardly reached him: it walks at two metres a second, and he does not let it come near.
+  expect(me.vitals!.at(V_HEALTH, h.world.tick)).toBeGreaterThan(0.8 * most);
+  expect(items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+test("Short of more than one gives, he goes from one trike to the next, and leaves two that stand together", () => {
+  const { h, at, c, items, task, hunt, production } = hunter();
+  const { mind } = h.host.creatures, still = h.world.tick + 3600 * TICK_RATE;
+  // Two side by side, whose calls reach each other: the nearest of all, and no game for him.
+  const pair = [creature(h, "trike", { x: at.x + 35, z: at.z - 20 }), creature(h, "trike", { x: at.x + 43, z: at.z - 20 })];
+  for (const t of pair) mind.stay(t.e, still);
+  expect(production.trap.any(c, at)).toBe(false);
+  const lone = [creature(h, "trike", { x: at.x - 50, z: at.z + 10 }), creature(h, "trike", { x: at.x + 5, z: at.z + 70 })];
+  for (const t of lone) mind.stay(t.e, still);
+  h.world.tick += 21 * TICK_RATE;
+  expect(production.trap.any(c, at)).toBe(true);
+  task.amount = 5000;
+  const said = hunt(9000);
+  expect(`${said[said.length - 1]}: ${said.slice(-12).join(" | ")}`).toMatch(/^done: /);
+  // Both of the lone ones are down in one trip: he set out once, and came home once.
+  const down = (pid: number) => { const r = h.host.records.byPid.get(pid); return !r || !!r.corpse || !!r.dead; };
+  expect([...lone, ...pair].map(t => down(t.rec.pid))).toEqual([true, true, false, false]);
+  expect([said.filter(w => w === "Set out the pen").length, said.filter(w => w === "Coming home from the hunt").length]).toEqual([2, 1]);
+  expect(items.audit()).toEqual([]);
+  h.host.shutdown();
+});

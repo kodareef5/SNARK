@@ -224,7 +224,8 @@ test("A takeover stops cooking and puts out the fire he lit", () => {
 
 test("He walks to the campfire to cook raw meat, eats it and resumes", () => {
   const { h, ada, c, fire, at } = hungryAtCamp();
-  expect(Math.hypot(pos(h, ada).x - fire.x, pos(h, ada).z - fire.z)).toBeLessThan(3);
+  // He works a fire from as far as he works a box, and walks no nearer.
+  expect(Math.hypot(pos(h, ada).x - fire.x, pos(h, ada).z - fire.z)).toBeLessThan(h.host.rules.num("SirEEStorageReach"));
   expect(until(h, () => !h.host.led.has(c), 45)).toBe(true);
   expect(Math.hypot(pos(h, ada).x - at.x, pos(h, ada).z - at.z - 35)).toBeLessThan(2);
   expect(share(h, ada, V_FOOD)).toBeGreaterThan(0.2);

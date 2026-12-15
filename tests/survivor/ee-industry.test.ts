@@ -198,8 +198,15 @@ test("For what only prey gives his stations he goes to prey he knows of, and a l
   // A dodo stands out of sight: he goes straight to it.
   creature(h, "dodo", { x: at.x + 90, z: at.z + 60 });
   const out = job()!;
-  expect(out).toMatchObject({ auto: "scout", mode: "trip", fly: true, label: "Out for hide" });
+  expect(out).toMatchObject({ auto: "scout", mode: "trip", fly: true, known: true, label: "Out for hide" });
   expect(Math.round(Math.hypot(out.x - at.x - 90, out.z - at.z - 60))).toBe(0);
+  // The hour's allowance of looking is spent: that holds back a look at the land, and not this trip, which is one
+  // for supplies to a place he knows.
+  const { activity } = h.host.ee.work!;
+  activity.enter(c);
+  ((activity as any).pilots.get(c) as { searchSeconds: number }).searchSeconds = 300;
+  expect(activity.searchSpent(c)).toBe(true);
+  expect(job()).toMatchObject({ auto: "scout", known: true, label: "Out for hide" });
   h.host.shutdown();
 });
 
@@ -268,11 +275,68 @@ test("The workshop reports its own remaining chitin after accounting for stored 
   stock(vault, { ore: 5000, gasoline: 2, paste: 565, stone: 300 });
   place("fabricator", -5);
   place("mortar", 0, 4);
-  expect(industry.words(look(), true)).toBe("140 chitin · Coastal trilobites");
+  expect(industry.words(look(), true)).toBe("140 chitin · Turtles, trikes, trilobites");
   stock(vault, { chitin: 40 });
   expect(look().projectChitin).toBe(100);
-  stock(vault, { paste: 25 });
+  // Keratin stands for chitin: what a carbonemys gave counts toward the paste as a trilobite's does.
+  stock(vault, { keratin: 60 });
+  expect(look().projectChitin).toBe(40);
+  stock(vault, { paste: 10 });
   expect(look().projectChitin).toBeUndefined();
+  h.host.shutdown();
+});
+
+test("The keratin he loads for a queue of paste stays in the mortar until the queue has spent it", () => {
+  const { h, me, box, place, stock, held, look, round, finish } = factory();
+  const st = me.own(EE), mortar = place("mortar", 0, 4);
+  st.site!.fr = h.world.structs.frames.make(0, 0, 0, 0, me.team).gid;
+  st.engram = "auto";
+  me.xp = h.host.progression.most(me);
+  place("fabricator", -5);
+  // A home that saves for its industrial forge: 70 paste short, and keratin for all of it, with a little chitin.
+  const vault = place("vault", 7);
+  stock(vault, { ore: 5000, gasoline: 2, paste: 530, stone: 900, keratin: 270 });
+  stock(box, { chitin: 10 });
+  round();
+  const paste = mortar.jobs.find(job => job.item === id("paste"));
+  expect(paste?.left).toBe(70);
+  // One unit is paid for already. Nothing the other sixty-nine take is loose, whichever of the two it is.
+  expect(held(mortar, "chitin", "keratin").reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(69 * 4);
+  const loose = look().loose.get(mortar);
+  expect([loose?.get(id("chitin")) ?? 0, loose?.get(id("keratin")) ?? 0]).toEqual([0, 0]);
+  round();
+  finish(mortar);
+  expect(held(mortar, "paste")).toEqual([70]);
+  h.host.shutdown();
+});
+
+test("An order of his that asks for chitin is made from the keratin in his boxes, and from both where neither is enough", () => {
+  const { h, me, c, at, box, items, place, stock, held, finish } = factory();
+  const production = h.host.ee.work!.production, mortar = place("mortar", 0, 4);
+  me.engrams.push(id("engram-paste"));
+  me.xp = h.host.progression.most(me);
+  /** An order for paste, as the house builder gives one for its next piece: until it is made or something stops it. */
+  const order = (amount: number) => {
+    const task: ProductionTask = { mode: "make", item: id("paste"), amount, plan: 0, autopilot: true, approved: "menu", anchor: { x: at.x, z: at.z }, stores: [box.pid] };
+    for (let i = 0; i < 120; i++) {
+      const step = production.next(c, task);
+      if (step.kind !== "wait") return step;
+      finish(mortar);
+    }
+    throw new Error("the order did not end");
+  };
+  // Keratin and no chitin: it is made, and he does not go looking for chitin.
+  stock(box, { keratin: 40, stone: 400 });
+  expect(order(5).kind).toBe("done");
+  expect([...held(box, "keratin"), ...held(me, "chitin")]).toEqual([20, 0]);
+  // Neither is enough for five more by itself, and both together are.
+  stock(box, { chitin: 8 });
+  items.burnItem(box, id("keratin"), 8);
+  expect(order(5).kind).toBe("done");
+  expect([box, me, mortar].map(r => held(r, "chitin", "keratin").reduce((a, b) => a + b, 0))).toEqual([0, 0, 0]);
+  // With neither he looks for what the recipe names, and for all of what is lacking.
+  expect(order(5)).toMatchObject({ kind: "supply", item: id("chitin"), amount: 20 });
+  expect(items.audit()).toEqual([]);
   h.host.shutdown();
 });
 

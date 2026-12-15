@@ -1,6 +1,7 @@
 // A survivor keeps one commitment until it succeeds, becomes impossible or needs care.
 import { PAR, nextStage, chooseGoal, goalMoment, priority, Progress, resolveGoal } from "../../shared/autopilot/index.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
+import { canon, holds } from "../../shared/sim/alike.ts";
 import { ENEMY_FOUNDATION, ENEMY_PILLAR } from "../build.ts";
 import { placeFree } from "../place.ts";
 import { EE_DEFAULTS, type EePolicy } from "../../shared/net/ee.ts";
@@ -50,6 +51,7 @@ function industrious(p: EePolicy): boolean {
 export function permitted(a: Assignment, p: EePolicy): boolean {
   if (a.auto === "relay") return p.stock && p.stores && p.inventory && p.gather;
   if (a.auto === "clams" || a.auto === "salvage") return industrious(p) && p.gather;
+  if (a.auto === "trap") return industrious(p) && p.gather && p.hunt && p.build;
   if (a.auto?.startsWith("upgrade-")) return p.tools && p.stores && p.inventory && p.process && p.upgrade;
   if (a.task?.mode === "works" || a.task?.mode === "project") return industrious(p);
   switch (a.mode) {
@@ -194,7 +196,7 @@ export class Autopilot {
     const here = { x: ents.x[c.ent]!, z: ents.z[c.ent]! };
     const dry = (x: number, z: number) => hf.waterAt(x, z) <= hf.heightAt(x, z) + 1;
     const prey = this.herd("core:" + name, home, (x, z) => off(x, z) > tune.PreyFarMetres || !dry(x, z) || looked(s, tune, x, z, now) || unsafe(x, z));
-    if (prey) return { ...prey, mode: "trip", reach: 10, fly: true, item: "core:" + name, label: "Out for " + name };
+    if (prey) return { ...prey, mode: "trip", reach: 10, fly: true, known: true, item: "core:" + name, label: "Out for " + name };
     if (known) return;
     // He does not swim from one shore to the next: a shore over the water is another day's.
     const coast = name !== "hide" && shore(world, c.ent, here, [], (x, z) => off(x, z) > far || looked(s, tune, x, z, now) || unsafe(x, z) || swims(world, here, { x, z }),
@@ -227,7 +229,7 @@ export class Autopilot {
     }
     const held = (name: string) => boxes.reduce((n, b) => n + items.inv(b).total(reg.index.get("core:" + name) ?? 0), 0);
     return `boxes=${boxes.length} slots=${slots} free=${free} ` +
-      ["ore", "ingot", "wood", "thatch", "stone", "gunpowder", "round_advanced_rifle", "silica_pearls", "crystal", "paste", "chitin"].map(name => `${name}=${held(name)}`).join(" ");
+      ["ore", "ingot", "wood", "thatch", "stone", "gunpowder", "round_advanced_rifle", "silica_pearls", "crystal", "paste", "chitin", "keratin"].map(name => `${name}=${held(name)}`).join(" ");
   }
 
   clearApprovals(st: EeState): void {
@@ -394,7 +396,8 @@ export class Autopilot {
     const site = st.site, homeBuilder = this.ctx.ee.work!.production.homestead;
     // One look at the home's stations and stock says what its industry can do now, and what it is short of.
     const works = boxes.length && this.industrial(st, p) ? this.ctx.ee.work!.production.industry.plan(c, pos) : undefined;
-    const supply = (id: number) => boxes.reduce((n, b) => n + items.inv(b).total(id), bag.total(id));
+    // What stands for a material counts as it, here as at the stations: keratin for chitin (shared/sim/alike.ts).
+    const supply = (id: number) => boxes.reduce((n, b) => n + holds(reg, items.inv(b), id), holds(reg, bag, id));
     const need = this.needs.get(st);
     if (need) need.count ??= supply(need.item) + need.lack;
     const supplied = need && need.key === next && supply(need.item) >= need.count!;
@@ -547,13 +550,16 @@ export class Autopilot {
         const search = this.search(st);
         if (seen) found(search);
         // A search has its rounds and its rests, and a rest is kept whatever else there is to do.
-        else if (look && !missing.length && !this.ctx.ee.work!.activity.searchSpent(c) && !memory.barred("scout", now) && !resting(search, this.ctx.tune, now)) {
+        else if (look && !missing.length && !memory.barred("scout", now) && !resting(search, this.ctx.tune, now)) {
           // No prey in sight: he ranges out to look. Only sight can identify prey.
-          const item = look, blind = short || roams.has(item), leg = () => this.leg(c, st, me, pos, item, !blind);
+          // The hour's allowance of looking (Activity.searchSpent) holds back a look at the land, and never a trip to
+          // prey he knows of: that is a trip for supplies, and what the stations lack waits on it.
+          const spent = this.ctx.ee.work!.activity.searchSpent(c);
+          const item = look, blind = short || roams.has(item), leg = () => this.leg(c, st, me, pos, item, !blind || spent);
           const trip = short || !blind ? leg() : works?.workshop === "saving" && item === "chitin" ? this.leg(c, st, me, pos, item, true) : undefined;
           if (trip && short) add("scout", 83, "Look for what the build is short of", trip);
           else if (trip) add("scout", 61, "Go to " + item.replace(/_/g, " ") + " prey he knows of, for what the stations lack", trip);
-          else if (blind) idle = leg;
+          else if (blind && !spent) idle = leg;
         }
       }
       const crystal = jobs.supply("crystal")!;
@@ -648,6 +654,15 @@ export class Autopilot {
       if (clam && p.gather && pearls && eligible("clams") && this.ctx.ee.work!.production.clams.any(c, pos)) {
         add("clams", 65, "Gather nearby pearls", {
           ...pos, mode: "make", task: task(clam, pearls), amount: pearls, item: "core:clam", label: "Gathering pearls",
+        });
+      }
+      // Keratin does for chitin, and what gives it stands in every district: he pens one and shoots it (trap.ts). It
+      // comes before a flight to a far shore for trilobites, and first of all when the house itself waits on it.
+      const chitin = canon(reg, reg.index.get("core:chitin") ?? 0), keratin = reg.index.get("core:keratin");
+      const held = shortage && canon(reg, shortage.item) === chitin ? shortage.lack : 0, lack = Math.max(held, works.wild.get(chitin) ?? 0);
+      if (keratin && lack && p.gather && p.hunt && p.build && eligible("trap") && this.ctx.ee.work!.production.trap.any(c, pos)) {
+        add("trap", held ? 88 : 63, "Pen what gives keratin and shoot it, for the paste the build waits on", {
+          ...pos, mode: "make", task: task(keratin, lack), amount: lack, item: "core:keratin", label: "Trapping for keratin",
         });
       }
       const scrap = works.scrap.keys().next().value;

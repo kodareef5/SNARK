@@ -428,7 +428,8 @@ test("A walker stays clear of the steep banks of a lake", () => {
 });
 
 test("A long suit trip recharges on a nearby roof and ends on the ground", () => {
-  const roof = { kind: "core:zruin_floor16_concrete", x: 136, y: 7.8, z: 116, yaw: 0 };
+  // By the end of the first leg, which is up to 150 m (FLOWN_LEG) from where he sets off at z 40.
+  const roof = { kind: "core:zruin_floor16_concrete", x: 136, y: 7.8, z: 176, yaw: 0 };
   const { h, ada } = suitedCamp({ place: ground([roof]) });
   const c = h.client(ada)!, { led, flight } = h.host, { ents } = h.world;
   try {

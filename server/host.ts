@@ -3175,7 +3175,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   };
   readTune();
   const production = new Production({
-    world, records, items, harvest, jobs, containers, fixtures, build, plans, progression, led, stores, tune, ee, move: moveForEe,
+    world, records, items, harvest, jobs, corpses, containers, fixtures, build, plans, progression, led, stores, tune, ee, move: moveForEe,
     select: (c, slot) => selectSlot(own, c, slot),
   });
   // His tribe hears where he is when something has him.
@@ -3202,6 +3202,9 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   // His ledger counts the pieces he sets down.
   build.onPlaced.on(by => work.activity.placed(by.pid));
   game.sessions.onEnter.on(c => ee.returned(c));
+  // A page that is back within seconds takes its open session over and enters nothing: that is a return as well, and
+  // the one a reloaded tab or a phone that woke makes (Work.dropped).
+  game.sessions.onRelink.on(c => ee.returned(c));
   death.onSurvivorCache = (owner, cache) => {
     rescue.ownerDied(owner, cache);
     work.died(owner, cache);

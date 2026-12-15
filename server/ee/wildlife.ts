@@ -97,13 +97,24 @@ export function takeTool(ctx: CareContext, c: Client, rec: EntityRecord, slot: n
   return (rec.held === held || ctx.select(c, held) === RESULT_OK) && wildTool(ctx.world, rec);
 }
 
-/** Check the server's current record again when the game resolves a pending action. */
-export function wildSource(world: ServerWorld, records: Records, e: number, following = false): EntityRecord | undefined {
+/**
+ * What he pens before he shoots it (trap.ts): it fights back, so he never walks up to a living one as he does to a
+ * dodo. Its body, once it lies in the pen, is taken apart as any other.
+ */
+export const PENNED: ReadonlySet<string> = new Set(["core:trike", "core:carbonemys"]);
+
+/**
+ * Check the server's current record again when the game resolves a pending action. With `penned`, a living animal of
+ * the kinds he traps is one too: only the trap asks so.
+ */
+export function wildSource(world: ServerWorld, records: Records, e: number, following = false, penned = false): EntityRecord | undefined {
   const { ents, reg } = world;
   if (e < 0 || !(ents.flags[e]! & F_ALIVE) || ents.flags[e]! & (F_PLAYER | F_HELD) || ents.team[e]) return;
-  const kind = reg.ids[ents.kind[e]!];
-  if (kind !== "core:dodo" && kind !== "core:parasaur" && kind !== "core:trilobite") return;
+  const kind = reg.ids[ents.kind[e]!]!;
+  const trapped = PENNED.has(kind);
+  if (kind !== "core:dodo" && kind !== "core:parasaur" && kind !== "core:trilobite" && !trapped) return;
   const rec = records.byPid.get(ents.pid[e]!);
+  if (trapped && !penned && !rec?.corpse) return;
   if (!rec || rec.team || rec.sid || rec.keyHash || rec.extra.has(COMP_CAST) || !rec.genome || rec.grown || rec.stored || rec.te || rec.saddle) return;
   // An empty tame record is created automatically. Any tamer's interest ends this outing.
   if (rec.tame?.by || rec.tame?.affinity || rec.tame?.due || !following && (rec.out || rec.tame || ents.mflags[e]! & MF_OUT)) return;

@@ -54,6 +54,8 @@ export interface Assignment {
   y?: number;
   reach?: number;
   fly?: boolean;
+  /** A leg to prey he knows of: a trip for supplies, and no part of the time he may spend looking (Activity.searchSpent). */
+  known?: boolean;
   landmark?: boolean;
   material?: string;
   sweep?: Sweep;
@@ -521,6 +523,15 @@ export class Work {
     r.st.queue.length = 0;
   }
 
+  /**
+   * His player's page went while he was at work and nobody told him to stop: a phone that slept, a tab reloaded, a
+   * connection lost. He takes his work up again if the page is back within minutes (Ee.returned). It is not kept in
+   * the save: across a restart, and for a player who stays away, a closed page is a logout and he stays paused.
+   */
+  private dropped(st: EeState): void {
+    if (this.ctx.allowed()) st.droppedAt = this.ctx.world.tick;
+  }
+
   private pause(c: Client, st: EeState): void {
     this.activity.stop(c);
     this.waiting.delete(c);
@@ -548,6 +559,7 @@ export class Work {
       const { ee } = this.ctx;
       if (c.closed || !w.st.out || !this.ctx.allowed() || ee.state(c) !== w.st) {
         this.pause(c, w.st);
+        if (c.closed && ee.state(c) === w.st) this.dropped(w.st);
         continue;
       }
       if (tick < w.wake) continue;
@@ -605,6 +617,7 @@ export class Work {
       } else {
         this.pause(c, st);
         if (!own && why) st.note = "Paused. " + why;
+        if (!own && c.closed) this.dropped(st);
       }
     } else if (!r.outing && r.st.queue.length) r.st.note = "Paused. " + why;
     this.ctx.ee.touch(c);
@@ -758,7 +771,7 @@ export class Work {
         r.phase = "ready";
         r.wake = tick;
       }
-      if (r.st.active && a && !r.outing) this.activity.resume(c, a.auto ?? "other");
+      if (r.st.active && a && !r.outing) this.activity.resume(c, a.known ? "prey" : a.auto ?? "other");
       if (r.st.active) this.activity.sample(c, tick, r.assembling && r.phase === "ready" ? "craft" : r.phase, r.st.doing);
       if (!a && !r.st.active && !r.outing || (r.st.active || r.outing || a?.mode !== "trip") && !this.ctx.allowed()) {
         this.ctx.led.release(c, "jobs are turned off");
@@ -819,7 +832,8 @@ export class Work {
           continue;
         }
         r.st.queue.push(choice);
-        this.activity.begin(c, choice.auto ?? "other");
+        // A leg to prey he knows of is booked as the supply trip it is, not as looking.
+        this.activity.begin(c, choice.known ? "prey" : choice.auto ?? "other");
         r.last = tick;
         a = choice;
         this.ctx.ee.doing(c, a.label);
@@ -848,7 +862,7 @@ export class Work {
       }
       if (r.phase === "trip") {
         // Prey in sight ends a leg of his search where he stands: the hunt is his next job.
-        if (a.auto === "scout" && (this.activity.searchSpent(c) || this.pilot.sights(c, r.st, a))) {
+        if (a.auto === "scout" && (!a.known && this.activity.searchSpent(c) || this.pilot.sights(c, r.st, a))) {
           led.halt(c);
           this.complete(c, r, a.label);
           continue;

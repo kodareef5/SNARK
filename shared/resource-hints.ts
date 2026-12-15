@@ -9,8 +9,9 @@ const sources: Readonly<Record<string, string>> = {
   "core:ore": "Mine veined rocks with a pick",
   "core:ingot": "Smelt metal ore in a forge",
   "core:obsidian": "Mine veined metal rocks",
-  "core:chitin": "Find trilobites along the coast",
-  "core:paste": "Grind chitin and stone in a mortar",
+  "core:chitin": "Trilobites on the coast give chitin. Carbonemys, stegos and trikes give keratin, which does as well",
+  "core:keratin": "Carbonemys, stegos and trikes give keratin. Chitin from trilobites does as well",
+  "core:paste": "Grind chitin or keratin with stone in a mortar",
   "core:wood": "Gather from trees",
   "core:thatch": "Gather from trees",
   "core:fiber": "Pick bushes or ferns by hand",
@@ -20,7 +21,7 @@ const sources: Readonly<Record<string, string>> = {
 
 /** The shorter lines share a forty-character chip with the missing material. */
 export const resourceSource: Readonly<Record<string, string>> = {
-  "core:silica_pearls": "Clams or trucks", "core:chitin": "Coastal trilobites",
+  "core:silica_pearls": "Clams or trucks", "core:chitin": "Turtles, trikes, trilobites", "core:keratin": "Turtles, stegos, trikes",
   "core:crystal": "Rocks or wrecks", "core:oil": "Rocks or wrecks", "core:electronics": "Wrecks or fabricator",
   "core:polymer": "Wrecks or fabricator", "core:gasoline": "Oil and hide or wrecks",
   "core:paste": "Chitin and stone", "core:ingot": "Smelt ore", "core:ore": "Veined rocks",

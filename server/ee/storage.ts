@@ -306,6 +306,15 @@ export class Stores {
     return this.works(c, station) ? this.ctx.build.light(c, station.at, this.radius(c)) : RESULT_DENIED;
   }
 
+  /**
+   * Puts out a fire he lit himself, from where he worked it. His player may have taken over since: he works no station
+   * then (works), and without this the fire he left went on burning its wood.
+   */
+  quench(c: Client, station: EntityRecord): number {
+    if (!station.fire) return RESULT_OK;
+    return this.ctx.build.light(c, station.at, Math.max(TOUCH, this.ctx.own.rules.num("SirEEStorageReach")));
+  }
+
   between(c: Client, from: EntityRecord, slot: number, to: EntityRecord, count: number, toSlot = MOVE_AUTO): number {
     const { own, led } = this.ctx;
     if (!led.has(c) || !this.reached(c, from) || !this.reached(c, to)) return 0;

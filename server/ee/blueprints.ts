@@ -41,7 +41,8 @@ function keyed(book: PieceBook, tier: number, p: Laid, east: number, south: numb
   const z = south - cell[1] + Number(side === "n" || form === "pillar");
   const lvl = 4 * (level + Number(form === "ceiling"));
   const dir = side === "w" || side === "e" ? 3 : 0;
-  const turn = p.up ? { n: 0, w: 1, s: 2, e: 3 }[p.up] : Number(side === "s" || side === "w");
+  // A piece that looks the same from both sides (a fence foundation) has one way to stand, and a key says no other.
+  const turn = (p.up ? { n: 0, w: 1, s: 2, e: 3 }[p.up] : Number(side === "s" || side === "w")) % shape.turns;
   return { form, tier, k0: key0(SLOT_CLASSES.indexOf(shape.cls), 2 * x, 0, 0), k1: key1(2 * z, lvl, dir, FORM_LAYERS.indexOf(shape.layer), turn, 0) };
 }
 

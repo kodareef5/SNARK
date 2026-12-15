@@ -64,7 +64,7 @@ export function validOrder(value: unknown): value is Assignment {
   if (!point(a) || !modes.has(a.mode) || typeof a.label !== "string") return false;
   if (a.y != null && !Number.isFinite(a.y) || a.reach !== undefined && (!Number.isFinite(a.reach) || a.reach <= 0)) return false;
   if ([a.amount, a.done, a.plan, a.carrier, a.deposit, a.trips, a.stored, a.target].some(n => n !== undefined && !amount(n))) return false;
-  if ([a.fly, a.landmark, a.started, a.preparing, a.failed, a.starter, a.menu].some(b => b !== undefined && typeof b !== "boolean")) return false;
+  if ([a.fly, a.known, a.landmark, a.started, a.preparing, a.failed, a.starter, a.menu].some(b => b !== undefined && typeof b !== "boolean")) return false;
   if (a.amount !== undefined && (!a.amount || a.amount > 10000 && a.mode !== "build")) return false;
   if (a.material !== undefined && typeof a.material !== "string" || a.item !== undefined && typeof a.item !== "string") return false;
   if (["gather", "pack", "clear"].includes(a.mode) && !a.material) return false;

@@ -13,10 +13,11 @@ import { writeRest } from "../../shared/net/place.ts";
 import { PLAN_BUSY, PLAN_COOLDOWN, PLAN_NOTHING, PLAN_OK, makePlanCommit, writePlanCommit, type PlanCommit } from "../../shared/net/plan.ts";
 import { BOX_SELF, RESULT_BODY, RESULT_OK, RESULT_RATE } from "../../shared/net/protocol.ts";
 import { HOTBAR_SLOTS } from "../../shared/sim/items.ts";
-import { Frame } from "../../shared/world/lattice/frames.ts";
+import { yawOf } from "../../shared/world/lattice/basis.ts";
+import { Frame, ownDir, poseOf, type LatticePose } from "../../shared/world/lattice/frames.ts";
 import { PLACE_REACH, makeVerdict, validateFree } from "../../shared/world/lattice/place.ts";
-import { GID_UNMADE, PLAN_PART_BYTES, PLAN_SET_REACH, planGround } from "../../shared/world/plan.ts";
-import { restPose } from "../../shared/world/snap.ts";
+import { GID_UNMADE, PLAN_PART_BYTES, PLAN_SET_REACH, frameFor, planFooting, planGround } from "../../shared/world/plan.ts";
+import { freePose, restPose, type Pose } from "../../shared/world/snap.ts";
 import { Found } from "../../shared/world/structures.ts";
 import { ENEMY_FOUNDATION, ENEMY_PILLAR } from "../build.ts";
 import type { Client } from "../game.ts";
@@ -405,8 +406,81 @@ export class Projects {
     }
   }
 
-  /** Takes the template hammer in hand: from the hotbar, or out of the bag into a free place there. */
-  private hold(c: Client, me: EntityRecord, hammer: number): boolean {
+  /**
+   * Ground at one place for a drawing that is no project of the home's (a pen round an animal, trap.ts): where every
+   * piece of it is judged fine. Undefined where the ground will not take it, or another tribe is too near.
+   */
+  groundAt(me: EntityRecord, d: Drawn, x: number, z: number): Works | undefined {
+    const { world, plans } = this.ctx, { hf, claims } = world;
+    if (!(x > 16 && z > 16 && x < hf.sizeX - 16 && z < hf.sizeZ - 16) || claims.enemyNear(me.team, x, z, ENEMY_FOUNDATION, ENEMY_PILLAR)) return;
+    const commit = makePlanCommit();
+    if (!this.middled(d, x, z, commit)) return;
+    if (plans.fits(me.team, d.placed, new Frame(GID_UNMADE, commit.ox, commit.oy, commit.oz, commit.yaw, me.team)) !== d.placed.n) return;
+    return { key: d.project.key, x, z, ox: commit.ox, oy: commit.oy, oz: commit.oz, yaw: commit.yaw, fit: 0 };
+  }
+
+  /**
+   * The frame in which a drawing's middle lies at (x, z) on open ground, to `out`. planGround sets a plan down by a
+   * foundation, at the foundation's place. A pen has none: it stands by a fence foundation, which goes on the ground
+   * as well, and it is wanted round a point, not from a corner.
+   */
+  private middled(d: Drawn, x: number, z: number, out: PlanCommit): boolean {
+    const { hf, reg } = this.ctx.world, forms = reg.forms, placed = d.placed;
+    // The piece it is set down by: a foundation where it has one (planFooting), else the first that stands on the ground.
+    let foot = planFooting(forms, placed);
+    for (let i = 0; i < placed.n && !forms.def[placed.kind[foot]!]!.root; i++) if (forms.def[placed.kind[i]!]!.root) foot = i;
+    const kind = placed.kind[foot]!;
+    if (!forms.def[kind]!.root) return false;
+    const set = (fx: number, fz: number): boolean => {
+      if (!freePose((gx, gz) => hf.heightAt(gx, gz), reg, kind, fx, fz, yawOf(0, ownDir(forms, kind, placed.k1[foot]!)), 0, this.footing)) return false;
+      frameFor(forms, kind, placed.k0[foot]!, placed.k1[foot]!, this.footing.x, this.footing.y, this.footing.z, 0, out);
+      return true;
+    };
+    if (!set(x, z)) return false;
+    // With its footing at (x, z) the middle of the rest is off to a side: the footing goes as far the other way.
+    const frame = new Frame(GID_UNMADE, out.ox, out.oy, out.oz, 0, 0);
+    let sx = 0, sz = 0, n = 0;
+    for (let i = 0; i < placed.n; i++) {
+      if (i === foot && placed.n > 1) continue;
+      poseOf(frame, placed.k0[i]!, placed.k1[i]!, forms, placed.kind[i]!, this.pose);
+      sx += this.pose.x;
+      sz += this.pose.z;
+      n++;
+    }
+    return set(2 * x - sx / n / U, 2 * z - sz / n / U);
+  }
+
+  private readonly footing: Pose = { x: 0, y: 0, z: 0, yaw: 0 };
+  private readonly pose: LatticePose = { x: 0, y: 0, z: 0, yaw: 0, tw: 0 };
+
+  /**
+   * Sets a drawing out as a plan on ground `w` and fills it, as a project's shell is raised. True once every piece of
+   * it stands, and then `w.fr` is the frame it stands in. He sets up to `burst` pieces down in one turn, as a player
+   * who holds the key over a plan does: the game allows either 64 a second (server/build.ts PLACE_RATE).
+   */
+  raise(c: Client, me: EntityRecord, task: ProductionTask, site: HomeSite, w: Works, d: Drawn, burst = 1): ProductionStep | true {
+    if (w.shell) return true;
+    const plan = w.plan ? this.ctx.plans.byId.get(w.plan) : undefined;
+    if (!plan) return this.lay(c, me, task, site, w, d);
+    if (plan.fr) w.fr = plan.fr;
+    let step = this.shop.fillPlan(c, me, task, plan);
+    for (let n = 1, left = plan.left; n < burst && step.kind === "wait" && plan.left > 0; n++, left = plan.left) {
+      step = this.shop.fillPlan(c, me, task, plan);
+      if (plan.left >= left) break;
+    }
+    if (plan.fr) w.fr = plan.fr;
+    if (step.kind !== "done") return step;
+    w.shell = true;
+    delete w.plan;
+    delete task.cursor;
+    delete task.deferred;
+    delete task.retried;
+    task.retry = 0;
+    return true;
+  }
+
+  /** Takes an item in hand: from the hotbar, or out of the bag into a free place there. */
+  hold(c: Client, me: EntityRecord, hammer: number): boolean {
     const { items, move, select } = this.ctx, inv = items.inv(me);
     if (inv.hotbar < 0) return false;
     let at = -1;

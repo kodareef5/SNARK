@@ -68,13 +68,16 @@ export class Mind {
   constructor(ctx: MindContext) {
     this.ctx = ctx;
     this.land = new Land(ctx.world);
-    this.danger = new Danger(ctx);
+    this.danger = new Danger({ ...ctx, spared: (c, e) => !!ctx.ee.work?.production.trap.spares(c, e) });
     ctx.led.threats = c => this.danger.ranges(c);
-    ctx.harm.on((victim, points, _by, x, z) => {
+    ctx.harm.on((victim, points, by, x, z) => {
       if (points <= 0) return;
       // A blow on what he rides is a blow on him.
       const c = this.tended.get(victim.pid) ?? [...this.tended.values()].find(r => ctx.world.ents.pid[carrier(ctx.world, r)] === victim.pid);
       if (!c || c.closed || c.ent < 0 || !ctx.led.has(c) && c.pid === victim.pid) return;
+      // A nip from the slow beast he is shooting sends him a few steps off, by his own hunt, and not into flight.
+      const striker = by && ctx.records.entOf.get(by.pid);
+      if (typeof striker === "number" && ctx.ee.work?.production.trap.spares(c, striker)) return;
       const { ents } = ctx.world, h = this.head(c);
       const known = x !== undefined && z !== undefined;
       h.threat = known ? { x, z } : { x: ents.x[c.ent]!, z: ents.z[c.ent]! };

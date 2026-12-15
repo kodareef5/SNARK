@@ -6,6 +6,7 @@ import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { writeFill } from "../../shared/net/place.ts";
 import { BOX_OPEN, BOX_SELF, MOVE_AUTO, RESULT_BODY, RESULT_ENEMY_NEAR, RESULT_FAR, RESULT_FULL, RESULT_LIMIT, RESULT_NO_SUPPORT, RESULT_OBSTRUCTED, RESULT_OK, RESULT_RATE, RESULT_TERRAIN, RESULT_WAIT, SESSION_ALIVE } from "../../shared/net/protocol.ts";
 import { FLAG_BLUEPRINT, blueprintCost, stackOf, type Inventory } from "../../shared/sim/items.ts";
+import { group, holds } from "../../shared/sim/alike.ts";
 import { poseOf } from "../../shared/world/lattice/frames.ts";
 import { PLAN_FILL_REACH, filledAt, planFrame } from "../../shared/world/plan.ts";
 import { Found, toldHealth } from "../../shared/world/structures.ts";
@@ -30,6 +31,8 @@ import type { Stores } from "./storage.ts";
 import { Homestead } from "./homestead.ts";
 import { Industry } from "./industry.ts";
 import { Clams } from "./clams.ts";
+import { Trap } from "./trap.ts";
+import type { Corpses } from "../corpses.ts";
 import { Projects } from "./projects.ts";
 import { Salvage } from "./salvage.ts";
 import type { JobKind, Jobs, JobsContext } from "./jobs.ts";
@@ -39,6 +42,8 @@ export interface ProductionContext {
   readonly tune: Tune;
   readonly harvest: JobsContext["harvest"];
   readonly jobs: Pick<Jobs, "pickPlant">;
+  /** Where a fallen animal's body lies, for what he takes from it (trap.ts). */
+  readonly corpses: Pick<Corpses, "at" | "middle">;
   readonly records: Records;
   readonly items: Items;
   readonly led: Led;
@@ -152,6 +157,8 @@ export class Production {
   readonly learning: Learning;
   readonly industry: Industry;
   readonly clams: Clams;
+  /** His pen and his crossbow, for the keratin of what fights back (trap.ts). */
+  readonly trap: Trap;
   /** What a finished home builds next, from plans (projects.ts). */
   readonly projects: Projects;
   private readonly ctx: ProductionContext;
@@ -163,6 +170,7 @@ export class Production {
     this.salvage = new Salvage(ctx);
     this.learning = new Learning(ctx);
     this.clams = new Clams(ctx, this);
+    this.trap = new Trap(ctx, this);
     this.industry = new Industry(ctx, this);
     this.projects = new Projects(ctx, this);
   }
@@ -170,7 +178,7 @@ export class Production {
   interrupt(c: Client, task: ProductionTask): void {
     if (task.fire) {
       const box = this.ctx.records.byPid.get(task.fire), me = this.ctx.records.byPid.get(c.pid);
-      if (box?.fire && me && (c.open === box.pid || this.ctx.stores.works(c, box)) && !box.jobs.length && this.owns(c, me, box)) this.light(c, box);
+      if (box?.fire && me && !box.jobs.length && this.owns(c, me, box)) this.ctx.stores.quench(c, box);
       delete task.fire;
     }
     if (task.opened && c.open === task.opened) this.ctx.containers.close(c);
@@ -199,7 +207,8 @@ export class Production {
     if (result.kind !== "wait") this.interrupt(c, task);
     // Units of his own queue count as each comes out.
     const queue = result.kind === "wait" && task.pending?.pid === me.pid ? task.pending : undefined;
-    result.progress = (task.made ?? 0) + (queue ? Math.max(0, Math.min(queue.count, this.ctx.items.inv(me).total(queue.item) - queue.before)) : 0);
+    // A step that counts its own headway says so (trap.ts): its arrows and its walls are no units made.
+    result.progress ??= (task.made ?? 0) + (queue ? Math.max(0, Math.min(queue.count, this.ctx.items.inv(me).total(queue.item) - queue.before)) : 0);
     return result;
   }
 
@@ -228,6 +237,38 @@ export class Production {
       if (held > most) (most = held), (best = box);
     }
     return best;
+  }
+
+  /** What the boxes hold of an ingredient, with what stands for it (shared/sim/alike.ts). */
+  boxed(c: Client, task: ProductionTask, item: number): number {
+    return group(this.ctx.world.reg, item).reduce((sum, k) => sum + this.supplies(c, task, k).reduce((n, box) => n + box.inv!.total(k), 0), 0);
+  }
+
+  /**
+   * A bill with each ingredient that another stands for told as the stacks he will use: what the station holds already,
+   * then his pack's, then the boxes', the material the recipe names before the other. What none of them holds is left
+   * under the name of the recipe, and that is what he looks for. A recipe counts both together, and every step that
+   * fetches or loads moves one of them, so the choice is made here and nowhere else.
+   */
+  private stacks(c: Client, me: EntityRecord, task: ProductionTask, on: EntityRecord, bill: Supplies): { item: number; count: number }[] {
+    const { items, world: { reg } } = this.ctx;
+    return bill.flatMap(({ item, count }) => {
+      if (!reg.alike[item]) return [{ item, count }];
+      const kin = group(reg, item), use = new Map<number, number>();
+      let left = count;
+      const draw = (from: (k: number) => number) => {
+        for (const k of kin) {
+          const n = Math.min(left, from(k));
+          if (n > 0) use.set(k, (use.get(k) ?? 0) + n);
+          left -= Math.max(0, n);
+        }
+      };
+      draw(k => items.inv(on).total(k));
+      if (on !== me) draw(k => items.inv(me).total(k));
+      draw(k => this.supplies(c, task, k).reduce((n, box) => n + box.inv!.total(k), 0));
+      if (left > 0) use.set(item, (use.get(item) ?? 0) + left);
+      return [...use].map(([k, n]) => ({ item: k, count: n }));
+    });
   }
 
   /** The task that mends a tool of `kind` with no more than `worn` uses left, or makes one. */
@@ -269,8 +310,9 @@ export class Production {
   private mend(c: Client, me: EntityRecord, task: ProductionTask, slot: number): ProductionStep {
     const inv = this.ctx.items.inv(me);
     if (inv.item[slot] !== task.item || inv.dur[slot]! > (task.worn ?? 1)) return done("Checking tools");
-    const cost = repairPrice(this.ctx, inv, slot);
-    if (!cost) return blocked("I cannot repair that tool");
+    const price = repairPrice(this.ctx, inv, slot);
+    if (!price) return blocked("I cannot repair that tool");
+    const cost = this.stacks(c, me, task, me, price);
     for (const n of cost) {
       const short = n.count - inv.total(n.item);
       if (short > 0) return this.source(c, me, task, n.item, short, [], cost);
@@ -389,7 +431,7 @@ export class Production {
     const inv = items.inv(me);
     repairCostOf(reg, k, toldHealth(t.hp[s]!, reg.maxHp[k]!));
     for (let i = 0; i < cost.n; i++) {
-      const item = cost.item[i]!, short = cost.count[i]! - inv.total(item);
+      const item = cost.item[i]!, short = cost.count[i]! - holds(reg, inv, item);
       if (short > 0) return this.source(c, me, task, item, short, []);
     }
     const tx = t.x[s]!, ty = t.y[s]!, tz = t.z[s]!;
@@ -780,7 +822,7 @@ export class Production {
         return blocked(`${name} needs ${unlock} or a blueprint in ${where}`);
       }
     }
-    const needs = craft ? craft.needs.map((n) => ({
+    let needs = craft ? craft.needs.map((n) => ({
       item: reg.index.get(n.item)!,
       count: bp < 0 ? n.count : blueprintCost(n.count, inv.quality[bp]!),
     })) : [{ item: raw, count: 1 }];
@@ -800,20 +842,19 @@ export class Production {
       // A forge smelts all the ore there is, and when that is too little he mines a packful, not the few an order
       // asked for: the ingots left over are the next order's.
       const asked = Math.ceil(short / (craft.count ?? 1)), most = fired ? this.ctx.tune.SmeltRuns : asked;
-      const held = Math.min(...needs.map(n => Math.floor((bag.total(n.item) + inv.total(n.item) +
-        this.supplies(c, task, n.item).reduce((total, box) => total + box.inv!.total(n.item), 0)) / n.count)));
+      const held = Math.min(...needs.map(n => Math.floor((holds(reg, bag, n.item) + holds(reg, inv, n.item) + this.boxed(c, task, n.item)) / n.count)));
       runs = Math.max(1, Math.min(25, held >= asked ? Math.max(asked, Math.min(most, held)) : most, Math.floor(pack / weight)));
       for (const n of needs) n.count *= runs;
     }
-    const ready = on === me && bp < 0 && needs.every(n => bag.total(n.item) >= n.count);
+    const ready = on === me && bp < 0 && needs.every(n => holds(reg, bag, n.item) >= n.count);
     // By hand he fills the pack for the whole batch before he makes the first of it.
-    const whole = ready && needs.every(n => bag.total(n.item) >= n.count * Math.ceil(short / (craft?.count ?? 1)));
+    const whole = ready && needs.every(n => holds(reg, bag, n.item) >= n.count * Math.ceil(short / (craft?.count ?? 1)));
     if (craft && !fired && !whole && runs === 1 && short > (craft.count ?? 1)) {
       const free = (me.carryWeight?.[1] ?? Infinity) * .8 - bag.weight(items.table);
       const kg = needs.reduce((w, n) => w + items.table.weight[n.item]! * n.count, 0);
       const units = Math.ceil(short / (craft.count ?? 1));
       let loads = Math.max(1, Math.min(units, kg > 0 ? Math.floor(free / kg) : units,
-        ...needs.map(n => Math.floor((bag.total(n.item) + bag.room(n.item, 0, items.table)) / n.count))));
+        ...needs.map(n => Math.floor((holds(reg, bag, n.item) + bag.room(n.item, 0, items.table)) / n.count))));
       // The ingredients share the empty slots, and the finished piece needs one too. A pack filled past that has to put
       // some back before he can make anything, and then fetches it again.
       const packs = (loads: number) => fits(bag, items.table, new Map([[item, craft.count ?? 1],
@@ -839,7 +880,7 @@ export class Production {
       const carry = (me.carryWeight?.[1] ?? Infinity) * .9 - bag.weight(items.table);
       const gain = items.table.weight[item]! * (craft.count ?? 1) - needs.reduce((kg, n) => kg + items.table.weight[n.item]! * n.count, 0);
       runs = Math.max(1, Math.min(Math.ceil(short / (craft.count ?? 1)), this.ctx.tune.HandBatch, gain > 0 ? Math.floor(carry / gain) : Infinity,
-        ...needs.map(n => Math.floor(bag.total(n.item) / n.count))));
+        ...needs.map(n => Math.floor(holds(reg, bag, n.item) / n.count))));
       for (const n of needs) n.count *= runs;
     }
     const cycle = craft ? Math.max(1, Math.round((recipe?.seconds ?? craft.seconds) * TICK_RATE)) : reg.cookTicks[raw]!;
@@ -863,6 +904,8 @@ export class Production {
       for (const n of needs) load.set(n.item, Math.max(0, n.count - inv.total(n.item)));
       if (!fits(inv, items.table, load)) return blocked(`Make room in the station for ${name}`);
     }
+    // From here on a need is the very stack he moves: chitin, or the keratin that stands for it.
+    needs = this.stacks(c, me, task, on, needs);
     // Check for rare materials before spending supplies on the parts we can make.
     for (const n of needs) {
       const stock = on === me ? 0 : inv.total(n.item);

@@ -31,6 +31,8 @@ export const EE_RANGE = 30;
 export const EE_QUIET_TICKS = 20 * TICK_RATE;
 /** Ticks after a lead ends in which the owner is still told why. */
 const WHY_TICKS = 10 * TICK_RATE;
+/** How long after his player's page dropped he still takes his work up again when it is back. */
+const DROP_RESUME_TICKS = 600 * TICK_RATE;
 /** Characters of what he is doing, at the most. */
 const DOING_MOST = 40;
 /** Ticks the border is red after trouble he goes on leading through. */
@@ -57,6 +59,8 @@ export interface EeState {
   listed?: Map<number, number>;
   active?: boolean;
   resumeAfterUpdate?: boolean;
+  /** The tick his player's page went while he worked (Work.dropped). Not saved: a restart forgets it. */
+  droppedAt?: number;
   manual?: Assignment[];
   paused?: Assignment;
   cooking?: Assignment;
@@ -388,7 +392,12 @@ export class Ee {
 
   returned(c: Client): void {
     const st = this.state(c);
-    if (!st?.resumeAfterUpdate) return;
+    if (!st) return;
+    // A page that dropped while he worked and is back within minutes: he goes on, as after a restart of the server.
+    // Back later than that its player had gone, and finds him paused where he was left.
+    const dropped = st.droppedAt !== undefined && this.ctx.world.tick - st.droppedAt <= DROP_RESUME_TICKS;
+    delete st.droppedAt;
+    if (!st.resumeAfterUpdate && !dropped) return;
     delete st.resumeAfterUpdate;
     this.touch(c);
     if (st.out && !st.active && this.ctx.allowed()) this.work?.returned(c, st);
