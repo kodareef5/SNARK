@@ -155,9 +155,15 @@ export class CraftCounts {
     return this.queued[item] ?? 0;
   }
 
-  /** What is carried of an ingredient and not held for the queue. */
+  /**
+   * What is carried of an ingredient and not held for the queue: its own, and of what stands for it, as the server
+   * counts and spends them together (shared/sim/alike.ts). The queue holds back the material a recipe names, so the
+   * group is summed before the floor at nothing.
+   */
   available(item: number): number {
-    const left = (this.carriedOf[item] ?? 0) - (this.reserved[item] ?? 0);
+    let left = (this.carriedOf[item] ?? 0) - (this.reserved[item] ?? 0);
+    const others = this.reg.alike[item];
+    if (others) for (let i = 0; i < others.length; i++) left += (this.carriedOf[others[i]!] ?? 0) - (this.reserved[others[i]!] ?? 0);
     return left > 0 ? left : 0;
   }
 

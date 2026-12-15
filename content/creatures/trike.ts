@@ -47,7 +47,9 @@ export const TRIKE: readonly Def[] = [
     feces: "core:feces_medium",
     corpse: { health: 230, roll: 10 },
     size: "large",
-    drops: [{ item: "core:hide", min: 1, max: 1, weight: 12, favoured: "wood" }, { item: "core:meat", min: 1, max: 1, weight: 10, favoured: "stone" }],
+    // Keratin as ARK's triceratops gives it (ark.wiki.gg, Triceratops, drops), about one harvest in five: it stands
+    // for chitin in every recipe (content/items/resources.ts).
+    drops: [{ item: "core:hide", min: 1, max: 1, weight: 12, favoured: "wood" }, { item: "core:meat", min: 1, max: 1, weight: 10, favoured: "stone" }, { item: "core:keratin", min: 1, max: 1, weight: 5, favoured: "wood" }],
     takes: { fire: .375, explosive: .6, bullet: .7 },
     // A chosen conservative implementation of the protective frill/head;
     // community sources disagree between .15 and rounded .2.

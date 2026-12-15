@@ -1,6 +1,7 @@
 // The inspected slot stays tied to its server item through detail, assignment and confirmation.
 import { BOX_SELF, CMD_CRAFT_BLUEPRINT, CMD_DETACH, CMD_MOVE, CMD_REPAIR, CMD_SELECT, CMD_UNLOAD, RESULT_OK } from "../../../shared/net/protocol.ts";
 import { blueprintCost, FLAG_BLUEPRINT, HOTBAR_SLOTS, QUALITY_MUL, type Inventory } from "../../../shared/sim/items.ts";
+import { holds } from "../../../shared/sim/alike.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
 import { stationsMaking } from "../../../shared/content/kinds/stations.ts";
 import type { ClientSession } from "../session.ts";
@@ -172,7 +173,7 @@ export class EquipmentCard {
         const needs=reg.recipeOf[this.item] || [];
         let possible=!!needs.length && !station;
         for(let i=0;i+1<needs.length;i+=2){
-          const id=needs[i]!, cost=blueprintCost(needs[i+1]!,quality), stock=inv.total(id);
+          const id=needs[i]!, cost=blueprintCost(needs[i+1]!,quality), stock=holds(reg,inv,id);
           line(label(reg,id),cost+" needed · "+stock+" carried");
           possible &&= stock>=cost;
         }

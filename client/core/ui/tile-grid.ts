@@ -11,7 +11,7 @@ import { CMD_CRAFT, CMD_LEARN } from "../../../shared/net/protocol.ts";
 import { MAKE_LEVEL, MAKE_MOST, craftCounts, type CraftCounts } from "../craft-counts.ts";
 import { levelFraction, levelTable, xpText } from "../hud/level.ts";
 import type { ClientSession } from "../session.ts";
-import { itemLabel } from "./item-words.ts";
+import { ingredientLabel, itemLabel } from "./item-words.ts";
 import { K_BAR, K_INPUT, fitText, type UiFrame } from "./nodes.ts";
 import { finishPanel, panelBox, panelButton, panelField, panelWords } from "./panel-layout.ts";
 import { RAIL_BAND } from "./rail-band.ts";
@@ -124,7 +124,7 @@ function recipeTiles(counts: CraftCounts): Tile[] {
       : missing ? `${itemLabel(reg, reg.index.get(missing.item)!)} · ${resourceHint(missing.item)}` : "Short of materials";
     const status = `${clockWords(def.craft!.seconds)} a unit · ${why}` + (making ? ` · ${making} queued` : "");
     const name = def.label ?? itemLabel(reg, k),
-      needs = def.craft!.needs.map((need) => `${need.count} ${itemLabel(reg, reg.index.get(need.item)!)}`).join(", ");
+      needs = def.craft!.needs.map((need) => `${need.count} ${ingredientLabel(reg, reg.index.get(need.item)!)}`).join(", ");
     out.push({ n, what: k, item: k, name, group: 0, badge: can ? "×" + can : "", state: can ? TILE_DONE : TILE_SHUT, status, label: `${upper(name)}: ${needs} · ${status}`, picture: def.id });
   });
   return out;

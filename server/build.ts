@@ -890,9 +890,9 @@ export class Build {
       if (!mine) return RESULT_NOT_YOURS;
       if (!repairCostOf(reg, kind, toldHealth(t.hp[slot]!, reg.maxHp[kind]!))) return RESULT_INVALID;
       if (tick - (this.hurtAt.get(ref) ?? this.bootAt) < this.repairWait()) return RESULT_WAIT;
-      const inv = items.inv(rec);
-      for (let k = 0; k < cost.n; k++) if (inv.total(cost.item[k]!) < cost.count[k]!) return RESULT_SHORT;
-      for (let k = 0; k < cost.n; k++) if (!items.burnItem(rec, cost.item[k]!, cost.count[k]!)) throw new Error("the ingredients were counted");
+      // A repair is paid as the making was: what stands for an ingredient pays for it (shared/sim/alike.ts).
+      for (let k = 0; k < cost.n; k++) if (items.holds(rec, cost.item[k]!) < cost.count[k]!) return RESULT_SHORT;
+      for (let k = 0; k < cost.n; k++) if (!items.pay(rec, cost.item[k]!, cost.count[k]!)) throw new Error("the ingredients were counted");
       structs.mend(ref, reg.maxHp[kind]!);
       this.hurtAt.delete(ref);
       this.repaired++;

@@ -11,6 +11,7 @@ import { RESULT_DENIED, RESULT_FULL, RESULT_INVALID, RESULT_OK, RESULT_SHORT } f
 import { stationMakes } from "../shared/content/kinds/stations.ts";
 import { STAT_COUNT, STAT_NAMES, spendPoint } from "../shared/sim/genome.ts";
 import { FLAG_BLUEPRINT, QUALITY_CRAFT_XP, QUALITY_MUL, blueprintCost, craftedQuality } from "../shared/sim/items.ts";
+import { holds } from "../shared/sim/alike.ts";
 import { Rng } from "../shared/rng.ts";
 import { statOf, wildLevels } from "./survival.ts";
 import type { DeadlineHeap } from "../shared/sim/schedule.ts";
@@ -476,7 +477,7 @@ export class Progression {
     const inv = this.items.inv(rec), reg = this.world.reg;
     const short: string[] = [];
     for (const n of craft.needs) {
-      const k = reg.index.get(n.item)!, want = bp >= 0 ? blueprintCost(n.count, bp) : n.count, have = inv.total(k);
+      const k = reg.index.get(n.item)!, want = bp >= 0 ? blueprintCost(n.count, bp) : n.count, have = holds(reg, inv, k);
       if (have < want) short.push(`${want - have} more ${this.label(k).toLowerCase()}`);
     }
     return short.length <= 1 ? (short[0] ?? "") : `${short.slice(0, -1).join(", ")} and ${short.at(-1)}`;
@@ -496,7 +497,8 @@ export class Progression {
   private canStart(rec: EntityRecord, craft: CraftFacet, item: number, bp: number): boolean {
     const inv = this.items.inv(rec);
     if (bp >= 0 && inv.blueprint(item, bp) < 0) return false;
-    return craft.needs.every((n) => inv.total(this.world.reg.index.get(n.item)!) >= (bp >= 0 ? blueprintCost(n.count, bp) : n.count));
+    // What stands for an ingredient counts as it: keratin for chitin (shared/sim/alike.ts).
+    return craft.needs.every((n) => holds(this.world.reg, inv, this.world.reg.index.get(n.item)!) >= (bp >= 0 ? blueprintCost(n.count, bp) : n.count));
   }
 
   /** A powered station that is out: it starts nothing and takes no job (M5). */
@@ -524,7 +526,7 @@ export class Progression {
       const craft = this.craftOf(job.item);
       const bp = job.bp ?? -1;
       if (craft && this.canStart(rec, craft, job.item, bp)) {
-        for (const n of craft.needs) this.items.burnItem(rec, this.world.reg.index.get(n.item)!, bp >= 0 ? blueprintCost(n.count, bp) : n.count);
+        for (const n of craft.needs) this.items.pay(rec, this.world.reg.index.get(n.item)!, bp >= 0 ? blueprintCost(n.count, bp) : n.count);
         job.doneAt = this.world.tick + Math.max(1, Math.round(craft.seconds * TICK_RATE));
         this.deadlines.push(job.doneAt, this.deadline, rec.pid, job.doneAt);
         rec.progVersion++;

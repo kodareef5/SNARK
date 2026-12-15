@@ -5,9 +5,10 @@ import type { Registry } from "../../../shared/content/registry.ts";
 import { stationMakes } from "../../../shared/content/kinds/stations.ts";
 import { BOX_OPEN, BOX_SELF, CMD_CRAFT_AT, CMD_CRAFT_BLUEPRINT, CMD_MOVE, CMD_STRUCT, RESULT_OK } from "../../../shared/net/protocol.ts";
 import { blueprintCost, FLAG_BLUEPRINT, QUALITY_NAMES } from "../../../shared/sim/items.ts";
+import { group, holds } from "../../../shared/sim/alike.ts";
 import { STRUCT_LIGHT } from "../../../shared/world/upkeep.ts";
 import type { ClientSession } from "../session.ts";
-import { itemLabel } from "./item-words.ts";
+import { ingredientLabel, itemLabel } from "./item-words.ts";
 import { finishPanel, panelBox, panelButton, panelField, panelWords } from "./panel-layout.ts";
 import { burnsIn, clockWords, MAX_MAKE, type StationRow } from "./station.ts";
 import type { TakeAll } from "./take-all.ts";
@@ -70,11 +71,16 @@ export function supplyOffer(session: ClientSession, reg: Registry, row: StationR
   const inv = session.open!.inventory, own = session.inventory!, costs = row.auto?.needs ?? reg.recipeOf[row.item] ?? [];
   const q = row.slot < 0 ? -1 : inv.quality[row.slot]!;
   for (let k = 0; k + 1 < costs.length; k += 2) {
-    const id = costs[k]!, needed = (count || 1) * (q < 0 ? costs[k + 1]! : blueprintCost(costs[k + 1]!, q)), available = inv.total(id);
+    const id = costs[k]!, needed = (count || 1) * (q < 0 ? costs[k + 1]! : blueprintCost(costs[k + 1]!, q)), available = holds(reg, inv, id);
     if (available >= needed) continue;
-    const from = own.item.subarray(0, own.bag).findIndex((it, s) => it === id && !(own.flags[s]! & FLAG_BLUEPRINT));
+    // The material the recipe names first, then what stands for it: keratin is handed over where chitin is asked for.
+    let from = -1;
+    for (const kin of group(reg, id)) {
+      from = own.item.subarray(0, own.bag).findIndex((it, s) => it === kin && !(own.flags[s]! & FLAG_BLUEPRINT));
+      if (from >= 0) break;
+    }
     const to = inv.free();
-    if (from >= 0 && to >= 0) return { from, to, item: id, count: Math.min(needed - available, own.count[from]!) };
+    if (from >= 0 && to >= 0) return { from, to, item: own.item[from]!, count: Math.min(needed - available, own.count[from]!) };
   }
   return null;
 }
@@ -359,14 +365,14 @@ export class StationWork {
       for (let k = 0; k + 1 < costs.length; k += 2) {
         const id = costs[k]!,
           needed = units * (q < 0 ? costs[k + 1]! : blueprintCost(costs[k + 1]!, q));
-        const available = inv.total(id);
+        const available = holds(reg, inv, id);
         f.picture(word++, recipeX + 2 * u, ry, 22 * u, 22 * u, S_LABEL, "ui:inspect/" + reg.ids[id]);
-        text(recipeX + 28 * u, ry, recipeW * 0.54 - 28 * u, upper(itemLabel(reg, id)));
+        text(recipeX + 28 * u, ry, recipeW * 0.54 - 28 * u, upper(ingredientLabel(reg, id)));
         text(needX, ry, recipeW * 0.18, String(needed));
         const value = text(haveX, ry, recipeW * 0.22, String(available));
         if (available < needed) value.panelClass = "station-short panel-label";
         ry += 26 * u;
-        const hint = available + (session.inventory?.total(id) ?? 0) < needed && resourceHint(reg.ids[id]!);
+        const hint = available + (session.inventory ? holds(reg, session.inventory, id) : 0) < needed && resourceHint(reg.ids[id]!);
         if (hint) {
           const lines: string[] = [];
           wrapText(hint, recipeW - 4 * u, S_LABEL, lines);

@@ -604,8 +604,9 @@ export function repairSlot(ctx: Pick<OwnContext, "world" | "items" | "records">,
   if (!rec || rec.out) return RESULT_DENIED;
   const inv = ctx.items.inv(rec), cost = repairPrice(ctx, inv, slot);
   if (!cost) return RESULT_INVALID;
-  for (const n of cost) if (inv.total(n.item) < n.count) return RESULT_SHORT;
-  for (const n of cost) if (!ctx.items.burnItem(rec, n.item, n.count)) throw new Error("the ingredients were counted");
+  // A repair is paid as the making was: what stands for an ingredient pays for it (shared/sim/alike.ts).
+  for (const n of cost) if (ctx.items.holds(rec, n.item) < n.count) return RESULT_SHORT;
+  for (const n of cost) if (!ctx.items.pay(rec, n.item, n.count)) throw new Error("the ingredients were counted");
   ctx.items.mend(rec, slot);
   return RESULT_OK;
 }

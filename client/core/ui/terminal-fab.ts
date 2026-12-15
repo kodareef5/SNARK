@@ -10,8 +10,9 @@ import type { Registry } from "../../../shared/content/registry.ts";
 import { stationMakes } from "../../../shared/content/kinds/stations.ts";
 import { RESULT_OK } from "../../../shared/net/protocol.ts";
 import { FLAG_BLUEPRINT, QUALITY_NAMES, blueprintCost } from "../../../shared/sim/items.ts";
+import { holds } from "../../../shared/sim/alike.ts";
 import type { ClientSession } from "../session.ts";
-import { itemLabel } from "./item-words.ts";
+import { ingredientLabel, itemLabel } from "./item-words.ts";
 import { K_PANEL, type UiFrame } from "./nodes.ts";
 import { MAX_MAKE, StationPanel, burnsIn, clockWords, type StationRow } from "./station.ts";
 import { craftRow, lightStation, sendSupply, supplyOffer, type SupplyOffer } from "./station-work.ts";
@@ -219,8 +220,8 @@ export class FabApp {
       top += 18;
       const costs = reg.recipeOf[row.item] ?? [];
       for (let k = 0, j = 0; k + 1 < costs.length && j < MATERIALS_MOST; k += 2, j++) {
-        const id = costs[k]!, needed = (count || 1) * (q < 0 ? costs[k + 1]! : blueprintCost(costs[k + 1]!, q)), have = inv.total(id);
-        words(f, b + MATERIAL + j * 3, left, top, inner * 0.6, TK_TEXT, upper(itemLabel(reg, id)));
+        const id = costs[k]!, needed = (count || 1) * (q < 0 ? costs[k + 1]! : blueprintCost(costs[k + 1]!, q)), have = holds(reg, inv, id);
+        words(f, b + MATERIAL + j * 3, left, top, inner * 0.6, TK_TEXT, upper(ingredientLabel(reg, id)));
         f.text(b + MATERIAL + j * 3 + 1, left + inner * 0.6, top, inner * 0.18, TK_READ_RIGHT, String(needed));
         f.text(b + MATERIAL + j * 3 + 2, left + inner * 0.78, top, inner * 0.22, have < needed ? TK_ALARM : TK_READ_RIGHT, String(have)).style = have < needed ? TK_ALARM : TK_READ_RIGHT;
         top += 20;

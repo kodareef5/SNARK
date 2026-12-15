@@ -11,7 +11,7 @@ import { remember, type BuildChoice } from "./build-choice.ts";
 import { BuildView, ENTRY_SHOWN, GROUP_FOUNDATIONS, GROUP_NAMES, GROUP_RECENT, shortCount, type Placing } from "./build-catalog.ts";
 import { MAKE_LEVEL, MAKE_MOST, MAKE_NONE, MAKE_STATION, MAKE_UNLEARNED } from "./craft-counts.ts";
 import type { ClientSession } from "./session.ts";
-import { itemLabel } from "./ui/item-words.ts";
+import { ingredientLabel, itemLabel } from "./ui/item-words.ts";
 
 /** The least time between two steps of the wheel. What comes in it is dropped, so a flick's momentum cannot run on. */
 export const STEP_MS = 80;
@@ -264,7 +264,7 @@ export class BuildStrip {
     const needs = reg.recipeOf[item]!, short: string[] = [];
     for (let k = 0; k + 1 < needs.length; k += 2) {
       const what = needs[k]!, want = needs[k + 1]!, have = counts.available(what);
-      if (have < want) short.push(`${want - have} more ${itemLabel(reg, what).toLowerCase()}`);
+      if (have < want) short.push(`${want - have} more ${ingredientLabel(reg, what).toLowerCase()}`);
     }
     return `needs ${short.join(" and ")}`;
   }

@@ -6,6 +6,7 @@ import type { ItemDef, SpeciesDef } from "../shared/content/defs.ts";
 import type { Registry } from "../shared/content/registry.ts";
 import { FLAG_BLUEPRINT, FLAG_ON, GEAR_SLOTS, CHARGED, Inventory, QUALITY_MUL, fitsSlot, type ItemTable, stackOf } from "../shared/sim/items.ts";
 import { carried, clockMoved, joins, moveSlot, placeAuto } from "../shared/sim/item-moves.ts";
+import { holds, shares } from "../shared/sim/alike.ts";
 import { leftAtPeriod } from "../shared/sim/breeding.ts";
 import type { EntityRecord, Records } from "./records.ts";
 import type { ServerWorld } from "./world.ts";
@@ -598,6 +599,23 @@ export class Items {
     const inv = this.inv(rec);
     inv.setDur(slot, this.maxDur(inv.item[slot]!, inv.quality[slot]!));
     this.changed(rec);
+  }
+
+  /** How many of an ingredient `rec` holds for a recipe: the item, and what stands for it (shared/sim/alike.ts). */
+  holds(rec: EntityRecord, item: number): number {
+    return holds(this.reg, this.inv(rec), item);
+  }
+
+  /**
+   * Pays `n` of a recipe's ingredient: the item it names first, then what stands for it, as keratin does for chitin.
+   * All or nothing.
+   */
+  pay(rec: EntityRecord, item: number, n: number): boolean {
+    if (!this.reg.alike[item]) return this.burnItem(rec, item, n);
+    const parts: number[] = [];
+    if (!(n > 0) || !shares(this.reg, this.inv(rec), item, n, parts)) return false;
+    for (let k = 0; k + 1 < parts.length; k += 2) if (!this.burnItem(rec, parts[k]!, parts[k + 1]!)) throw new Error("the shares were counted");
+    return true;
   }
 
   /** Burns `n` of an item from any slots. All or nothing. */

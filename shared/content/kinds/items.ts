@@ -55,6 +55,11 @@ export interface ItemDef extends Named, WeaponFields {
   /** When one piece of it has burnt out in a fire, the fire gets one of this, as wood leaves charcoal (M4); with no room it is lost. */
   readonly burnsInto?: string;
   /**
+   * Another material that a recipe takes in this one's place, and this one in its: ARK's "chitin or keratin". A recipe
+   * that asks for either is made from both together, the one it names first (Registry.alike, shared/sim/alike.ts).
+   */
+  readonly standsFor?: string;
+  /**
    * The species it fits, the armor it gives the creature that wears it (the reference's rating), and the seats it puts on
    * that creature (shared/sim/seats.ts): the rider's, who steers, and any passengers'. Each names the socket of the
    * creature's rig it moves with, and its anchor is that socket at rest.
@@ -282,6 +287,7 @@ const FIELDS = {
   fuel: f("number"),
   // The stations wave's (planning/reference/stations-plan.md, S0, read since S1): what a piece of fuel leaves when it burns out.
   burnsInto: f("text", "the charcoal a fire leaves for each piece of wood burnt out", { refs: { "": "item" } }),
+  standsFor: f("text", "an alternative ingredient, as chitin and keratin are one to a recipe", { refs: { "": "item" } }),
   saddle: f("facet", "equipment type DinoSaddle", { refs: { fits: "species/creature", "pulse.ammo": "item/ammo", "pulse.fuel": "item", "pulse.engram": "engram" } }),
   dose: f("facet", "UseItemAddCharacterStatusValues"),
   cooks: f("facet", "", { refs: { into: "item" } }),
@@ -405,6 +411,10 @@ const columns = (n: number) => ({
   youngItem: u16(n),
   /** Per item: what one piece leaves in the fire when it has burnt out (0 for nothing). */
   burnsInto: u16(n),
+  /** Per item: the other materials a recipe takes in its place (ItemDef.standsFor, both ways). Null for most. */
+  alike: list<Uint16Array>(n),
+  /** Per item: the material it says it stands for (ItemDef.standsFor), or 0: the one name a count of the group goes by. */
+  standsFor: u16(n),
 });
 
 export const items: Kind<ItemDef, ReturnType<typeof columns>> = {
@@ -412,7 +422,7 @@ export const items: Kind<ItemDef, ReturnType<typeof columns>> = {
   fields: FIELDS,
   rows: [
     row("item", "item", FIELDS, { abstract: true, ark: "PrimalItem", shelf: "items", doc: "Anything that is carried." }),
-    row("item/resource", "item", FIELDS, { parent: "item", ark: "PrimalItemResource_", shelf: "items/resources", must: ["stack"], may: [...ANY_ITEM, "fuel", "burnsInto", "spoilHours", "spoilsInto", "youngFor", "ammo"], slots: { shot: { ...mesh("may", "{ammo.mesh}", "core:tracer"), when: "ammo" }, flash: { ...mesh("may", "{ammo.bolt.flash}", "none"), when: "ammo" }, burst: { ...mesh("may", "{ammo.bolt.burst}", "none"), when: "ammo" }, ...ITEM_SLOTS }, doc: "A material: gathered, stacked, and spent in crafting. One a weapon fires, as a slingshot fires stone, has an ammo facet." }),
+    row("item/resource", "item", FIELDS, { parent: "item", ark: "PrimalItemResource_", shelf: "items/resources", must: ["stack"], may: [...ANY_ITEM, "fuel", "burnsInto", "standsFor", "spoilHours", "spoilsInto", "youngFor", "ammo"], slots: { shot: { ...mesh("may", "{ammo.mesh}", "core:tracer"), when: "ammo" }, flash: { ...mesh("may", "{ammo.bolt.flash}", "none"), when: "ammo" }, burst: { ...mesh("may", "{ammo.bolt.burst}", "none"), when: "ammo" }, ...ITEM_SLOTS }, doc: "A material: gathered, stacked, and spent in crafting. One a weapon fires, as a slingshot fires stone, has an ammo facet." }),
     row("item/consumable", "item", FIELDS, { parent: "item", ark: "PrimalItemConsumable_", shelf: "items/consumables", must: ["stack"], may: [...ANY_ITEM, "eat", "dose", "spoilHours", "spoilsInto", "cooks", "fuel", "burnsInto", "youngFor", "use"], any: ["eat", "dose", "use"], slots: { held: HELD, ...ITEM_SLOTS }, doc: "Something eaten, drunk or fed for what it does to a body." }),
     row("item/weapon", "item", FIELDS, { parent: "item", ark: "PrimalItem_Weapon", shelf: "items/weapons", must: ["stack", "weapon"], may: [...ANY_ITEM, "tool", "ammo", "optic", "sportBall"], slots: { held: mesh("must", "{weapon.mesh}", "none"), shot: { ...mesh("may", "{ammo.mesh}", "core:tracer"), when: "ammo" }, flash: { ...mesh("may", "{ammo.bolt.flash}", "none"), when: "ammo" }, burst: { ...mesh("may", "{ammo.bolt.burst}", "none"), when: "ammo" }, ...ITEM_SLOTS }, doc: "Held in the hand to strike, shoot or throw. A hatchet or pick is a weapon that is also a tool. A thrown one with an ammo facet of its own flies and hits as an arrow does (the bola)." }),
     row("item/ball", "item", FIELDS, { parent: "item/weapon", ark: "PrimalItem_WeaponEmptyCryopod", shelf: "items/balls", must: ["stack", "weapon", "ball"], may: [...ANY_ITEM, "spoilHours", "spoilsInto", "charge"], slots: { held: mesh("must", "{weapon.mesh}", "none"), ...ITEM_SLOTS }, doc: "Held in the hand: a click keeps the tame looked at in it, or looses the one it holds." }),
@@ -556,6 +566,11 @@ export const items: Kind<ItemDef, ReturnType<typeof columns>> = {
   among(d, cx) {
     const { errors, once } = cx;
     if (d.places && d.places.length === 0) errors.push(`${d.id}: places must name at least one structure`);
+    // A recipe counts an ingredient together with what stands for it, so one that names both would count each twice.
+    const defs = once(defsById), root = (id: string): string => { const it = defs.get(id); return it?.type === "item" && it.standsFor ? it.standsFor : id; };
+    const named = d.craft?.needs.map((n) => root(n.item)) ?? [];
+    if (new Set(named).size < new Set(d.craft?.needs.map((n) => n.item)).size) errors.push(`${d.id}: its recipe names an ingredient and what stands for it`);
+    if (d.standsFor !== undefined && (d.standsFor === d.id || root(d.standsFor) !== d.standsFor)) errors.push(`${d.id}: standsFor names another item, which stands for none`);
     ammoFaults(d, cx);
     if (d.sportBall) {
       const ball = d.sportBall, prop = once(defsById).get(ball.prop);
@@ -652,6 +667,13 @@ export const items: Kind<ItemDef, ReturnType<typeof columns>> = {
     if (d.ball?.full !== undefined) reg.ballFull[i] = reg.index.get(d.ball.full)!;
     if (d.ball?.empty !== undefined) reg.ballEmpty[i] = reg.index.get(d.ball.empty)!;
     if (d.burnsInto !== undefined) reg.burnsInto[i] = reg.index.get(d.burnsInto)!;
+    if (d.standsFor !== undefined) {
+      // One group of all that stand for one another: each member's row lists the rest.
+      const other = reg.index.get(d.standsFor)!;
+      reg.standsFor[i] = other;
+      const group =[...new Set([i, other, ...(reg.alike[i] ?? []), ...(reg.alike[other] ?? [])])];
+      for (const m of group) reg.alike[m] = Uint16Array.from(group.filter((k) => k !== m));
+    }
     if (d.craft) {
       reg.recipeOf[reg.index.get(d.id)!] = Uint16Array.from(d.craft.needs.flatMap((need) => [reg.index.get(need.item)!, need.count]));
       reg.recipeMakes[reg.index.get(d.id)!] = d.craft.count ?? 1;

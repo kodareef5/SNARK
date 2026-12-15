@@ -64,7 +64,9 @@ export const STEGO: readonly Def[] = [
     breeds: { egg: "core:egg_stego", incubate: 9999.20006, mature: 185185.185, scale: .2 },
     feces: "core:feces_large", corpse: { health: 700, roll: 10 },
     size: "large",
-    drops: [{ item: "core:hide", min: 1, max: 2, favoured: "wood" }, { item: "core:meat", min: 1, max: 2, favoured: "stone" }],
+    // Keratin as ARK's stegosaurus gives it (ark.wiki.gg, Stegosaurus, drops), about one harvest in five as the
+    // carbonemys gives it: it stands for chitin in every recipe (content/items/resources.ts).
+    drops: [{ item: "core:hide", min: 1, max: 2, favoured: "wood" }, { item: "core:meat", min: 1, max: 2, favoured: "stone" }, { item: "core:keratin", min: 1, max: 1, weight: .5, favoured: "wood" }],
     takes: { bullet: .7 }, zones: { head: 1.67, torso: .7 }, killXp: 15, torporDrain: .3, regions: STEGO_REGIONS,
     stats: { health: [650, .2, .054], stamina: [300, .1, .1], oxygen: [150, .1, .1], food: [6000, .1, .1],
       weight: [500, .02, .04], melee: [1, .05, .017], speed: [1, 0, .02], torpidity: [500, .06, 0] },

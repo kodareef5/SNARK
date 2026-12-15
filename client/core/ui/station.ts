@@ -13,9 +13,10 @@ import { stationMakes, stationRecipe, type RefiningRecipe } from "../../../share
 import { TICK_RATE } from "../../../shared/coords.ts";
 import { BOX_OPEN, CMD_CRAFT_AT, CMD_CRAFT_BLUEPRINT, CMD_STRUCT } from "../../../shared/net/protocol.ts";
 import { FLAG_BLUEPRINT, QUALITY_NAMES, blueprintCost, type Inventory } from "../../../shared/sim/items.ts";
+import { holds } from "../../../shared/sim/alike.ts";
 import { STRUCT_LIGHT } from "../../../shared/world/upkeep.ts";
 import type { ClientSession } from "../session.ts";
-import { itemLabel } from "./item-words.ts";
+import { ingredientLabel, itemLabel } from "./item-words.ts";
 import { K_BUTTON, K_PANEL, fitText, lineHeight, type UiFrame } from "./nodes.ts";
 import { S_BUTTON, S_LABEL, S_PANEL, S_TITLE } from "./style.ts";
 
@@ -88,7 +89,8 @@ export function clockWords(seconds: number): string {
 export function unitsIn(reg: Registry, inv: Inventory, item: number, q = -1, needs = reg.recipeOf[item]): number {
   if (!needs) return 0;
   let n = Infinity;
-  for (let k = 0; k + 1 < needs.length; k += 2) n = Math.min(n, Math.floor(inv.total(needs[k]!) / (q >= 0 ? blueprintCost(needs[k + 1]!, q) : needs[k + 1]!)));
+  // What stands for an ingredient counts as it, as the server counts it (shared/sim/alike.ts).
+  for (let k = 0; k + 1 < needs.length; k += 2) n = Math.min(n, Math.floor(holds(reg, inv, needs[k]!) / (q >= 0 ? blueprintCost(needs[k + 1]!, q) : needs[k + 1]!)));
   return n === Infinity ? 0 : n;
 }
 
@@ -96,8 +98,8 @@ export function unitsIn(reg: Registry, inv: Inventory, item: number, q = -1, nee
 function lacking(reg: Registry, inv: Inventory, item: number, q = -1, needs = reg.recipeOf[item]): string {
   const out: string[] = [];
   for (let k = 0; needs && k + 1 < needs.length; k += 2) {
-    const short = (q >= 0 ? blueprintCost(needs[k + 1]!, q) : needs[k + 1]!) - inv.total(needs[k]!);
-    if (short > 0) out.push(`${short} ${itemLabel(reg, needs[k]!)}`);
+    const short = (q >= 0 ? blueprintCost(needs[k + 1]!, q) : needs[k + 1]!) - holds(reg, inv, needs[k]!);
+    if (short > 0) out.push(`${short} ${ingredientLabel(reg, needs[k]!)}`);
   }
   return out.join(", ");
 }
@@ -301,7 +303,7 @@ export class StationPanel {
       const makes = row.auto?.makes ?? def.craft?.count ?? 1;
       const needs = row.auto?.needs ?? reg.recipeOf[row.item]!;
       const cost: string[] = [];
-      for (let k = 0; k + 1 < needs.length; k += 2) cost.push(`${q >= 0 ? blueprintCost(needs[k + 1]!, q) : needs[k + 1]} ${itemLabel(reg, needs[k]!)}`);
+      for (let k = 0; k + 1 < needs.length; k += 2) cost.push(`${q >= 0 ? blueprintCost(needs[k + 1]!, q) : needs[k + 1]} ${ingredientLabel(reg, needs[k]!)}`);
       const name = row.slot >= 0 ? `${QUALITY_NAMES[q] ?? ""} ${itemLabel(reg, row.item)} blueprint` : itemLabel(reg, row.item);
       const lineW = inner - indent;
       f.text(key, x + PAD + indent, y, lineW, S_LABEL, cut(`${name}${makes > 1 ? ` x${makes}` : ""}: ${cost.join(", ")}`, lineW)).alpha = grey ? GREY : 1;
