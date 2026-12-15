@@ -8,7 +8,7 @@ import type { Client } from "../game.ts";
 import type { EntityRecord } from "../records.ts";
 import type { Advice } from "./advice.ts";
 import type { EeState } from "./ee.ts";
-import { forget, found, landLeg, legOver, looked, newSearch, resting, spent, type Search } from "./mind/search.ts";
+import { found, landLeg, legOver, looked, newSearch, resting, spent, type Search } from "./mind/search.ts";
 import type { Tune } from "./mind/tune.ts";
 import { swims } from "./deposits.ts";
 import { stowable } from "./foraging.ts";
@@ -16,6 +16,7 @@ import { JOB_KINDS, SITE_RADIUS, type Jobs, type JobsContext } from "./jobs.ts";
 import { freshBatch, spareSlot, type ProductionTask } from "./production.ts";
 import { vesselBatch } from "./provisions.ts";
 import { shore } from "./senses.ts";
+import { STORAGE_NEAR } from "./storage.ts";
 import { wildSource } from "./wildlife.ts";
 import type { Assignment } from "./work.ts";
 
@@ -70,10 +71,31 @@ export function starterFloor(site: EeState["site"]): boolean {
   return !!site?.corner && !!site.fr && !site.finished && !site.adopted && site.parts?.length === 1;
 }
 
+/** Metres round the spot of prey he went to that he does not go to again for a while. */
+const PREY_SPOT = 25;
+const TIERS = ["wood", "stone", "metal"] as const;
+
+/**
+ * The tier a house of the older kind is part way to: a player's order began the upgrade and it was left. He finishes
+ * it where it stands. It is no stage of the ladder, which that kind of house is not on.
+ */
+export function unfinished(site: EeState["site"]): "stone" | "metal" | undefined {
+  if (!site || site.progressive || !site.fr || !site.finished || site.starter || site.tier === "wood") return;
+  return TIERS.indexOf(site.tier) > TIERS.indexOf(site.finished) ? site.tier : undefined;
+}
+
 function stage(st: EeState, policy: EePolicy) {
   const s = st.site;
-  if (!policy.build || s && !s.progressive && !starterFloor(s)) return;
+  if (!policy.build) return;
+  const upgrade = unfinished(s);
+  if (upgrade) return upgrade;
+  if (s && !s.progressive && !starterFloor(s)) return;
   return nextStage(s?.finished, { ...policy, vault: !!s?.vault, compound: s?.compound });
+}
+
+/** A stage's name: the ladder's, or for a house of the older kind its tier. */
+function stageName(key: keyof typeof NAMES, site: EeState["site"]): string {
+  return site && !site.progressive && (key === "stone" || key === "metal") ? (key === "stone" ? "Stone" : "Metal") + " house" : NAMES[key];
 }
 
 export class Autopilot {
@@ -151,22 +173,26 @@ export class Autopilot {
     return best;
   }
 
-  /** The next leg of his search for `name`: to prey he knows of, over land for hide, along the shore for the rest, or over land with no shore left. */
-  private leg(c: Client, st: EeState, me: EntityRecord, home: { x: number; z: number }, name: string): Assignment | undefined {
-    const { world, tune } = this.ctx, { hf, claims, ents } = world, s = this.search(st), far = tune.ScoutFarMetres;
+  /**
+   * The next leg of his search for `name`: to prey he knows of, over land for hide, along the shore for the rest, or over
+   * land with no shore left. With `known` he goes only to prey he knows of: he does not roam for what his stations lack.
+   */
+  private leg(c: Client, st: EeState, me: EntityRecord, home: { x: number; z: number }, name: string, known = false): Assignment | undefined {
+    const { world, tune } = this.ctx, { hf, claims, ents } = world, s = this.search(st), far = tune.ScoutFarMetres, now = this.time();
     const unsafe = (x: number, z: number) => !this.ctx.ee.safeTrip(c, x, z, false) ||
       claims.enemyNear(me.team, x, z, ENEMY_FOUNDATION, ENEMY_PILLAR);
     const off = (x: number, z: number) => Math.hypot(x - home.x, z - home.z);
     // The nearest shore to him that he has not looked along, no farther from home than his farthest leg.
     const here = { x: ents.x[c.ent]!, z: ents.z[c.ent]! };
     const dry = (x: number, z: number) => hf.waterAt(x, z) <= hf.heightAt(x, z) + 1;
-    const prey = this.herd("core:" + name, home, (x, z) => off(x, z) > far || !dry(x, z) || looked(s, tune, x, z) || unsafe(x, z));
+    const prey = this.herd("core:" + name, home, (x, z) => off(x, z) > tune.PreyFarMetres || !dry(x, z) || looked(s, tune, x, z, now) || unsafe(x, z));
     if (prey) return { ...prey, mode: "trip", reach: 10, fly: true, item: "core:" + name, label: "Out for " + name };
+    if (known) return;
     // He does not swim from one shore to the next: a shore over the water is another day's.
-    const coast = name !== "hide" && shore(world, c.ent, here, [], (x, z) => off(x, z) > far || looked(s, tune, x, z) || unsafe(x, z) || swims(world, here, { x, z }),
+    const coast = name !== "hide" && shore(world, c.ent, here, [], (x, z) => off(x, z) > far || looked(s, tune, x, z, now) || unsafe(x, z) || swims(world, here, { x, z }),
       undefined, far + off(here.x, here.z));
     if (coast) return { x: coast.x, z: coast.z, mode: "trip", reach: 2, fly: false, item: "core:" + name, label: "Shore for " + name };
-    if (name !== "hide") forget(s);
+    // With every shore looked along of late he goes over land. A shore is his to look along again when hours have passed.
     const deep = (x: number, z: number) => hf.waterAt(x, z) > hf.heightAt(x, z) + 0.5;
     const to = landLeg(s, tune, home, (x, z) => {
       if (x < 2 || z < 2 || x >= hf.sizeX - 2 || z >= hf.sizeZ - 2) return false;
@@ -177,6 +203,23 @@ export class Autopilot {
       return true;
     });
     return to && { ...to, mode: "trip", reach: 5, fly: false, item: "core:" + name, label: "Scout for " + name };
+  }
+
+  /** What his home's boxes hold, as counts for the log's ledger line. */
+  stock(c: Client): string {
+    const { jobs, items, ee, world: { reg, ents } } = this.ctx, st = ee.state(c);
+    if (!st || c.ent < 0) return "";
+    const home = st.home || st.anchored ? { x: st.homeX, z: st.homeZ } : st.site ?? { x: ents.x[c.ent]!, z: ents.z[c.ent]! };
+    const boxes = jobs.stores.list(c, home);
+    let free = 0, slots = 0;
+    for (const box of boxes) {
+      const inv = items.inv(box);
+      slots += inv.bag;
+      free += inv.bag - inv.used();
+    }
+    const held = (name: string) => boxes.reduce((n, b) => n + items.inv(b).total(reg.index.get("core:" + name) ?? 0), 0);
+    return `boxes=${boxes.length} slots=${slots} free=${free} ` +
+      ["ore", "ingot", "wood", "thatch", "stone", "gunpowder", "round_advanced_rifle", "silica_pearls", "crystal"].map(name => `${name}=${held(name)}`).join(" ");
   }
 
   clearApprovals(st: EeState): void {
@@ -211,6 +254,9 @@ export class Autopilot {
     if (a.mode === "settle") {
       const site = st.site;
       if (!site || site.finished !== a.tier || a.project && !site[a.project]) return 1;
+      // A house of the older kind is done when its tier stands. Its own count always has one more box to place, which
+      // read as a job that gained nothing.
+      if (!site.progressive) return 0;
       const status = this.ctx.ee.work!.production.homestead.status(c, { ...site, project: a.project });
       return status.ready ? 0 : status.missing || 1;
     }
@@ -233,7 +279,8 @@ export class Autopilot {
     if (!me) return;
     if (key === "scout") {
       const { hf } = this.ctx.world, y = hf.heightAt(a.x, a.z), s = this.search(st);
-      legOver(s, !reason, a.fly || hf.waterTop(a.x, y, a.z) > y ? a : undefined);
+      // A trip to prey he knew of rules out that spot: another of the herd a hundred metres along is still his to go to.
+      legOver(s, !reason, a.fly || hf.waterTop(a.x, y, a.z) > y ? a : undefined, this.time(), a.fly ? PREY_SPOT : undefined);
       // A leg that failed gives its place to the next heading. Only a failure on every heading is a strike.
       if (reason && !spent(s)) return;
     }
@@ -289,7 +336,11 @@ export class Autopilot {
     return { options, nearby, low, shortages };
   }
 
-  next(c: Client, st: EeState): Assignment | "thinking" | undefined {
+  /**
+   * His next job. With `last`, nothing else of his is to do, not even a pack to fetch for the home (Mind.spare), and a
+   * home that runs as a factory may then look for prey.
+   */
+  next(c: Client, st: EeState, last = false): Assignment | "thinking" | undefined {
     const { world, jobs, records, advice, items } = this.ctx, { ents, reg } = world;
     const me = records.byPid.get(c.pid);
     if (!me || c.ent < 0) return;
@@ -402,7 +453,7 @@ export class Autopilot {
       const project = next === "compound" || next === "vault" || next === "outpost" ? next : undefined;
       const tier = next === "outpost" ? site!.finished! : next === "wood" || next === "stone" ? next : "metal";
       add(next, supplied && next === need.key ? 89 : st.home || st.site ? 80 : 95, "Make progress on the next home stage", {
-        ...pos, mode: "settle", label: NAMES[next], tier, project,
+        ...pos, mode: "settle", label: stageName(next, site), tier, project,
       });
     }
     if (!loaded && boxes.length && p.stock && p.inventory && p.stores && !options.some(o => o.score >= 90)) {
@@ -439,7 +490,11 @@ export class Autopilot {
         let seen = !!look && sighted(look, 89, "Unblock construction");
         const building = project === "metal" || site?.finished === "metal";
         const needs: Record<string, number> = { hide: building ? 110 : 40, meat: !st.cooking && meals < 6 && p.process && p.food === "auto" ? 6 - meals : 0, chitin: building ? 400 : 20 };
+        // What he may range out to look for: the reserves above while they are under their marks.
+        const roams = new Set(Object.keys(needs).filter(name => have(name) < needs[name]!));
         // What the stations are short of that only prey gives is hunted for too: hide, chitin, and a trilobite's pearls.
+        // For these he goes to prey in sight or prey he knows of, and never walks the land to look: a turret's pearls
+        // once cost him most of a day on shores that had none.
         for (const [item, lack] of works?.wild ?? []) {
           const name = reg.ids[item]!.slice("core:".length);
           needs[name] = Math.max(needs[name] ?? 0, have(name) + lack);
@@ -452,12 +507,14 @@ export class Autopilot {
         }
         const search = this.search(st);
         if (seen) found(search);
-        else if (look && !missing.length && !memory.barred("scout", now)) {
+        // A search has its rounds and its rests, and a rest is kept whatever else there is to do.
+        else if (look && !missing.length && !memory.barred("scout", now) && !resting(search, this.ctx.tune, now)) {
           // No prey in sight: he ranges out to look. Only sight can identify prey.
-          const item = look, leg = () => this.leg(c, st, me, pos, item);
-          const trip = !resting(search, this.ctx.tune, now) && short ? leg() : undefined;
-          if (trip) add("scout", 83, "Look for what the build is short of", trip);
-          else idle = leg;
+          const item = look, blind = short || roams.has(item), leg = () => this.leg(c, st, me, pos, item, !blind);
+          const trip = short || !blind ? leg() : undefined;
+          if (trip && short) add("scout", 83, "Look for what the build is short of", trip);
+          else if (trip) add("scout", 61, "Go to " + item.replace(/_/g, " ") + " prey he knows of, for what the stations lack", trip);
+          else if (blind) idle = leg;
         }
       }
       const crystal = jobs.supply("crystal")!;
@@ -579,10 +636,13 @@ export class Autopilot {
       nearby.push(...reserve.nearby);
       low.push(...reserve.low);
     }
-    // With no other work he looks for prey, though the search rests.
-    const leg = !options.length && !retries.length ? idle?.() : undefined;
+    // With no other work he looks for prey. A home that runs as a factory first fetches what it is short of (Mind.spare),
+    // which is asked only when this gives nothing: so there the look waits for the last call.
+    const leg = !options.length && !retries.length && (last || !works) ? idle?.() : undefined;
     if (leg) add("scout", 2, "Look for prey while nothing else is to do", leg);
-    if (!options.length && (st.anchored || st.home) && Math.hypot(pos.x - here.x, pos.z - here.z) > 8) {
+    // A home that runs as a factory is all of its yard: among his boxes and stations he is home, and does not walk
+    // back to the first box after every round.
+    if (!options.length && (st.anchored || st.home) && Math.hypot(pos.x - here.x, pos.z - here.z) > (works ? STORAGE_NEAR : 8)) {
       add("home", 1, "Return home when finished", { ...pos, mode: "trip", fly: true, reach: 5, label: "Home" });
     }
     // With nothing else to do he stores a pack half full or more, and the next gather starts light.
@@ -638,7 +698,7 @@ export class Autopilot {
     if (!memory.start(selected.key, now, selected.remaining, retry)) return;
     this.initial.set(selected.action, selected.remaining);
     selected.action.auto = selected.key;
-    st.stage = next ? NAMES[next] : st.site?.finished ? NAMES[st.site.finished] : "";
+    st.stage = next ? stageName(next, st.site) : st.site?.finished ? stageName(st.site.finished, st.site) : "";
     return selected.action;
   }
 }

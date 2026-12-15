@@ -29,17 +29,24 @@ export class Expeditions {
     this.cars = new Cars(ctx);
   }
 
-  automatic(c: Client, st: EeState): Outing | undefined {
+  /**
+   * A trip of his own to a supply drop: only to one of the best `tiers` tiers his level opens. A white drop holds what
+   * a new survivor needs, and is not worth two kilometres to one whose home makes ammunition; to the new survivor it
+   * is the best there is, and he goes.
+   */
+  automatic(c: Client, st: EeState, tiers = Infinity): Outing | undefined {
     const p = st.policy, { tick, ents } = this.ctx.world;
     if (!p?.drops || !p.inventory || !p.stock || !p.stores || !st.home || !st.site?.finished ||
         tick < (this.checkAt.get(st) ?? 0) || c.ent < 0 || Math.hypot(st.homeX - ents.x[c.ent]!, st.homeZ - ents.z[c.ent]!) > STORAGE_NEAR) return;
     this.checkAt.set(st, tick + 30 * TICK_RATE);
-    const trip = this.plan(c, st, "drops");
+    const me = this.ctx.records.byPid.get(c.pid), level = me ? this.ctx.progression.level(me) : 0;
+    const open = this.ctx.supply.levels().filter(l => l <= level).sort((a, b) => b - a);
+    const trip = this.plan(c, st, "drops", open[Math.min(open.length, Math.max(1, tiers)) - 1] ?? 0);
     if (typeof trip === "string") return;
     return trip;
   }
 
-  plan(c: Client, st: EeState, mode: Mode): Outing | string {
+  plan(c: Client, st: EeState, mode: Mode, least = 0): Outing | string {
     const { world, jobs, items, records, containers } = this.ctx, { ents } = world, { stores } = jobs;
     const me = records.byPid.get(c.pid);
     if (!me || c.ent < 0) return "You need a living survivor";
@@ -51,10 +58,10 @@ export class Expeditions {
     const home = { x, z }, until = world.tick + DURATION;
     const boxes = () => stores.list(c, home).filter(b => Math.hypot(b.x - x, b.z - z) <= STORAGE_NEAR);
     if (mode !== "garage" && !boxes().some(b => items.inv(b).used() < items.inv(b).bag)) return "Make space in home storage first";
-    const drop: HuntTrip = { x, z, until };
+    const drop: HuntTrip = { x, z, until, least };
     const car: CarTrip = { x, z, until, mode: mode === "garage" ? mode : "cars" };
     if (mode === "drops") {
-      if (!this.hunt.available(c, home)) return "No safe drop in reach for this survivor";
+      if (!this.hunt.available(c, home, least)) return "No safe drop in reach for this survivor";
       // Leave time for work around the base between trips.
       this.checkAt.set(st, world.tick + 4 * DURATION);
     }

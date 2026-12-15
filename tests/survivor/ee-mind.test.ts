@@ -183,6 +183,31 @@ test("With a threat on his work he gathers on the far side of it, or only goes t
   }
 });
 
+test("Clear of a threat he gathers only what the home has room to use", () => {
+  const { h, ada, me, c, st, box } = woods();
+  try {
+    const mind = h.host.ee.work!.mind, { items } = h.host;
+    h.host.tune.read("AwayMetres=30\nStockCeiling=300\n");
+    h.say(ada, "ee wood");
+    h.run(500);
+    st.active = true;
+    const at = pos(h, ada);
+    h.host.combat.onHarm.emit(me, 2, null, at.x + 20, at.z);
+    expect(mind.away(c, st)).toMatchObject({ auto: "away", mode: "pack", material: "wood" });
+    // With the home's wood at its mark he takes thatch from the same trees.
+    items.mint(box, id("wood"), 300);
+    expect(mind.away(c, st)).toMatchObject({ auto: "away", mode: "pack", material: "thatch" });
+    // With all three at their marks he only gets clear of it.
+    items.mint(box, id("thatch"), 300);
+    items.mint(box, id("stone"), 300);
+    const clear = mind.away(c, st)!;
+    expect(clear).toMatchObject({ auto: "away", mode: "trip" });
+    expect(clear.x).toBeLessThan(at.x - 15);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
 test("With no job open he goes to one good place near home until it is used up, and rests after a failure", () => {
   const { h, ada, c, st } = woods();
   try {

@@ -3,7 +3,10 @@ import { baseLayout, compoundLayout, homeLayout, interiorPartition, outpostLayou
 import { STRUCT_UNITS as U, TICK_RATE, YAW_UNITS } from "../../shared/coords.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { writeJoin, writeNew, writeRest } from "../../shared/net/place.ts";
-import { RESULT_BODY, RESULT_DAMAGED, RESULT_ENEMY_NEAR, RESULT_LIMIT, RESULT_OK, RESULT_RATE } from "../../shared/net/protocol.ts";
+import {
+  RESULT_BODY, RESULT_DAMAGED, RESULT_ENEMY_NEAR, RESULT_FAR, RESULT_LIMIT, RESULT_NO_SNAP, RESULT_NO_SUPPORT, RESULT_OBSTRUCTED,
+  RESULT_OK, RESULT_RATE, RESULT_TERRAIN, RESULT_TOO_HIGH,
+} from "../../shared/net/protocol.ts";
 import { EE } from "./ee.ts";
 import { Learning, type EngramPolicy } from "./learning.ts";
 import { SKIN, capsuleBox, capsuleFree, capsuleKind, groundUnder } from "../../shared/world/collide.ts";
@@ -190,6 +193,13 @@ const YARD_STATIONS = new Set(["core:forge", "core:fabricator"]);
 
 const NO_PLOT = "No supported, unclaimed ground for a floor here";
 const blocked = (words: string): ProductionStep => ({ kind: "blocked", words });
+/** What the game said of a piece it refused, where it says: "I cannot place it here" alone tells his player nothing to act on. */
+const REFUSED: Readonly<Record<number, string>> = {
+  [RESULT_OBSTRUCTED]: "something is in the way", [RESULT_TERRAIN]: "the ground is in the way",
+  [RESULT_TOO_HIGH]: "it is too far above the ground", [RESULT_NO_SUPPORT]: "nothing would hold it up",
+  [RESULT_NO_SNAP]: "it joins nothing built", [RESULT_FAR]: "it is out of reach",
+};
+const refused = (name: string, code: number): ProductionStep => blocked(`I cannot place ${name} here` + (REFUSED[code] ? ": " + REFUSED[code] : ""));
 
 /** He places a station from at least this far out of its row, on the side of its standing place. */
 const AISLE_OUT = 1;
@@ -704,7 +714,7 @@ export class Homestead {
     if (code === RESULT_LIMIT) return blocked("This house has reached a building limit");
     if (code === RESULT_BODY) return blocked(`Someone is in the way of ${name}`);
     if (code === RESULT_ENEMY_NEAR) return blocked("Another tribe controls this plot");
-    if (code !== RESULT_OK) return blocked(`I cannot place ${name} here`);
+    if (code !== RESULT_OK) return refused(name, code);
     const fixture = fixtures.ensure(build.last);
     if (site.progressive && kind === reg.index.get("core:campfire")) site.campfire = fixture.pid;
     return { kind: "wait", words: `Placed ${name} at home` };
@@ -1176,7 +1186,7 @@ export class Homestead {
     if (code === RESULT_LIMIT) return blocked("This house has reached a building limit");
     if (code === RESULT_DAMAGED) return blocked("Choose Build → Repair before upgrading the damaged house");
     if (code === RESULT_ENEMY_NEAR) return blocked("Another tribe controls this plot");
-    if (code !== RESULT_OK) return blocked(`I cannot place ${name} here`);
+    if (code !== RESULT_OK) return refused(name, code);
     if (fresh) {
       site.fr = structs.frameAt(build.last);
       if (frame.porch) site.porch = true;

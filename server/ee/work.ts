@@ -8,7 +8,7 @@ import { filledAt } from "../../shared/world/plan.ts";
 import type { Plan } from "../plans.ts";
 import type { Client } from "../game.ts";
 import { LED_ROOTED, LED_TOOK } from "../led.ts";
-import { Autopilot, permitted, starterFloor } from "./autopilot.ts";
+import { Autopilot, permitted, starterFloor, unfinished } from "./autopilot.ts";
 import { Activity } from "./activity.ts";
 import type { Advice } from "./advice.ts";
 import { playerOrders, resumable } from "./saved-work.ts";
@@ -124,7 +124,7 @@ export class Work {
     this.tune = ctx.tune;
     this.production = production;
     this.pilot = new Autopilot(ctx);
-    this.activity = new Activity(ctx);
+    this.activity = new Activity(ctx, c => this.pilot.stock(c));
     this.outings = new Outings(ctx, production.salvage);
     this.trips = new Expeditions(ctx);
     this.mind = new Mind(ctx);
@@ -772,7 +772,7 @@ export class Work {
             (!batch || tick >= batch.until - 15 * TICK_RATE || (batch.fired ? !station?.fire : !station?.jobs.length));
         };
         const collect = recovery ? undefined : [r.st.cooking, ...r.st.aside ?? []].find(due);
-        const trip = !recovery && !collect && this.trips.automatic(c, r.st);
+        const trip = !recovery && !collect && this.trips.automatic(c, r.st, this.tune.DropTiers);
         if (trip) {
           this.activity.begin(c, "drops");
           r.outing = trip;
@@ -780,7 +780,8 @@ export class Work {
           continue;
         }
         // With no job open he gathers somewhere new, and asks again when that pack is home.
-        const choice = recovery ?? collect ?? this.pilot.next(c, r.st) ?? this.mind.spare(c, r.st);
+        // Last of all, a home that runs as a factory may look for prey: the look never takes the turn of a pack it needs.
+        const choice = recovery ?? collect ?? this.pilot.next(c, r.st) ?? this.mind.spare(c, r.st) ?? this.pilot.next(c, r.st, true);
         if (collect === r.st.cooking) delete r.st.cooking;
         else if (collect) r.st.aside = r.st.aside!.filter(job => job !== collect);
         if (choice === "waiting") {
@@ -989,6 +990,8 @@ export class Work {
 
   private stage(c: Client, st: EeState, a: Assignment): HomeSite {
     if (a.auto) {
+      // A house of the older kind keeps its own rooms: the upgrade a player's order began is finished where it stands.
+      if (unfinished(st.site) === a.tier) return st.site!;
       if (st.site && (st.site.progressive || starterFloor(st.site))) {
         return { ...st.site, progressive: true, tier: a.tier!, project: a.project };
       }

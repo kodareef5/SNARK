@@ -49,6 +49,23 @@ function field(place?: Place) {
   return { h, ada, me, at, ctx, c, t, hunt, drop, finish };
 }
 
+test("A trip of his own leaves the drops beneath him, and a new survivor's best is still his to take", () => {
+  const { h, c, at, hunt, drop } = field();
+  try {
+    const home = { x: at.x, z: at.z };
+    drop(20, 0);
+    // A white drop is all a survivor of level 10 can open, and he goes for it.
+    expect(hunt.available(c, home)).toBe(true);
+    expect(hunt.available(c, home, 3)).toBe(true);
+    // One whose level opens the yellow tier and better asks more of a trip than that.
+    expect(hunt.available(c, home, 45)).toBe(false);
+    // The levels the book's tiers open at: the best few of those within his level are the ones worth a trip.
+    expect(h.host.supply.levels()).toEqual([3, 15, 25, 35, 45, 60, 80]);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
 test("A drop outing empties pockets before travel and stores the loot at home", () => {
   const { h, ada, me, at, drop } = field();
   try {

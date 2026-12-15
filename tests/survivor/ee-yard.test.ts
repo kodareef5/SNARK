@@ -110,7 +110,9 @@ test("a finished home gets another box while the next load still fits, not after
     h.host.shutdown();
   }
   const { h, me, c, st, items, work } = stocked(20);
-  expect(work.pilot.next(c, st)).not.toMatchObject({ auto: "storage" });
+  // With room enough he has no job here at all: his next pack is his mind's to choose.
+  const job = work.pilot.next(c, st);
+  expect(typeof job === "object" ? job.auto : undefined).not.toBe("storage");
   // What he carries decides how much room is enough.
   while (items.inv(me).item.subarray(0, items.inv(me).bag).filter(n => n === 0).length > 3) items.mint(me, id("hide_hat"), 1);
   expect(work.pilot.next(c, st)).toMatchObject({ auto: "storage" });

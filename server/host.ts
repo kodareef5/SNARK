@@ -3199,6 +3199,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     visible: (c, e) => skySight.maySee(c, e) && creatures.mind.sees(c.ent, e),
   }, production);
   ee.work = work;
+  // His ledger counts the pieces he sets down.
+  build.onPlaced.on(by => work.activity.placed(by.pid));
   game.sessions.onEnter.on(c => ee.returned(c));
   death.onSurvivorCache = (owner, cache) => {
     rescue.ownerDied(owner, cache);

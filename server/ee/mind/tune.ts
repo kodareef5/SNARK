@@ -33,8 +33,17 @@ const NUMBERS = {
   Forges: [4, 0, 12],
   // Ore a finished home holds before he stops going out for more. Four forges smelt some 35000 in a day.
   OreKeep: [30000, 0, 10000000],
+  // With this much wood, thatch or stone at home he gathers no more of it on his own account. A full store of wood
+  // leaves no room for what the stations make.
+  StockCeiling: [20000, 0, 10000000],
+  // On his own account he goes only for supply drops of the best this many tiers his level opens: at level 80 the
+  // meridian, red and yellow ones, and at level 10 the white, which is all there is for him.
+  DropTiers: [3, 1, 10],
   // With no prey in sight each leg of his search ends ScoutMetres farther from home than the last, up to ScoutFarMetres.
   ScoutMetres: [150, 20, 5000], ScoutFarMetres: [600, 20, 5000],
+  // Prey he knows of is worth a longer way than a look for prey: he flies this far from home to it. On Miami the
+  // trilobites, which alone give chitin and pearls, stood on beaches some 700 m from two homes that looked no farther than 600.
+  PreyFarMetres: [2500, 20, 10000],
   // After a round of legs that found no prey, other work goes first for this many seconds.
   ScoutRestSeconds: [240, 0, 86400],
   // The most units he queues by hand at once, and the most runs of ore one smelt is loaded with.

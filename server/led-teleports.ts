@@ -55,6 +55,9 @@ function cost(ctx: RideContext, c: Client, a: Spot, b: Spot, fly: boolean, secon
   return seconds + (castWorld(world, a.x, y + 1, a.z, dx, 0, dz, Math.min(160, d), true) === HIT_STRUCTURE ? 18 : 0);
 }
 
+/** The most a way by the pads may take when the straight way is blocked: this many times the straight way's time, and these seconds more. */
+const DETOUR_MOST = 4, DETOUR_SPARE = 120;
+
 export function choosePads(ctx: RideContext, l: Lead, direct: number, flying: boolean, blocked: boolean): LedTeleport | null {
   const { c, e } = l, { ents, reg } = ctx.world, policy = ctx.policy(c);
   if (!policy.teleport || policy.pads.length < 2 || !ctx.free(c) || !(ents.flags[e]! & F_GROUNDED) || ctx.teleports().travelling(c.pid)) return null;
@@ -70,7 +73,11 @@ export function choosePads(ctx: RideContext, l: Lead, direct: number, flying: bo
     const to = cost(ctx, c, p, end, false, distance(p, end) / speed);
     ways.push({ p, from, to });
   }
-  let best = blocked ? Infinity : cost(ctx, c, start, end, flying, direct);
+  // A way that is blocked, or has a threat on it, may still be had by the pads, but not at any price. A threat across
+  // the last 465 m home once sent a survivor in a flying suit to a pad two kilometres the other way, by a route counted
+  // at 23 minutes: longer under that threat than the leg it was meant to spare him.
+  const limit = direct * DETOUR_MOST + DETOUR_SPARE;
+  let best = blocked ? limit : Math.min(limit, cost(ctx, c, start, end, flying, direct));
   let pair: [Pad, Pad] | null = null;
   for (const a of ways) for (const b of ways) {
     if (a === b || l.failedPads.size && l.failedPads.has(a.p.pid + "/" + b.p.pid)) continue;

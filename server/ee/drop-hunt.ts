@@ -23,6 +23,8 @@ export interface DropContext extends AfterDeath {
 
 export interface HuntTrip extends Spot {
   until: number;
+  /** The lowest drop level worth this trip: a trip of his own leaves the drops that are beneath him. */
+  least?: number;
   target?: number;
   tried?: number[];
   opened?: number;
@@ -48,8 +50,8 @@ export class DropHunt {
     this.ctx = ctx;
   }
 
-  available(c: Client, home: Spot): boolean {
-    return this.ctx.supply.drops.length > 0 && !!this.pick(c, { ...home, until: this.ctx.world.tick + 900 * TICK_RATE });
+  available(c: Client, home: Spot, least = 0): boolean {
+    return this.ctx.supply.drops.length > 0 && !!this.pick(c, { ...home, until: this.ctx.world.tick + 900 * TICK_RATE, least });
   }
 
   private ready(me: EntityRecord): boolean {
@@ -88,7 +90,7 @@ export class DropHunt {
     const seconds = (d: number) => d > LONG_TRIP + FINAL_WALK ? Math.min(d / 4, delay + d / 12) : d / 4;
     let choice: Drop | undefined, best = Infinity;
     for (const d of supply.drops) {
-      if (d.left || d.opened || d.level > level || t.tried?.includes(d.id)) continue;
+      if (d.left || d.opened || d.level > level || d.level < (t.least ?? 0) || t.tried?.includes(d.id)) continue;
       const out = seconds(Math.hypot(ents.x[c.ent]! - d.x, ents.z[c.ent]! - d.z));
       const back = seconds(Math.hypot(t.x - d.x, t.z - d.z));
       const arrival = Math.max(out, (d.land - tick) / TICK_RATE);

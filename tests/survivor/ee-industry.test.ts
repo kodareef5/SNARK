@@ -2,7 +2,9 @@ import { expect, test } from "bun:test";
 import { EE } from "../../server/ee/ee.ts";
 import type { ProductionTask } from "../../server/ee/production.ts";
 import type { EntityRecord } from "../../server/records.ts";
-import { camp, id } from "../kit/kit.ts";
+import { TICK_RATE } from "../../shared/coords.ts";
+import { EE_DEFAULTS } from "../../shared/net/ee.ts";
+import { camp, creature, id } from "../kit/kit.ts";
 
 /** A finished home with one large box, and him on a lead beside it, so that boxes and stations are in his reach. */
 function factory() {
@@ -148,5 +150,57 @@ test("A want that waits holds what it is shortest of, and the rest is free for t
   const crafts = look().steps.filter(step => step.kind === "craft").map(step => [step.item, step.runs, step.station]);
   // The rifle rounds are first on the list and have it. The wants after them find none left.
   expect(crafts).toEqual([[id("round_rifle"), 1, smithy]]);
+  h.host.shutdown();
+});
+
+test("For what only prey gives his stations he goes to prey he knows of, and a look at the land comes last of all", () => {
+  const { h, me, c, at, box, stock } = factory();
+  const st = me.own(EE), { pilot } = h.host.ee.work!;
+  // He has his tools, and may do all but gather: so nothing here is a pack to fetch.
+  h.host.items.mint(me, id("pick"), 1);
+  h.host.items.mint(me, id("hatchet"), 1);
+  st.policy = { ...EE_DEFAULTS, gather: false, drops: false, water: "off" };
+  const job = (last = false) => {
+    const a = pilot.next(c, st, last);
+    return a && a !== "thinking" ? a : undefined;
+  };
+  // His own reserves of hide and chitin are in the box. The stations want more hide than that.
+  stock(box, { hide: 40, chitin: 20 });
+  expect(h.host.ee.work!.production.industry.plan(c, at, true).wild.get(id("hide"))).toBeGreaterThan(0);
+  // No prey he knows of: he does not walk the land for it, first or last.
+  expect([job()?.auto, job(true)?.auto]).toEqual([undefined, undefined]);
+  // A dodo stands out of sight: he goes straight to it.
+  creature(h, "dodo", { x: at.x + 90, z: at.z + 60 });
+  const out = job()!;
+  expect(out).toMatchObject({ auto: "scout", mode: "trip", fly: true, label: "Out for hide" });
+  expect(Math.round(Math.hypot(out.x - at.x - 90, out.z - at.z - 60))).toBe(0);
+  h.host.shutdown();
+});
+
+test("A reserve of his own he may look for, but only when nothing else is to do", () => {
+  const { h, me, c, box, stock } = factory();
+  const st = me.own(EE), { pilot } = h.host.ee.work!;
+  h.host.items.mint(me, id("pick"), 1);
+  h.host.items.mint(me, id("hatchet"), 1);
+  st.policy = { ...EE_DEFAULTS, gather: false, drops: false, water: "off" };
+  h.host.tune.read("ScoutMetres=25\nScoutFarMetres=50\n");
+  const job = (last = false) => {
+    const a = pilot.next(c, st, last);
+    return a && a !== "thinking" ? a : undefined;
+  };
+  // Under his own mark of hide, with no prey anywhere: the look waits for the last call, which comes after the home's packs.
+  stock(box, { hide: 10, chitin: 20 });
+  expect(job()).toBeUndefined();
+  const legs = [0, 1].map(() => {
+    const leg = job(true)!;
+    expect(leg).toMatchObject({ auto: "scout", mode: "trip", label: "Scout for hide" });
+    pilot.finish(c, st, leg);
+    return leg;
+  });
+  expect(legs).toHaveLength(2);
+  // The round found nothing: he rests from it, last call or not.
+  expect([job()?.auto, job(true)?.auto]).toEqual([undefined, undefined]);
+  h.world.tick += 240 * TICK_RATE;
+  expect(job(true)).toMatchObject({ auto: "scout" });
   h.host.shutdown();
 });

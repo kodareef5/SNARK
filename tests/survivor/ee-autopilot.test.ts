@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
+import { unfinished } from "../../server/ee/autopilot.ts";
 import { EE } from "../../server/ee/ee.ts";
-import { landLeg, legOver, newSearch, resting } from "../../server/ee/mind/search.ts";
+import { found, landLeg, legOver, looked, newSearch, resting } from "../../server/ee/mind/search.ts";
 import { tuneOf } from "../../server/ee/mind/tune.ts";
 import { Progress } from "../../shared/autopilot/index.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
@@ -222,10 +223,49 @@ test("A heading he cannot walk is passed over, and a round ends at the farthest 
   for (let to = landLeg(s, t, home, x => x < 50); to; to = landLeg(s, t, home, x => x < 50)) {
     expect(to.x).toBeLessThan(50);
     far.push(Math.round(Math.hypot(to.x, to.z)));
-    legOver(s, true);
+    legOver(s, true, undefined, 0);
   }
   expect(far).toEqual([100, 200, 250]);
   expect([resting(s, t, 1000), s.leg, s.rest]).toEqual([true, 0, 241_000]);
+});
+
+test("Each round that finds nothing makes the next rest longer, and a find makes rests short again", () => {
+  // One leg is a round here.
+  const s = newSearch(), t = tuneOf("ScoutMetres=100\nScoutFarMetres=100\n");
+  const rest = (now: number) => {
+    legOver(s, true, undefined, now);
+    return resting(s, t, now) ? (s.rest - now) / 60_000 : 0;
+  };
+  // Four minutes, then four times as long after each dry round, up to four hours and a quarter.
+  expect([rest(0), rest(1e6), rest(3e6), rest(9e6), rest(3e7)]).toEqual([4, 16, 64, 256, 256]);
+  // The rest is kept while it lasts, and over when it is.
+  expect([resting(s, t, 3e7 + 255 * 60_000), resting(s, t, 3e7 + 256 * 60_000)]).toEqual([true, false]);
+  found(s);
+  expect(rest(6e7)).toBe(4);
+});
+
+test("A place he has looked at is left alone for two hours, and is then his to look at again", () => {
+  const s = newSearch(), t = tuneOf("ScoutMetres=100\n"), hour = 3_600_000;
+  legOver(s, true, { x: 500, z: 500 }, 1000);
+  expect([looked(s, t, 560, 500, 2000), looked(s, t, 700, 500, 2000)]).toEqual([true, false]);
+  expect([looked(s, t, 500, 500, 1000 + 2 * hour - 1), looked(s, t, 500, 500, 1000 + 2 * hour)]).toEqual([true, false]);
+  // The spot of prey he went to rules out that spot, and not the next of the herd along the beach.
+  legOver(s, true, { x: 0, z: 0 }, 1000, 25);
+  expect([looked(s, t, 20, 0, 2000), looked(s, t, 60, 0, 2000)]).toEqual([true, false]);
+});
+
+test("An upgrade a player began on a house of the older kind is his to finish, and nothing else about that house is", () => {
+  const house = { x: 0, z: 0, boxes: [], fr: 7, parts: [1, 2] };
+  // Stone stands and metal was asked for: that is the upgrade.
+  expect(unfinished({ ...house, tier: "metal", finished: "stone" })).toBe("metal");
+  expect(unfinished({ ...house, tier: "stone", finished: "wood" })).toBe("stone");
+  // A finished house, one not begun, a starter floor and a house on the ladder have none.
+  expect(unfinished({ ...house, tier: "metal", finished: "metal" })).toBeUndefined();
+  expect(unfinished({ ...house, tier: "stone" })).toBeUndefined();
+  expect(unfinished({ ...house, tier: "metal", finished: "stone", starter: true })).toBeUndefined();
+  expect(unfinished({ ...house, tier: "metal", finished: "stone", progressive: true })).toBeUndefined();
+  expect(unfinished({ ...house, tier: "stone", finished: "metal" })).toBeUndefined();
+  expect(unfinished(undefined)).toBeUndefined();
 });
 
 test("Short of chitin he walks to a shore he has not looked along", () => {

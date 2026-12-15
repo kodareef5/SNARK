@@ -6,11 +6,28 @@ import type { Records } from "../records.ts";
 import type { ServerWorld } from "../world.ts";
 
 const STILL = 20;
+/** Seconds between the lines that say where his time went and what the home holds. */
+const LEDGER = 300;
 interface Context {
   world: ServerWorld;
   records: Records;
   say?: (line: string) => void;
 }
+
+/**
+ * What his time goes to, by the job it was on: putting the home up, working its stations, bringing it what it is short
+ * of, looking for what may not be there, and keeping himself going. The log tells them apart so that an hour of walking
+ * that changed nothing reads as one, where a count of stalls would not show it.
+ */
+const KINDS = ["build", "works", "supply", "search", "upkeep"] as const;
+type Kind = (typeof KINDS)[number];
+const kinds: Record<string, Kind> = {
+  wood: "build", stone: "build", metal: "build", vault: "build", compound: "build", outpost: "build", storage: "build",
+  "extra-vault": "build", repair: "build", station: "build",
+  works: "works", workshop: "works", meals: "works",
+  stock: "supply", away: "supply", salvage: "supply", drops: "supply", hunt: "supply", crystal: "supply", outing: "supply",
+  scout: "search",
+};
 
 const jobs = new Set(["wood", "stone", "metal", "vault", "compound", "outpost", "pick", "hatchet", "empty",
   "storage", "extra-vault", "repair", "home", "scout", "recover", "meals", "vessel", "crystal", "water", "drops", "outing", "station", "works", "salvage", "away"]);
@@ -51,14 +68,45 @@ interface Session {
   moving?: boolean;
   going?: number;
   sent: Map<string, number>;
+  /** Since the last ledger line: the tick it was written, the ticks each kind of job took, and the pieces he set down. */
+  ledger: number;
+  spent: Record<Kind, number>;
+  pieces: number;
 }
 
 export class Activity {
   private readonly pilots = new WeakMap<Client, Session>();
+  private readonly byPid = new Map<number, Client>();
   private readonly ctx: Context;
+  /** What the home holds, as counts for the ledger line. */
+  private readonly stock?: (c: Client) => string;
 
-  constructor(ctx: Context) {
+  constructor(ctx: Context, stock?: (c: Client) => string) {
     this.ctx = ctx;
+    this.stock = stock;
+  }
+
+  /** A survivor set a piece down. */
+  placed(pid: number): void {
+    const c = this.byPid.get(pid), s = c && this.pilots.get(c);
+    if (s) s.pieces++;
+  }
+
+  /** Books the time of the job under way up to `tick`. */
+  private book(s: Session, tick: number, from: number): void {
+    if (s.job) s.spent[kinds[s.job] ?? "upkeep"] += tick - Math.max(from, s.start);
+  }
+
+  /** Every five minutes: where the time went, what he set down, and what the home holds. */
+  private account(c: Client, s: Session, tick: number): void {
+    if (tick - s.ledger < LEDGER * TICK_RATE) return;
+    this.book(s, tick, s.ledger);
+    const seconds = Math.round((tick - s.ledger) / TICK_RATE), took = KINDS.map(k => Math.round(s.spent[k] / TICK_RATE));
+    const idle = Math.max(0, seconds - took.reduce((n, t) => n + t, 0)), stock = this.stock?.(c);
+    this.line(c, "ledger", `seconds=${seconds} ${KINDS.map((k, i) => `${k}_s=${took[i]}`).join(" ")} idle_s=${idle} pieces=${s.pieces}` + (stock ? " " + stock : ""));
+    s.ledger = tick;
+    s.pieces = 0;
+    for (const k of KINDS) s.spent[k] = 0;
   }
 
   private line(c: Client, event: string, fields: string): void {
@@ -69,9 +117,11 @@ export class Activity {
     const { tick, ents } = this.ctx.world, bag = this.ctx.records.byPid.get(c.pid)?.inv;
     const current = this.pilots.get(c);
     const s = current ?? { began: tick, start: tick, job: "", starts: 0, done: 0, failed: 0,
-      total: 0, longest: 0, muted: 0, sent: new Map<string, number>() };
+      total: 0, longest: 0, muted: 0, sent: new Map<string, number>(),
+      ledger: tick, pieces: 0, spent: { build: 0, works: 0, supply: 0, search: 0, upkeep: 0 } };
     this.pilots.set(c, { ...s, x: ents.x[c.ent]!, y: ents.y[c.ent]!, z: ents.z[c.ent]!,
       version: bag?.version ?? 0, hash: stackHash(bag), since: tick, next: tick + TICK_RATE, quiet: 0, report: STILL });
+    this.byPid.set(c.pid, c);
   }
 
   private event(c: Client, s: Session, event: string, cause: string): void {
@@ -99,6 +149,7 @@ export class Activity {
     if (why) s.failed++;
     else if (outcome === "complete") s.done++;
     this.event(c, s, why ? "failed" : "finish", why ? reason(why, "blocked") : outcome);
+    this.book(s, this.ctx.world.tick, s.ledger);
     s.job = "";
   }
 
@@ -119,6 +170,7 @@ export class Activity {
     const s = this.pilots.get(c);
     if (!s || tick < s.next || c.ent < 0) return;
     s.next = tick + TICK_RATE;
+    this.account(c, s, tick);
     const moving = phase === "trip" || phase === "walk" || phase === "job";
     if (moving && !s.moving) s.going = tick;
     s.moving = moving;
@@ -148,5 +200,6 @@ export class Activity {
     this.line(c, "summary", `seconds=${Math.floor((this.ctx.world.tick - s.began) / TICK_RATE)} still_s=${s.total}` +
       ` longest_s=${s.longest} starts=${s.starts} done=${s.done} failed=${s.failed} suppressed=${s.muted}`);
     this.pilots.delete(c);
+    if (this.byPid.get(c.pid) === c) this.byPid.delete(c.pid);
   }
 }

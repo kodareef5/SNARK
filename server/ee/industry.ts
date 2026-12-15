@@ -397,11 +397,12 @@ export class Industry {
 
   /**
    * His word for a home whose stations need nothing from him now: that they work, and the first thing the list waits for:
-   * what the wrecks give, then what no step of his leads to. His chip holds forty letters, so the want itself is left out.
+   * what the wrecks give, then what no step of his leads to, then what only prey gives, which he no longer walks the
+   * land to look for. His chip holds forty letters, so the want itself is left out.
    */
   words(look: Look): string {
     const [want, lack] = look.stuck.entries().next().value ?? [0, 0], scrap = look.scrap.keys().next().value;
-    const need = scrap ?? (lack !== want ? lack : 0);
+    const need = scrap ?? ((lack !== want ? lack : 0) || look.wild.keys().next().value);
     return "Stations at work" + (need ? " · need " + this.ctx.progression.made(need) : "");
   }
 

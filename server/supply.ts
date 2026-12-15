@@ -132,6 +132,11 @@ type Saved = Omit<Drop, "tier" | "cls" | "landed" | "opened" | "left"> & { opene
 export class Supply {
   /** Pending and landed, and those that have just left, oldest first. */
   readonly drops: Drop[] = [];
+
+  /** The level each tier of the book opens at. */
+  levels(): number[] {
+    return this.ctx.book.book.tiers.map((tier) => tier.level);
+  }
   /** Drops and capsules put right at load: a capsule with no drop, or a landed drop with no capsule. A save that was committed needs none. */
   mended = 0;
   /** Since the server started. */

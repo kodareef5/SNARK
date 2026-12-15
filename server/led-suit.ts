@@ -173,13 +173,25 @@ export class LedSuit {
     if (t.part === SUIT_REST || !(ents.flags[e]! & F_GROUNDED) || !ents.jetSpent[e] || !this.equipped(e)) return false;
     const sp = reg.tamedMove[ents.kind[e]!]!.suit ?? SUIT_STEP_DEFAULT;
     const ticks = Math.ceil(ents.jetSpent[e]! / sp.rechargePart) + TICK_RATE;
-    // Where a walk there is shorter than the wait, he walks.
-    if (Math.hypot(l.gx - ents.x[e]!, l.gz - ents.z[e]!) < (ticks / TICK_RATE) * WALK_INSTEAD) return false;
+    // Where a walk there is shorter than the wait, he walks: over ground. Across water it is no walk, and choosing it
+    // sent a survivor 471 m from home off to a teleporter two kilometres the other way, for twelve minutes.
+    const x = ents.x[e]!, z = ents.z[e]!, d = Math.hypot(l.gx - x, l.gz - z);
+    if (d < (ticks / TICK_RATE) * WALK_INSTEAD && !this.wet(x, z, l.gx, l.gz, d)) return false;
     t.part = SUIT_REST;
     l.yaw = ents.yaw[e]!;
     l.pitch = ents.pitch[e]!;
     t.until = tick + ticks;
     return true;
+  }
+
+  /** Whether the straight way from (ax, az) to (bx, bz), `d` metres, lies through water too deep to wade. */
+  private wet(ax: number, az: number, bx: number, bz: number, d: number): boolean {
+    const { hf } = this.world;
+    for (let m = 4; m < d; m += 4) {
+      const x = ax + (bx - ax) * m / d, z = az + (bz - az) * m / d;
+      if (hf.waterAt(x, z) > hf.heightAt(x, z) + WADE) return true;
+    }
+    return false;
   }
 
   /** Whether the suit of body `e` is ready and there is open sky to take off into where it stands. */
