@@ -53,6 +53,26 @@ test("Another tribe's door bars the way and the fault names it; his own door doe
   }
 });
 
+test("A door on the way is told wherever its doorway lies between the cells the way is searched by", () => {
+  const { h, ada, me, at } = camp({ host: { wild: false } });
+  try {
+    const c = h.client(ada)!, lead = h.host.led, ways = new LedWays(h.world, h.host.build, LED_HEIGHT);
+    expect(lead.take(c)).toBe("");
+    // A doorway whose middle lies half way between two cells is crossed off its middle line, where the jamb leaves no
+    // room. Its door was not told, and he walked into the shut leaf until the trip ended.
+    const told: number[] = [];
+    for (let k = 0; k < 8; k++) {
+      const x = at.x + k / 8, z = at.z + 12 + 12 * k, own = hut(h, me.team, { x, z });
+      put(h, ada, { x: x - 1.5, z: z - 6 });
+      expect([k, ways.plan(c, c.ent, x, NaN, z, 1.5)]).toEqual([k, WAY_FOUND]);
+      if (ways.doors.includes(own.door)) told.push(k);
+    }
+    expect(told).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
 test("A floor a metre up is part of the way; one two metres up needs a slope", () => {
   const { h, ada, me, at } = camp({ host: { wild: false } });
   try {

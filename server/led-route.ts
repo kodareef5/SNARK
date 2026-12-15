@@ -1018,8 +1018,7 @@ export class LedWays {
       const length = Math.hypot(dx, dz), steps = Math.max(1, Math.ceil(length / DOOR_SAMPLE));
       for (let k = 1; k <= steps; k++) {
         const px = ax + (dx * k) / steps, pz = az + (dz * k) / steps;
-        if (floors.at(px, pz, r) !== GROUND_FREE || !floors.toll) continue;
-        const ref = this.leafAt(px, floors.y, pz, floors.body);
+        const ref = this.shutOn(floors, px, pz, r, Math.max(this.y[i - 1]!, this.y[i]!));
         if (ref < 0 || this.doors.includes(ref)) continue;
         this.doors.push(ref);
         this.doorAt.push(along + (length * k) / steps);
@@ -1032,17 +1031,28 @@ export class LedWays {
   /** The first door on the way `s` found that does not open for the body, or -1. */
   private barring(s: Search): number {
     const f = s.finder, floors = s.floors, r = floors.body.radius;
+    let y = f.count > 0 && floors.at(f.x[0]!, f.z[0]!, r) === GROUND_FREE ? floors.y : NaN;
     for (let i = 1; i < f.count; i++) {
       const ax = f.x[i - 1]!, az = f.z[i - 1]!, dx = f.x[i]! - ax, dz = f.z[i]! - az;
       const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / DOOR_SAMPLE));
       for (let k = 1; k <= steps; k++) {
         const px = ax + (dx * k) / steps, pz = az + (dz * k) / steps;
-        if (floors.at(px, pz, r) !== GROUND_FREE || !floors.toll) continue;
-        const ref = this.leafAt(px, floors.y, pz, floors.body);
+        const ref = this.shutOn(floors, px, pz, r, y);
+        if (floors.at(px, pz, r) === GROUND_FREE) y = floors.y;
         if (ref >= 0 && !this.passes(ref)) return ref;
       }
     }
     return -1;
+  }
+
+  /**
+   * The shut door at a place on a way, or -1. Where a body has no room to stand it is asked for at height `y` all the
+   * same: a doorway whose middle lies between two cells is crossed on a line half a metre off it, where the jamb is in
+   * the way. Such a door was once not told, and a led body walked into the leaf until its trip ended.
+   */
+  private shutOn(floors: Floors, x: number, z: number, r: number, y: number): number {
+    if (floors.at(x, z, r) === GROUND_FREE) return floors.toll ? this.leafAt(x, floors.y, z, floors.body) : -1;
+    return Number.isNaN(y) ? -1 : this.leafAt(x, y, z, floors.body);
   }
 
   /** The shut door a body standing at (x, y, z) is in, or -1. */
