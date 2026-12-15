@@ -295,15 +295,15 @@ function current(m: DropModel, lift: boolean): void {
 
 export function starbloomMeshes(): SourceMesh[] {
   return [
-    part("starbloom_hub", "green", hub),
-    part("starbloom_lid", "green", lid),
-    part("starbloom_foot", "green", foot),
-    part("starbloom_petal", "green", petal),
-    part("starbloom_ramp", "green", ramp),
-    part("starbloom_cap", "green", cap),
-    part("starbloom_prism", "green", prism),
-    part("starbloom_shards", "green", shards),
-    part("starbloom_thread", "green", m => current(m, false)),
-    part("starbloom_lift", "green", m => current(m, true)),
+    part("starbloom_hub", hub),
+    part("starbloom_lid", lid),
+    part("starbloom_foot", foot),
+    part("starbloom_petal", petal),
+    part("starbloom_ramp", ramp),
+    part("starbloom_cap", cap),
+    part("starbloom_prism", prism),
+    part("starbloom_shards", shards),
+    part("starbloom_thread", m => current(m, false)),
+    part("starbloom_lift", m => current(m, true)),
   ];
 }

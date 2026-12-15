@@ -226,14 +226,14 @@ test("a renderer sets a program's vector only when it has moved: the numbers it 
   expect([moved(last, 0, Float32Array.of(1, 2, 3), 0, 3), moved(last, 0, Float32Array.of(1, 2, 3), 0, 3), moved(last, 0, Float32Array.of(1, 2, 4), 0, 3), Number.isNaN(last[3]!)]).toEqual([true, false, true, true]);
 });
 
-test("moving glass carries the sender colour and the tally carries loot colour", () => {
+test("the moving glass and the tally share the loot tier colour", () => {
   const sample = (time: number, band: number) => {
     const rgb = [0, 0, 0];
-    dropGlass(rgb, .38, band + .42, .8, time, 0x24ff6e, 1, BLUE);
+    dropGlass(rgb, .38, band + .42, .8, time, BLUE, 1);
     return rgb;
   };
   const glass = sample(1, 6), tally = sample(1, 8);
-  expect(glass[1]).toBeGreaterThan(glass[2]!);
+  expect(glass[1]).toBeLessThan(glass[2]!);
   expect(tally[1]).toBeLessThan(tally[2]!);
   expect(glass).not.toEqual(sample(1.15, 6));
   expect(streetMaterial("core:supply_capsule/alloy")).toBe(DROP_ALLOY);
@@ -253,14 +253,18 @@ test("vault glows and touchdown ripples leave room for every beacon", () => {
 });
 
 test("low-poly vaults pulse at the glass and keep the metal shaded", () => {
-  const pal = new Uint8Array([218,43,43,255,192,200,209,255]);
-  const sample = (index: number, power: number) => {
+  const pal = new Uint8Array([245,245,245,255,192,200,209,255]);
+  const sample = (index: number, power: number, tier = 0xf4f4ee) => {
     const rgb = [0,0,0];
-    flatVault(rgb, pal, index, 0, .8, power, false);
+    flatVault(rgb, pal, index, 0, .8, power, tier, index === 0);
     return rgb;
   };
   expect(sample(0, 1)[0]).toBeGreaterThan(sample(0, .4)[0]!);
-  expect(sample(1, 1)).toEqual(sample(1, .4));
+  expect(sample(1, 1)).toEqual(sample(1, .4, BLUE));
+  const glass = sample(0, 1, BLUE);
+  expect(glass[2]).toBeGreaterThan(glass[0]!);
   const low = TIERS.find(t => !t.lit)!;
-  expect(PROGRAMS.signal!(low, "bc").fragment).toContain("abs(vColor.r-vColor.g)");
+  const signal = PROGRAMS.signal!(low, "bc");
+  expect(signal.vertex).toContain("vInlay = aColor");
+  expect(signal.fragment).toContain("vInlay > 0.5");
 });

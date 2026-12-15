@@ -251,7 +251,7 @@ artTest("where the drop book tells of its drops: nothing by default, a pip on th
   h.host.shutdown();
 });
 
-artTest("a red obelisk sends Aftershock even when the loot is green", () => {
+artTest("a red obelisk sends a green Aftershock when the loot is green", () => {
   const pack = corePack();
   const { h, app, s, run } = client(600, 600, pack, [
     { name: "Distant", color: "green", x: 200, z: 300, y: 0, radius: 48, yaw: 0 },
@@ -269,8 +269,11 @@ artTest("a red obelisk sends Aftershock even when the loot is green", () => {
     const at = (part: string) => draws.indexOf(pack.meshIndex.get("core:supply_capsule/" + part)!);
     const body = at("aftershock_crown");
     expect(body).toBeGreaterThanOrEqual(0);
-    expect(frame.drawEffect[4*body + 1]! >> 16).toBe(255);
-    expect(frame.drawEffect[4*body + 3]).toBe(s.supply.tiers[row.tier]!.rgb);
+    const tier = s.supply.tiers[row.tier]!;
+    expect(tier.name).toBe("Green");
+    expect(frame.drawEffect[4*body + 1]).toBe(tier.rgb);
+    expect(frame.drawEffect[4*at("aftershock_drawer") + 1]).toBe(tier.rgb);
+    expect(frame.drawEffect[4*at("tally") + 1]).toBe(tier.rgb);
     expect(at("orbit")).toBeGreaterThanOrEqual(0);
     expect(at("mark_hourglass")).toBeGreaterThanOrEqual(0);
     expect(at("tally")).toBeGreaterThanOrEqual(0);

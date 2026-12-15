@@ -100,7 +100,7 @@ vec4 dropGlow(float row, float u, float facing, vec4 e) {
   return vec4(tint*(0.4 + 2.6*fuel*body) + 5.0*heart*heart, e.z*fuel*fuel*(3.0-2.0*fuel)*min(0.96,1.4*body)*(0.8 + 0.2*bands));
 }`;
 
-/** The metal bands share the generator's alloy. Its glass carries current in the sender's colour. */
+/** The metal bands share the generator's alloy. Its glass carries current in the loot tier's colour. */
 const metals = [[1, 1, 1], [.29, .32, .38], [.047, .059, .089], [.012, .016, .022], [1.27, .45, .09], [1.42, 1.38, 1.32]] as const;
 
 export function dropMetal(rgb: Float64Array | number[], band: number): void {
@@ -108,9 +108,9 @@ export function dropMetal(rgb: Float64Array | number[], band: number): void {
   for (let i = 0; i < 3; i++) rgb[i]! *= tint[i]!;
 }
 
-export function dropGlass(out: Float32Array | number[], u: number, v: number, facing: number, seconds: number, family: number, power: number, tier: number): void {
+export function dropGlass(out: Float32Array | number[], u: number, v: number, facing: number, seconds: number, tier: number, power: number): void {
   const band = Math.floor(v);
-  dropTint(band === 8 ? tier : family, out);
+  dropTint(tier, out);
   const y = fract(v), a = 6.28*u + 2.6*y - 2*seconds;
   const wave = Math.sin(3*a + 1.6*Math.sin(9*y + seconds)) + .6*Math.sin(17*y - 4*u + seconds);
   const vein = Math.max(0, 1 - Math.abs(wave)*6);
@@ -128,7 +128,7 @@ vec3 dropMetal(float band) {
 }
 vec3 dropGlass(vec2 uv, float facing, vec4 e) {
   float band = floor(uv.y);
-  vec3 tint = dropTint(band == 8.0 ? e.w : e.y);
+  vec3 tint = dropTint(e.y);
   float y = fract(uv.y), a = 6.28*uv.x + 2.6*y - 2.0*e.x;
   float wave = sin(3.0*a + 1.6*sin(9.0*y + e.x)) + 0.6*sin(17.0*y - 4.0*uv.x + e.x);
   float vein = max(0.0, 1.0-abs(wave)*6.0);
@@ -139,11 +139,14 @@ vec3 dropGlass(vec2 uv, float facing, vec4 e) {
   return e.z*(tint*bright + 0.45*vein + 0.12*pow(rim,6.0) + (band == 7.0 ? 0.55 : 0.01));
 }`;
 
-/** Palette vaults keep their light on coloured inlays and shade the neutral armour by its slope. */
-export function flatVault(out: Float32Array | number[], palette: Uint8Array, index: number, up: number, facing: number, power: number, tally: boolean): void {
-  const r = palette[index * 4]! / 255, g = palette[index * 4 + 1]! / 255;
-  const glass = tally ? 1 : smooth(.12, .62, Math.abs(r - g));
-  const light = .74 + .36*up + .46*(1-facing)**2 + 3.4*glass*power;
+/** A palette vault lights region zero even on a white tier. The armour keeps its own finish. */
+export function flatVault(out: Float32Array | number[], palette: Uint8Array, index: number, up: number, facing: number, power: number, tier: number, glass: boolean): void {
+  const light = .74 + .36*up + .46*(1-facing)**2;
+  if (glass) {
+    dropTint(tier, out);
+    for (let i = 0; i < 3; i++) out[i] = (out[i]! * 3.4 + .07) * light * power;
+    return;
+  }
   for (let i = 0; i < 3; i++) {
     const c = palette[index * 4 + i]! / 255;
     out[i] = c * light * (.44 + .56*c);
@@ -151,9 +154,8 @@ export function flatVault(out: Float32Array | number[], palette: Uint8Array, ind
 }
 
 export const FLAT_VAULT_GLSL = `
-  if (uEffect.y > 0.0 && uEffect.w < 0.0) {
-    float glass = uEffect.w == -2.0 ? 1.0 : smoothstep(0.12,0.62,abs(vColor.r-vColor.g));
-    float gain = 0.74 + 0.36*n.y + 0.46*(1.0-facing)*(1.0-facing) + 3.4*glass*uEffect.z;
-    light = vColor * gain * (0.44 + 0.56*vColor);
+  if (uEffect.w < 0.0) {
+    float gain = 0.74 + 0.36*n.y + 0.46*(1.0-facing)*(1.0-facing);
+    light = gain * (vInlay > 0.5 ? (3.4*dropTint(uEffect.y)+0.07)*uEffect.z : vColor*(0.44+0.56*vColor));
   }
 `;

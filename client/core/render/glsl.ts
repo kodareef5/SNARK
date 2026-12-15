@@ -372,6 +372,9 @@ uniform sampler2D uPalette;
 uniform highp sampler2D uBones;
 ${TRANSFER_VERTEX}${FELL_VERTEX}out vec3 vRel;
 flat out vec3 vColor;
+#ifdef VAULT_PALETTE
+flat out float vInlay;
+#endif
 ${BONE}${BEND_GLSL}${PIECE_GLSL}${PIECE_FIT_GLSL}void main() {
   vec3 l = uCenter + aPos * uHalf;
   vec3 p;
@@ -389,6 +392,9 @@ ${PIECE_PLACE}  if (uSkin > 0.5) {
 ${BEND_PLACE}${PIECE_FIT_PLACE}    p = vec3(c * l.x + s * l.z, l.y, c * l.z - s * l.x) + iPos + uOffset;
     onDeck(p);
 ${NODE_SWAY}  }
+#ifdef VAULT_PALETTE
+  vInlay = aColor == ${REGION_BASE}u ? 1.0 : 0.0;
+#endif
   uint i = aColor;
   if (i >= ${REGION_BASE}u) { uint r = i - ${REGION_BASE}u; i = r < 4u ? iRegA[r] : iRegB[r - 4u]; }
   if (uSkin == -1.0 && aColor == ${REGION_BASE + 4}u) i = 0u;

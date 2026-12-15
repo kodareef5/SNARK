@@ -1678,7 +1678,7 @@ export class Rasterizer {
         this.bone = skinned ? lod.bones[last]! + 1 : 0;
         this.edgeFlags = this.onStatic ? this.faceOf(out, lod.indices[t]!, lod.indices[t + 1]!, last, lod.bones) : 0;
         const fixture = fixtureFace(packedFixture ? lod.bones[last]! >>> 6 : meshFixture, color, lod.positions[last*3+1]!, lod.positions[last*3+2]!);
-        this.triangle(out, lod.indices[t]!, lod.indices[t + 1]!, last, color, true, kind, id, (p.drawFlags[d]! & DRAW_BLEND) !== 0, fixture, (p.drawFlags[d]! & DRAW_TWO_SIDED) !== 0, p.drawBuffer[d] === CITY_BUFFER && (lod.bones[last]! & 128) !== 0);
+        this.triangle(out, lod.indices[t]!, lod.indices[t + 1]!, last, color, true, kind, id, (p.drawFlags[d]! & DRAW_BLEND) !== 0, fixture, (p.drawFlags[d]! & DRAW_TWO_SIDED) !== 0, p.drawBuffer[d] === CITY_BUFFER && (lod.bones[last]! & 128) !== 0, lod.colors[last] === REGION_BASE);
       }
     }
     this.tekMask = this.tekAmount = 0;
@@ -2316,7 +2316,7 @@ export class Rasterizer {
   }
 
   /** Positions are camera-relative. Counter-clockwise faces the viewer. */
-  private triangle(pos: Float32Array, ia: number, ib: number, ic: number, colorIndex: number, solid: boolean, pickKind: number, pickId: number, blend = false, fixture = 0, twoSided = false, simplified = false): void {
+  private triangle(pos: Float32Array, ia: number, ib: number, ic: number, colorIndex: number, solid: boolean, pickKind: number, pickId: number, blend = false, fixture = 0, twoSided = false, simplified = false, inlay = false): void {
     const p = this.packet;
     const ax = pos[ia * 3]!, ay = pos[ia * 3 + 1]!, az = pos[ia * 3 + 2]!;
     const bx = pos[ib * 3]!, by = pos[ib * 3 + 1]!, bz = pos[ib * 3 + 2]!;
@@ -2500,7 +2500,7 @@ export class Rasterizer {
             const facing = Math.abs(nx * rx + ny * ry + nz * rz) / Math.max(dist, 1e-6);
             const fx = p.drawEffect, o = this.drawing * 4;
             // A supply drop's lights drawn flat are its own, which the draw's effect says.
-            if (fx[o + 1]! > 0 && fx[o + 3]! < 0) flatVault(energy, pal, colorIndex, ny, facing, fx[o + 2]!, fx[o + 3] === -2);
+            if (!p.lit && fx[o + 3]! < 0) flatVault(energy, pal, colorIndex, ny, facing, fx[o + 2]!, fx[o + 1]!, inlay);
             else if (fx[o + 1]! > 0) dropLight(energy, 0, Math.sqrt(Math.max(0, 1 - facing * facing)), fx[o]!, fx[o + 1]!, fx[o + 2]!, fx[o + 3]!);
             else if (p.frame[FRAME.eyes + 3]! > 0) eyeEnergy(p.frame, rx, ry, rz, NaN, 0.85 * Math.sqrt(Math.max(0, 1 - facing * facing)), footprint || dist * 0.0015, energy);
             else for (let k = 0; k < 3; k++) energy[k] = (pal[colorIndex * 4 + k]! / 255) ** 2;
@@ -2781,7 +2781,7 @@ export class Rasterizer {
             if (s.label === DROP_ALLOY) {
               const dot = carried[0]! * carriedNormal[0]! + carried[1]! * carriedNormal[1]! + carried[2]! * carriedNormal[2]!;
               const length = Math.hypot(carried[0]!, carried[1]!, carried[2]!) * Math.hypot(carriedNormal[0]!, carriedNormal[1]!, carriedNormal[2]!);
-              dropGlass(energy, u, v, Math.abs(dot) / Math.max(1e-9, length), fx[o]!, fx[o + 1]!, fx[o + 2]!, fx[o + 3]!);
+              dropGlass(energy, u, v, Math.abs(dot) / Math.max(1e-9, length), fx[o]!, fx[o + 1]!, fx[o + 2]!);
             } else dropLight(energy, band, 2 * Math.max(0, Math.min(1, (row - band - 0.04) / 0.92)) - 1, fx[o]!, fx[o + 1]!, fx[o + 2]!, fx[o + 3]!);
             for (let c = 0; c < 3; c++) this.color[at * 4 + c] = 255 * (1 - Math.exp(-energy[c]!));
             continue;

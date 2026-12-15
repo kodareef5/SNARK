@@ -20,7 +20,6 @@ import { TRAIL_SECONDS } from "../supply-sky.ts";
 import { CAPSULE_REACH, HOOP_RATE, JET_REACH, SHAFTS_MOST, TRAIL_MOST, TRAIL_REACH, WASH_EVERY, WASH_HEIGHT, alongBone, jetLength, uprightBone } from "../supply.ts";
 
 const designs = { blue: keystone, red: aftershock, green: starbloom };
-const colors = { blue: 0x13ceff, red: 0xff2336, green: 0x23ff84 };
 const prefix = "core:supply_capsule/";
 
 export class SupplyDrops implements Pass, DropDraw {
@@ -140,10 +139,10 @@ export class SupplyDrops implements Pass, DropDraw {
     dropBone(this.rows, this.heading, x, y, z, yaw, pitch, roll, sx, sy, sz);
     const e = this.f.put.effect;
     e[0] = this.motion.time;
-    e[1] = colors[this.family];
+    e[1] = this.tier;
     e[2] = this.power;
-    // Flat vaults share the signal program. A negative fourth value selects metal and glass or a tier light.
-    e[3] = this.f.packet.tier.lit ? this.tier : name === "tally" ? -2 : -1;
+    // Flat vaults share the signal program with the jets, which carry a positive packed effect.
+    e[3] = this.f.packet.tier.lit ? 0 : -1;
     this.submit(this.meshes.get(name) ?? -1, !this.f.packet.tier.lit, Math.max(sx, sy, sz));
   }
 
@@ -151,7 +150,7 @@ export class SupplyDrops implements Pass, DropDraw {
     if (this.motion.far > 44) return;
     const a = Math.cos(this.heading), b = Math.sin(this.heading), cam = this.f.cam;
     this.beacons.halo(this.pose.x - cam.x + a*x + b*z, this.pose.y - cam.y + y,
-      this.pose.z - cam.z + a*z - b*x, radius, colors[this.family], power * this.power);
+      this.pose.z - cam.z + a*z - b*x, radius, this.tier, power * this.power);
   }
 
   jet(x: number, y: number, z: number, width = 1): void {
@@ -161,7 +160,7 @@ export class SupplyDrops implements Pass, DropDraw {
     const size = jetLength(s.thrust, s.time, this.motor++, this.over + y);
     const e = this.f.put.effect, a = Math.cos(this.heading), b = Math.sin(this.heading);
     e[0] = s.time;
-    e[1] = colors[this.family];
+    e[1] = this.tier;
     e[2] = s.thrust;
     e[3] = packEffect(1, false, s.seed);
     uprightBone(this.rows, 0, a*x + b*z, y, a*z - b*x, width * (1 + .5 * s.thrust), size);
@@ -196,7 +195,7 @@ export class SupplyDrops implements Pass, DropDraw {
     this.state.set(row.id, this.pose.state);
     if (s.far > 55) return;
     const x = row.x - cam.x, y = row.y - cam.y, z = row.z - cam.z;
-    const rgb = colors[this.family];
+    const rgb = this.tier;
     const wave = s.leave < 0 ? s.time : s.leave - 1.26;
     if (wave >= 0 && wave < .84) {
       const spread = ease(0, .9, wave);

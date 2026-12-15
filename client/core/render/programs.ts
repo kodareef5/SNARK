@@ -226,6 +226,9 @@ const MAKE = {
 precision highp float;
 ${TRANSFER_FRAGMENT}in vec3 vRel;
 flat in vec3 vColor;
+#ifdef VAULT_PALETTE
+flat in float vInlay;
+#endif
 uniform vec4 uEffect;
 uniform float uAlpha;
 out vec4 o;
@@ -240,7 +243,7 @@ ${tier.lit ? "" : FLAT_VAULT_GLSL}#ifdef LIGHT_TARGET
 #else
   o = vec4(1.-exp(-light), uAlpha);
 #endif
-${TRANSFER_RIM}}`, defines: "#define TRANSFER_CUT\n" + (drawsLight(tier, light) ? "#define LIGHT_TARGET\n" : ""), samplers: MESH }),
+${TRANSFER_RIM}}`, defines: "#define TRANSFER_CUT\n" + (tier.lit ? "" : "#define VAULT_PALETTE\n") + (drawsLight(tier, light) ? "#define LIGHT_TARGET\n" : ""), samplers: MESH }),
   depthTerrainWindow: () => ({ vertex: clampDepth(FLAT_TERRAIN_VERTEX), fragment: DEPTH_FRAGMENT, defines: "", samplers: { ...GROUND, ...WINDOW } }),
   // Fire (packet.ts DRAW_FIRE): a rocket's flame and a fireball's lobes, worked out with no texture read (fire-light.ts).
   // A lit tier lights the soot from the frame block, and a tier reads the octaves of value noise it pays for.

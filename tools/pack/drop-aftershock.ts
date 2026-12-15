@@ -282,14 +282,14 @@ function lid(m: DropModel): void {
 
 export function aftershockMeshes(): SourceMesh[] {
   return [
-    part("aftershock_base", "red", base),
-    part("aftershock_boot", "red", boot),
-    part("aftershock_shocks", "red", shocks),
-    part("aftershock_guides", "red", guides),
-    part("aftershock_crown", "red", crown),
-    part("aftershock_gate", "red", gate),
-    part("aftershock_rack", "red", rack),
-    part("aftershock_drawer", "red", drawer),
-    part("aftershock_lid", "red", lid),
+    part("aftershock_base", base),
+    part("aftershock_boot", boot),
+    part("aftershock_shocks", shocks),
+    part("aftershock_guides", guides),
+    part("aftershock_crown", crown),
+    part("aftershock_gate", gate),
+    part("aftershock_rack", rack),
+    part("aftershock_drawer", drawer),
+    part("aftershock_lid", lid),
   ];
 }

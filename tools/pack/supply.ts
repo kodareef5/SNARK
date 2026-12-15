@@ -33,7 +33,7 @@ function vaults(): SourceMesh[] {
   if (!existsSync(resolve(SOURCE, "core/structures/tek-energy/tek-energy.snpk"))) return [];
   return [
     ...keystoneMeshes(), ...aftershockMeshes(), ...starbloomMeshes(),
-    part("orbit", "blue", m => {
+    part("orbit", m => {
       const n = [48, 36, 24, 12][m.level]!;
       for (let i = 0; i < n; i++) {
         const a = (i + .5) * 2 * Math.PI / n, length = 2 * Math.tan(Math.PI / n);
@@ -43,7 +43,7 @@ function vaults(): SourceMesh[] {
         });
       }
     }),
-    part("tally", "blue", m => {
+    part("tally", m => {
       const n = m.level === 0 ? 16 : 8;
       m.rod([0,0,0], [0,.032,0], .156, "tier", n);
       if (m.level < 2) m.rod([0,0,0], [0,.009,0], .165, "gold", n);

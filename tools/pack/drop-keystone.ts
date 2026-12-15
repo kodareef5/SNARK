@@ -372,14 +372,14 @@ function dust(m: DropModel): void {
 
 export function keystoneMeshes(): SourceMesh[] {
   return [
-    part("keystone_frame", "blue", frame),
-    part("keystone_boot", "blue", boot),
-    part("keystone_shell", "blue", (m) => shell(m, false)),
-    part("keystone_belt", "blue", (m) => shell(m, true)),
-    part("keystone_case", "blue", (m) => cargo(m, false)),
-    part("keystone_lid", "blue", (m) => cargo(m, true)),
-    part("keystone_rotor", "blue", rotor),
-    part("keystone_field", "blue", field),
-    part("keystone_dust", "blue", dust),
+    part("keystone_frame", frame),
+    part("keystone_boot", boot),
+    part("keystone_shell", (m) => shell(m, false)),
+    part("keystone_belt", (m) => shell(m, true)),
+    part("keystone_case", (m) => cargo(m, false)),
+    part("keystone_lid", (m) => cargo(m, true)),
+    part("keystone_rotor", rotor),
+    part("keystone_field", field),
+    part("keystone_dust", dust),
   ];
 }

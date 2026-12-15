@@ -1,7 +1,6 @@
 import { dropBone } from "../../client/core/render/drop-motion.ts";
 import { defaultPalette, nearestColour, REGION_BASE } from "../../shared/pack/palette.ts";
 import type { PackMaterial } from "../../shared/pack/pack.ts";
-import type { EyeColor } from "../../shared/world/tide-eye.ts";
 import type { SourceLod, SourceMesh } from "./write.ts";
 
 export type Point = [number, number, number];
@@ -10,8 +9,6 @@ export type Finish = typeof finishes[number];
 const palette = defaultPalette();
 const color = (r: number, g: number, b: number) => nearestColour(palette, r, g, b);
 const fixed = [color(178, 196, 211), color(98, 117, 138), color(39, 51, 70), color(16, 22, 31), color(213, 149, 68), color(223, 234, 242)];
-const light = { blue: color(26, 202, 255), green: color(43, 255, 121), red: color(255, 32, 41) };
-const hot = { blue: color(164, 248, 255), green: color(166, 255, 201), red: color(255, 155, 137) };
 const alloy: PackMaterial = {
   id: "core:supply_capsule/alloy", base: 0, normal: 1, mro: 2, mask: -1, mask2: -1,
   tint: [1, 1, 1], grey: 1, emissive: 0, flags: 0, cutoff: 0, span: 1,
@@ -37,11 +34,9 @@ export class DropModel {
   private transform = (p: Point): Point => p;
 
   readonly level: 0 | 1 | 2 | 3;
-  readonly family: EyeColor;
 
-  constructor(level: 0 | 1 | 2 | 3, family: EyeColor) {
+  constructor(level: 0 | 1 | 2 | 3) {
     this.level = level;
-    this.family = family;
   }
 
   within(x: number, y: number, z: number, yaw: number, pitch: number, roll: number, make: () => void): void {
@@ -58,7 +53,7 @@ export class DropModel {
     const pts = points.map(this.transform);
     const a = pts[0]!, u = unit(minus(pts[1]!, a)), n = unit(cross(u, minus(pts[2]!, a))), v = cross(n, u);
     const start = this.colors.length, band = finishes.indexOf(finish);
-    const dye = fixed[band] ?? (finish === "tier" ? REGION_BASE : finish === "glass" ? light[this.family] : hot[this.family]);
+    const dye = fixed[band] ?? REGION_BASE;
     const s = pts.map(p => dot(p, u)), t = pts.map(p => dot(p, v));
     const lo = Math.min(...s), bottom = Math.min(...t);
     const width = Math.max(...s) - lo, height = Math.max(...t) - bottom;
@@ -119,9 +114,9 @@ export class DropModel {
   }
 }
 
-export function part(name: string, family: EyeColor, make: (model: DropModel) => void): SourceMesh {
+export function part(name: string, make: (model: DropModel) => void): SourceMesh {
   const lods = ([0, 1, 2, 3] as const).map(level => {
-    const m = new DropModel(level, family);
+    const m = new DropModel(level);
     make(m);
     return m.finish();
   });
