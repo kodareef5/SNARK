@@ -16,11 +16,12 @@
 // Knocking it out, taming it, saddling it and harvesting with it is to be the next, on the same pen.
 
 import { pen, type PenWall } from "../../shared/autopilot/projects.ts";
-import type { SpeciesDef } from "../../shared/content/defs.ts";
+import type { ItemDef, SpeciesDef } from "../../shared/content/defs.ts";
 import { CHUNK_SIZE, TICK_RATE } from "../../shared/coords.ts";
 import { RESULT_DAMAGED, RESULT_FAR, RESULT_OK, RESULT_WAIT } from "../../shared/net/protocol.ts";
 import { BTN_PRIMARY } from "../../shared/sim/character.ts";
 import { F_ALIVE, F_PROP } from "../../shared/sim/entities.ts";
+import { FLAG_BLUEPRINT } from "../../shared/sim/items.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import { HIT_NONE, castWorld } from "../../shared/world/ray.ts";
 import { Found } from "../../shared/world/structures.ts";
@@ -65,8 +66,13 @@ const FRONT = 1;
 /** Arrows that may take next to nothing off an animal before he lets it be. */
 const WASTED = 14;
 
-/** Metres from home he looks for one, at the most. */
-const RANGE = 1500;
+/**
+ * Metres a pen may be set off to a side of the animal: a tree or a bench where one post goes need not refuse the place,
+ * and with nine metres to a side it still stands well inside.
+ */
+const GIVE = 1.5;
+/** The part of the arrows an animal is judged to take that will do, and the part of them a crossbow must last: arrowsFor allows for misses. */
+const ENOUGH = 0.6;
 /** The arrows he sets out with, and the health of his own below which he leaves it. */
 const ARROWS_LEAST = 40, ARROWS_MOST = 100, HEALTH_LEAST = 0.55;
 /** The arrows an animal of this health takes, with more than half as many again for those that miss: in twenties, as he makes them. */
@@ -220,7 +226,9 @@ export class Trap {
    */
   private find(c: Client, me: EntityRecord, home: Spot, from = home): { game: Game; rec: EntityRecord; e: number } | undefined {
     const { world, records, tune, ee } = this.ctx, { dims, ents, reg, hf, tick } = world;
-    const r = Math.min(tune.PreyFarMetres, RANGE), skip = this.missed.get(c);
+    // As far as he goes for any prey he knows of: the few that stood nearer were soon gone, and in a city the ground
+    // takes a pen round one in four.
+    const r = tune.PreyFarMetres, skip = this.missed.get(c);
     const lo = (v: number) => Math.max(0, Math.floor((v - r) / CHUNK_SIZE));
     const hi = (v: number, n: number) => Math.min(n - 1, Math.floor((v + r) / CHUNK_SIZE));
     const herd: { e: number; x: number; z: number; d: number; game: Game; rec: EntityRecord }[] = [];
@@ -245,7 +253,7 @@ export class Trap {
       if (this.company(a.e, ALONE)) continue;
       // The judge is asked of a few only: it reads every piece of the pen against the ground.
       if (judged++ >= 3) break;
-      if (!a.game.pen || this.shop.projects.groundAt(me, this.drawn(a.game)!, a.x, a.z)) return a;
+      if (!a.game.pen || this.shop.projects.groundAt(me, this.drawn(a.game)!, a.x, a.z, GIVE)) return a;
       this.miss(c, a.rec.pid);
     }
   }
@@ -296,12 +304,21 @@ export class Trap {
     return Math.abs(ents.x[e]! - kept.w.x) <= half && Math.abs(ents.z[e]! - kept.w.z) <= half;
   }
 
+  /** Where he carries the crossbow with the most uses left. -1 for none. */
+  private bow(me: EntityRecord): number {
+    const inv = this.ctx.items.inv(me), crossbow = this.id("crossbow");
+    let best = -1;
+    for (let s = 0; s < inv.cap; s++) {
+      if (inv.item[s] === crossbow && !(inv.flags[s]! & FLAG_BLUEPRINT) && (best < 0 || inv.dur[s]! > inv.dur[best]!)) best = s;
+    }
+    return best;
+  }
+
   /** What of the kit his pack lacks: a crossbow that still shoots, arrows, the hammer, and the pen's pieces. */
   private bill(c: Client, me: EntityRecord, task: ProductionTask, game: Game, penned: boolean, arrows: number, spare: boolean): { item: number; count: number }[] {
     // A pen that stands already needs none of its pieces brought. A shot wears the crossbow by one use of its hundred.
-    const { items } = this.ctx, inv = items.inv(me), n = penned || !game.pen ? 0 : 4 * game.pen.cells, one = n ? 1 : 0, crossbow = this.id("crossbow"), enough = 0.6 * arrows;
-    let sound = 0;
-    for (let s = 0; s < inv.cap; s++) if (inv.item[s] === crossbow && inv.dur[s]! >= enough) sound = 1;
+    const { items } = this.ctx, inv = items.inv(me), n = penned || !game.pen ? 0 : 4 * game.pen.cells, one = n ? 1 : 0, crossbow = this.id("crossbow"), enough = ENOUGH * arrows;
+    const bow = this.bow(me), sound = Number(bow >= 0 && inv.dur[bow]! >= enough);
     const want: [number, number][] = [
       [crossbow, 1 - sound], [this.id("arrow_stone"), arrows - inv.total(this.id("arrow_stone"))],
       [this.id("template_hammer"), one - inv.total(this.id("template_hammer"))],
@@ -314,6 +331,12 @@ export class Trap {
     const { table } = items, heavy = SPARE.reduce((kg, [name, count]) => kg + count * table.weight[this.id(name)]!, 0);
     if (spare && n && heavy < 0.2 * (me.carryWeight?.[1] ?? 0) && SPARE.every(([name, count]) => inv.total(this.id(name)) + this.shop.boxed(c, task, this.id(name)) >= 2 * count)) {
       for (const [name, count] of SPARE) if (inv.total(this.id(name)) < count / 3) want.push([this.id(name), count]);
+    }
+    // And what mends the crossbow once, where his boxes have it: a few ingots and some fiber save him the way home.
+    const craft = (this.ctx.world.reg.defs[crossbow] as ItemDef).craft;
+    const goods = spare && craft ? craft.needs.map(n => [this.ctx.world.reg.index.get(n.item)!, Math.ceil(n.count / 2)] as const) : [];
+    if (goods.every(([item, count]) => inv.total(item) + this.shop.boxed(c, task, item) >= 2 * count)) {
+      for (const [item, count] of goods) if (!want.some(([k]) => k === item)) want.push([item, count - inv.total(item)]);
     }
     // What is left of the last hunt's arrows does, while it is as many as should do (arrowsFor allows for misses).
     return want.filter(([item, count]) => item && count > (item === this.id("arrow_stone") ? arrows - enough : 0)).map(([item, count]) => ({ item, count }));
@@ -517,7 +540,15 @@ export class Trap {
     if ((t.phase === "kit" || t.phase === "go") && !alive && t.w) to("strike");
     if (t.phase === "kit") {
       if (!alive) return leave("It was gone before I set out"), wait("Looking again");
-      const missing = this.bill(c, me, task, game, !!t.w?.shell, Math.min(ARROWS_MOST, arrowsFor(this.health(rec!), game)), !t.w && !t.tries);
+      const arrows = Math.min(ARROWS_MOST, arrowsFor(this.health(rec!), game)), first = !t.w && !t.tries;
+      // A crossbow wears by one use an arrow. He sets out with one that lasts the hunt, and between animals, or with one
+      // penned and waiting, sees to it only when it will not do for the next.
+      const bow = this.bow(me);
+      if (!task.pending && bow >= 0 && bag.dur[bow]! < (first ? arrows : ENOUGH * arrows)) {
+        const step = this.shop.refit(c, me, task, bow);
+        if (step) return step;
+      }
+      const missing = this.bill(c, me, task, game, !!t.w?.shell, arrows, first);
       if (missing.length) {
         const step = this.shop.prepare(c, task, missing);
         return step.kind === "done" ? wait("Kit ready") : step;
@@ -546,7 +577,7 @@ export class Trap {
         }
         // The pen goes where it stands now: it has walked since he chose it.
         // Where that will not do, or another stands by that would come for him, he waits a little: they walk on.
-        const alone = !this.company(e, 2), w = alone ? this.shop.projects.groundAt(me, t.d!, now.x, now.z) : undefined;
+        const alone = !this.company(e, 2), w = alone ? this.shop.projects.groundAt(me, t.d!, now.x, now.z, GIVE) : undefined;
         if (!w) {
           if (tick - t.since < SUIT_TICKS) return wait(alone ? `Waiting for the ${name} to move on` : `Waiting for the ${name} to stand alone`, tick + SHOT_TICKS);
           return leave(alone ? "The ground under it takes no pen" : `The ${name} does not stand alone`), wait("Looking for another");
@@ -585,6 +616,10 @@ export class Trap {
         const penned = game.pen ? ", and left it penned" : "";
         if (v.at(V_HEALTH, tick) < HEALTH_LEAST * v.max[V_HEALTH]!) return leave("I was hurt" + penned, false, true), wait("Getting clear");
         if (!arrows) return leave("I ran out of arrows" + penned, false, true), wait("Going for arrows");
+        // A broken one looses nothing, and no arrow spent and no harm done tells him so: he mends it, with what he
+        // carries or at home, and comes back to the same animal.
+        const bow = this.bow(me);
+        if (bow < 0 || !bag.dur[bow]) return to("kit"), wait("My crossbow is broken");
         if (tick - t.since > SHOOT_TICKS) return leave("It would not go down" + penned), wait("Leaving it");
         // Arrow after arrow that does next to nothing: a place where this one cannot be had, and there are others.
         const health = this.health(rec!);

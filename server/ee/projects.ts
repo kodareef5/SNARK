@@ -12,7 +12,7 @@ import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { writeRest } from "../../shared/net/place.ts";
 import { PLAN_BUSY, PLAN_COOLDOWN, PLAN_NOTHING, PLAN_OK, makePlanCommit, writePlanCommit, type PlanCommit } from "../../shared/net/plan.ts";
 import { BOX_SELF, RESULT_BODY, RESULT_OK, RESULT_RATE } from "../../shared/net/protocol.ts";
-import { HOTBAR_SLOTS } from "../../shared/sim/items.ts";
+import { FLAG_BLUEPRINT, HOTBAR_SLOTS } from "../../shared/sim/items.ts";
 import { yawOf } from "../../shared/world/lattice/basis.ts";
 import { Frame, ownDir, poseOf, type LatticePose } from "../../shared/world/lattice/frames.ts";
 import { PLACE_REACH, makeVerdict, validateFree } from "../../shared/world/lattice/place.ts";
@@ -69,6 +69,9 @@ export function validWorks(value: unknown): value is Works[] {
 /** Metres from his home's middle that he looks for ground, nearest first, and the headings at each. */
 const WORKSHOP_RINGS = [14, 18, 22, 26, 30, 34, 38, 42, 46];
 const RINGS = [14, 18, 22, 26, 30], HEADINGS = 12;
+/** Where a drawing's middle is tried when it need not lie just so, in parts of what it may give: the middle first, then nearest first. */
+const ASIDE: readonly (readonly number[])[] = [-1, -0.5, 0, 0.5, 1].flatMap(i => [-1, -0.5, 0, 0.5, 1].map(j => [i, j]))
+  .sort((a, b) => Math.hypot(a[0]!, a[1]!) - Math.hypot(b[0]!, b[1]!));
 /** How long a project with no ground is left before he looks again, and how often the game may stop him at one to spare. */
 const NOWHERE_TICKS = 3600 * TICK_RATE, STOPS = 4;
 /** Places he judges in one turn of looking. */
@@ -229,13 +232,16 @@ export class Projects {
     if (!site.works?.some(w => w.key === FOUNDRY.key) && industry.workshop === "ready") return { key: FOUNDRY.key };
     const route = this.routes.get(site);
     if (route && industry.pad === "ready") return { key: COLLECTION.key, route };
-    const none = this.nowhere.get(site), { tick } = this.ctx.world;
+    const none = this.nowhere.get(site.fr ?? 0), { tick } = this.ctx.world;
     const next = PROJECTS.find(p => !site.works?.some(w => w.key === p.key) && (none?.get(p.key) ?? 0) <= tick);
     return next && { key: next.key };
   }
 
-  /** Projects he found no ground for, by home, and the tick each is looked for again. */
-  private readonly nowhere = new WeakMap<HomeSite, Map<string, number>>();
+  /**
+   * Projects he found no ground for, by the frame of the house, and the tick each is looked for again. Not by the
+   * HomeSite: work on the house puts another in its place, and all it had learned was gone within the minute.
+   */
+  private readonly nowhere = new Map<number, Map<string, number>>();
   /** How often the game stopped him at a building he could do without. */
   private readonly stopped = new WeakMap<Works, number>();
 
@@ -339,8 +345,8 @@ export class Projects {
       if (!ground) {
         if (now.route) this.routes.delete(site);
         // The next on the list has its turn meanwhile: a city has no room for a keep by every house.
-        let none = this.nowhere.get(site);
-        if (!none) this.nowhere.set(site, none = new Map());
+        let none = this.nowhere.get(site.fr ?? 0);
+        if (!none) this.nowhere.set(site.fr ?? 0, none = new Map());
         none.set(d.project.key, world.tick + NOWHERE_TICKS);
         return d.project.spare ? { kind: "done", words: `No clear ground for the ${d.project.title.toLowerCase()}` } : blocked(`No clear ground for the ${d.project.title.toLowerCase()}`);
       }
@@ -438,15 +444,19 @@ export class Projects {
 
   /**
    * Ground at one place for a drawing that is no project of the home's (a pen round an animal, trap.ts): where every
-   * piece of it is judged fine. Undefined where the ground will not take it, or another tribe is too near.
+   * piece of it is judged fine. Undefined where the ground will not take it, or another tribe is too near. With `give`
+   * its middle may lie up to so many metres off to a side: one post in a bush or on a kerb need not refuse the place.
    */
-  groundAt(me: EntityRecord, d: Drawn, x: number, z: number): Works | undefined {
+  groundAt(me: EntityRecord, d: Drawn, x: number, z: number, give = 0): Works | undefined {
     const { world, plans } = this.ctx, { hf, claims } = world;
     if (!(x > 16 && z > 16 && x < hf.sizeX - 16 && z < hf.sizeZ - 16) || claims.enemyNear(me.team, x, z, ENEMY_FOUNDATION, ENEMY_PILLAR)) return;
     const commit = makePlanCommit();
-    if (!this.middled(d, x, z, commit)) return;
-    if (plans.fits(me.team, d.placed, new Frame(GID_UNMADE, commit.ox, commit.oy, commit.oz, commit.yaw, me.team)) !== d.placed.n) return;
-    return { key: d.project.key, x, z, ox: commit.ox, oy: commit.oy, oz: commit.oz, yaw: commit.yaw, fit: 0 };
+    for (const [i, j] of give ? ASIDE : ASIDE.slice(0, 1)) {
+      const px = x + i! * give, pz = z + j! * give;
+      if (!this.middled(d, px, pz, commit)) continue;
+      if (plans.fits(me.team, d.placed, new Frame(GID_UNMADE, commit.ox, commit.oy, commit.oz, commit.yaw, me.team)) !== d.placed.n) continue;
+      return { key: d.project.key, x: px, z: pz, ox: commit.ox, oy: commit.oy, oz: commit.oz, yaw: commit.yaw, fit: 0 };
+    }
   }
 
   /**
@@ -509,17 +519,21 @@ export class Projects {
     return true;
   }
 
-  /** Takes an item in hand: from the hotbar, or out of the bag into a free place there. */
+  /**
+   * Takes an item in hand: from the hotbar, or out of the bag into a free place there. Never one that is broken: a
+   * sound one from the bag takes that one's place.
+   */
   hold(c: Client, me: EntityRecord, hammer: number): boolean {
     const { items, move, select } = this.ctx, inv = items.inv(me);
     if (inv.hotbar < 0) return false;
-    let at = -1;
-    for (let s = inv.hotbar; s < inv.hotbar + HOTBAR_SLOTS && at < 0; s++) if (inv.item[s] === hammer) at = s;
+    const sound = (s: number) => inv.item[s] === hammer && !(inv.flags[s]! & FLAG_BLUEPRINT) && (inv.dur[s]! > 0 || !items.maxDur(hammer, inv.quality[s]!));
+    const bar = Array.from({ length: HOTBAR_SLOTS }, (_, i) => inv.hotbar + i);
+    let at = bar.find(sound) ?? -1;
     if (at < 0) {
-      const from = inv.item.subarray(0, inv.bag).indexOf(hammer);
-      let to = -1;
-      for (let s = inv.hotbar; s < inv.hotbar + HOTBAR_SLOTS && to < 0; s++) if (!inv.item[s]) to = s;
-      if (from < 0 || to < 0 || move(c, BOX_SELF, from, BOX_SELF, to, 0, hammer) !== RESULT_OK) return false;
+      let from = -1;
+      for (let s = 0; s < inv.bag && from < 0; s++) if (sound(s)) from = s;
+      const to = bar.find(s => inv.item[s] === hammer) ?? bar.find(s => !inv.item[s]) ?? -1;
+      if (from < 0 || to < 0 || move(c, BOX_SELF, from, BOX_SELF, to, 0, hammer) !== RESULT_OK || !sound(to)) return false;
       at = to;
     }
     if (me.held !== at - inv.hotbar) select(c, at - inv.hotbar);

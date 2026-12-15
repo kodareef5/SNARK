@@ -175,6 +175,11 @@ export interface Screen {
   letGo?(c: ScreenCtx): void;
 }
 
+/** Whether a modal screen other than `own` is up. */
+export function otherModal(c: ScreenCtx, own: Screen): boolean {
+  return c.screens.some(s => s !== own && s.layer === "modal" && s.isOpen());
+}
+
 /** Notches of a wheel's `deltaY` in pixels, lines or pages (`mode` 0, 1 or 2), down (positive) away from the reader. */
 export function wheelNotches(dy: number, mode: number): number {
   return mode === 1 ? dy / 3 : mode === 2 ? dy : dy / 100;

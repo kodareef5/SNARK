@@ -680,6 +680,7 @@ export class Work {
     }
     if (!arrived) {
       if (r.phase !== "walk" && r.phase !== "trip") return false;
+      if (r.phase === "walk") this.ctx.jobs.stores.walkFailed(c);
       if (this.mind.owns(r.st.queue[0])) {
         this.fail(c, r, why);
         return true;
@@ -1684,7 +1685,11 @@ export class Work {
     if (step.kind === "go") {
       if (!ee.safeTrip(c, step.x, step.z)) return this.unsafe(c, r);
       r.phase = "walk";
-      return led.go(c, step.x, step.y, step.z, { reach: step.reach, run: true, fly: step.fly !== false, ...(step.pad === false && { pad: false }) });
+      const { stores } = this.ctx.jobs;
+      stores.walking(c, step.x, step.z);
+      const why = led.go(c, step.x, step.y, step.z, { reach: step.reach, run: true, fly: step.fly !== false, ...(step.pad === false && { pad: false }) });
+      if (why) stores.walkFailed(c);
+      return why;
     }
     if (step.kind === "train") {
       const { jobs } = this.ctx, me = records.byPid.get(c.pid)!;

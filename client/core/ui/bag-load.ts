@@ -4,7 +4,7 @@ import { CMD_CLOSE } from "../../../shared/net/protocol.ts";
 import { ContainerVisit } from "./container-visit.ts";
 import { SHIFT_TABS, TAB_STATS, characterDock, inventoryDock } from "./bag-dock.ts";
 import type { UiFrame } from "./nodes.ts";
-import type { Screen, ScreenCtx } from "./screen.ts";
+import { otherModal, type Screen, type ScreenCtx } from "./screen.ts";
 import { SESSION_SCREENS, screenRows } from "./screen-rows.ts";
 import { buildWaiting, retried } from "./screens-load.ts";
 import { GameUi } from "./game-ui.ts";
@@ -55,14 +55,17 @@ class WaitingInventory extends WaitingPanel {
 
   constructor(load: () => void) { super("inventory", "KeyI", "inventory", 290, load); }
 
+  get keepsPointer(): boolean { return this.visit.watching; }
+  get keepsField(): boolean { return this.visit.watching; }
+
   override close(c?: ScreenCtx): void {
     super.close();
     this.visit.dismiss();
-    if (c?.session?.open) c.session.command(CMD_CLOSE);
+    if (c?.session?.open && !this.visit.his) c.session.command(CMD_CLOSE);
   }
 
   absorb(c: ScreenCtx): boolean {
-    const opened = this.visit.update(c.session, this);
+    const opened = this.visit.update(c.session, this, otherModal(c, this));
     this.label = this.visit.visible(c.session?.open ?? null)?.name || "inventory";
     return opened;
   }

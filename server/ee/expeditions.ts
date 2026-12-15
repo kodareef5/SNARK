@@ -75,7 +75,7 @@ export class Expeditions {
         for (const box of boxes()) {
           const room = items.inv(box).room(item, bag.quality[s]!, items.table, bag.flags[s]!, bag.editionOf(s), bag.dyeOf(s));
           if (!room) continue;
-          const action = stores.open(c, home, box);
+          const action = stores.open(c, home, box) ?? stores.settle(c, box);
           if (action) return action;
           const count = Math.min(room, bag.count[s]!);
           const code = stores.move(c, box, s, item, count);

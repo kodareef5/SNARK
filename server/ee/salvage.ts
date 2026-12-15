@@ -206,11 +206,12 @@ export class Salvage {
     if (slot < 0) return { kind: "wait", words: "Checking storage" };
     const item = inv.item[slot]!, count = inv.count[slot]!;
     if (this.heavy(c, me, count * items.table.weight[item]!)) return blocked("Lighten your pack to carry these supplies");
-    let code: number;
+    let code: number, waiting: ProductionStep | null = null;
     try {
       if (stores.isBox(box.kind)) {
         const open = stores.open(c, plan, box);
         if (open) return open;
+        if (waiting = stores.settle(c, box)) return waiting;
         code = stores.move(c, box, slot, item, count, true);
       } else {
         const { x, z } = box, y = box.y - reg.halfY[box.kind]!;
@@ -218,11 +219,12 @@ export class Salvage {
           return { kind: "go", x, y, z, reach: 1.5, words: "Going to collect supplies" };
         }
         led.face(c, x, box.y, z);
-        if (this.act(c, box.at, STRUCT_USE) !== RESULT_OK || containers.openOf(c) !== box) return blocked("I can't open this station");
+        if (c.open !== box.pid && this.act(c, box.at, STRUCT_USE) !== RESULT_OK || containers.openOf(c) !== box) return blocked("I can't open this station");
+        if (waiting = stores.settle(c, box)) return waiting;
         code = move(c, BOX_OPEN, slot, BOX_SELF, MOVE_AUTO, count, item);
       }
     } finally {
-      if (c.open === box.pid) containers.close(c);
+      if (!waiting && c.open === box.pid) containers.close(c);
     }
     if (code === RESULT_FULL) return blocked(FULL);
     if (code !== RESULT_OK) return blocked("I can't take those supplies");

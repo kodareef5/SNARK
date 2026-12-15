@@ -123,6 +123,40 @@ test("He pens a trike, shoots it from outside, takes its keratin and takes the p
   h.host.shutdown();
 });
 
+test("His crossbow breaks with the trike penned: he mends it with what he carries, and shoots on", () => {
+  const { h, at, me, items, task, hunt } = hunter();
+  const trike = creature(h, "trike", { x: at.x + 60, z: at.z + 5 }), inv = items.inv(me), crossbow = id("crossbow");
+  h.host.creatures.mind.stay(trike.e, h.world.tick + 3600 * TICK_RATE);
+  hunt(4000, words => words.startsWith("Shooting the trike"));
+  const bow = inv.item.indexOf(crossbow);
+  expect([bow >= inv.hotbar, inv.dur[bow]! > 0]).toEqual([true, true]);
+  inv.dur[bow] = 0;
+  inv.touch(bow);
+  const said = hunt();
+  expect(`${said[said.length - 1]}: ${said.join(" | ")}`).toMatch(/^done: /);
+  const order = ["My crossbow is broken", "Mended ", "Shooting the trike", "Taking keratin from the trike"].map(words => said.findIndex(w => w.startsWith(words)));
+  // It is mended where he stands, out of his pack, and he does not shoot before it is.
+  expect(order.every((i, k) => i >= 0 && (k === 0 || i > order[k - 1]!))).toBe(true);
+  expect(said.slice(0, order[2]).some(w => w.startsWith("Going to large"))).toBe(false);
+  // The one he had, and no second.
+  expect([inv.total(crossbow), task.made! > 0, items.audit()]).toEqual([1, true, []]);
+  h.host.shutdown();
+});
+
+test("With a broken crossbow on his hotbar and a sound one in his pack, it is the sound one he takes in hand", () => {
+  const { h, c, me, items, production } = hunter(), inv = items.inv(me), crossbow = id("crossbow"), { projects } = production;
+  items.mint(me, crossbow, 1);
+  expect([projects.hold(c, me, crossbow), inv.item[inv.hotbar + me.held]]).toEqual([true, crossbow]);
+  inv.dur[inv.hotbar + me.held] = 0;
+  inv.touch(inv.hotbar + me.held);
+  // None that shoots: he does not take the broken one in hand for it.
+  expect(projects.hold(c, me, crossbow)).toBe(false);
+  items.mint(me, crossbow, 1);
+  expect([projects.hold(c, me, crossbow), inv.item[inv.hotbar + me.held], inv.dur[inv.hotbar + me.held]! > 0]).toEqual([true, crossbow, true]);
+  expect([inv.total(crossbow), items.audit()]).toEqual([2, []]);
+  h.host.shutdown();
+});
+
 test("A pen that stands when the server restarts is in his mind after it: he comes back to it and takes it up", () => {
   const { h, st, at, c, task, hunt } = hunter(true);
   const trike = creature(h, "trike", { x: at.x + 60, z: at.z + 5 });
@@ -178,7 +212,7 @@ test("A carbonemys he shoots in the open, stepping away when it comes near, with
   expect(!lives || !!lives.corpse || !!lives.dead).toBe(true);
   expect(said).toContain("Going after a carbonemys");
   expect(said).toContain("Stepping away from the carbonemys");
-  expect(said.some(w => /pen/.test(w.replace("open", "")))).toBe(false);
+  expect(said.some(w => /\bpen\b/.test(w))).toBe(false);
   expect(task.made).toBeGreaterThan(0);
   // It hardly reached him: it walks at two metres a second, and he does not let it come near.
   expect(me.vitals!.at(V_HEALTH, h.world.tick)).toBeGreaterThan(0.8 * most);

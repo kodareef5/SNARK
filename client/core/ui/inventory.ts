@@ -29,7 +29,7 @@ import { CUE_HURT_SHIFT } from "../../../shared/anim/pose.ts";
 import { makeHandle } from "../../../shared/ids.ts";
 import type { ItemDef } from "../../../shared/content/defs.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
-import type { Screen, ScreenCtx } from "./screen.ts";
+import { otherModal, type Screen, type ScreenCtx } from "./screen.ts";
 import { writeDeviceAct } from "../../../shared/net/panel.ts";
 import { CMD_STRUCT, RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_FULL, RESULT_NO_SUPPORT, RESULT_NOT_YOURS, RESULT_OBSTRUCTED, RESULT_OK, RESULT_SHORT, BOX_OPEN, BOX_SELF, CMD_ATTACH, CMD_CLOSE, CMD_DETACH, CMD_DROP, CMD_LOAD, CMD_MOVE, CMD_NAME, CMD_SPEND, MAX_NAME_BYTES, MOVE_AUTO, CMD_REPAIR, CMD_UNLOAD, CMD_FEED, CMD_ORDER, CMD_SADDLE, ORDER_FOLLOW, ORDER_LEVEL, ORDER_MATE, ORDER_RETRACT, ORDER_EMERGE, ORDER_STANCE, ORDER_STAY, ORDER_UNMATE, ORDER_UNSADDLE, ORDER_WANDER, ORDER_YOURS, CMD_USE, CMD_CRAFT_BLUEPRINT, CMD_VEHICLE, VEHICLE_REFUEL, VEHICLE_REPAIR, VEHICLE_RECOVER, VEHICLE_FLIP, VEHICLE_PULL } from "../../../shared/net/protocol.ts";
 import { VEHICLE_FUEL_PER_GASOLINE, VEHICLE_REPAIR_BILL, VEHICLE_REPAIR_STEP } from "../../../shared/sim/vehicle-maintenance.ts";
@@ -125,8 +125,11 @@ export class InventoryScreen implements Screen {
   readonly group = "bag";
   readonly hotkey = "KeyI";
   readonly dock = inventoryDock;
-  readonly catchAll = true;
-  readonly focusNav = true;
+  // A box of Sir. EE's is only looked at: no press or key of the player's lands in it (container-visit.ts).
+  get catchAll(): boolean { return !this.visit.watching; }
+  get focusNav(): boolean { return !this.visit.watching; }
+  get keepsPointer(): boolean { return this.visit.watching; }
+  get keepsField(): boolean { return this.visit.watching; }
   private readonly card = new EquipmentCard();
   private readonly scope = new InventoryPages();
   private readonly pack = new SurvivorPack();
@@ -201,6 +204,7 @@ export class InventoryScreen implements Screen {
       this.ctrl = down;
       return false;
     }
+    if (this.visit.watching) return false;
     const session = this.at?.session;
     // While a tame's new name is typed, Enter sends it and Escape lets it be; every other key is typing.
     if (this.typed !== null) {
@@ -340,7 +344,7 @@ export class InventoryScreen implements Screen {
 
   pointer(kind: number, key: number, x: number, y: number, button: number, c: ScreenCtx): boolean {
     this.at = c;
-    if (!c.session) return false;
+    if (!c.session || this.visit.watching) return false;
     if (kind === 2) this.work.hover(key);
     if (this.dragged(kind, key, x, y, button, c.session)) return true;
     if (kind === 0 && c.session.station && this.visit.visible(c.session.open) && c.registry) {
@@ -743,7 +747,7 @@ export class InventoryScreen implements Screen {
     this.taking.stop();
     this.typed = null;
     this.searching = this.ctrl = false;
-    if (session?.open) session.command(CMD_CLOSE);
+    if (session?.open && !this.visit.his) session.command(CMD_CLOSE);
   }
 
   /** `kind` is 0 for down, 1 for up, 2 for move. */
@@ -963,12 +967,12 @@ export class InventoryScreen implements Screen {
   /** A container the server has just opened brings the screen up with it. True on the frame it does. */
   absorb(c: ScreenCtx): boolean {
     this.touch = c.inputDevice === 2;
-    return this.opened(c.session);
+    return this.opened(c.session, otherModal(c, this));
   }
 
   /** True on the frame a container the server opened brings the screen up. */
-  private opened(session: ClientSession | null): boolean {
-    const opened = this.visit.update(session, this);
+  private opened(session: ClientSession | null, busy = false): boolean {
+    const opened = this.visit.update(session, this, busy);
     if (opened) {
       this.held = this.hover = -1;
       this.page = 0;

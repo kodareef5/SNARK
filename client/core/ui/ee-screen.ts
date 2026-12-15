@@ -27,7 +27,7 @@ export const EE_ROW_GATHER = 0, EE_ROW_MAKE = 1, EE_ROW_BUILD = 2, EE_ROW_STORE 
 export const EE_SAID_TICKS = 6 * TICK_RATE;
 const LABELS: Record<EeSwitch, string> = {
   inventory: "Use pack supplies", stores: "Use tribe stores", berries: "Forage for berries", hunt: "Hunt for supplies",
-  gather: "Gather resources", stock: "Stock storage", tools: "Make tools", mend: "Mend tools", process: "Process materials", drops: "Short drop hunts",
+  gather: "Gather resources", stock: "Stock storage", tools: "Make tools", mend: "Mend tools and gear", process: "Process materials", drops: "Short drop hunts",
   build: "Build a home", expand: "Expand home", upgrade: "Upgrade materials", repair: "Repair home",
   suit: "Tek suit flight", car: "Tribe cars", ride: "Ground tames", fly: "Flying tames", teleport: "Use trusted pads",
 };

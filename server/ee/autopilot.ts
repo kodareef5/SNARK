@@ -2,6 +2,7 @@
 import { PAR, nextStage, chooseGoal, goalMoment, priority, Progress, resolveGoal } from "../../shared/autopilot/index.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { canon, holds } from "../../shared/sim/alike.ts";
+import { FLAG_BLUEPRINT } from "../../shared/sim/items.ts";
 import { ENEMY_FOUNDATION, ENEMY_PILLAR } from "../build.ts";
 import { placeFree } from "../place.ts";
 import { EE_DEFAULTS, type EePolicy } from "../../shared/net/ee.ts";
@@ -279,7 +280,7 @@ export class Autopilot {
     if (a.task?.mode === "works") return this.ctx.ee.work!.production.industry.left(c, a.task);
     if (a.task?.mode === "project") return this.ctx.ee.work!.production.projects.left(c, st);
     if (a.auto?.startsWith("upgrade-")) return bag.total(world.reg.index.get(a.item!)!) ? 0 : 1;
-    if (a.task?.worn) return bag.item.filter((id, i) => id === a.task?.item && bag.dur[i]! > 0 && bag.dur[i]! <= a.task!.worn!).length;
+    if (a.task?.worn !== undefined) return bag.item.filter((id, i) => id === a.task?.item && !(bag.flags[i]! & FLAG_BLUEPRINT) && bag.dur[i]! <= a.task!.worn!).length;
     if (a.mode === "make") return a.auto === "vessel" ? -(a.task?.made ?? 0) : jobs.best(me, jobs.kind(a.item === "core:pick" ? "stone" : "wood")!) < 0 ? 1 : 0;
     const id = world.reg.index.get(a.item!) ?? 0;
     if (a.mode === "pack") return -bag.total(id);
@@ -438,18 +439,7 @@ export class Autopilot {
     const missing: string[] = [];
     const tools = [["pick", "stone"], ["hatchet", "wood"]] as const;
     for (const [name, kind] of tools) {
-      const held = jobs.best(me, jobs.kind(kind)!);
-      if (held >= 0) {
-        // At home he mends a tool that is mostly spent, so that it does not give out half way through a load.
-        const max = items.maxDur(bag.item[held]!, bag.quality[held]!), worn = Math.floor(max * .3);
-        if (max && p.mend && boxes.length && !loaded && bag.dur[held]! <= worn && Math.hypot(here.x - pos.x, here.z - pos.z) < 24) {
-          const task = this.ctx.ee.work!.production.tool(c, jobs.kind(kind)!, st.home, st.boxes, pos.x, pos.z, worn);
-          if (task?.slot !== undefined) add("mend-" + name, 88, "Mend a worn tool before the next trip", {
-            ...pos, mode: "make", task, amount: 1, item: reg.ids[task.item]!, label: "Mending a " + name,
-          });
-        }
-        continue;
-      }
+      if (jobs.best(me, jobs.kind(kind)!) >= 0) continue;
       missing.push(name);
       const item = reg.index.get("core:" + name)!;
       const spare = p.stores && p.tools && boxes.find(b => b.inv && spareSlot(b.inv, item) >= 0);
@@ -461,6 +451,17 @@ export class Autopilot {
         const task = this.ctx.ee.work!.production.tool(c, jobs.kind(kind)!, st.home, st.boxes, pos.x, pos.z);
         if (task) add(name, name === "pick" ? 92 : 91, "Restore a missing gathering tool", {
           ...pos, mode: "make", task, amount: 1, item: reg.ids[task.item]!, label: (task.slot === undefined ? "Making a " : "Mending a ") + name,
+        });
+      }
+    }
+    // At home he mends whatever he uses that is mostly spent: tools, bow, blade and armor. For one that is broken in his
+    // hotbar or on him he comes home.
+    if (p.mend && boxes.length && !loaded) {
+      const near = Math.hypot(here.x - pos.x, here.z - pos.z) < 24;
+      for (const { task, name, out } of this.ctx.ee.work!.production.gear(c, st.home, st.boxes, pos.x, pos.z)) {
+        const item = reg.ids[task.item]!;
+        if (near || out) add("mend-" + item.replace(/^.*:/, ""), 88, "Mend worn gear before the next trip", {
+          ...pos, mode: "make", task, amount: 1, item, label: "Mending " + name,
         });
       }
     }

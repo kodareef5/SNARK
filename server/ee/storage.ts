@@ -2,6 +2,7 @@
 import { PAR } from "../../shared/autopilot/index.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { MOVE_AUTO, RESULT_DENIED, RESULT_FAR, RESULT_OK, SESSION_ALIVE } from "../../shared/net/protocol.ts";
+import { TICK_RATE } from "../../shared/coords.ts";
 import { stanceEye } from "../../shared/sim/character.ts";
 import { FLAG_BLUEPRINT, stackOf } from "../../shared/sim/items.ts";
 import { capsuleFree } from "../../shared/world/collide.ts";
@@ -30,10 +31,22 @@ interface StoreContext {
 
 type Approach = { kind: "go"; x: number; y: number; z: number; reach: number; words: string } | { kind: "blocked"; words: string };
 
+/**
+ * How long a window he opened stands before he moves anything, so that whoever watches sees what he came for; and how
+ * long after it he may come back to the same box without another wait, as he does between two stacks of one load.
+ */
+const OPEN_TICKS = Math.round(0.8 * TICK_RATE), AGAIN_TICKS = 6 * TICK_RATE;
+/** How long he does without a box he found no way to. */
+const SHUT_TICKS = 1800 * TICK_RATE;
+
 export class Stores {
   private readonly ctx: StoreContext;
   private readonly found = new Found();
   private readonly sides = new WeakMap<object, { pid: number; from: number; turn: number }>();
+  private readonly shown = new WeakMap<Client, { pid: number; since: number; tick: number }>();
+  /** The box each is on his way to and how many walks to it have failed; and the boxes none could get to, with the tick they are tried again. */
+  private readonly walks = new WeakMap<Client, { pid: number; x: number; z: number; failed: number }>();
+  private readonly shut = new Map<number, number>();
 
   constructor(ctx: StoreContext) {
     this.ctx = ctx;
@@ -83,6 +96,9 @@ export class Stores {
         (st.homeX !== anchor?.x || st.homeZ !== anchor?.z)) near(st.homeX, st.homeZ);
     if (anchor && (anchor.x !== x || anchor.z !== z)) near(anchor.x, anchor.z);
     if (boxes.size < 2) return [...boxes.values()];
+    // One he found no way to, as a shed with a rock in its door, is left out while there are others: every job that
+    // wanted wood set out for it again, with twenty boxes of wood beside it.
+    const open = [...boxes.values()].filter(box => !this.isShut(box));
     const rank = (box: EntityRecord) => {
       if (!item) return 0;
       const inv = items.inv(box);
@@ -95,7 +111,7 @@ export class Stores {
       }
       return best;
     };
-    return [...boxes.values()].map(box => ({ box, rank: rank(box), d: Math.hypot(box.x - x, box.z - z) }))
+    return (open.length ? open : [...boxes.values()]).map(box => ({ box, rank: rank(box), d: Math.hypot(box.x - x, box.z - z) }))
       .sort((a, b) => b.rank - a.rank || a.d - b.d || a.box.pid - b.box.pid).map(r => r.box);
   }
 
@@ -215,7 +231,12 @@ export class Stores {
   open(c: Client, owner: object, box: EntityRecord): Approach | null {
     const { own, led, containers, build } = this.ctx, { ents, reg } = own.world;
     if (this.box(c, box.pid) !== box) return { kind: "blocked", words: "I lost access to storage" };
-    if (c.open && c.open !== box.pid) return { kind: "blocked", words: "Close the other inventory first" };
+    if (c.open && c.open !== box.pid) {
+      // One he opened himself a moment ago, for work that ended while it stood open, he closes. His player's he leaves.
+      const last = this.shown.get(c);
+      if (!led.has(c) || last?.pid !== c.open || own.world.tick - last.tick > AGAIN_TICKS) return { kind: "blocked", words: "Close the other inventory first" };
+      containers.close(c);
+    }
     const x = box.x, y = box.y - reg.halfY[box.kind]!, z = box.z;
     const dx = ents.x[c.ent]! - x, dz = ents.z[c.ent]! - z;
     if (this.remote(c, box)) {
@@ -224,9 +245,12 @@ export class Stores {
     }
     const words = `Going to ${box.name || "storage"}`;
     if (Math.hypot(dx, dz) > 2.8) {
+      const last = this.walks.get(c);
+      if (last?.pid !== box.pid) this.walks.set(c, { pid: box.pid, x, z, failed: 0 });
       const reach = Math.min(this.reach(c, box), Math.hypot(dx, dz) - .6);
       return { kind: "go", x, y, z, reach, words };
     }
+    this.walks.delete(c);
     if (this.reached(c, box)) {
       this.sides.delete(owner);
       if (c.open === box.pid && containers.openOf(c) === box) return null;
@@ -252,6 +276,46 @@ export class Stores {
       return { kind: "go", x: tx, y, z: tz, reach: 1, words };
     }
     return { kind: "blocked", words: "I can't reach storage from this side" };
+  }
+
+  /** He sets out for a place. Where it is not the box he last made for, that one is off his mind. */
+  walking(c: Client, x: number, z: number): void {
+    const walk = this.walks.get(c);
+    if (walk && (walk.x !== x || walk.z !== z)) this.walks.delete(c);
+  }
+
+  /**
+   * The walk he was on failed: he was stopped, or found no way. Where it was to a box, and the second in a row to that
+   * one, his goods come from the others for a while. Once may be an animal in the door.
+   */
+  walkFailed(c: Client): void {
+    const walk = this.walks.get(c);
+    if (!walk || ++walk.failed < 2) return;
+    this.shut.set(walk.pid, this.ctx.own.world.tick + SHUT_TICKS);
+    this.walks.delete(c);
+  }
+
+  /** Whether he has lately found no way to a box. */
+  isShut(box: EntityRecord): boolean {
+    const until = this.shut.get(box.pid);
+    if (until === undefined) return false;
+    if (until > this.ctx.own.world.tick) return true;
+    this.shut.delete(box.pid);
+    return false;
+  }
+
+  /**
+   * The wait while the window he just opened is looked at. Null once it has been, where he works with no window, and
+   * before he leads: one too laden to be led puts his load down first, in the turn the order is given.
+   */
+  settle(c: Client, box: EntityRecord): { kind: "wait"; words: string; wake: number } | null {
+    if (c.open !== box.pid || !this.ctx.led.has(c)) return null;
+    const { tick } = this.ctx.own.world;
+    let last = this.shown.get(c);
+    if (last?.pid !== box.pid || tick - last.tick > AGAIN_TICKS) this.shown.set(c, last = { pid: box.pid, since: tick, tick });
+    last.tick = tick;
+    const wake = last.since + OPEN_TICKS;
+    return tick < wake ? { kind: "wait", words: `Opening ${box.name || "storage"}`, wake } : null;
   }
 
   move(c: Client, box: EntityRecord, slot: number, item: number, count: number, take = false): number {

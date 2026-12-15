@@ -119,6 +119,44 @@ test("a container closes while the inventory loads, and a failed load can retry"
   }
 });
 
+test("a box Sir. EE opens is shown while he is at it, with the mouse still on the view, and closing it here leaves it open for him", async () => {
+  const { h, app, run, settle } = player();
+  try {
+    const c = h.client(app.session)!, me = h.host.records.byPid.get(c.pid)!, { ents, structs } = h.world, kind = h.reg.index.get("core:storage_large")!;
+    const box = h.host.fixtures.ensure(structs.add(kind, ents.x[c.ent]!, ents.y[c.ent]! + h.reg.halfY[kind]!, ents.z[c.ent]! + 2, 0, me.team, 2000));
+    h.host.items.mint(box, h.reg.index.get("core:stone")!, 5);
+    run(300);
+    h.say(app.session, "setting SirEEStorageReach 0");
+    expect(h.host.led.take(c)).toBe("");
+    run(200);
+    const stores = h.host.jobs.stores, owner = {};
+    expect(stores.open(c, owner, box)).toBeNull();
+    run(200);
+    expect([c.open, app.session.open !== null, app.ui.opened("inventory")]).toEqual([box.pid, true, true]);
+    // The first window brings the panel's code: from then on it is the box itself that shows.
+    settle();
+    await Promise.resolve();
+    run(200);
+    expect([app.ui.opened("inventory"), app.ui.frame.find(KEY_OPEN_TITLE) !== undefined]).toEqual([true, true]);
+    expect([app.ui.wantsPointerLock, app.ui.playingField]).toEqual([true, true]);
+    // His player puts it away: it stays open for Sir. EE.
+    app.key("Escape", true);
+    run(300);
+    expect([app.ui.opened("inventory"), c.open]).toEqual([false, box.pid]);
+    // The next one is shown again, and goes as he closes it.
+    h.host.containers.close(c);
+    run(300);
+    expect(stores.open(c, owner, box)).toBeNull();
+    run(300);
+    expect(app.ui.opened("inventory")).toBe(true);
+    h.host.containers.close(c);
+    run(300);
+    expect([app.ui.opened("inventory"), app.ui.wantsPointerLock]).toEqual([false, true]);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
 test("a container that goes away during loading never reveals the personal bag", async () => {
   const p = player();
   const { h, app, run, settle } = p;

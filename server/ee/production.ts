@@ -5,7 +5,7 @@ import { STRUCT_UNITS, TICK_RATE } from "../../shared/coords.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { writeFill } from "../../shared/net/place.ts";
 import { BOX_OPEN, BOX_SELF, MOVE_AUTO, RESULT_BODY, RESULT_ENEMY_NEAR, RESULT_FAR, RESULT_FULL, RESULT_LIMIT, RESULT_NO_SUPPORT, RESULT_OBSTRUCTED, RESULT_OK, RESULT_RATE, RESULT_TERRAIN, RESULT_WAIT, SESSION_ALIVE } from "../../shared/net/protocol.ts";
-import { FLAG_BLUEPRINT, blueprintCost, stackOf, type Inventory } from "../../shared/sim/items.ts";
+import { ARMOR_SLOTS, FLAG_BLUEPRINT, HOTBAR_SLOTS, blueprintCost, stackOf, type Inventory } from "../../shared/sim/items.ts";
 import { group, holds } from "../../shared/sim/alike.ts";
 import { poseOf } from "../../shared/world/lattice/frames.ts";
 import { PLAN_FILL_REACH, filledAt, planFrame } from "../../shared/world/plan.ts";
@@ -36,6 +36,9 @@ import type { Corpses } from "../corpses.ts";
 import { Projects } from "./projects.ts";
 import { Salvage } from "./salvage.ts";
 import type { JobKind, Jobs, JobsContext } from "./jobs.ts";
+
+/** The part of its uses a thing has left when he mends it, so that it does not give out half way through a trip. */
+const MEND_AT = 0.3;
 
 export interface ProductionContext {
   readonly world: ServerWorld;
@@ -271,8 +274,25 @@ export class Production {
     });
   }
 
-  /** The task that mends a tool of `kind` with no more than `worn` uses left, or makes one. */
-  tool(c: Client, kind: JobKind, home: number, stores: number[], x: number, z: number, worn = 1): ProductionTask | undefined {
+  /** Whether he has learned to make a thing, or may learn it for the order. */
+  private known(me: EntityRecord, id: number): boolean {
+    const def = this.ctx.world.reg.defs[id];
+    return def?.type === "item" && !!def.craft && !this.learning.quote(me, [id], me.part(EE)?.engram).why;
+  }
+
+  /** Whether he can pay `n` of an ingredient: out of his pack and his boxes, or off the ground. */
+  private canSupply(c: Client, me: EntityRecord, task: ProductionTask, id: number, n: number): boolean {
+    const { items, world: { reg } } = this.ctx, inv = items.inv(me);
+    if (holds(reg, inv, id) + this.boxed(c, task, id) >= n) return true;
+    const raw = gather.get(reg.ids[id]!);
+    if (raw === "thatch" || raw === "wood" || raw === "stone") return true;
+    if (raw !== "flint") return false;
+    return this.known(me, reg.index.get("core:pick") ?? 0) || inv.item.some((k, i) =>
+      inv.dur[i]! > 0 && (reg.defs[k] as ItemDef | null)?.tool?.on === "stone");
+  }
+
+  /** The task that mends a spent tool of `kind`, or makes one. */
+  tool(c: Client, kind: JobKind, home: number, stores: number[], x: number, z: number): ProductionTask | undefined {
     const { records, items, world } = this.ctx, { reg } = world;
     const me = records.byPid.get(c.pid);
     if (!me || !kind.tool) return;
@@ -281,30 +301,47 @@ export class Production {
     const task: ProductionTask = { mode: "make", amount: 1, item, plan: 0, home, stores, anchor: { x, z } };
     const st = me.part(EE);
     if (st && !permission(st, "stores")) task.noStores = true;
-    const known = (id: number) => {
-      const def = reg.defs[id];
-      return def?.type === "item" && !!def.craft && !this.learning.quote(me, [id], st?.engram).why;
-    };
-    const canSupply = (id: number, n: number) => {
-      if (inv.total(id) + this.supplies(c, task, id).reduce((sum, b) => sum + b.inv!.total(id), 0) >= n) return true;
-      const raw = gather.get(reg.ids[id]!);
-      if (raw === "thatch" || raw === "wood" || raw === "stone") return true;
-      if (raw !== "flint") return false;
-      return known(reg.index.get("core:pick") ?? 0) || inv.item.some((k, i) =>
-        inv.dur[i]! > 0 && (reg.defs[k] as ItemDef | null)?.tool?.on === "stone");
-    };
     let power = 0, best: ProductionTask | undefined;
     const mend = !st || permission(st, "mend");
     for (let slot = 0; mend && slot < inv.cap; slot++) {
       const id = inv.item[slot]!, def = reg.defs[id];
-      if (inv.dur[slot]! > worn || def?.type !== "item" || def.tool?.on !== kind.tool || def.tool.power <= power) continue;
-      if (!repairPrice(this.ctx, inv, slot)?.every(n => canSupply(n.item, n.count))) continue;
-      best = { ...task, item: id, slot, ...(worn > 1 && { worn }) };
+      if (inv.dur[slot]! > 1 || def?.type !== "item" || def.tool?.on !== kind.tool || def.tool.power <= power) continue;
+      if (!repairPrice(this.ctx, inv, slot)?.every(n => this.canSupply(c, me, task, n.item, n.count))) continue;
+      best = { ...task, item: id, slot };
       power = def.tool.power;
     }
     if (best) return best;
     const def = reg.defs[item];
-    if (known(item) && def?.type === "item" && def.craft?.needs.every(n => canSupply(reg.index.get(n.item)!, n.count))) return task;
+    if (this.known(me, item) && def?.type === "item" && def.craft?.needs.every(n => this.canSupply(c, me, task, reg.index.get(n.item)!, n.count))) return task;
+  }
+
+  /**
+   * What he carries that is mostly spent or broken and that he can pay to mend, one of each kind: what his hotbar holds,
+   * then the armor on him, then a tool or weapon in his pack of which he carries no sound one. Broken things come first.
+   * `out` is one that is broken where he uses it, which is worth the way home.
+   */
+  gear(c: Client, home: number, stores: number[], x: number, z: number): { task: ProductionTask; name: string; out: boolean }[] {
+    const { records, items, world: { reg } } = this.ctx, me = records.byPid.get(c.pid), found: { task: ProductionTask; name: string; out: boolean }[] = [];
+    if (!me) return found;
+    const inv = items.inv(me), st = me.part(EE), seen = new Set<number>();
+    const worn = (slot: number) => Math.floor(items.maxDur(inv.item[slot]!, inv.quality[slot]!) * MEND_AT);
+    const spent = (slot: number) => inv.dur[slot]! <= worn(slot);
+    const used = inv.hotbar < 0 ? [] : Array.from({ length: HOTBAR_SLOTS + ARMOR_SLOTS }, (_, i) => inv.hotbar + i);
+    for (const slot of [...used, ...Array.from({ length: inv.bag }, (_, i) => i)]) {
+      const item = inv.item[slot]!, def = reg.defs[item];
+      // What a vessel has left is its water, which he fills and does not mend.
+      if (!item || seen.has(item) || def?.type !== "item" || def.use?.holds || !spent(slot)) continue;
+      const price = repairPrice(this.ctx, inv, slot);
+      if (!price) continue;
+      if (slot < inv.bag && (!def.tool && !reg.weapon[item] ||
+        inv.item.some((k, i) => k === item && i !== slot && !(inv.flags[i]! & FLAG_BLUEPRINT) && !spent(i)))) continue;
+      const task: ProductionTask = { mode: "make", amount: 1, item, plan: 0, home, stores, anchor: { x, z }, slot, worn: worn(slot) };
+      if (st && !permission(st, "stores")) task.noStores = true;
+      if (!price.every(n => this.canSupply(c, me, task, n.item, n.count))) continue;
+      seen.add(item);
+      found.push({ task, name: this.ctx.progression.made(item), out: slot >= inv.bag && !inv.dur[slot] });
+    }
+    return found.sort((a, b) => Number(b.out) - Number(a.out));
   }
 
   private mend(c: Client, me: EntityRecord, task: ProductionTask, slot: number): ProductionStep {
@@ -319,6 +356,22 @@ export class Production {
     }
     const name = this.ctx.progression.made(task.item);
     return repairSlot(this.ctx, c, slot) === RESULT_OK ? done(`Repaired ${name}`) : blocked(`I could not repair ${name}`);
+  }
+
+  /** Mends the thing in a slot of his for other work he is at, out of his pack and his boxes. Null where they do not pay for it. */
+  refit(c: Client, me: EntityRecord, task: ProductionTask, slot: number): ProductionStep | null {
+    const { items, progression, world: { reg } } = this.ctx, inv = items.inv(me), price = repairPrice(this.ctx, inv, slot);
+    if (!price?.every(n => holds(reg, inv, n.item) + this.boxed(c, task, n.item) >= n.count)) return null;
+    const cost = this.stacks(c, me, task, me, price);
+    for (const n of cost) {
+      const short = n.count - inv.total(n.item);
+      if (short <= 0) continue;
+      const step = this.source(c, me, task, n.item, short, [], cost);
+      if (step.kind !== "wait") this.interrupt(c, task);
+      return step;
+    }
+    this.interrupt(c, task);
+    return repairSlot(this.ctx, c, slot) === RESULT_OK ? wait(`Mended ${progression.made(inv.item[slot]!)}`) : null;
   }
 
   // Take the pieces for a whole stretch while the store is open. Leave room for walking.
@@ -602,8 +655,9 @@ export class Production {
     if (task.opened && task.opened !== box.pid) this.interrupt(c, task);
     if (stores.isBox(box.kind)) {
       const next = stores.open(c, task, box);
-      if (!next) task.opened = box.pid;
-      return next;
+      if (next) return next;
+      task.opened = box.pid;
+      return stores.settle(c, box);
     }
     if (stores.works(c, box)) {
       task.opened = box.pid;
@@ -630,7 +684,7 @@ export class Production {
       if (code !== RESULT_OK || c.open !== box.pid) return blocked(`I can't reach ${box.name || "that box"}`);
       task.opened = box.pid;
     }
-    return containers.openOf(c) === box ? null : blocked("I lost access to the inventory");
+    return containers.openOf(c) === box ? stores.settle(c, box) : blocked("I lost access to the inventory");
   }
 
   transfer(c: Client, me: EntityRecord, task: ProductionTask, box: EntityRecord, item: number, n: number, take: boolean | "tool", prior?: Record<number, number>): ProductionStep {
