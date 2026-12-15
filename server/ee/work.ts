@@ -110,6 +110,7 @@ export class Work {
   /** The ground a first house job looks for or walks to. `ended`: the walk to it stopped short. */
   private readonly sites = new WeakMap<Assignment, Survey & { ended?: boolean }>();
   /** The woodland a first job looks for or walks to. `ended`: the walk to it stopped short. */
+  private readonly firstDeposit = new WeakSet<Assignment>();
   private readonly groves = new WeakMap<Assignment, { grove: ReturnType<typeof starterGrove>; destination?: { x: number; z: number }; ended?: boolean }>();
   readonly outings: Outings;
   readonly trips: Expeditions;
@@ -1135,6 +1136,11 @@ export class Work {
     }
     task.home = st.home;
     task.stores = site.boxes;
+    if (this.firstDeposit.has(a)) {
+      const step = permission(st, "inventory") && permission(st, "stores") && this.production.lighten(c, task, []);
+      if (!step || step.kind !== "go") this.firstDeposit.delete(a);
+      if (step && (step.kind === "go" || step.kind === "wait")) return this.act(c, r, a, step);
+    }
     if (task.pending) return this.act(c, r, a, this.production.prepare(c, task, []));
     if (a.auto && a.mode === "settle" && site.fr && !site.starter && site.boxes.length &&
         (r.checkSite ?? 0) <= this.ctx.world.tick) {
@@ -1188,6 +1194,12 @@ export class Work {
     if (next.kind === "box") {
       const box = this.ctx.records.byPid.get(next.pid);
       if (!box) return "The home box is gone";
+      // A level earned while placing the starter floor can lift the carry limit.
+      // Stow the heaviest spare stack now, before the next harvest needs the room.
+      if (a.auto && a.mode === "settle" && !st.home) {
+        const weight = this.ctx.records.byPid.get(c.pid)?.carryWeight;
+        if (weight && weight[0] > .65 * weight[1]) this.firstDeposit.add(a);
+      }
       delete st.anchored;
       st.home = box.pid;
       st.homeX = box.x;
