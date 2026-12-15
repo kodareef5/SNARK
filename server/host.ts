@@ -3175,7 +3175,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   };
   readTune();
   const production = new Production({
-    world, records, items, containers, fixtures, build, plans, progression, led, stores, tune, ee, move: moveForEe,
+    world, records, items, harvest, jobs, containers, fixtures, build, plans, progression, led, stores, tune, ee, move: moveForEe,
     select: (c, slot) => selectSlot(own, c, slot),
   });
   // His tribe hears where he is when something has him.

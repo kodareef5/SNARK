@@ -36,6 +36,8 @@ export function wreckSalvage(rungs: readonly Rung[], size: WreckSize, looks = ru
   const gives = (group: readonly Rung[]) => {
     const sum = new Map<string, number>();
     for (const r of group) for (const y of GIVES[r]) sum.set(y.item, (sum.get(y.item) ?? 0) + Math.round(y.count * by));
+    // A dry source on maps without clams. Only the original fittings of a heavy vehicle have these.
+    if (size === "heavy" && group.includes("strip")) sum.set("core:silica_pearls", 3);
     return [...sum].map(([item, count]) => ({ item, count }));
   };
   return { work: (WORK * by * rungs.length) / n, rungs: groups.map((group) => ({ gives: gives(group) })) };

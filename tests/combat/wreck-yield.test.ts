@@ -52,3 +52,24 @@ test("a blow that leaves the stored health unchanged gives no XP", () => {
   expect(strike(c, ref, ada.src, 1)).toBeGreaterThan(0);
   expect(ada.src.by!.xp).toBeGreaterThan(xp);
 });
+
+test("only a heavy wreck's first strip yields pearls, at the wreck rate", () => {
+  const kinds = ["core:zzzzroad_bus_abandoned", "core:tanker_abandoned", "core:tanker_stripped", "core:compact_abandoned_beige"];
+  for (const rate of [1, 10]) {
+    const c = city(kinds.map((kind, i) => ({ kind, x: 100, z: 60 + 30 * i })));
+    expect(c.h.host.rules.assign("HarvestAmountMultiplier", "50", "console")).toBe("");
+    expect(c.h.host.rules.assign("WreckYieldMultiplier", String(rate), "console")).toBe("");
+    const ada = salvager(c, "ada");
+    const pearls = () => ada.has("silica_pearls");
+    strike(c, c.refs[0]!, ada.src, 24);
+    expect(pearls()).toBe(3 * rate);
+    strike(c, c.refs[0]!, ada.src, 48);
+    expect(pearls()).toBe(3 * rate);
+    strike(c, c.refs[1]!, ada.src, 72);
+    expect(pearls()).toBe(6 * rate);
+    for (const ref of c.refs.slice(2)) strike(c, ref, ada.src, 72);
+    expect(pearls()).toBe(6 * rate);
+    expect(c.h.host.items.audit()).toEqual([]);
+    c.h.host.shutdown();
+  }
+});

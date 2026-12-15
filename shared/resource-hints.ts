@@ -1,0 +1,22 @@
+/** Short ways to find a missing ingredient. Wrecks and shellfish are alternate sources across city maps. */
+const sources: Readonly<Record<string, string>> = {
+  "core:silica_pearls": "Hand-pick clams or strip intact bus and truck wrecks",
+  "core:crystal": "Salvage intact wrecks or mine crystal deposits",
+  "core:oil": "Salvage wrecks or mine underwater oil rocks",
+  "core:electronics": "Salvage wrecks or use a fabricator",
+  "core:polymer": "Strip intact wrecks or use a fabricator",
+  "core:gasoline": "Strip intact wrecks or refine oil and hide",
+  "core:ore": "Mine veined rocks with a pick",
+  "core:ingot": "Smelt metal ore in a forge",
+  "core:obsidian": "Mine veined metal rocks",
+  "core:paste": "Grind chitin and stone in a mortar",
+  "core:wood": "Gather from trees",
+  "core:thatch": "Gather from trees",
+  "core:fiber": "Pick bushes or ferns by hand",
+  "core:flint": "Mine rocks with a pick",
+  "core:stone": "Gather from rocks",
+};
+
+export function resourceHint(id: string): string | undefined {
+  return sources[id];
+}

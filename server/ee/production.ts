@@ -29,13 +29,16 @@ import { fits, kilograms } from "./loads.ts";
 import type { Stores } from "./storage.ts";
 import { Homestead } from "./homestead.ts";
 import { Industry } from "./industry.ts";
+import { Clams } from "./clams.ts";
 import { Projects } from "./projects.ts";
 import { Salvage } from "./salvage.ts";
-import type { JobKind, JobsContext } from "./jobs.ts";
+import type { JobKind, Jobs, JobsContext } from "./jobs.ts";
 
 export interface ProductionContext {
   readonly world: ServerWorld;
   readonly tune: Tune;
+  readonly harvest: JobsContext["harvest"];
+  readonly jobs: Pick<Jobs, "pickPlant">;
   readonly records: Records;
   readonly items: Items;
   readonly led: Led;
@@ -105,7 +108,7 @@ export interface HandCraft {
 
 export type ProductionStep = { words: string; progress?: number } & (
   // With `pad` false, a walk that finds no way there does not turn into a trip by teleport pad: for a place near home.
-  { kind: "go"; x: number; y: number; z: number; reach: number; pad?: false }
+  { kind: "go"; x: number; y: number; z: number; reach: number; pad?: false; fly?: false }
   | { kind: "train"; level: number }
   | { kind: "gather"; material: string; amount: number; keep: Supplies }
   | { kind: "supply"; item: number; amount: number; keep: Supplies }
@@ -148,6 +151,7 @@ export class Production {
   readonly salvage: Salvage;
   readonly learning: Learning;
   readonly industry: Industry;
+  readonly clams: Clams;
   /** What a finished home builds next, from plans (projects.ts). */
   readonly projects: Projects;
   private readonly ctx: ProductionContext;
@@ -158,6 +162,7 @@ export class Production {
     this.homestead = new Homestead(ctx);
     this.salvage = new Salvage(ctx);
     this.learning = new Learning(ctx);
+    this.clams = new Clams(ctx, this);
     this.industry = new Industry(ctx, this);
     this.projects = new Projects(ctx, this);
   }
