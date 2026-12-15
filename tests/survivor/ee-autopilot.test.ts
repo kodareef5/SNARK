@@ -1,11 +1,14 @@
 import { expect, test } from "bun:test";
 import { EE } from "../../server/ee/ee.ts";
+import { stowable } from "../../server/ee/foraging.ts";
+import { JOB_KINDS } from "../../server/ee/jobs.ts";
 import { found, landLeg, legOver, looked, newSearch, resting } from "../../server/ee/mind/search.ts";
 import { tuneOf } from "../../server/ee/mind/tune.ts";
 import { unfinished } from "../../server/ee/stage.ts";
 import { Progress } from "../../shared/autopilot/index.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { EE_DEFAULTS } from "../../shared/net/ee.ts";
+import { stackOf } from "../../shared/sim/items.ts";
 import { homeBox, woods } from "../fixtures/wood-run.ts";
 import { camp, creature, id, pos, until } from "../kit/kit.ts";
 import { pond } from "../kit/places.ts";
@@ -86,6 +89,25 @@ test("After a harvest that found no room he unloads, though the pack is under th
     expect(first.mode).not.toBe("empty");
     pilot.finish(c, st, first, "Next harvest exceeds safe carry weight");
     expect(pilot.next(c, st)).toMatchObject({ auto: "empty", mode: "empty" });
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("A pack with few free slots is emptied before anything else, however light it is, and its keratin goes home too", () => {
+  const { h, c, st, me } = woods({ off: 8, items: { pick: 1, hatchet: 1 } });
+  try {
+    const { pilot } = h.host.ee.work!, { items } = h.host, bag = items.inv(me);
+    // What a few hunts left him with once, at a tenth of the weight he could carry: he went out for rocks he had no room
+    // for, came home and went out again, for three hours.
+    const free = () => bag.item.subarray(0, bag.bag).reduce((n, item) => n + Number(!item), 0);
+    items.mint(me, id("keratin"), 5);
+    items.mint(me, id("hide"), (free() - 4) * stackOf(id("hide"), 0, items.table));
+    expect([free(), bag.weight(items.table) / me.carryWeight![1] < .85]).toEqual([4, true]);
+    const order = pilot.next(c, st);
+    if (!order || order === "thinking") throw new Error("No job");
+    expect(order).toMatchObject({ auto: "empty", mode: "empty" });
+    expect(stowable(h.reg, JOB_KINDS)).toContain(id("keratin"));
   } finally {
     h.host.shutdown();
   }

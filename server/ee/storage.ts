@@ -41,6 +41,11 @@ const OPEN_TICKS = Math.round(0.8 * TICK_RATE), AGAIN_TICKS = 6 * TICK_RATE;
 const FRONT_OUT = [1.5, 1.9, 1.2], FRONT_SIDES = 12;
 /** How long he does without a box he found no way to. */
 const SHUT_TICKS = 1800 * TICK_RATE;
+/**
+ * Room he wants round him where he stands at a box. A gap between a box, a smithy and the wall once held him exactly:
+ * he slid in, could not walk out again, and stood there for eighty minutes.
+ */
+const ELBOW = 0.12;
 /** How far off a box may be in one room with him. */
 const ROOM_METRES = 9;
 /** Metres from which a floor is another one: a wall is three high, and a house stands up to one over its ground. */
@@ -255,18 +260,16 @@ export class Stores {
     }
     const words = `Going to ${box.name || "storage"}`;
     if (Math.hypot(dx, dz) > 2.8) {
-      const last = this.walks.get(c), reach = Math.min(this.reach(c, box), Math.hypot(dx, dz) - .6);
+      const reach = Math.min(this.reach(c, box), Math.hypot(dx, dz) - .6);
       // In a room with it he walks straight up to it. Sent to the box itself he was led to the nearest place beside it
       // on the map, which for one against a wall is out in the street: out of the door, round the house, and stuck there.
       const front = Math.hypot(dx, dz) < ROOM_METRES && !(this.ctx.own.rules.num("SirEEStorageReach") > 0) ? this.front(c, box) : undefined;
       const to = front && this.straight(c, front) ? { ...front, reach: .6 } : { x, y, z, reach };
-      // Wherever he is sent, it is this box he is on his way to.
-      this.walks.set(c, { pid: box.pid, x: to.x, z: to.z, failed: last?.pid === box.pid ? last.failed : 0 });
-      return { kind: "go", ...to, words };
+      return { kind: "go", ...this.toward(c, box, to), words };
     }
-    this.walks.delete(c);
     if (this.reached(c, box)) {
       this.sides.delete(owner);
+      this.walks.delete(c);
       if (c.open === box.pid && containers.openOf(c) === box) return null;
       led.face(c, x, box.y, z);
       const w = new BitWriter(8);
@@ -283,16 +286,26 @@ export class Stores {
       this.sides.set(owner, side);
       // The side it is open to, and the others in turn only where he sees none.
       const front = this.front(c, box);
-      if (front && Math.hypot(front.x - ents.x[c.ent]!, front.z - ents.z[c.ent]!) > 1) return { kind: "go", ...front, reach: 1, words };
+      if (front && Math.hypot(front.x - ents.x[c.ent]!, front.z - ents.z[c.ent]!) > 1) return { kind: "go", ...this.toward(c, box, { ...front, reach: 1 }), words };
     }
     const p = reg.tamedMove[ents.kind[c.ent]!]!;
     while (side.turn < 3) {
       const turn = side.from + [Math.PI, Math.PI / 2, -Math.PI / 2][side.turn++]!;
       const tx = x + Math.cos(turn) * TOUCH, tz = z + Math.sin(turn) * TOUCH;
-      if (!capsuleFree(own.world, tx, y, tz, p.radius, p.height)) continue;
-      return { kind: "go", x: tx, y, z: tz, reach: 1, words };
+      if (!capsuleFree(own.world, tx, y, tz, p.radius + ELBOW, p.height)) continue;
+      return { kind: "go", ...this.toward(c, box, { x: tx, y, z: tz, reach: 1 }), words };
     }
+    // He stands by it and none of its sides is open to him: that is a walk to it that came to nothing, like any other.
+    this.toward(c, box, { x, z });
+    this.walkFailed(c);
     return { kind: "blocked", words: "I can't reach storage from this side" };
+  }
+
+  /** Wherever he is sent, it is this box he is on his way to. The walks to it that failed are counted until he has opened it. */
+  private toward<T extends Point>(c: Client, box: EntityRecord, to: T): T {
+    const last = this.walks.get(c);
+    this.walks.set(c, { pid: box.pid, x: to.x, z: to.z, failed: last?.pid === box.pid ? last.failed : 0 });
+    return to;
   }
 
   /**
@@ -306,7 +319,7 @@ export class Stores {
     let best: { x: number; y: number; z: number } | undefined, least = Infinity;
     for (const r of FRONT_OUT) for (let k = 0; k < FRONT_SIDES; k++) {
       const a = k * 2 * Math.PI / FRONT_SIDES, x = box.x + Math.sin(a) * r, z = box.z + Math.cos(a) * r, d = Math.hypot(x - ents.x[c.ent]!, z - ents.z[c.ent]!);
-      if (d >= least || !capsuleFree(world, x, y + .1, z, p.radius, p.height) || capsuleFree(world, x, y - .6, z, p.radius, p.height)) continue;
+      if (d >= least || !capsuleFree(world, x, y + .1, z, p.radius + ELBOW, p.height) || capsuleFree(world, x, y - .6, z, p.radius, p.height)) continue;
       const dx = box.x - x, dy = box.y - eye, dz = box.z - z, len = Math.hypot(dx, dy, dz);
       if (castWorld(world, x, eye, z, dx / len, dy / len, dz / len, len, true) !== HIT_STRUCTURE || rayHit.ref !== box.at) continue;
       best = { x, y, z };

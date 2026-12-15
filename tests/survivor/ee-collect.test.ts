@@ -10,7 +10,7 @@ import type { EntityRecord } from "../../server/records.ts";
 import { STAT_WEIGHT } from "../../server/survival.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { EE_DEFAULTS } from "../../shared/net/ee.ts";
-import { V_HEALTH } from "../../shared/sim/vitals.ts";
+import { V_HEALTH, V_WATER } from "../../shared/sim/vitals.ts";
 import { camp, creature, id, until } from "../kit/kit.ts";
 
 /** A finished home on open ground, the goods of a taming trip in its boxes, and him beside it. */
@@ -34,7 +34,7 @@ function collector() {
     for (const [name, n] of Object.entries(goods)) items.mint(rec, id(name), n);
   };
   stock(boxes[0]!, { stone: 2400, wood: 1600, thatch: 900 });
-  stock(boxes[1]!, { berry: 60, soul_ball: 1, fiber: 700, flint: 120, ingot: 60, hide: 20, arrow_tranq: 110, crossbow: 1 });
+  stock(boxes[1]!, { berry: 100, soul_ball: 1, fiber: 700, flint: 120, ingot: 60, hide: 20, arrow_tranq: 110, crossbow: 1 });
   const task: ProductionTask = { mode: "works", item: id(TAME_ITEM), amount: 1, plan: 0, autopilot: true, approved: "menu", home: st.home, stores: st.boxes, anchor: { x: at.x, z: at.z } };
   const trip = (most = 6000, stop = (_: string) => false, order = task): string[] => {
     const said: string[] = [], { led } = h.host;
@@ -137,6 +137,28 @@ test("Driven from a pen with the animal awake in it, he comes back to it, puts i
   expect(`${said.at(-1)} <- ${said.join(" | ")}`).toMatch(/^done: Tamed a trike/);
   expect(said.some(w => w.startsWith("Setting out the pen"))).toBe(false);
   expect(boxes.reduce((n, b) => n + items.inv(b).total(id("soul_ball_full")), items.inv(me).total(id("soul_ball_full")))).toBe(1);
+  expect(st.site!.pen).toBeUndefined();
+  h.host.shutdown();
+});
+
+test("With no berries left for an animal that sleeps he goes home at once, and he sets out with some of his own and no thirst", () => {
+  const { h, me, c, at, st, items, production, trip, look } = collector();
+  const beast = creature(h, "parasaur", { x: at.x + 60, z: at.z + 5 }, 90);
+  h.host.creatures.mind.stay(beast.e, h.world.tick + 3600 * TICK_RATE);
+  look();
+  const v = me.vitals!, water = v.value[V_WATER]!;
+  v.value[V_WATER] = 0.3 * v.max[V_WATER]!;
+  expect(production.collector.any(c, at)).toBe(false);
+  v.value[V_WATER] = water;
+  expect(production.collector.any(c, at)).toBe(true);
+  trip(6000, words => words.startsWith("Putting the parasaur to sleep"));
+  // Twice what it eats, and forty for himself: on a long way to water he once ate all he had brought.
+  const bag = items.inv(me), berry = id("berry");
+  expect(bag.total(berry)).toBeGreaterThanOrEqual(44);
+  bag.take(berry, bag.total(berry));
+  const before = h.world.tick, said = trip();
+  expect(said.at(-1)).toBe("blocked: I have no berries left for it");
+  expect((h.world.tick - before) / TICK_RATE).toBeLessThan(180);
   expect(st.site!.pen).toBeUndefined();
   h.host.shutdown();
 });

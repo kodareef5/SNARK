@@ -8,6 +8,7 @@ import type { EntityRecord } from "../../server/records.ts";
 import { compile } from "../../shared/autopilot/layout.ts";
 import { PROJECTS, projectOf } from "../../shared/autopilot/projects.ts";
 import { EE_DEFAULTS } from "../../shared/net/ee.ts";
+import { pieceBook } from "../../shared/world/plan.ts";
 import { camp, id, pos, put, until } from "../kit/kit.ts";
 
 /** A finished home on open ground with stores of what stone building and boxes take, and him beside it. */
@@ -180,6 +181,38 @@ test("A warehouse whose plan is gone is asked for again in its frame, and what s
   expect([again.fr, again.placed.n - again.left]).toEqual([fr!, stood]);
   build(() => !!works.shell);
   expect(works.shell).toBe(true);
+  h.host.shutdown();
+});
+
+test("What stands in stone is plated with the metal pieces the home comes to hold, a load at a time, and keeps its boxes", () => {
+  const { h, me, st, c, boxes, items, production, build } = home();
+  const site = st.site!, { structs } = h.world, { projects } = production, book = pieceBook(h.reg);
+  build(() => !!site.works?.[0]?.done);
+  const w = site.works![0]!, tiers = () => {
+    const n = [0, 0, 0, 0];
+    for (const [ci, t] of structs.chunks.entries()) for (let s = 0; t && s < t.high; s++) if (t.kind[s] && book.name[t.kind[s]!] && structs.frameAt(ci << 16 | s) === w.fr) n[book.tier[t.kind[s]!]!]!++;
+    return n;
+  };
+  const stone = tiers()[2]!, wants = projects.plates(site);
+  expect([w.key, w.metal, wants.length]).toEqual(["warehouse", undefined, stone]);
+  expect(stone).toBeGreaterThan(30);
+  // A few pieces are not worth the walk. Then the foundations come, and then the rest.
+  const first = wants[0]!, floors = wants.filter(item => item === first).length;
+  items.mint(boxes[3]!, first, 3);
+  expect(projects.offer(c, st)?.title.startsWith("Plating")).toBe(false);
+  items.mint(boxes[3]!, first, floors - 3);
+  h.run(6000);
+  expect(projects.offer(c, st)).toMatchObject({ key: "warehouse", title: "Plating the warehouse", arm: true });
+  build(() => tiers()[3] === floors);
+  expect(tiers()).toEqual([0, 0, stone - floors, floors]);
+  for (const item of new Set(wants)) if (item !== first) items.mint(boxes[3]!, item, wants.filter(i => i === item).length);
+  h.run(6000);
+  build(() => !!w.metal);
+  // All of it is metal, each piece paid for with one, and the boxes on its floors stand where they stood.
+  expect([tiers(), w.metal, w.done, projects.plates(site)]).toEqual([[0, 0, 0, stone], true, true, []]);
+  expect([me, ...boxes].reduce((n, r) => n + [...new Set(wants)].reduce((k, item) => k + items.inv(r).total(item), 0), 0)).toBe(0);
+  expect(validSite(JSON.parse(JSON.stringify(site)))).toBe(true);
+  expect(items.audit()).toEqual([]);
   h.host.shutdown();
 });
 

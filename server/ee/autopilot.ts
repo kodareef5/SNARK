@@ -54,6 +54,8 @@ const ORDER = {
   build: 79, buildLater: 64, tame: 78.5, tameLater: 63.5,
   huntLater: 63, wrecksLater: 62, preyLater: 61, clamsLater: 60, stow: 59, relay: 58,
 } as const;
+/** Free slots of his pack under which he unloads before anything else: an animal's body or a rock fills that many. */
+const SLOTS_LEAST = 6;
 /** The trips after which a building has its turn. */
 const TRIPS = new Set(["trap", "tame", "salvage", "clams", "away", "relay", "scout"]);
 
@@ -395,10 +397,13 @@ export class Autopilot {
     const bag = items.inv(me), limit = me.carryWeight?.[1] ?? Infinity;
     const load = bag.weight(items.table) / limit;
     const projects = this.ctx.ee.work!.production.projects, field = projects.fieldItem(c);
-    if (load < .3 && !projects.harvested(c, field, bag.total(field))) this.heavy.delete(st);
-    const loaded = projects.returning(c) && load > 0 || load >= .85 || !bag.item.subarray(0, bag.bag).includes(0) || this.heavy.has(st);
     // With no room for anything he carries a trip to the boxes is wasted: the new box goes up first.
     const carried = boxes.length ? stowable(reg, JOB_KINDS).filter(id => bag.total(id)) : [];
+    // A pack is full by its slots as well as by its weight. Meat and hide of a few hunts once took all but three of
+    // forty slots at a tenth of the weight: nothing he went out for had room, and he did nothing else for three hours.
+    const cramped = carried.length > 0 && bag.item.subarray(0, bag.bag).reduce((n, item) => n + Number(!item), 0) < SLOTS_LEAST;
+    if (load < .3 && !cramped && !projects.harvested(c, field, bag.total(field))) this.heavy.delete(st);
+    const loaded = projects.returning(c) && load > 0 || load >= .85 || cramped || !bag.item.subarray(0, bag.bag).includes(0) || this.heavy.has(st);
     const fits = boxes.some(b => carried.some(id => items.inv(b).room(id, 0, items.table)));
     if (priority({ danger: false, critical: false, overloaded: loaded, needs: false, working: true }) === "unload" && fits) {
       add("empty", 100, "Free room before gathering", { ...pos, mode: "empty", label: "Unloading supplies" });

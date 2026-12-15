@@ -613,6 +613,8 @@ export class Trap {
         const step = this.shop.prepare(c, task, missing);
         return step.kind === "done" ? wait("Kit ready") : step;
       }
+      // In hand before he leaves, and not found out over the animal.
+      if (!this.shop.projects.hold(c, me, this.id(weaponOf(game)))) return blocked(`I have no hand free for my ${weaponOf(game)}`);
       to("go");
     }
     if (t.phase === "go") {

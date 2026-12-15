@@ -867,6 +867,9 @@ export class Work {
         if (tick - r.last > (waiting ? 60 : 20) * TICK_RATE && (!pending || tick > pending.until)) {
           this.ctx.jobs.drop(c, "No progress");
           this.ctx.led.halt(c);
+          // On his way to a box this is a walk to it that failed. A new survivor once went for one box he could not get to
+          // for an hour, as this end of it was not counted, with twenty others free.
+          if (r.phase === "walk") this.ctx.jobs.stores.walkFailed(c);
           this.fail(c, r, "No progress. Trying other work");
           continue;
         }

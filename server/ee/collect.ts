@@ -12,7 +12,7 @@ import { BOX_OPEN, BOX_SELF, MOVE_AUTO, RESULT_OK } from "../../shared/net/proto
 import { BTN_PRIMARY } from "../../shared/sim/character.ts";
 import { FLAG_BLUEPRINT } from "../../shared/sim/items.ts";
 import { piecesNeeded } from "../../shared/sim/taming.ts";
-import { V_HEALTH, V_TORPOR } from "../../shared/sim/vitals.ts";
+import { V_FOOD, V_HEALTH, V_TORPOR, V_WATER } from "../../shared/sim/vitals.ts";
 import type { Client } from "../game.ts";
 import type { EntityRecord } from "../records.ts";
 import { EE, type EeState } from "./ee.ts";
@@ -109,6 +109,10 @@ const FACING_TICKS = 6 * TICK_RATE, HEALTH_LEAST = 0.5;
 const ALONE = 12;
 /** How soon he looks again at one that stands in company or where no pen goes, how many such he looks at in a turn, and the animals he tries in one trip. */
 const STANDS_TICKS = 120 * TICK_RATE, JUDGED_MOST = 3, TRIES = 4;
+/** The part of his own water and food from which he sets out, and the berries he takes for himself. */
+const FRESH = 0.45, OWN_BERRIES = 40;
+/** How long one with nothing to eat, and he with nothing to give it, is watched over. */
+const STARVED_TICKS = 60 * TICK_RATE;
 /** The level from which he can make a soul ball. */
 const BALL_LEVEL = 51;
 /** How many of each he names when he is asked for his list. */
@@ -339,6 +343,8 @@ export class Collector {
     if (!me || !site || !v || c.ent < 0 || !this.id("soul_ball") || progression.level(me) < BALL_LEVEL) return false;
     if (v.at(V_HEALTH, tick) < 0.8 * v.max[V_HEALTH]!) return false;
     if (site.pen?.tame) return true;
+    // Thirst on the way takes him off to the nearest shore with the pen half set out.
+    if ([V_WATER, V_FOOD].some(k => v.at(k, tick) < FRESH * v.max[k]!)) return false;
     if ((this.rests.get(c.pid) ?? 0) > tick || site.pen || !site.finds?.length) return false;
     // This is asked between two jobs: a trip that has not ended by itself was broken off.
     const cut = this.bound.get(c.pid);
@@ -367,7 +373,7 @@ export class Collector {
     for (let s = 0; s < inv.cap; s++) if (inv.item[s] === crossbow && !(inv.flags[s]! & FLAG_BLUEPRINT) && inv.dur[s]! >= 0.7 * t.arrows) sound = 1;
     // What there is of the arrows comes first, and the rest are dipped all at once, from as many narcotics and plain ones.
     const ready = Math.min(t.arrows, this.stock(c, me, home)("arrow_tranq")), bare = t.arrows - ready;
-    const want: [string, number][] = [["soul_ball", 1], ["arrow_tranq", ready], ["narcotic", bare], ["arrow_stone", bare], ["arrow_tranq", t.arrows], ["berry", t.berries], ["template_hammer", n ? 1 : 0],
+    const want: [string, number][] = [["soul_ball", 1], ["arrow_tranq", ready], ["narcotic", bare], ["arrow_stone", bare], ["arrow_tranq", t.arrows], ["berry", t.berries + OWN_BERRIES], ["template_hammer", n ? 1 : 0],
       ["piece_foundation_stone", n ? 1 : 0], ["piece_fence_foundation_stone", n], [`piece_${t.game.pen?.wall ?? "railing"}_stone`, n]];
     const out = want.map(([name, count]) => ({ item: this.id(name), count: count - inv.total(this.id(name)) }));
     if (!sound) out.unshift({ item: crossbow, count: 1 });
@@ -450,6 +456,7 @@ export class Collector {
         if (step.kind === "supply") return leave(step.words), wait(step.words);
         return step.kind === "done" ? wait("Kit ready") : step;
       }
+      if (!projects.hold(c, me, this.id("crossbow"))) return leave("I have no hand free for my crossbow"), wait("Staying home");
       to("go");
     }
     if (t.phase === "go") {
@@ -554,6 +561,7 @@ export class Collector {
         const berry = this.id("berry"), reach = reg.bodyRadius[ents.kind[e]!]! + 1.8;
         if (here(at) > reach + .8) return { kind: "go", x: at.x, y: NaN, z: at.z, reach, pad: false, words: `Going to feed the ${name}` };
         const given = items.inv(rec).total(berry);
+        if (!given && !bag.total(berry)) return leave("I have no berries left for it"), wait("Leaving it");
         if (given >= Math.ceil(t.berries / 2) || !bag.total(berry)) {
           containers.close(c);
           to("guard");
@@ -575,7 +583,9 @@ export class Collector {
       else {
         this.facing.set(c.pid, { pid: find.pid, tick });
         // Its food is low or gone: he gives it more.
-        if (!items.inv(rec).total(this.id("berry")) && bag.total(this.id("berry"))) to("feed");
+        const fed = items.inv(rec).total(this.id("berry")) > 0;
+        if (!fed && bag.total(this.id("berry"))) to("feed");
+        else if (!fed && over(STARVED_TICKS)) return leave("It has nothing left to eat"), wait("Leaving it");
         if (here(at) < WATCH - 3 || here(at) > WATCH + 8) {
           const dx = ents.x[c.ent]! - at.x, dz = ents.z[c.ent]! - at.z, far = Math.hypot(dx, dz) || 1;
           return { kind: "go", x: at.x + dx / far * WATCH, y: NaN, z: at.z + dz / far * WATCH, reach: 2, pad: false, words: `Watching over the ${name}` };

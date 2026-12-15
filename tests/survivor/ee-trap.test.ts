@@ -185,6 +185,24 @@ test("A pen that stands when the server restarts is in his mind after it: he com
   void c;
 });
 
+test("With a full hotbar he puts the second of two bows in his pack, and goes with the crossbow in hand", () => {
+  const { h, c, me, items, production } = hunter(), inv = items.inv(me), bar = Array.from({ length: 10 }, (_, i) => inv.hotbar + i);
+  // What one home's hunter carried on sixty-eight flights to a trike, of which he shot none.
+  const names = ["hatchet", "pick", "bow", "bow", "rifle", "template_hammer", "pick_metal", "shotgun", "hatchet_metal", "bola"];
+  for (const s of bar) if (!inv.item[s]) {
+    const name = names.find(n => bar.filter(b => inv.item[b] === id(n)).length < names.filter(k => k === n).length)!;
+    inv.item[s] = id(name);
+    inv.count[s] = 1;
+    inv.dur[s] = items.maxDur(id(name), 0);
+    inv.touch(s);
+  }
+  items.mint(me, id("crossbow"), 1);
+  expect([bar.every(s => inv.item[s]), bar.some(s => inv.item[s] === id("crossbow"))]).toEqual([true, false]);
+  expect(production.projects.hold(c, me, id("crossbow"))).toBe(true);
+  expect([inv.item[inv.hotbar + me.held], bar.filter(s => inv.item[s] === id("bow")).length, inv.total(id("bow"))]).toEqual([id("crossbow"), 1, 2]);
+  h.host.shutdown();
+});
+
 test("One that has its tail to him he walks round to the front of, and does not shoot in the shell", () => {
   const { h, c, at, items, task, hunt } = hunter();
   const turtle = creature(h, "carbonemys", { x: at.x + 50, z: at.z + 10 }), { ents } = h.world;

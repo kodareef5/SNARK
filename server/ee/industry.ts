@@ -526,6 +526,9 @@ export class Industry {
       look.pad = (hand.get(piece) ?? 0) >= 4 ? "ready" : "saving";
       if (look.pad === "saving") goals.push({ key: "pad", item: piece, parts: [{ item: piece, count: 4 }] });
     }
+    // With the house done his stone buildings are plated in metal, a load at a time.
+    const plates = industrial && !pieces.length ? this.shop.projects.plates(site).filter(item => this.makes(me, st, item)).slice(0, PIECES_AHEAD) : [];
+    if (plates.length) goals.push({ key: "plate", item: plates[0]!, parts: [...new Set(plates)].map(item => ({ item, count: plates.filter(p => p === item).length })) });
     // The ball and the narcotics of his next taming trip, made here in one go while he is at other things.
     const taming = industrial ? this.shop.collector.wants(c, anchor) : [];
     if (taming.length) goals.push({ key: "tame", item: taming[0]!.item, parts: taming });

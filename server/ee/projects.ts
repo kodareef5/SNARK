@@ -11,12 +11,12 @@ import { STRUCT_UNITS as U, TICK_RATE } from "../../shared/coords.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { writeRest } from "../../shared/net/place.ts";
 import { PLAN_BUSY, PLAN_COOLDOWN, PLAN_NOTHING, PLAN_OK, makePlanCommit, writePlanCommit, type PlanCommit } from "../../shared/net/plan.ts";
-import { BOX_SELF, RESULT_BODY, RESULT_OK, RESULT_RATE } from "../../shared/net/protocol.ts";
+import { BOX_SELF, RESULT_BODY, RESULT_FAR, RESULT_OK, RESULT_RATE } from "../../shared/net/protocol.ts";
 import { FLAG_BLUEPRINT, HOTBAR_SLOTS } from "../../shared/sim/items.ts";
 import { yawOf } from "../../shared/world/lattice/basis.ts";
 import { Frame, ownDir, poseOf, type LatticePose } from "../../shared/world/lattice/frames.ts";
 import { PLACE_REACH, makeVerdict, validateFree } from "../../shared/world/lattice/place.ts";
-import { GID_UNMADE, PLAN_PART_BYTES, PLAN_SET_REACH, filledAt, frameFor, planFooting, planGround } from "../../shared/world/plan.ts";
+import { GID_UNMADE, PLAN_PART_BYTES, PLAN_SET_REACH, filledAt, frameFor, pieceBook, planFooting, planGround } from "../../shared/world/plan.ts";
 import { freePose, restPose, type Pose } from "../../shared/world/snap.ts";
 import { Found } from "../../shared/world/structures.ts";
 import { ENEMY_FOUNDATION, ENEMY_PILLAR } from "../build.ts";
@@ -50,6 +50,8 @@ export interface Works {
   done?: boolean;
   /** The tick he left it unfinished, after the game had stopped him at it again and again. He goes back to it in some hours. */
   left?: number;
+  /** Every piece of it that can be is of metal. */
+  metal?: boolean;
   /** The number of its layout it was built to (Project.rev), where that is past the first. */
   rev?: number;
   /** Field store, its resource and the number of units relayed back to home storage. */
@@ -66,7 +68,7 @@ export function validWorks(value: unknown): value is Works[] {
     [w.ox, w.oy, w.oz, w.yaw].every(safe) && safe(w.fit) && w.fit >= 0 &&
     (w.resource === undefined || typeof w.resource === "string" && /^core:[a-z_]{1,30}$/.test(w.resource)) &&
     (w.delivered === undefined || safe(w.delivered) && w.delivered >= 0) &&
-    [w.fr, w.plan, w.rev, w.depot, w.left].every(n => n === undefined || safe(n) && n > 0) && [w.shell, w.done].every(b => b === undefined || typeof b === "boolean"));
+    [w.fr, w.plan, w.rev, w.depot, w.left].every(n => n === undefined || safe(n) && n > 0) && [w.shell, w.done, w.metal].every(b => b === undefined || typeof b === "boolean"));
 }
 
 /** Metres from his home's middle that he looks for ground, nearest first, and the headings at each. */
@@ -93,6 +95,24 @@ const FIT_TRIES = 4;
 const STOREY = 3;
 /** Ticks he leaves a mount alone after the game refused the thing for it. */
 const MOUNT_REST = 600 * TICK_RATE;
+
+/**
+ * What he plates in metal first: where the turrets stand, then his goods, then the rest. And the pieces he has ready
+ * before he sets to it, the most he carries to it at a time, and how long one the game would not raise is left.
+ */
+const PLATED = ["keep", "tower", "warehouse"], PLATES_LEAST = 6, PLATES_MOST = 40, PLATE_REST = 1800 * TICK_RATE;
+/** How long his look at a building's pieces stands. */
+const SOFT_TICKS = 5 * TICK_RATE, METAL = 3;
+
+/** A piece of a building of his that is not of metal, and the metal one it is raised to. */
+interface Soft {
+  ref: number;
+  item: number;
+  kind: number;
+  x: number;
+  y: number;
+  z: number;
+}
 
 const blocked = (words: string): ProductionStep => ({ kind: "blocked", words });
 const wait = (words: string): ProductionStep => ({ kind: "wait", words });
@@ -124,6 +144,10 @@ export class Projects {
   private readonly refused = new WeakMap<Works, number>();
   /** Mounts the game refused, by their place in the project's list, and the tick each may be tried again. */
   private readonly passed = new WeakMap<Works, Map<number, number>>();
+  /** His last look at what of a building is not of metal, the pieces he passes over for now, and the loads he has taken up. */
+  private readonly looks = new WeakMap<Works, { tick: number; list: Soft[] }>();
+  private readonly spared = new Map<number, number>();
+  private readonly loaded = new WeakSet<ProductionTask>();
   private seq = 1;
   private readonly routes = new WeakMap<HomeSite, Route>();
   private readonly loads = new WeakMap<Client, { route: Route; before: number; depot?: Works; staged?: boolean }>();
@@ -296,12 +320,104 @@ export class Projects {
     return out;
   }
 
+  /** What of a building that stands is not of metal yet, from the ground up. */
+  private soft(w: Works): Soft[] {
+    const { world: { reg, structs, tick } } = this.ctx, last = this.looks.get(w);
+    if (last && tick - last.tick < SOFT_TICKS) return last.list;
+    const book = pieceBook(reg), list: Soft[] = [], r = 14, n = structs.query(w.x - r, w.z - r, w.x + r, w.z + r, this.found);
+    for (let i = 0; i < n; i++) {
+      const ref = this.found.refs[i]!, t = structs.chunks[ref >>> 16]!, s = ref & 65535, from = t.kind[s]!;
+      if (structs.frameAt(ref) !== w.fr || !book.name[from] || book.tier[from]! >= METAL) continue;
+      const kind = book.kindOf(book.name[from]!, METAL), item = kind > 0 ? reg.pieceItem[kind] ?? 0 : 0;
+      if (item) list.push({ ref, item, kind, x: t.x[s]!, y: t.y[s]!, z: t.z[s]! });
+    }
+    list.sort((a, b) => a.y - b.y || a.ref - b.ref);
+    this.looks.set(w, { tick, list });
+    return list;
+  }
+
+  /** The building he is plating: of those that stand finished and have stone in them the first by PLATED. */
+  private plated(site: HomeSite): Works | undefined {
+    const rank = (w: Works) => (PLATED.findIndex(k => w.key.startsWith(k)) + PLATED.length + 1) % (PLATED.length + 1);
+    const todo = (site.works ?? []).filter(w => w.done && w.shell && w.fr && !w.left && !w.metal && projectOf(w.key)?.tier === "stone");
+    for (const w of todo.sort((a, b) => rank(a) - rank(b))) {
+      if (this.soft(w).length) return w;
+      w.metal = true;
+    }
+  }
+
+  /** The metal pieces that the next of his buildings takes, in the order he sets them, for his stations to make (industry.ts). */
+  plates(site: HomeSite): number[] {
+    const w = this.plated(site);
+    return w ? this.soft(w).filter(p => (this.spared.get(p.ref) ?? 0) <= this.ctx.world.tick).map(p => p.item) : [];
+  }
+
+  /** Those of them he has the metal piece for, in his pack or at home: none until there are enough for a walk. */
+  private platable(c: Client, me: EntityRecord, site: HomeSite, task?: ProductionTask): Soft[] {
+    const w = this.plated(site), { items, stores, world: { tick } } = this.ctx;
+    if (!w) return [];
+    const left = new Map<number, number>(), all = this.soft(w).filter(p => (this.spared.get(p.ref) ?? 0) <= tick);
+    const holders = task && this.loaded.has(task) ? [me] : [me, ...stores.list(c, { x: site.x, z: site.z })];
+    const out = all.filter(({ item }) => {
+      if (!left.has(item)) left.set(item, holders.reduce((n, r) => n + items.inv(r).total(item), 0));
+      if (left.get(item)! < 1) return false;
+      left.set(item, left.get(item)! - 1);
+      return true;
+    });
+    return task || out.length >= Math.min(PLATES_LEAST, all.length) ? out.slice(0, PLATES_MOST) : [];
+  }
+
+  /** Plates a building piece by piece: the metal ones are taken along in one load, and each goes over a stone one. */
+  private plate(c: Client, me: EntityRecord, task: ProductionTask, site: HomeSite): ProductionStep | undefined {
+    const { world, items, stores, build } = this.ctx, { ents, hf, tick } = world, bag = items.inv(me);
+    if (!this.loaded.has(task)) {
+      if (!this.platable(c, me, site).length) return;
+      const want = new Map<number, number>();
+      for (const p of this.platable(c, me, site, task)) want.set(p.item, (want.get(p.item) ?? 0) + 1);
+      const room = (me.carryWeight?.[1] ?? Infinity) * .85 - bag.weight(items.table);
+      for (const [item, n] of want) {
+        const short = Math.min(n - bag.total(item), bag.room(item, 0, items.table), Math.floor(room / Math.max(1, items.table.weight[item]!)));
+        const box = short > 0 ? stores.list(c, { x: site.x, z: site.z }).find(b => items.inv(b).total(item) > 0) : undefined;
+        if (!box) continue;
+        const step = this.shop.store(c, task, box.pid, item, Math.min(short, items.inv(box).total(item)), true);
+        if (step.kind !== "blocked") return step.kind === "done" ? wait("Taking the metal pieces") : step;
+      }
+      this.shop.interrupt(c, task);
+      this.loaded.add(task);
+    }
+    const w = this.plated(site), x = ents.x[c.ent]!, z = ents.z[c.ent]!;
+    const next = w && this.platable(c, me, site, task).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z) || a.y - b.y)[0];
+    if (!next) {
+      this.loaded.delete(task);
+      return;
+    }
+    const title = projectOf(w.key)!.title.toLowerCase(), ground = hf.heightAt(next.x, next.z), up = next.y - ground - 1.6;
+    const reach = Math.sqrt(Math.max(0, (PLACE_REACH - 1) ** 2 - up * up));
+    const pass = () => {
+      this.spared.set(next.ref, tick + PLATE_REST);
+      return wait(`Leaving one piece of the ${title} as it is`);
+    };
+    if (reach < 1.5) return pass();
+    if (Math.hypot(next.x - x, next.z - z) > reach) return { kind: "go", x: next.x, y: ground, z: next.z, reach: reach - .5, words: `Going to plate the ${title}` };
+    const code = build.upgradeAt(c, next.ref, next.kind);
+    if (code === RESULT_RATE) return wait("Waiting for the next building turn");
+    if (code !== RESULT_OK) return code === RESULT_FAR && (task.retry = (task.retry ?? 0) + 1) < 3 ? { kind: "go", x: next.x, y: ground, z: next.z, reach: 1.5, words: `Going up to the ${title}` } : pass();
+    task.retry = 0;
+    task.made = (task.made ?? 0) + 1;
+    const list = this.looks.get(w)!.list;
+    list.splice(list.indexOf(next), 1);
+    if (!list.length) w.metal = true;
+    return wait(list.length ? `Plating the ${title}, ${list.length} left` : `The ${title} is of metal`);
+  }
+
   /** What is left of his project: mounts he can fill now, else its pieces and fittings still to stand. 0 with nothing to build. */
   left(c: Client, st: EeState | undefined): number {
     const site = st?.site, me = this.ctx.records.byPid.get(c.pid);
     if (!site || !me) return 0;
     const mounts = this.mountable(c, me, site).length;
     if (mounts) return mounts;
+    const plates = this.platable(c, me, site).length;
+    if (plates) return plates;
     const now = this.current(c, site), d = now && this.drawn(now.key);
     if (!now || !d) return 0;
     const w = now.works, plan = w?.plan ? this.ctx.plans.byId.get(w.plan) : undefined;
@@ -332,6 +448,9 @@ export class Projects {
     if (!site?.fr || !site.finished || site.starter || !me) return;
     const mount = this.mountable(c, me, site)[0], left = this.left(c, st);
     if (mount) return { key: mount.w.key, title: `Arming the ${mount.d.project.title.toLowerCase()}`, left, arm: true };
+    // Pieces of metal that lie ready go up like a turret does, whatever else he has begun.
+    const plated = this.platable(c, me, site).length ? this.plated(site) : undefined;
+    if (plated) return { key: plated.key, title: `Plating the ${projectOf(plated.key)!.title.toLowerCase()}`, left, arm: true };
     const now = this.current(c, site), d = now && this.drawn(now.key);
     return now && d && left > 0 ? { key: now.key, title: d.project.title, left, spare: d.project.spare } : undefined;
   }
@@ -367,6 +486,8 @@ export class Projects {
       passed.set(mount.index, world.tick + MOUNT_REST);
       return wait(step.words);
     }
+    const plate = this.plate(c, me, task, site);
+    if (plate) return plate;
     const now = this.current(c, site), d = now && this.drawn(now.key);
     if (!now || !d) return { kind: "done", words: "Nothing more to build" };
     let w = now.works;
@@ -563,12 +684,32 @@ export class Projects {
     if (at < 0) {
       let from = -1;
       for (let s = 0; s < inv.bag && from < 0; s++) if (sound(s)) from = s;
-      const to = bar.find(s => inv.item[s] === hammer) ?? bar.find(s => !inv.item[s]) ?? -1;
+      const to = bar.find(s => inv.item[s] === hammer) ?? bar.find(s => !inv.item[s]) ?? this.clearBar(c, me, bar);
       if (from < 0 || to < 0 || move(c, BOX_SELF, from, BOX_SELF, to, 0, hammer) !== RESULT_OK || !sound(to)) return false;
       at = to;
     }
     if (me.held !== at - inv.hotbar) select(c, at - inv.hotbar);
     return me.held === at - inv.hotbar;
+  }
+
+  /**
+   * Frees a place on a full hotbar for what he needs in hand, and returns it, or -1: the second of two alike goes into
+   * his pack, else a tool he has a better one of there, else a thing that is no tool or weapon. He once flew out to
+   * sixty-eight trikes with two bows, a stone pick and a metal one on his hotbar, and his crossbow in his pack.
+   */
+  private clearBar(c: Client, me: EntityRecord, bar: readonly number[]): number {
+    const { items, move, world: { reg } } = this.ctx, inv = items.inv(me);
+    const into = inv.item.subarray(0, inv.bag).indexOf(0);
+    if (into < 0) return -1;
+    const on = (s: number) => {
+      const def = reg.defs[inv.item[s]!];
+      return def?.type === "item" ? def.tool?.on : undefined;
+    };
+    const twin = (s: number) => bar.some(o => o < s && inv.item[o] === inv.item[s] && inv.dur[o]! >= inv.dur[s]!);
+    const beaten = (s: number) => !!on(s) && bar.some(o => o !== s && on(o) === on(s) && inv.dur[o]! > 0 && reg.damage[inv.item[o]!]! > reg.damage[inv.item[s]!]!);
+    const idle = (s: number) => !on(s) && !reg.weapon[inv.item[s]!];
+    const spare = bar.find(twin) ?? bar.find(beaten) ?? bar.find(idle) ?? -1;
+    return spare >= 0 && move(c, BOX_SELF, spare, BOX_SELF, into, 0, inv.item[spare]!) === RESULT_OK && !inv.item[spare] ? spare : -1;
   }
 
   /** Sets the project down as a plan: the hammer in hand, in reach of its footing, the blueprint sent and the paste asked for. */

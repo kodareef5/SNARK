@@ -80,6 +80,19 @@ test("A box on a floor he does not get to is no store of his, unless he reaches 
   h.host.shutdown();
 });
 
+test("A box he stands by and can open from no side counts as one he has no way to", () => {
+  const { h, ada, c, me, at, box } = store({ wood: 900 }), { stores } = h.host.jobs, kind = id("storage_large"), wall = id("wall_stone");
+  h.host.fixtures.ensure(h.world.structs.add(kind, at.x - 12, at.y + h.reg.halfY[kind]!, at.z, 0, me.team, 2000));
+  h.say(ada, "setting SirEEStorageReach 0");
+  put(h, ada, { x: at.x - 0.6, z: at.z });
+  // A wall between them. He never gets to the far side of it here, as when a door there will not open to him.
+  h.world.structs.add(wall, at.x + .7, at.y + h.reg.halfY[wall]!, at.z, 1, me.team, 2000);
+  const owner = {}, said: string[] = [];
+  for (let i = 0; i < 12 && !stores.isShut(c, box); i++) said.push(stores.open(c, owner, box)!.kind);
+  expect([said.at(-1), said.filter(k => k === "blocked").length, stores.list(c).includes(box)]).toEqual(["blocked", 2, false]);
+  h.host.shutdown();
+});
+
 test("A box two walks in a row to which have failed is left out for a while, and the goods come from another", () => {
   const { h, ada, c, me, at, box, items, production } = store({ wood: 900 }), { stores } = h.host.jobs, kind = id("storage_large");
   const other = h.host.fixtures.ensure(h.world.structs.add(kind, at.x - 12, at.y + h.reg.halfY[kind]!, at.z, 0, me.team, 2000));
