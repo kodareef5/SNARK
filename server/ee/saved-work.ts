@@ -43,7 +43,7 @@ const stacks = (v: unknown) => Array.isArray(v) && v.every(row =>
   Array.isArray(row) && row.length === 2 && amount(row[0]) && row[0] > 0 && amount(row[1]));
 
 function task(t: ProductionTask): boolean {
-  if (!t || !["make", "build", "repair", "works"].includes(t.mode) || !amount(t.item) || !amount(t.plan) || !amount(t.amount)) return false;
+  if (!t || !["make", "build", "repair", "works", "project"].includes(t.mode) || !amount(t.item) || !amount(t.plan) || !amount(t.amount)) return false;
   if (t.anchor !== undefined && !point(t.anchor)) return false;
   if ([t.made, t.home, t.slot, t.cursor, t.retry, t.deferred, t.fire].some(n => n !== undefined && !amount(n))) return false;
   if ([t.retried, t.autopilot, t.noBuild, t.noProcess, t.noStores].some(v => v !== undefined && typeof v !== "boolean")) return false;

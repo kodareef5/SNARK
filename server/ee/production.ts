@@ -29,6 +29,7 @@ import { fits, kilograms } from "./loads.ts";
 import type { Stores } from "./storage.ts";
 import { Homestead } from "./homestead.ts";
 import { Industry } from "./industry.ts";
+import { Projects } from "./projects.ts";
 import { Salvage } from "./salvage.ts";
 import type { JobKind, JobsContext } from "./jobs.ts";
 
@@ -67,7 +68,7 @@ interface Pending {
 
 export interface ProductionTask {
   /** "works" is an order of the home's industry: a station to build when its item is a station's piece, else a round of them all. */
-  mode: "make" | "build" | "repair" | "works";
+  mode: "make" | "build" | "repair" | "works" | "project";
   item: number;
   amount: number;
   plan: number;
@@ -147,6 +148,8 @@ export class Production {
   readonly salvage: Salvage;
   readonly learning: Learning;
   readonly industry: Industry;
+  /** What a finished home builds next, from plans (projects.ts). */
+  readonly projects: Projects;
   private readonly ctx: ProductionContext;
   private readonly found = new Found();
 
@@ -156,6 +159,7 @@ export class Production {
     this.salvage = new Salvage(ctx);
     this.learning = new Learning(ctx);
     this.industry = new Industry(ctx, this);
+    this.projects = new Projects(ctx, this);
   }
 
   interrupt(c: Client, task: ProductionTask): void {
@@ -181,6 +185,7 @@ export class Production {
     task.anchor ??= { x: world.ents.x[c.ent]!, z: world.ents.z[c.ent]! };
     const result = task.pending ? this.finish(c, me, task, task.pending)
       : task.mode === "works" ? this.industry.step(c, me, task)
+      : task.mode === "project" ? this.projects.step(c, me, task)
       : task.slot !== undefined ? this.mend(c, me, task, task.slot)
       : plan ? this.fill(c, me, task, plan)
       : task.mode === "repair" ? this.repair(c, me, task)
@@ -374,6 +379,11 @@ export class Production {
     if (code !== RESULT_OK) return blocked(`I couldn't repair ${name}`);
     task.made = (task.made ?? 0) + 1;
     return task.amount > 0 && task.made >= task.amount ? done(`Repaired ${name}`) : wait(`Repaired ${name}`);
+  }
+
+  /** Fills a plan of his tribe's a piece at a time, for a project of his own (projects.ts) as for a player's order. */
+  fillPlan(c: Client, me: EntityRecord, task: ProductionTask, plan: Plan): ProductionStep {
+    return this.fill(c, me, task, plan);
   }
 
   private fill(c: Client, me: EntityRecord, task: ProductionTask, plan: Plan): ProductionStep {

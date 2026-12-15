@@ -48,7 +48,7 @@ function industrious(p: EePolicy): boolean {
 }
 
 export function permitted(a: Assignment, p: EePolicy): boolean {
-  if (a.task?.mode === "works") return industrious(p);
+  if (a.task?.mode === "works" || a.task?.mode === "project") return industrious(p);
   switch (a.mode) {
     case "settle": return p.build && (a.tier === "wood" || p.expand && (!!a.project || p.upgrade));
     case "repair": return p.build && p.repair;
@@ -266,6 +266,7 @@ export class Autopilot {
     const bag = items.inv(me);
     if (a.mode === "empty") return a.auto?.startsWith("hunt-") ? -(a.done ?? 0) : bag.weight(items.table);
     if (a.task?.mode === "works") return this.ctx.ee.work!.production.industry.left(c, a.task);
+    if (a.task?.mode === "project") return this.ctx.ee.work!.production.projects.left(st);
     if (a.task?.worn) return bag.item.filter((id, i) => id === a.task?.item && bag.dur[i]! > 0 && bag.dur[i]! <= a.task!.worn!).length;
     if (a.mode === "make") return a.auto === "vessel" ? -(a.task?.made ?? 0) : jobs.best(me, jobs.kind(a.item === "core:pick" ? "stone" : "wood")!) < 0 ? 1 : 0;
     const id = world.reg.index.get(a.item!) ?? 0;
@@ -568,6 +569,15 @@ export class Autopilot {
         add("works", 66, "Keep the stations working", {
           ...pos, mode: "make", task: task(reg.index.get("core:ingot")!, works.steps.length), amount: works.steps.length,
           item: "core:ingot", label: "Working the stations",
+        });
+      }
+      // What the home builds next, from a plan: a piece set down changes the home now, so it goes before a trip for what
+      // the stations lack, and after the round that keeps them working.
+      const project = this.ctx.ee.work!.production.projects.offer(st), hammer = reg.index.get("core:template_hammer");
+      if (project && hammer) {
+        add("project", 64, "Build what the home has room and goods for", {
+          ...pos, mode: "make", task: { ...task(hammer, project.left), mode: "project" }, amount: project.left,
+          item: "core:template_hammer", label: project.title,
         });
       }
       // What no rock gives him the street's wrecks do: he takes them apart while one with it stands in reach.

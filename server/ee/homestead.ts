@@ -22,6 +22,7 @@ import { clearFault } from "../keep-clear.ts";
 import { placeFree } from "../place.ts";
 import type { EntityRecord } from "../records.ts";
 import type { ProductionContext, ProductionStep } from "./production.ts";
+import { validWorks, type Works } from "./projects.ts";
 
 type Context = Pick<ProductionContext, "world" | "records" | "items" | "build" | "fixtures" | "progression" | "led" | "tune">;
 const MAX_DEPTH = Math.floor(M_MOST / 2);
@@ -52,6 +53,8 @@ export interface HomeSite {
   retries?: number;
   /** The ground around was looked over before the first piece went down. */
   surveyed?: boolean;
+  /** What he has built by the house from plans, and what he is building (projects.ts). */
+  works?: Works[];
 }
 
 /** Where a search for ground began, how far it has come, the best place so far, and the places that failed him. */
@@ -109,6 +112,7 @@ export function validSite(value: unknown): value is HomeSite {
     && (site.standalone === undefined || site.standalone === true && !!site.fr && !!site.starter && !!site.progressive)
     && (site.adopted === undefined || typeof site.adopted === "boolean")
     && (site.surveyed === undefined || typeof site.surveyed === "boolean")
+    && (site.works === undefined || validWorks(site.works))
     && (site.retries === undefined || (Number.isInteger(site.retries) && site.retries >= 0 && site.retries <= 2));
 }
 

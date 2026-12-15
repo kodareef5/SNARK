@@ -213,6 +213,26 @@ export class Plans {
     };
   }
 
+  /**
+   * What each session's last paste came to: its number, the PLAN_ code and the plan's id. A session with no page to read
+   * the report (Sir. EE, who sets plans down for the survivor he leads) reads it here.
+   */
+  readonly answered = new WeakMap<Client, { seq: number; code: number; id: number }>();
+  private readonly trial = new PlanJudge();
+
+  /**
+   * How many of a paste's pieces would be fine in `frame` for `team`, judged whole now. For a builder that chooses its
+   * ground before it sets a plan down: a paste that is refused costs it the tribe's cooldown.
+   */
+  fits(team: number, placed: Placed, frame: Frame): number {
+    const was = this.asking;
+    this.asking = team;
+    this.trial.begin(this.book, placed, frame, team, this.asks);
+    this.trial.step(Infinity);
+    this.asking = was;
+    return this.trial.counts[PIECE_FINE]!;
+  }
+
   /** How many plans a team has. */
   count(team: number): number {
     return this.byTeam.get(team)?.length ?? 0;
@@ -271,6 +291,7 @@ export class Plans {
     const out = this.report;
     out.seq = seq;
     out.code = code;
+    this.answered.set(c, { seq, code, id: out.id });
     if (code !== PLAN_OK && code !== PLAN_ASKED) this.refused++;
     writePlanReport(this.ctx.game.begin(S_PLAN_REPORT), out);
     this.ctx.game.endOwn(c);

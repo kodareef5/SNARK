@@ -148,7 +148,7 @@ export function tuneOf(text: string | null = null): Tune {
 export function tuneText(): string {
   const lines = [`; Sir. EE's numbers. A running server reads this file again within a second of a save.`, `; A line that is left out takes the value written here.`, ``, `[Numbers]`];
   for (const [name, [value]] of Object.entries(NUMBERS)) lines.push(`${name}=${value}`);
-  lines.push(``, `; A job's score, by its key or the part of its key before a dash (stock, hunt). The highest score that can start goes first.`, `; Keys: empty, storage, extra-vault, pick, hatchet, repair, wood, stone, metal, compound, vault, outpost, meals, vessel,`, `; hunt, scout, crystal, station, works, salvage, stock, home. An empty section leaves his own order.`, `[Jobs]`);
+  lines.push(``, `; A job's score, by its key or the part of its key before a dash (stock, hunt). The highest score that can start goes first.`, `; Keys: empty, storage, extra-vault, pick, hatchet, repair, wood, stone, metal, compound, vault, outpost, meals, vessel,`, `; hunt, scout, crystal, station, works, project, salvage, stock, home. An empty section leaves his own order.`, `[Jobs]`);
   lines.push(``, `; Replay targets have no effect on live play.`, `[Expect]`);
   for (const [name, value] of Object.entries(MARKS)) lines.push(`${name}=${value}`);
   return lines.join("\n") + "\n";

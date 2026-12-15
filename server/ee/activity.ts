@@ -23,14 +23,14 @@ const KINDS = ["build", "works", "supply", "search", "upkeep"] as const;
 type Kind = (typeof KINDS)[number];
 const kinds: Record<string, Kind> = {
   wood: "build", stone: "build", metal: "build", vault: "build", compound: "build", outpost: "build", storage: "build",
-  "extra-vault": "build", repair: "build", station: "build",
+  "extra-vault": "build", repair: "build", station: "build", project: "build",
   works: "works", workshop: "works", meals: "works",
   stock: "supply", away: "supply", salvage: "supply", drops: "supply", hunt: "supply", crystal: "supply", outing: "supply",
   scout: "search",
 };
 
 const jobs = new Set(["wood", "stone", "metal", "vault", "compound", "outpost", "pick", "hatchet", "empty",
-  "storage", "extra-vault", "repair", "home", "scout", "recover", "meals", "vessel", "crystal", "water", "drops", "outing", "station", "works", "salvage", "away"]);
+  "storage", "extra-vault", "repair", "home", "scout", "recover", "meals", "vessel", "crystal", "water", "drops", "outing", "station", "works", "salvage", "away", "project"]);
 
 function job(key: string): string {
   return jobs.has(key) ? key : key.startsWith("stock-") ? "stock" : key.startsWith("workshop-") ? "workshop"
