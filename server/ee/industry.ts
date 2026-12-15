@@ -25,11 +25,20 @@ type Counts = Map<number, number>;
  */
 export const WANTS: readonly (readonly [id: string, count: number])[] = [
   ["core:forge", 0],
-  // Rifle rounds, then what the turrets fire and the turrets, then the lesser rounds.
-  ["core:round_rifle", 200], ["core:round_advanced_rifle", 200], ["core:piece_turret_auto", 2],
+  // Rifle rounds, then what the turrets fire and the turrets (his tuning's number of them, standing and in store
+  // together), then what makes them work: the box that feeds them, the generator that powers them and the element it
+  // burns. Then the lesser rounds.
+  // One turret that is fed and powered is worth more than four that are not: so the first of them, then its box and
+  // its generator, and only then the rest of the turrets. The pearls a waiting turret holds are not kept from them.
+  ["core:round_rifle", 200], ["core:round_advanced_rifle", 200], ["core:piece_turret_auto", 1],
+  ["core:piece_ammo_box", 1], ["core:piece_tek_generator", 1], ["core:element", 2], ["core:piece_turret_auto", 0],
   ["core:round_pistol", 200], ["core:round_shotgun", 100],
   ["core:gunpowder", 1000], ["core:ingot", Infinity],
 ];
+/** Wants that wait for his level: until he can make one it is left out, and holds up nothing. */
+const LATER = new Set(["core:piece_ammo_box", "core:piece_tek_generator", "core:element"]);
+/** Metres round the home within which what he has set up to defend it is his to keep fed: a tower stands some 30 m off. */
+const DEFENCE = 48;
 /** What a tool or his hands gather, and the job that gathers it. */
 const RAW = new Map([
   ["core:wood", "wood"], ["core:thatch", "thatch"], ["core:stone", "stone"], ["core:flint", "flint"],
@@ -140,6 +149,20 @@ export class Industry {
       else out.set(base, [station]);
     }
     for (const list of out.values()) list.sort((a, b) => a.pid - b.pid);
+    return out;
+  }
+
+  /** His tribe's turrets, ammunition boxes and generators round a place, by base kind. */
+  private defences(me: EntityRecord, anchor: Spot, kinds: Set<number>): Map<number, EntityRecord[]> {
+    const { world, fixtures } = this.ctx, { structs, reg } = world, { x, z } = anchor, out = new Map<number, EntityRecord[]>();
+    const n = structs.query(x - DEFENCE, z - DEFENCE, x + DEFENCE, z + DEFENCE, this.found);
+    for (let i = 0; i < n; i++) {
+      const ref = this.found.refs[i]!, s = ref & 0xffff, t = structs.chunks[ref >>> 16]!, base = reg.stationBase[t.kind[s]!] || t.kind[s]!;
+      if (!kinds.has(base) || !world.trust.sameTribe(me.team, t.owner[s]!)) continue;
+      const list = out.get(base), rec = fixtures.ensure(ref);
+      if (list) list.push(rec);
+      else out.set(base, [rec]);
+    }
     return out;
   }
 
@@ -339,9 +362,24 @@ export class Industry {
       return ok;
     };
     const industrial = !!site?.finished && !site.starter;
+    // What he has set up to defend the home: turrets, the box that feeds them, the generator that powers them.
+    const ammoBox = id("core:ammo_box"), generator = id("core:tek_generator"), advanced = id("core:round_advanced_rifle"), element = id("core:element");
+    const defences = industrial ? this.defences(me, anchor, new Set([ammoBox, generator, id("core:turret_auto")].filter(Boolean))) : new Map<number, EntityRecord[]>();
+    /** What stands of the kinds an item sets down: a turret on the roof is a turret the home has. */
+    const placed = (item: number): number => {
+      let n = 0;
+      for (const kind of reg.places[item] ?? []) n += defences.get(reg.stationBase[kind] || kind)?.length ?? 0;
+      return n;
+    };
+    /** What an earlier line of the list asked for of a thing, beyond what the home holds: a later line does not ask it again. */
+    const asked: Counts = new Map();
     for (const [name, most] of industrial ? WANTS : []) {
-      const item = id(name), count = name === "core:forge" ? tune.Forges : most;
+      const item = id(name), all = (name === "core:forge" ? tune.Forges : name === "core:piece_turret_auto" ? most || tune.Turrets : most) - placed(item);
+      const count = all - (asked.get(item) ?? 0);
       if (!item || count <= 0) continue;
+      // What a survivor of his level cannot make yet is no want of his: it is not something the list waits on.
+      if (LATER.has(name) && !this.makes(me, st, item)) continue;
+      if (Number.isFinite(count)) add(asked, item, Math.max(0, count - (left.get(item) ?? 0) - (soon.get(item) ?? 0)));
       const was = { left: new Map(left), soon: new Map(soon), short: new Map(short), sought: new Map(sought), wild: new Map(look.wild), scrap: new Map(look.scrap), smelt, burn, steps: look.steps.length, busy: [...busy], build: look.build };
       lacks = 0;
       if (reg.defs[item]?.type === "structure" ? station(item, count, []) : need(item, count, [])) continue;
@@ -374,6 +412,18 @@ export class Industry {
         spare -= count;
       }
       if (!f.fire && w >= WOOD_LEAST) chores.push({ kind: "light", station: f });
+    }
+    // The defences: a turret with no rounds or no power is a statue. The box by the turrets feeds them of itself, so
+    // he keeps the box full; and a generator burns one element for days, so he gives it one and lights it.
+    for (const box of defences.get(ammoBox) ?? []) {
+      const held = items.inv(box).total(advanced), from = held < tune.AmmoBoxRounds / 2 ? nearest(advanced, box) : undefined;
+      if (from) chores.push({ kind: "move", item: advanced, count: Math.min(tune.AmmoBoxRounds - held, loose.get(from)!.get(advanced)!), from, to: box });
+    }
+    for (const g of defences.get(generator) ?? []) {
+      if (g.fire) continue;
+      const from = items.inv(g).total(element) ? undefined : nearest(element, g);
+      if (from) chores.push({ kind: "move", item: element, count: 1, from, to: g });
+      else if (items.inv(g).total(element)) chores.push({ kind: "light", station: g });
     }
     look.steps.unshift(...chores);
     look.chores = chores.length;

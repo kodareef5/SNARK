@@ -31,6 +31,9 @@ const NUMBERS = {
   PatchMetres: [600, 50, 3000],
   // Forges a finished home keeps burning. Each makes a charcoal in half a minute, and ammunition waits on charcoal.
   Forges: [4, 0, 12],
+  // Auto turrets his home works toward, standing and in store together, and the advanced rounds he keeps in the
+  // ammunition box by them, which feeds them of itself.
+  Turrets: [4, 0, 100], AmmoBoxRounds: [2000, 0, 30000],
   // Ore a finished home holds before he stops going out for more. Four forges smelt some 35000 in a day.
   OreKeep: [30000, 0, 10000000],
   // With this much wood, thatch or stone at home he gathers no more of it on his own account. A full store of wood

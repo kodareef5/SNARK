@@ -119,8 +119,8 @@ test("What the wrecks give is asked of the street and what prey gives of the hun
   expect(seen.build).toEqual({ piece: id("piece_forge"), kind: id("forge"), count: 1 });
   // His chip says what he is short of.
   expect(industry.words(seen)).toBe("Stations at work · need crystal");
-  // With them in the box and no forge asked for, the fabricator is the station he builds.
-  h.host.tune.read("[Numbers]\nForges=0\n");
+  // With them in the box and no forge asked for, the fabricator is the station he builds. His tuning asks two turrets here.
+  h.host.tune.read("[Numbers]\nForges=0\nTurrets=2\n");
   stock(box, { crystal: 15, oil: 10 });
   expect(look().build).toEqual({ piece: id("piece_fabricator"), kind: id("fabricator"), count: 1 });
   // Once it stands the two turrets are in reach: their electronics and polymer are the street's too, and their silica
@@ -150,6 +150,32 @@ test("A want that waits holds what it is shortest of, and the rest is free for t
   const crafts = look().steps.filter(step => step.kind === "craft").map(step => [step.item, step.runs, step.station]);
   // The rifle rounds are first on the list and have it. The wants after them find none left.
   expect(crafts).toEqual([[id("round_rifle"), 1, smithy]]);
+  h.host.shutdown();
+});
+
+test("He keeps the ammunition box by his turrets full and their generator lit, and counts a turret that stands", () => {
+  const { h, box, items, place, stock, held, look, round } = factory();
+  h.host.tune.read("[Numbers]\nForges=0\nTurrets=2\nAmmoBoxRounds=600\n");
+  const ammo = place("ammo_box", 5, 2), generator = place("tek_generator", -5, 2);
+  // The rounds he made are in the box with his goods, and one element.
+  stock(box, { round_advanced_rifle: 900, element: 1 });
+  const steps = look().steps.map(step => step.kind === "move" ? [step.kind, step.item, step.count, step.to] : [step.kind, step.station]);
+  expect(steps).toEqual([["move", id("round_advanced_rifle"), 600, ammo], ["move", id("element"), 1, generator]]);
+  // Both are chores: he comes home for them.
+  expect(look().chores).toBe(2);
+  // One round does it all: four stacks of rounds into the box (the rest when it is under half again), the element into
+  // the generator, and a light. The fire takes the element as it starts: it burns for days.
+  round();
+  expect([...held(ammo, "round_advanced_rifle"), ...held(box, "round_advanced_rifle", "element"), ...held(generator, "element")]).toEqual([400, 500, 0, 0]);
+  const lit = h.host.records.byPid.get(generator.pid)!;
+  expect(!!lit.fire || h.reg.burning[lit.kind] === 1).toBe(true);
+  // A box over half full is left alone, and a lit generator too.
+  expect(look().steps).toEqual([]);
+  // A turret on a roof is a turret the home has: with two standing, the two his tuning asks are there.
+  place("turret_auto", 10, 6);
+  place("turret_auto", 12, 6);
+  expect(look().wild.has(id("silica_pearls"))).toBe(false);
+  expect(items.audit()).toEqual([]);
   h.host.shutdown();
 });
 
