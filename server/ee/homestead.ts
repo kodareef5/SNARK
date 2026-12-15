@@ -148,6 +148,7 @@ interface HomePlan {
   shelf: Piece | null;
   box?: number;
   existingBox?: number;
+  shelter?: boolean;
   campfire?: number;
   obstacle?: Obstacle;
 }
@@ -236,11 +237,13 @@ export class Homestead {
     return { kind, k0, k1, storage: form === "foundation" && cell[0] === 0 && cell[1] === 0 };
   }
 
-  private design(tier: Tier, perimeter = false, porch = false): Piece[] {
-    const key = (perimeter ? "compound" : tier) + (porch ? "-porch" : ""), known = this.designs.get(key);
+  private design(tier: Tier | "thatch", perimeter = false, porch = false, cover = false): Piece[] {
+    const key = (cover ? "cover" : perimeter ? "compound" : tier) + (porch ? "-porch" : ""), known = this.designs.get(key);
     if (known) return known;
-    const layout: HomePiece[] = perimeter ? compoundLayout() : homeLayout(tier);
-    const parts = layout.filter(p => p.form !== "thing").map(p => {
+    const layout: HomePiece[] = perimeter ? compoundLayout() : homeLayout(tier === "thatch" ? "wood" : tier);
+    // Roof the two by two corner with the first box and campfire before finishing the far walls.
+    // Keep the two interior sides open into the rest of the room, with no temporary partitions.
+    const parts = layout.filter(p => p.form !== "thing" && (!cover || p.cell[0] < 2 && p.cell[1] > -2)).map(p => {
       const part = this.cell(tier, p);
       if (p.prior) part.prior = p.prior.map(old => this.cell(tier, old));
       return part;
@@ -417,7 +420,7 @@ export class Homestead {
     }
   }
 
-  private porch(tier: Tier): Piece[] {
+  private porch(tier: Tier | "thatch"): Piece[] {
     const deck = (z: number) => this.cell(tier, { form: "foundation", cell: [1, z], level: 0 });
     // A full flight rises three metres. A side slope leaves the road clear.
     const slope = this.cell(tier === "wood" ? "thatch" : tier, { form: "roof", cell: [2, 2], level: -.5, up: "w" });
@@ -758,6 +761,22 @@ export class Homestead {
     return "The storage row has reached the building limit";
   }
 
+  // The thatch shell uses exactly the wood home's slots. While wood is out of reach, build a room around
+  // the first box. A complete shell leaves the wood stage open, and every piece can be upgraded in place.
+  private shelter(c: Client, site: HomeSite, frame: Frame, wood: number, fire?: number): Piece[] | undefined {
+    const { records, progression } = this.ctx, me = records.byPid.get(c.pid);
+    // On boosted worlds wood unlocks while the first batch is still being made.
+    if ((progression.rules?.num("XPMultiplier") ?? 1) > 1) return;
+    if (!me || me.inv?.total(wood) || site.boxes.some(pid => records.byPid.get(pid)?.inv?.total(wood))) return;
+    const learning = new Learning(this.ctx), policy = me.part(EE)?.engram ?? "auto";
+    const floor = learning.quote(me, [wood], policy, undefined, true);
+    if (!floor.train) return;
+    const pieces = this.missing(frame, this.design("thatch", false, site.porch, !!fire), site.parts);
+    if (!pieces || !pieces.length && !fire) return;
+    const quote = learning.quote(me, this.totals(pieces, fire ?? 0).keys(), policy);
+    if (!quote.why && (!quote.ask || policy === "auto")) return pieces;
+  }
+
   private growth(c: Client, site: HomeSite, team: number): HomePlan | string {
     const { world, records, fixtures, build } = this.ctx, { structs, reg } = world;
     const frame = site.fr ? structs.frames.get(site.fr) : this.plot(site, team);
@@ -769,8 +788,23 @@ export class Homestead {
     const house = this.design(site.tier, false, site.porch), corner = house[0]!;
     const pieces = site.starter ? [{ ...corner, kind: reg.index.get("core:foundation_thatch")! }]
       : site.project === "compound" ? [...house, ...this.design("metal", true, site.porch)] : house;
-    const missing = frame.gid === GID_UNMADE ? pieces : this.missing(frame, pieces, site.parts);
+    let missing = frame.gid === GID_UNMADE ? pieces : this.missing(frame, pieces, site.parts);
     if (!missing) return "A changed piece occupies the next part of the base";
+    const present = (pid: number | undefined, kind: number) => {
+      const r = pid && records.byPid.get(pid);
+      return !!r && r.at >= 0 && (r.kind === kind || reg.stationBase[r.kind] === kind) && fixtures.find(r.at) === r
+        && structs.deck.at(r.at)?.fr === frame.gid && build.keeps(c, r.at);
+    };
+    const vault = site.project === "vault", vaultKind = reg.index.get("core:vault")!;
+    const large = reg.index.get("core:storage_large")!, small = reg.index.get("core:storage_box")!;
+    const existingBox = present(site.vault, vaultKind) ? site.vault : vault ? undefined
+      : site.boxes.find(pid => present(pid, large) || present(pid, small) || present(pid, vaultKind));
+    const box = existingBox ? 0 : vault ? vaultKind : this.container(c, undefined, !!site.starter);
+    const fire = reg.index.get("core:campfire")!;
+    const campfire = !site.starter && !present(site.campfire, fire) ? fire : undefined;
+    const shelter = site.tier === "wood" && !site.starter && !site.finished && existingBox
+      ? this.shelter(c, site, frame, reg.pieceItem[corner.kind]!, campfire) : undefined;
+    if (shelter) missing = shelter;
     const clear: { obstacle?: Obstacle } = {};
     if (outpost) {
       if (missing.length) return "Repair the house before extending the road";
@@ -784,25 +818,13 @@ export class Homestead {
     } else if (world.nodeField && missing[0] && !missing[0].upgrade && this.book.name[missing[0].kind] === "foundation") {
       if (!this.space(frame, [missing[0]], clear)) return "I need clear ground for the next home floor";
     }
-    const present = (pid: number | undefined, kind: number) => {
-      const r = pid && records.byPid.get(pid);
-      return !!r && r.at >= 0 && (r.kind === kind || reg.stationBase[r.kind] === kind) && fixtures.find(r.at) === r
-        && structs.deck.at(r.at)?.fr === frame.gid && build.keeps(c, r.at);
-    };
-    const vault = site.project === "vault", vaultKind = reg.index.get("core:vault")!;
-    const large = reg.index.get("core:storage_large")!, small = reg.index.get("core:storage_box")!;
-    const existingBox = present(site.vault, vaultKind) ? site.vault : vault ? undefined
-      : site.boxes.find(pid => present(pid, large) || present(pid, small) || present(pid, vaultKind));
-    const box = existingBox ? 0 : vault ? vaultKind : this.container(c, undefined, !!site.starter);
-    const fire = reg.index.get("core:campfire")!;
-    const campfire = !site.starter && !present(site.campfire, fire) ? fire : undefined;
     let shelf: Piece | null = null;
     if (!missing.length && !existingBox) {
       const p = vault ? this.cell(site.tier, { ...vaultLayout()[0]!, form: "foundation" }) : corner;
       shelf = this.shelf(frame, [{ ...p, storage: true }], false, box);
       if (!shelf) return vault ? "Clear the vault space inside the first room" : "Clear space for the starter box";
     }
-    return { frame, depth: site.tier === "wood" ? 3 : site.tier === "stone" ? 5 : 6, missing, shelf, box, existingBox, campfire, obstacle: clear.obstacle };
+    return { frame, depth: site.tier === "wood" ? 3 : site.tier === "stone" ? 5 : 6, missing, shelf, box, existingBox, campfire, shelter: !!shelter, obstacle: clear.obstacle };
   }
 
   private plan(c: Client, site: HomeSite, team: number, box?: number): HomePlan | string {
@@ -844,11 +866,12 @@ export class Homestead {
     return bill;
   }
 
-  status(c: Client, site: HomeSite): { ready: boolean; missing: number; blocked?: string } {
+  status(c: Client, site: HomeSite): { ready: boolean; missing: number; blocked?: string; stage?: string } {
     const me = this.ctx.records.byPid.get(c.pid);
     const plan = me ? this.plan(c, { ...site }, me.team) : "I need a survivor to build";
     if (typeof plan === "string") return { ready: false, missing: 0, blocked: plan };
     const missing = plan.missing.length + Number(!plan.existingBox) + Number(!!plan.campfire);
+    if (plan.shelter) return { ready: false, missing, stage: plan.campfire ? "Thatch 2×2 cover" : "Thatch 3×3" };
     return { ready: missing === 0, missing };
   }
 
@@ -1221,6 +1244,7 @@ export class Homestead {
       site.parts.push(fixtures.ensure(build.last).pid);
     }
     if (site.starter) return { kind: "wait", words: "Building the starter floor" };
+    if (plan.shelter) return { kind: "wait", words: plan.campfire ? "Covering the starter box and campfire" : "Finishing the 3×3 thatch shelter" };
     if (site.progressive && kind === reg.index.get("core:foundation_thatch")) return { kind: "wait", words: "Adding floor space for storage" };
     if (site.project === "outpost") return { kind: "wait", words: "Building the gated outpost" };
     if (site.progressive) return { kind: "wait", words: site.project === "compound" ? "Building the compound" : `Building the ${depth}×${depth} ${site.tier} home` };

@@ -8,7 +8,7 @@ import { Found } from "../../shared/world/structures.ts";
 import { WOOD_CHUNK, WOOD_SPAWN, wood } from "../fixtures/gather.ts";
 import { listener } from "../fixtures/module.ts";
 import { house, raise } from "../fixtures/plans.ts";
-import { camp, id, put, survivor } from "../kit/kit.ts";
+import { camp, id, put, survivor, until } from "../kit/kit.ts";
 
 test("a starter spends one thatch floor and one box before the wooden room", () => {
   const { h, ada, me, at } = camp({ level: 4 });
@@ -409,6 +409,88 @@ test("extra storage respects the owner and the one-box limit on a floor", () => 
   h.host.shutdown();
 });
 
+test("a low level builder shelters the starter box with thatch and upgrades the same frame to wood", () => {
+  const { h, ada, me, at } = camp({ level: 4, host: { startingCreatures: 0 } });
+  const c = h.client(ada)!, home = new Homestead(h.host), { items, records, progression } = h.host;
+  let site: HomeSite = { progressive: true, starter: true, tier: "wood", x: at.x, z: at.z, boxes: [] };
+  for (const [piece, n] of home.bill(c, site)) items.mint(me, piece, n);
+  expect(home.next(c, site).kind).toBe("wait");
+  expect(home.next(c, site).kind).toBe("box");
+  const frame = site.fr, first = records.byPid.get(site.boxes[0]!)!;
+  items.mint(first, id("fiber"), 37);
+  const floor = id("piece_foundation_wood");
+  // Supplied pieces and the player's learning policy take precedence.
+  items.mint(first, floor, 1);
+  expect(home.bill(c, site).get(floor)).toBe(9);
+  const slot = first.inv!.item.indexOf(floor);
+  items.burn(first, slot, 1);
+  me.own(EE).engram = "never";
+  expect(home.bill(c, site).get(floor)).toBe(9);
+  me.own(EE).engram = "auto";
+  const shell = home.bill(c, site);
+  expect(home.status(c, site)).toEqual({ ready: false, missing: 13, stage: "Thatch 2×2 cover" });
+  expect([...shell]).toEqual([
+    [id("piece_foundation_thatch"), 3], [id("piece_wall_thatch"), 4],
+    [id("piece_door_thatch"), 1], [id("piece_ceiling_thatch"), 4], [id("piece_campfire"), 1],
+  ]);
+  const finish = (bill: Map<number, number>) => {
+    const { led } = h.host;
+    for (let i = 0; i < 110; i++) {
+      const step = home.next(c, site);
+      if (step.kind === "box" || step.kind === "need" && !bill.get(step.item)) {
+        expect([...bill.values()].every(n => n === 0)).toBe(true);
+        return;
+      }
+      if (step.kind === "go") {
+        expect(led.take(c)).toBe("");
+        expect(led.go(c, step.x, step.y, step.z, { reach: step.reach, run: true })).toBe("");
+        expect(until(h, () => !led.has(c), 60)).toBe(true);
+      } else if (step.kind === "need") {
+        expect(items.mint(me, step.item, 1)).toBe(1);
+        bill.set(step.item, bill.get(step.item)! - 1);
+      } else if (step.kind !== "wait") throw new Error(step.words);
+      h.run(100);
+      site = JSON.parse(JSON.stringify(site));
+    }
+    throw new Error("The house never finished");
+  };
+  finish(shell);
+  expect(site.parts).toHaveLength(13);
+  expect(site.campfire).toBeDefined();
+  const remainder = home.bill(c, site);
+  expect(home.status(c, site)).toEqual({ ready: false, missing: 19, stage: "Thatch 3×3" });
+  expect(remainder.get(id("piece_foundation_thatch"))).toBe(5);
+  expect(remainder.has(id("piece_campfire"))).toBe(false);
+  finish(remainder);
+  expect(site.parts).toHaveLength(32);
+  expect(site.finished).toBeUndefined();
+  expect(site.campfire).toBeDefined();
+  expect(home.status(c, site).ready).toBe(false);
+  const parts = [...site.parts!], fire = site.campfire;
+  me.xp = progression.xpFor(me, 13);
+  const woodBill = home.bill(c, site);
+  expect(woodBill.get(floor)).toBe(9);
+  expect(woodBill.has(id("piece_campfire"))).toBe(false);
+  finish(woodBill);
+  expect(site).toMatchObject({ fr: frame, parts, campfire: fire, boxes: [first.pid], finished: "wood" });
+  expect(home.status(c, site)).toEqual({ ready: true, missing: 0 });
+  expect(items.inv(first).total(id("fiber"))).toBe(37);
+  expect(items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+test("the boosted builder goes straight from the starter box to wood", () => {
+  const { h, ada, me, at } = camp({ level: 4, host: { startingCreatures: 0 }, rules: { XPMultiplier: 50, EarlyBuildingXPMultiplier: .25 } });
+  const c = h.client(ada)!, home = new Homestead(h.host);
+  const site: HomeSite = { progressive: true, starter: true, tier: "wood", x: at.x, z: at.z, boxes: [] };
+  for (const [piece, n] of home.bill(c, site)) h.host.items.mint(me, piece, n);
+  expect(home.next(c, site).kind).toBe("wait");
+  expect(home.next(c, site).kind).toBe("box");
+  expect(home.bill(c, site).get(id("piece_foundation_wood"))).toBe(9);
+  expect(home.status(c, site).stage).toBeUndefined();
+  h.host.shutdown();
+});
+
 test("an early storage shortage can pay for a second thatch floor", () => {
   const { h, ada, at, me } = camp({ host: { startingCreatures: 0 }, level: 4 });
   const c = h.client(ada)!, home = new Homestead(h.host), { items, build, records } = h.host;
@@ -445,6 +527,9 @@ test("an early storage shortage can pay for a second thatch floor", () => {
   expect(site.boxes).toHaveLength(2);
   expect(items.inv(first).total(id("wood"))).toBe(1500);
   expect(home.hasShelf(c, site)).toBe(false);
+  // The two storage floors already count towards the thatch shelter. Wood later upgrades both.
+  expect(home.bill(c, site).get(floor)).toBe(2);
+  me.xp = h.host.progression.xpFor(me, 11);
   expect(home.bill(c, site).get(id("piece_foundation_wood"))).toBe(9);
   expect(items.audit()).toEqual([]);
   h.host.shutdown();
