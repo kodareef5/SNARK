@@ -9,7 +9,7 @@ const sources: Readonly<Record<string, string>> = {
   "core:ore": "Mine veined rocks with a pick",
   "core:ingot": "Smelt metal ore in a forge",
   "core:obsidian": "Mine veined metal rocks",
-  "core:chitin": "Hand-pick clams or find coastal trilobites",
+  "core:chitin": "Find trilobites along the coast",
   "core:paste": "Grind chitin and stone in a mortar",
   "core:wood": "Gather from trees",
   "core:thatch": "Gather from trees",
@@ -20,7 +20,7 @@ const sources: Readonly<Record<string, string>> = {
 
 /** The shorter lines share a forty-character chip with the missing material. */
 export const resourceSource: Readonly<Record<string, string>> = {
-  "core:silica_pearls": "Clams or trucks", "core:chitin": "Clams or trilobites",
+  "core:silica_pearls": "Clams or trucks", "core:chitin": "Coastal trilobites",
   "core:crystal": "Rocks or wrecks", "core:oil": "Rocks or wrecks", "core:electronics": "Wrecks or fabricator",
   "core:polymer": "Wrecks or fabricator", "core:gasoline": "Oil and hide or wrecks",
   "core:paste": "Chitin and stone", "core:ingot": "Smelt ore", "core:ore": "Veined rocks",
