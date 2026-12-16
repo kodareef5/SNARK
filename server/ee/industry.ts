@@ -5,6 +5,7 @@
 // One walk of the recipes (plan) over what the boxes and stations hold says what can be done now. The planner asks it
 // whether there is work and the round does what it says, so he starts nothing he cannot finish and waits at no station.
 import { observeGoals, goals as recordsOfGoals, reserveFor } from "./goals.ts";
+import { TICK_RATE } from "../../shared/coords.ts";
 import { surveyHome } from "./settlement.ts";
 import { resourceSource } from "../../shared/resource-hints.ts";
 import type { ItemDef } from "../../shared/content/defs.ts";
@@ -27,6 +28,24 @@ import { siteFor, stageOf, unfinished } from "./stage.ts";
 
 type Spot = { x: number; z: number };
 type Counts = Map<number, number>;
+
+/** Pearls still needed for the first power supply. Credit finished parts and queued output. */
+export function generatorPearls(reg: ProductionContext["world"]["reg"], have: Counts, coming: Counts): number {
+  const count = (key: string) => {
+    const i = reg.index.get("core:" + key);
+    return i ? (have.get(i) ?? 0) + (coming.get(i) ?? 0) : 0;
+  };
+  if (count("piece_tek_generator")) return 0;
+  const need = (product: string, key: string) => {
+    const def = reg.defs[reg.index.get("core:" + product) ?? 0];
+    return def?.type === "item" ? def.craft?.needs.find(n => n.item === "core:" + key)?.count ?? 0 : 0;
+  };
+  const piece = "piece_tek_generator";
+  const elements = Math.max(0, need(piece, "element") - count("element"));
+  const circuits = Math.max(0, need(piece, "electronics") + elements * need("element", "electronics") - count("electronics"));
+  return Math.max(0, need(piece, "silica_pearls") + elements * need("element", "silica_pearls") +
+    circuits * need("electronics", "silica_pearls") - count("silica_pearls"));
+}
 
 /**
  * What the home is to have, once and for all: a station by the number standing, a thing by the count at home. The
@@ -151,6 +170,8 @@ export interface Look {
   wild: Counts;
   /** What the list is short of that wrecks give, by content index. */
   scrap: Counts;
+  /** Spare-time salvage only, once direct orders and the starter reserve are covered. */
+  powerStock?: boolean;
   /** The wants no step leads to, and for each the thing it waits for: goods from under the sea or a drop, or a level. */
   stuck: Map<number, number>;
   /** What lies loose, by who holds it: his pack, a box, or a station that has no use for it. */
@@ -699,7 +720,16 @@ export class Industry {
     // reserve while salvaging its fittings, then let actual demand determine later trips.
     const pearl = id("core:silica_pearls");
     const reserve = industrial && geography(this.ctx.world).dry ? 12 - (have.get(pearl) ?? 0) : 0;
-    const missingPearls = Math.max(reserve, look.wild.get(pearl) ?? 0);
+    let missingPearls = Math.max(reserve, look.wild.get(pearl) ?? 0);
+    // While waiting on other supplies a mature dry base can bank the parts of one generator.
+    // This never overrides an existing order or buys a part from a shop.
+    if (!missingPearls && !look.scrap.size && industrial && site.finished !== "wood" && st?.active &&
+        policy.teleport && policy.expand && policy.process && priority.get("link") !== "paused" &&
+        geography(this.ctx.world).dry && !defences.get(generator)?.length && standing(fab) &&
+        recordsOfGoals.list(me).some(g => g.map === map && tick - g.started >= 3600 * TICK_RATE)) {
+      missingPearls = generatorPearls(reg, have, coming);
+      if (missingPearls > 0) look.powerStock = true;
+    }
     if (missingPearls && this.scrap.any(c, anchor, new Set([pearl]))) look.scrap.set(pearl, missingPearls);
     for (const item of short.keys()) look.fetch.push(RAW.get(reg.ids[item]!)!);
 

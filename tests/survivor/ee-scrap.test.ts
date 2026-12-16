@@ -2,7 +2,9 @@ import { expect, test } from "bun:test";
 import { geography } from "../../server/ee/geography.ts";
 import { EE } from "../../server/ee/ee.ts";
 import type { ProductionStep, ProductionTask } from "../../server/ee/production.ts";
+import { generatorPearls } from "../../server/ee/industry.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
+import { EE_DEFAULTS } from "../../shared/net/ee.ts";
 import { city } from "../fixtures/city.ts";
 import { count, id, pos, put, record, survivor } from "../kit/kit.ts";
 
@@ -83,4 +85,44 @@ test("A dry home gets pearls from a bus past the compact, and stops stocking the
   expect(need()).toBeUndefined();
   expect(items.audit()).toEqual([]);
   h.host.shutdown();
+});
+
+test("a generator reserve credits finished components, the queue and the generator itself", () => {
+  const { h } = street();
+  try {
+    const have = new Map<number, number>(), making = new Map<number, number>();
+    const left = () => generatorPearls(h.reg, have, making);
+    expect(left()).toBe(510);
+    have.set(id("element"), 10);
+    expect(left()).toBe(110);
+    making.set(id("electronics"), 25);
+    expect(left()).toBe(35);
+    have.set(id("silica_pearls"), 40);
+    expect(left()).toBe(0);
+    have.clear();
+    making.set(id("piece_tek_generator"), 1);
+    expect(left()).toBe(0);
+  } finally { h.host.shutdown(); }
+});
+
+test("the dry reserve waits for a mature workshop and respects the travel setting", () => {
+  const { c, cl, home, me, h, box, items } = street(true);
+  try {
+    const state = me.own(EE), map = geography(h.world), fab = id("fabricator");
+    map.complete = true;
+    map.wrecks.push(c.refs[2]!);
+    state.active = true;
+    h.host.fixtures.ensure(h.world.structs.add(fab, home.x + 4, h.reg.halfY[fab]!, home.z, 0, me.team, 2000));
+    const pearl = id("silica_pearls");
+    items.mint(box, pearl, 12);
+    const plan = () => h.host.ee.work!.production.industry.plan(cl, home, true);
+    expect(plan().powerStock).toBeFalsy();
+    h.world.tick += 3601 * TICK_RATE;
+    const mature = plan();
+    expect(mature.powerStock).toBe(true);
+    expect(mature.scrap.get(pearl)).toBe(498);
+    state.policy = { ...EE_DEFAULTS, teleport: false };
+    expect(plan().powerStock).toBeFalsy();
+    expect(plan().scrap.has(pearl)).toBe(false);
+  } finally { h.host.shutdown(); }
 });

@@ -853,8 +853,8 @@ export class Autopilot {
       const dry = works.scrap.has(pearl) && geography(day.world).dry;
       const scrap = dry ? pearl : works.scrap.keys().next().value;
       if (scrap !== undefined && p.gather && industry.scrap.any(c, pos, new Set(works.scrap.keys()))) {
-        const priority = dry ? 82 : [...works.scrap.keys()].some(item => wanted?.has(item)) ? ORDER.wrecks : ORDER.wrecksLater;
-        add("salvage", priority, dry ? "Heavy wrecks supply pearls here" : "Take the street's wrecks apart for what the stations lack", {
+        const priority = works.powerStock ? 24 : dry ? 82 : [...works.scrap.keys()].some(item => wanted?.has(item)) ? ORDER.wrecks : ORDER.wrecksLater;
+        add("salvage", priority, works.powerStock ? "Save pearls for power at the first landing camp" : dry ? "Heavy wrecks supply pearls here" : "Take the street's wrecks apart for what the stations lack", {
           ...pos, mode: "make", task: task(scrap, 1), amount: 1, item: reg.ids[scrap]!, label: dry ? "Salvaging heavy wrecks" : "Salvaging wrecks",
         });
       }
