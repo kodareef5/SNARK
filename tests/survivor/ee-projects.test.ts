@@ -296,6 +296,20 @@ test("A tower built before it had a roof is set out again in its frame, and only
   h.host.shutdown();
 });
 
+test("Automatic station visits collect a completed industrial forge before planning the yard", () => {
+  const { h, me, c, at, items, production } = home();
+  try {
+    const fab = id("fabricator"), item = id("piece_forge_industrial");
+    const bench = h.host.fixtures.ensure(h.world.structs.add(fab, at.x - 6, at.y + h.reg.halfY[fab]!, at.z, 0, me.team, 2000))!;
+    me.xp = h.host.progression.most(me);
+    expect(items.mint(bench, item, 1)).toBe(1);
+    const look = production.industry.plan(c, at, true);
+    expect(look.workshop).toBe("saving");
+    expect(look.steps.slice(0, look.goalSteps + look.chores)
+      .some(s => s.kind === "move" && s.from === bench && s.item === item)).toBeTrue();
+  } finally { h.host.shutdown(); }
+});
+
 test("The workshop uses its funded forge, fits stores and starts an actual load of ore", () => {
   const { h, me, c, at, st, boxes, items, production, build } = home();
   const site = st.site!, { industry, projects } = production;

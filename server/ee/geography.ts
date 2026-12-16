@@ -58,6 +58,9 @@ export class Geography {
   route(from: Spot, use: (s: Shell) => boolean): Shell[] {
     const options = this.nearest(from, use, 64);
     if (!options.length || Math.hypot(options[0]!.x - from.x, options[0]!.z - from.z) < 600) return options.slice(0, 16);
+    // A dense shoal across the map can be twice as far as a string of isolated clams along this coast.
+    // Start on the near coast and change banks from there. Keep distant alternatives for an inaccessible bank.
+    const nearest = Math.hypot(options[0]!.x - from.x, options[0]!.z - from.z);
     const rows = options.map(shell => {
       const cell = Math.floor(shell.x / 128) + 65536 * Math.floor(shell.z / 128);
       let nearby = 1;
@@ -68,9 +71,10 @@ export class Geography {
         }
       }
       const distance = Math.hypot(shell.x - from.x, shell.z - from.z);
-      return { shell, cost: (distance + 20 * shell.depth) / Math.sqrt(nearby) };
+      return { shell, far: Number(distance > nearest + Math.min(1500, .35 * nearest)),
+        cost: (distance + 20 * shell.depth) / Math.sqrt(nearby) };
     });
-    return rows.sort((a, b) => a.cost - b.cost).slice(0, 16).map(o => o.shell);
+    return rows.sort((a, b) => a.far - b.far || a.cost - b.cost).slice(0, 16).map(o => o.shell);
   }
 
   /** The nearest few viable shelves, skipping exhausted beds before choosing a bank. */

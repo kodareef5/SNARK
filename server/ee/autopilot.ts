@@ -28,7 +28,7 @@ import { JOB_KINDS, SITE_RADIUS, type Jobs, type JobsContext } from "./jobs.ts";
 import { freshBatch, spareSlot, type ProductionTask } from "./production.ts";
 import { vesselBatch } from "./provisions.ts";
 import { shore } from "./senses.ts";
-import { stageOf } from "./stage.ts";
+import { siteFor, stageOf } from "./stage.ts";
 import { STORAGE_NEAR } from "./storage.ts";
 import { wildSource } from "./wildlife.ts";
 import type { Assignment } from "./work.ts";
@@ -578,7 +578,10 @@ export class Autopilot {
         (site.finished === "stone" && next === "metal" && memory.barred("metal", now) ||
          site.finished === "metal" && site.compound && !next)) next = "outpost";
     // A plot does not clear because the retry timer elapsed. Ask the builder without issuing another job.
-    if (next === "outpost" && site && homeBuilder.status(c, { ...site, project: "outpost" }).blocked) next = undefined;
+    if (next && site?.fr && (next === "outpost" || site.progressive && memory.failure(next))) {
+      const check = next === "outpost" ? { ...site, project: "outpost" as const } : siteFor(site, next);
+      if (homeBuilder.status(c, check).blocked) next = undefined;
+    }
     if (next && !paused("house")) {
       const project = next === "compound" || next === "vault" || next === "outpost" ? next : undefined;
       const tier = next === "outpost" ? site!.finished! : next === "wood" || next === "stone" ? next : "metal";
@@ -760,7 +763,9 @@ export class Autopilot {
       }
       // He tends them when he is home. From further off he comes only for a forge that is out or low, or for a goal: what
       // was ground for the house once lay in the mortar while he went from a building he had finished on to the next trip.
-      const bill = workshopBill(works);
+      const stops = works.chores + works.goalSteps;
+      // Opening a free slot, dropping a heavy load or collecting a required input changes what he can do.
+      const bill = stops ? workshopBill(works) + "#" + bag.used() + "/" + Math.floor(load * 10) : "";
       if (bill && !this.blockedRounds.get(st)?.includes(bill) && (works.chores || now >= (this.nextRound.get(st) ?? 0))) {
         // Its count is the steps of the round, so that his progress reads as theirs. One that only puts goods away waits,
         // unless they are the pieces he is to set down.
@@ -769,7 +774,7 @@ export class Autopilot {
         // seventy-six of them in a row and smelted nineteen thousand ingots, while the pearls it lacked lay in the sea.
         const again = (this.rounds.get(st) ?? 0) >= ROUNDS_MOST;
         const order: Assignment = {
-          ...pos, mode: "make", task: task(reg.index.get("core:ingot")!, works.steps.length), amount: works.steps.length,
+          ...pos, mode: "make", task: task(reg.index.get("core:ingot")!, stops), amount: stops,
           item: "core:ingot", label: "Working the stations",
         };
         this.bills.set(order, bill);
@@ -794,7 +799,10 @@ export class Autopilot {
       const pearl = reg.index.get("core:silica_pearls")!, pearls = works.wild.get(pearl) ?? 0;
       const clam = reg.index.get("core:clam");
       if (clam && p.gather && pearls && eligible("clams") && this.ctx.ee.work!.production.clams.any(c, pos)) {
-        add("clams", wanted?.has(pearl) ? ORDER.clams : ORDER.clamsLater, "Gather pearls on a coastal route", {
+        const waiting = goals.list(me).some(g => g.map === this.ctx.world.mapHash && g.priority !== "paused" &&
+          !g.completed && g.missing.some(([item]) => item === "core:silica_pearls") &&
+          this.ctx.world.tick - g.started >= 10 * 60 * TICK_RATE);
+        add("clams", waiting ? 87 : wanted?.has(pearl) ? ORDER.clams : ORDER.clamsLater, "Gather pearls on a coastal route", {
           ...pos, mode: "make", task: task(clam, pearls), amount: pearls, item: "core:clam", label: "Gathering pearls",
           destination: this.ctx.ee.work!.production.clams.destination(c), packing: 60, risk: .1,
         });
