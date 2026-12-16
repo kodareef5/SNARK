@@ -57,7 +57,7 @@ export interface HomeSite {
   /** What he has built by the house from plans, and what he is building (projects.ts). */
   works?: Works[];
   /** The pen he has out round an animal, until he has taken it up again (trap.ts). */
-  pen?: { species: string; pid: number; w: Works; tame?: boolean };
+  pen?: { species: string; pid: number; w: Works; tame?: boolean; restUntil?: number; returns?: number };
   /** The animals he has seen and would have, and those he has tamed (collect.ts). */
   finds?: Find[];
   tames?: Tamed[];
@@ -112,7 +112,10 @@ export function validSite(value: unknown): value is HomeSite {
     && (site.finished === undefined || typeof site.finished === "string" && Object.hasOwn(tierOf, site.finished))
     && (site.starter === undefined || typeof site.starter === "boolean")
     && (site.corner === undefined || typeof site.corner === "boolean")
-    && (site.pen === undefined || !!site.pen && typeof site.pen.species === "string" && Number.isSafeInteger(site.pen.pid) && site.pen.pid > 0 && validWorks([site.pen.w]))
+    && (site.pen === undefined || !!site.pen && typeof site.pen.species === "string" && Number.isSafeInteger(site.pen.pid) && site.pen.pid > 0
+      && (site.pen.restUntil === undefined || Number.isSafeInteger(site.pen.restUntil))
+      && (site.pen.returns === undefined || Number.isInteger(site.pen.returns) && site.pen.returns >= 0 && site.pen.returns <= 3)
+      && validWorks([site.pen.w]))
     && (site.finds === undefined || validFinds(site.finds)) && (site.tames === undefined || validTames(site.tames))
     && (site.spurned === undefined || Array.isArray(site.spurned) && site.spurned.length <= SPURNED_MOST && site.spurned.every(pid => Number.isSafeInteger(pid) && pid > 0))
     && (site.parts === undefined || (!!site.fr && Array.isArray(site.parts) && site.parts.every(pid => Number.isSafeInteger(pid) && pid > 0)))
