@@ -95,7 +95,8 @@ export class Mind {
       h.wake = 0;
       // Only a blow with a source marks a place: where he stands is not the danger.
       if (known) this.danger.hit(c, h.threat);
-      if (typeof striker === "number" && this.danger.people.hurt(c, striker)) h.withdrawing = true;
+      // The immediate retreat also protects manual orders. Only autonomous work abandons the district for hours.
+      if (ctx.ee.state(c)?.active && typeof striker === "number" && this.danger.people.hurt(c, striker)) h.withdrawing = true;
     });
   }
 
