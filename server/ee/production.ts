@@ -132,7 +132,7 @@ export interface HandCraft {
 export type ProductionStep = { words: string; progress?: number } & (
   // With `pad` false, a walk that finds no way there does not turn into a trip by teleport pad: for a place near home.
   { kind: "go"; x: number; y: number; z: number; reach: number; pad?: false; fly?: false }
-  | { kind: "train"; level: number }
+  | { kind: "train"; level: number; ingredient?: HandCraft["ingredient"] }
   | { kind: "gather"; material: string; amount: number; keep: Supplies }
   | { kind: "supply"; item: number; amount: number; keep: Supplies }
   | { kind: "wait"; wake?: number; taken?: { item: number; count: number }; craft?: HandCraft }
@@ -404,7 +404,7 @@ export class Production {
 
   // Take the pieces for a whole stretch while the store is open. Leave room for walking.
   /** The first material the rest of a bill lacks that he can gather while his hands work, and how much of it. */
-  ahead(c: Client, bill: Supplies): HandCraft["ingredient"] {
+  ahead(c: Client, bill: Supplies, stock?: readonly EntityRecord[]): HandCraft["ingredient"] {
     const { records, items, world: { reg } } = this.ctx, me = records.byPid.get(c.pid);
     if (!me) return;
     const bag = items.inv(me), lack = new Map<number, number>();
@@ -418,10 +418,12 @@ export class Production {
     // A pack holds part of the bill. He gathers each material up to that part, the least covered first.
     let kg = 0;
     for (const [item, count] of lack) kg += count * items.table.weight[item]!;
-    const part = Math.min(1, (me.carryWeight?.[1] ?? Infinity) * .6 / Math.max(kg, 1e-6));
+    // While earning a level, fill gaps across the entire bill, including goods already put away.
+    const part = stock ? 1 : Math.min(1, (me.carryWeight?.[1] ?? Infinity) * .6 / Math.max(kg, 1e-6));
     let best: HandCraft["ingredient"], least = 1;
     for (const [item, count] of lack) {
-      const material = gather.get(reg.ids[item]!), want = Math.ceil(count * part), have = bag.total(item);
+      const material = gather.get(reg.ids[item]!), want = Math.ceil(count * part);
+      const have = bag.total(item) + (stock?.reduce((n, box) => n + items.inv(box).total(item), 0) ?? 0);
       if (material && have < want && have / want < least) least = have / want, best = { material, amount: want - have };
     }
     return best;

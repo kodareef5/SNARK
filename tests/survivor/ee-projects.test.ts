@@ -12,11 +12,11 @@ import { compile } from "../../shared/autopilot/layout.ts";
 import { PROJECTS, projectOf } from "../../shared/autopilot/projects.ts";
 import { EE_DEFAULTS } from "../../shared/net/ee.ts";
 import { pieceBook } from "../../shared/world/plan.ts";
-import { camp, id, pos, put, until } from "../kit/kit.ts";
+import { camp, id, pos, put, until, record, restart, survivor } from "../kit/kit.ts";
 
 /** A finished home on open ground with stores of what stone building and boxes take, and him beside it. */
 function home(pads = false) {
-  const { h, ada, me, at } = camp({ ...(pads && { rules: { TeleportersRequirePower: true } }), host: { startingCreatures: 0, ...(pads && { modules: [teleporter()] }) } });
+  const { h, ada, me, at } = camp({ ...(pads && { save: true, rules: { TeleportersRequirePower: true } }), host: { startingCreatures: 0, ...(pads && { modules: [teleporter()] }) } });
   const c = h.client(ada)!, { items, fixtures } = h.host, production = h.host.ee.work!.production;
   const place = (name: string, dx: number, dz = 0) => {
     const kind = id(name);
@@ -430,7 +430,7 @@ test("A delivered route earns a camp with its own bed, roof, stores and workshop
 });
 
 test("A powered link uses two real pads, two generators and a charge to travel", () => {
-  const { h, ada, me, c, st, boxes, items, production, build, task } = home(true);
+  const { h, me, c, st, boxes, items, production, build, task } = home(true);
   try {
     const w = h.world, links = production.links;
     me.xp = h.host.progression.most(me);
@@ -452,11 +452,22 @@ test("A powered link uses two real pads, two generators and a charge to travel",
     expect(st.pads?.length).toBe(2);
     const pads = ends!.map(e => h.host.build.devices!.pad(me, e.link!.pad!)!);
     expect(pads.map(p => p.ready)).toEqual([true,true]);
-    const [from,to] = pads;
-    stand(h, ada, from!.ref);
-    expect(h.say(ada, "ee go " + to!.x + " " + to!.z)[0]).toContain("teleporting");
-    expect(until(h, () => Math.hypot(pos(h,ada).x-to!.x,pos(h,ada).z-to!.z) < 10, 18)).toBeTrue();
     expect(links.bill(ends!)).toEqual([]);
     expect(items.audit()).toEqual([]);
-  } finally { h.host.shutdown(); }
+  } catch (error) { h.host.shutdown(); throw error; }
+  // Travel after a genuine stop, save, load and rejoin. No marks, locations or charge are injected.
+  const next = restart(h);
+  try {
+    const who = survivor(next, "ada"), owner = record(next, who);
+    const places = localPlaces(owner, next.world).filter(s => s.link?.pad);
+    expect(places).toHaveLength(2);
+    expect(owner.own(EE).pads?.filter(p => p.safe)).toHaveLength(2);
+    next.run(2000);
+    const [from,to] = places.map(s => next.host.build.devices!.pad(owner, s.link!.pad!)!);
+    expect(from?.ready && to?.ready).toBeTrue();
+    stand(next, who, from!.ref);
+    expect(next.say(who, "ee go " + to!.x + " " + to!.z)[0]).toContain("teleporting");
+    expect(until(next, () => Math.hypot(pos(next,who).x-to!.x,pos(next,who).z-to!.z) < 10, 18)).toBeTrue();
+    expect(next.host.items.audit()).toEqual([]);
+  } finally { next.host.shutdown(); }
 });

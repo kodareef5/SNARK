@@ -906,7 +906,10 @@ export class Work {
         }
         const waiting = tick - (r.moved?.tick ?? r.last) < 12 * TICK_RATE || this.ctx.led.resting(c);
         const pending = a.task?.pending ?? a.house?.pending;
-        if (tick - r.last > (waiting ? 60 : 20) * TICK_RATE && (!pending || tick > pending.until)) {
+        // Some optional activities wake repeatedly to check whether a place has cleared. Give another
+        // project a turn when nothing has changed. Leave a live production queue or an animal in care alone.
+        const idle = a.auto && a.auto !== "tame" && !r.hand && r.phase === "ready" && this.activity.idleWait(c, tick);
+        if ((idle || tick - r.last > (waiting ? 60 : 20) * TICK_RATE) && (!pending || tick > pending.until)) {
           this.ctx.jobs.drop(c, "No progress");
           this.ctx.led.halt(c);
           // On his way to a box this is a walk to it that failed. A new survivor once went for one box he could not get to
@@ -1261,6 +1264,8 @@ export class Work {
         return "";
       }
       const step = this.production.prepare(c, task, next.bill);
+      if (step.kind === "train" && a.auto && st.home && st.site?.finished && permission(st, "stores"))
+        step.ingredient = this.production.ahead(c, next.bill, this.ctx.jobs.stores.list(c, st.site));
       if (step.kind === "wait" && step.craft?.item === next.item) step.craft.approach = next.approach;
       // While his hands make one kind of piece he gathers for the rest of the house.
       if (step.kind === "wait" && step.craft && !step.craft.ingredient) step.craft.ingredient = this.production.ahead(c, next.bill);
@@ -1771,6 +1776,9 @@ export class Work {
       const { reg } = this.ctx.world;
       const stocked = !!r.st.home;
       const fiber = this.bag(c, reg.index.get("core:fiber")!);
+      const wanted = step.ingredient, source = wanted && jobs.supply(wanted.material);
+      if (wanted && source && !jobs.depleted(c, source, a.x, a.z))
+        return this.gather(c, r, a, wanted.material, Math.min(wanted.amount, 60), true, []);
       const choices = stocked && fiber < 60 ? ["fiber", "wood", "stone"] : ["wood", "fiber", "stone"];
       for (const name of choices) {
         if (jobs.depleted(c, jobs.kind(name)!, a.x, a.z)) continue;

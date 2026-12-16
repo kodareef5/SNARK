@@ -30,11 +30,11 @@ const kinds: Record<string, Kind> = {
   "extra-vault": "build", repair: "build", station: "build", project: "build",
   works: "works", workshop: "works", meals: "works",
   stock: "supply", street: "supply", relay: "supply", away: "supply", salvage: "supply", clams: "supply", trap: "supply", tame: "supply", deliver: "supply", loot: "supply", prey: "supply", drops: "supply", hunt: "supply", crystal: "supply", outing: "supply",
-  scout: "search",
+  scout: "search", survey: "search", recon: "search", collection: "supply", camp: "build", link: "build",
 };
 
 const jobs = new Set(["wood", "stone", "metal", "vault", "compound", "outpost", "pick", "hatchet", "empty",
-  "survey", "storage", "extra-vault", "repair", "home", "scout", "recover", "meals", "vessel", "crystal", "water", "drops", "outing", "station", "works", "street", "salvage", "clams", "trap", "tame", "deliver", "loot", "prey", "away", "project", "relay"]);
+  "survey", "recon", "collection", "camp", "link", "storage", "extra-vault", "repair", "home", "scout", "recover", "meals", "vessel", "crystal", "water", "drops", "outing", "station", "works", "street", "salvage", "clams", "trap", "tame", "deliver", "loot", "prey", "away", "project", "relay"]);
 
 function job(key: string): string {
   return jobs.has(key) ? key : key.startsWith("stock-") ? "stock" : key.startsWith("workshop-") ? "workshop"
@@ -95,6 +95,7 @@ interface Session {
   /** Whether the last sample was of a trip, a walk or a job, and the tick the first such sample was taken. */
   moving?: boolean;
   going?: number;
+  restingSince?: number;
   sent: Map<string, number>;
   /** Since the last ledger line: the tick it was written, the ticks each kind of job took, and the pieces he set down. */
   ledger: number;
@@ -263,6 +264,12 @@ export class Activity {
     return s.searchSeconds >= 300;
   }
 
+  /** Waking again is not progress. Count only this assignment and exclude travel, care and actual crafting. */
+  idleWait(c: Client, tick: number): boolean {
+    const s = this.pilots.get(c);
+    return !!s?.job && s.restingSince !== undefined && tick - Math.max(s.start, s.restingSince, s.since) >= 45 * TICK_RATE;
+  }
+
   still(c: Client): number {
     return this.pilots.get(c)?.total ?? 0;
   }
@@ -271,6 +278,8 @@ export class Activity {
     const s = this.pilots.get(c);
     if (!s || tick < s.next || c.ent < 0) return;
     s.next = tick + TICK_RATE;
+    if (phase === "ready" && s.job) s.restingSince ??= tick;
+    else delete s.restingSince;
     const moving = phase === "trip" || phase === "walk" || phase === "job";
     if (moving && !s.moving) s.going = tick;
     s.moving = moving;

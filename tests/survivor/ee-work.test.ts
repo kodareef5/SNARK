@@ -1232,3 +1232,38 @@ test("A hunter by the way to his building ground ends the job, and he builds the
     h.host.shutdown();
   }
 });
+
+test("While earning the stone unlock, training covers house costs across the pack and home boxes", () => {
+  const { h, c, box, me } = woods();
+  try {
+    const { items, ee } = h.host, shop = ee.work!.production;
+    const bill = [{ item: id("piece_foundation_stone"), count: 2 }];
+    items.mint(box, id("wood"), 80);
+    items.mint(box, id("thatch"), 60);
+    expect(shop.ahead(c, bill, [box])).toEqual({ material: "stone", amount: 160 });
+    items.mint(me, id("stone"), 60);
+    items.mint(box, id("stone"), 100);
+    expect(shop.ahead(c, bill, [box])).toBeUndefined();
+  } finally { h.host.shutdown(); }
+});
+
+test("Repeated wake-ups do not extend an idle job, and another job or an active craft starts a new wait", () => {
+  const { h, c } = woods();
+  try {
+    const { activity } = h.host.ee.work!, world = h.world;
+    const run = (phase: "ready" | "craft", seconds: number) => {
+      for (let i = 0; i < seconds; i++) activity.sample(c, world.tick += TICK_RATE, phase, "Waiting");
+      return activity.idleWait(c, world.tick);
+    };
+    activity.enter(c);
+    activity.begin(c, "project");
+    expect(run("ready", 46)).toBe(true);
+    activity.begin(c, "works");
+    expect(run("ready", 30)).toBe(false);
+    expect(run("craft", 100)).toBe(false);
+    expect(run("ready", 30)).toBe(false);
+    h.host.items.mint(h.host.records.byPid.get(c.pid)!, id("wood"), 1);
+    expect(run("ready", 20)).toBe(false);
+    expect(run("ready", 28)).toBe(true);
+  } finally { h.host.shutdown(); }
+});
