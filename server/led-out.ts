@@ -131,6 +131,17 @@ export class FloorSearch {
         drop = true;
       }
     }
+    // Give the walker room for a missed step as well as the planned landing. A rubble path can
+    // cross an open shaft diagonally even though the bearing straight ahead has a floor.
+    if (Number.isFinite(this.descent) && y - groundUnder(w.hf, x, z, r) > this.descent * 2) {
+      for (const [i, j] of DIR) {
+        const bx = x + i, bz = z + j;
+        if (castWorld(w, bx, y + 0.6, bz, 0, -1, 0, this.descent + 0.6, true) !== HIT_STRUCTURE) {
+          this.unsafe = true;
+          return null;
+        }
+      }
+    }
     const high = Math.max(a.y, y) + 0.03;
     if (!capsuleFree(w, (x + a.x) / 2, high, (z + a.z) / 2, r, h) ||
         (y > a.y + stepUp && !capsuleFree(w, a.x, high, a.z, r, h))) return null;
@@ -153,7 +164,7 @@ export class FloorSearch {
         if (!b) continue;
         this.seen.add(this.key(x, b.y, z));
         const left = distance(b, this.gx, this.gz);
-        const at = left <= 0.8 && Math.abs(this.gy - b.y) < 1;
+        const at = left <= 0.8 && (this.ground && Number.isNaN(this.gy) || Math.abs(this.gy - b.y) < 1);
         const out = this.ground ? distance(b, this.start.x, this.start.z) >= 5 && left + 2 < distance(this.start, this.gx, this.gz)
           : b.y <= groundUnder(this.world.hf, x, z, this.p.radius) + 0.5 ||
             (this.launch && openSky(this.world, this.p.radius + 0.55, x, b.y + 0.1, z));
@@ -302,7 +313,7 @@ export class LedOut implements KeySource {
     }
     if (grounded && tick > this.jump - 0.5 * TICK_RATE) this.hover = false;
     this.yaw = Math.round(Math.atan2(b.x - x, b.z - z) * 32768 / Math.PI) & 0xffff;
-    this.move = !this.suit && this.index + 2 >= this.path.length ? 65 : 127;
+    this.move = !this.ground && !this.suit && this.index + 2 >= this.path.length ? 65 : 127;
     return null;
   }
 
