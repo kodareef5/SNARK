@@ -57,7 +57,7 @@ const previous = new WeakMap<EeState, { key: unknown; since: number; history: st
 
 export function guide(w: ServerWorld, led: Led, me: EntityRecord, c: Client, st: EeState): EeGuide {
   const a = st.queue[0], { view } = preference(me, w.mapHash);
-  const list = goals.list(me).filter(g => g.map === w.mapHash);
+  const list = goals.list(me).filter(g => g.map === w.mapHash && (!g.completed || g.priority));
   const project = list.find(g => g.key === a?.auto || g.item === a?.item && g.priority !== "paused")
     ?? list.find(g => g.priority === "first") ?? list.find(g => g.priority !== "paused" && g.horizon === "now");
   const prev = previous.get(st), key = a ?? (st.leading ? st.job : null);

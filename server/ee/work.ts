@@ -47,6 +47,10 @@ interface Context extends ExpeditionContext, Pick<JobsContext, "allowed"> {
 }
 
 export interface Assignment {
+  /** Optional cost inputs for a candidate. A selected job still replans a safe route before leaving. */
+  destination?: { x: number; z: number };
+  packing?: number;
+  risk?: number;
   auto?: string;
   project?: HomeSite["project"];
   mode: "trip" | "gather" | "pack" | "clear" | "make" | "take" | "build" | "stock" | "keep" | "haul" | "repair" | "settle" | "empty" | "sort" | "storage";
@@ -787,8 +791,8 @@ export class Work {
    * somewhere new, and asks again when that pack is home. Last of all, a home that runs as a factory may look for prey:
    * the look never takes the turn of a pack it needs.
    */
-  private choose(c: Client, st: EeState): Assignment | "thinking" | "waiting" | undefined {
-    return this.pilot.next(c, st, false, () => this.mind.spare(c, st, true)) ?? this.mind.spare(c, st) ?? this.pilot.next(c, st, true);
+  private choose(c: Client, st: EeState, drops?: Outing): Assignment | "thinking" | "waiting" | undefined {
+    return this.pilot.next(c, st, false, () => this.mind.spare(c, st, true), drops) ?? this.mind.spare(c, st) ?? this.pilot.next(c, st, true);
   }
 
   step(tick: number): void {
@@ -849,13 +853,13 @@ export class Work {
         const detour: Assignment | undefined = back && ee.safeTrip(c, back.x, back.z, false)
           ? { ...back, mode: "trip", auto: "backtrack", label: "Retracing my route", reach: 1.5, fly: true } : undefined;
         const trip = !recovery && !collect && !detour && this.trips.automatic(c, r.st, this.tune.DropTiers);
-        if (trip) {
+        const choice = recovery ?? collect ?? detour ?? this.choose(c, r.st, trip || undefined);
+        if (trip && choice && choice !== "waiting" && choice !== "thinking" && choice.auto === "drops") {
           this.activity.begin(c, "drops");
           r.outing = trip;
           this.outing(c, r, trip);
           continue;
         }
-        const choice = recovery ?? collect ?? detour ?? this.choose(c, r.st);
         if (collect === r.st.cooking) delete r.st.cooking;
         else if (collect) r.st.aside = r.st.aside!.filter(job => job !== collect);
         if (choice === "waiting") {

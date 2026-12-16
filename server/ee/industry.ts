@@ -4,7 +4,7 @@
 //
 // One walk of the recipes (plan) over what the boxes and stations hold says what can be done now. The planner asks it
 // whether there is work and the round does what it says, so he starts nothing he cannot finish and waits at no station.
-import { observeGoals } from "./goals.ts";
+import { observeGoals, goals as recordsOfGoals, reserveFor } from "./goals.ts";
 import { surveyHome } from "./settlement.ts";
 import { resourceSource } from "../../shared/resource-hints.ts";
 import type { ItemDef } from "../../shared/content/defs.ts";
@@ -171,6 +171,7 @@ interface Visit {
 
 /** A thing the walk is asked for: a goal, or what is kept in stock. */
 interface Want {
+  reserve?: [number, number][];
   key: string;
   item: number;
   parts: { item: number; count: number }[];
@@ -620,13 +621,25 @@ export class Industry {
       back(was);
     }
     trying = false;
-    goals.sort((a, b) => a.away! - b.away!);
+    const map = this.ctx.world.mapHash;
+    const priority = new Map(recordsOfGoals.list(me).filter(g => g.map === map).map(g => [g.key, g.priority]));
+    const first = (w: Want) => Number(priority.get(w.key) === "first" && Number.isFinite(w.away));
+    goals.sort((a, b) => first(b) - first(a) || a.away! - b.away!);
+    const long = goals.find(w => first(w)) ?? goals.find(w => w.key === "upgrade" || w.key === "pad");
+    if (long && priority.get(long.key) !== "paused") {
+      const borrow = goals.some(w => w.key === "upgrade" && w !== long && !w.lacks?.size && Number.isFinite(w.away));
+      long.reserve = reserveFor(long, have, borrow, new Set(["silica_pearls", "crystal", "polymer", "chitin", "paste"]
+        .map(k => id("core:" + k))));
+    }
     if (st?.active) observeGoals(this.ctx.world, records, me, goals);
+    for (let i = goals.length - 1; i >= 0; i--) if (priority.get(goals[i]!.key) === "paused") goals.splice(i, 1);
     const next = goals.find(w => w.lacks!.size && Number.isFinite(w.away));
     if (next) look.next = { key: next.key, item: next.item, lacks: next.lacks! };
     look.halted = goals.some(w => w.key === "project" && (w.away === Infinity || [...w.lacks!.keys()].some(item => !RAW.has(reg.ids[item]!))));
     look.projectChitin = goals.find(w => w.key === "upgrade" || w.key === "pad")?.lacks!.get(id("core:chitin"));
+    for (const [k,n] of long?.reserve ?? []) take(left, k, n);
     for (const w of [...goals, ...stock]) {
+      if (w === long) for (const [k,n] of w.reserve ?? []) add(left, k, n);
       const was = mark();
       lacks = 0;
       stocking = stock.includes(w);
@@ -756,6 +769,7 @@ export class Industry {
       const step = chores[i]!;
       if (step.kind === "light" && !this.hauls.available(c, tick, me.pid, step.station.pid, 0)) chores.splice(i, 1);
     }
+    const needed = new Set(look.steps.slice(0, look.goalSteps));
     look.steps = look.steps.filter(step => {
       if (step.kind === "light") return this.hauls.available(c, tick, me.pid, step.station.pid, 0);
       if (step.kind !== "craft") return true;
@@ -766,6 +780,7 @@ export class Industry {
         return !!nearest(item, step.station);
       });
     });
+    look.goalSteps = look.steps.filter(s => needed.has(s)).length;
     look.steps.unshift(...chores);
     look.chores = chores.length;
 

@@ -119,6 +119,7 @@ export class Expeditions {
     };
     return {
       label: label[mode], step, cancel,
+      destination: mode === "drops" ? this.hunt.pick(c, drop) : undefined,
       get walk() { return phase === "away" && mode !== "drops"; },
       get flyer() { return mode === "drops" && phase !== "empty"; },
       check: () => phase !== "away" || mode !== "drops" || this.hunt.enRoute(c, drop),

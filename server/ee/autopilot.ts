@@ -1,3 +1,8 @@
+import { rankTrips, type Candidate } from "./itinerary.ts";
+import { settlements, place } from "./settlement.ts";
+import { goals } from "./goals.ts";
+import { preferences } from "./guide.ts";
+import type { Outing } from "./outings.ts";
 import { preference } from "./guide.ts";
 // A survivor keeps one commitment until it succeeds, becomes impossible or needs care.
 import { PAR, chooseGoal, goalMoment, priority, Progress, resolveGoal } from "../../shared/autopilot/index.ts";
@@ -29,13 +34,9 @@ type Context = Pick<JobsContext, "world" | "records" | "items" | "ee"> & { jobs:
 /** Free slots he keeps at home: in a house still going up, and in a finished one, which also keeps as many as his pack has filled. */
 const SPARE_EARLY = 8, SPARE = 16;
 
-interface Candidate {
-  key: string;
-  when: string;
-  score: number;
-  action: Assignment;
-  remaining: number;
-}
+type Day = NonNullable<ReturnType<Autopilot["assess"]>>;
+type HomeNeeds = ReturnType<Autopilot["homeNeeds"]>;
+type StockTrips = ReturnType<Autopilot["stockTrips"]>;
 
 const NAMES = { wood: "Wood 3×3", stone: "Stone 5×5", metal: "Metal 6×6", vault: "Vault room", compound: "Perimeter", outpost: "Gated outpost" };
 
@@ -78,6 +79,8 @@ function industrious(p: EePolicy): boolean {
 }
 
 export function permitted(a: Assignment, p: EePolicy): boolean {
+  if (a.auto === "drops") return p.drops && p.inventory && p.stores && p.stock;
+  if (a.auto === "survey") return p.gather;
   if (a.auto === "relay") return p.stock && p.stores && p.inventory && p.gather;
   if (a.auto === "clams" || a.auto === "salvage") return industrious(p) && p.gather;
   if (a.auto === "trap" || a.auto === "tame") return industrious(p) && p.gather && p.hunt && p.build;
@@ -305,6 +308,26 @@ export class Autopilot {
     const memory = this.memory(st), key = a.auto!;
     const me = this.ctx.records.byPid.get(c.pid);
     if (!me) return;
+    if (key === "survey" && !reason) {
+      const map = this.ctx.world.mapHash;
+      const survey = place(this.ctx.world, "selected-" + Math.round(a.x) + "-" + Math.round(a.z), "reach", a.x, a.z);
+      const selection = preference(me, map);
+      if (!selection.explore && selection.settle) {
+        const old = settlements.list(me);
+        if (!old.some(s => s.map === map && s.id === survey.id)) {
+          survey.stage = "surveyed";
+          if (!settlements.replace(me, [...old, survey])) { st.note = "The list of settlements is full"; return; }
+        }
+      }
+      const rows = preferences.list(me).map(p => {
+        if (p.map !== map) return p;
+        const done = { ...p };
+        if (done.explore) delete done.explore;
+        else delete done.settle;
+        return done;
+      });
+      if (preferences.replace(me, rows)) this.ctx.records.dirty.add(me.pid);
+    }
     if (key === "scout") {
       const { hf } = this.ctx.world, y = hf.heightAt(a.x, a.z), s = this.search(st);
       // A trip to prey he knew of rules out that spot: another of the herd a hundred metres along is still his to go to.
@@ -380,7 +403,18 @@ export class Autopilot {
    * home that runs as a factory may then look for prey. `pack` finds the place for a pack of the plain goods that press
    * (Industry.pressing, Mind.spare), where that comes next; "waiting" is its word while it looks.
    */
-  next(c: Client, st: EeState, last = false, pack?: () => Assignment | "waiting" | undefined): Assignment | "thinking" | undefined {
+  next(c: Client, st: EeState, last = false, pack?: () => Assignment | "waiting" | undefined, drops?: Outing): Assignment | "thinking" | undefined {
+    const day = this.assess(c, st, last, pack, drops);
+    if (!day) return;
+    const home = this.homeNeeds(day);
+    const idle = this.provisions(day, home);
+    this.workshop(day, home);
+    const stocks = this.stockTrips(day, home);
+    this.expeditions(day, idle);
+    return this.select(day, home, stocks);
+  }
+
+  private assess(c: Client, st: EeState, last: boolean, pack?: () => Assignment | "waiting" | undefined, drops?: Outing) {
     const { world, jobs, records, advice, items } = this.ctx, { ents, reg } = world;
     const me = records.byPid.get(c.pid);
     if (!me || c.ent < 0) return;
@@ -389,7 +423,6 @@ export class Autopilot {
     const home = st.home || st.anchored ? { x: st.homeX, z: st.homeZ } : st.site ?? here;
     const pos = { x: home.x, z: home.z };
     const options: Candidate[] = [], retries: Candidate[] = [];
-    let idle: (() => Assignment | undefined) | undefined;
     const eligible = (key: string) => !memory.barred(key, now) || memory.retryWeight(key, now) > 0;
     const add = (key: string, score: number, when: string, action: Assignment, remaining?: number) => {
       // The job set aside at a station comes back when it is due, not as a new job.
@@ -409,7 +442,8 @@ export class Autopilot {
     const load = bag.weight(items.table) / limit;
     const projects = this.ctx.ee.work!.production.projects, field = projects.fieldItem(c);
     // With no room for anything he carries a trip to the boxes is wasted: the new box goes up first.
-    const keep = preference(me, world.mapHash).keep;
+    const pref = preference(me, world.mapHash), keep = pref.keep;
+    const paused = (key: string) => goals.list(me).some(g => g.map === world.mapHash && g.key === key && g.priority === "paused");
     const carried = boxes.length ? stowable(reg, JOB_KINDS).filter(id => bag.total(id) && !keep.includes(reg.ids[id]!)) : [];
     // A pack is full by its slots as well as by its weight. Meat and hide of a few hunts once took all but three of
     // forty slots at a tenth of the weight: nothing he went out for had room, and he did nothing else for three hours.
@@ -433,6 +467,12 @@ export class Autopilot {
       if (need.key === next) memory.gain(need.key);
       this.needs.delete(st);
     }
+    return { c, st, last, pack, drops, world, jobs, advice, items, reg, me, p, now, memory, here, home, pos, options, retries, eligible, add, boxes, bag, load, limit, pref, paused, loaded, fits, next, site, homeBuilder, works, supply, need, supplied };
+  }
+
+  private homeNeeds(day: Day) {
+    let next: keyof typeof NAMES | undefined = day.next;
+    const { c, st, jobs, items, reg, me, p, now, memory, here, pos, eligible, add, boxes, bag, paused, loaded, site, homeBuilder, works, supply, need, supplied } = day;
     if (p.stock && p.build && site?.fr) {
       const large = homeBuilder.container(c, st.engram);
       const upgrade = reg.ids[large] === "core:storage_large" && boxes.every(b => b.kind !== large && b.pid !== site.vault);
@@ -516,16 +556,25 @@ export class Autopilot {
     if (site?.progressive && p.build && p.expand && !site.outpost && !shortage &&
         (site.finished === "stone" && next === "metal" && memory.barred("metal", now) ||
          site.finished === "metal" && site.compound && !next)) next = "outpost";
-    if (next) {
+    // A plot does not clear because the retry timer elapsed. Ask the builder without issuing another job.
+    if (next === "outpost" && site && homeBuilder.status(c, { ...site, project: "outpost" }).blocked) next = undefined;
+    if (next && !paused("house")) {
       const project = next === "compound" || next === "vault" || next === "outpost" ? next : undefined;
       const tier = next === "outpost" ? site!.finished! : next === "wood" || next === "stone" ? next : "metal";
       // Pieces that his stations make he sets down when they are made. He used to make each of them himself, standing by
       // the mortar and then the smithy, and the job failed as often as he asked for it while its chitin was short.
       const house = works?.house?.made && next !== "outpost" ? works.house : undefined;
-      if (!house || house.ready > 0) add(next, house ? ORDER.pieces : supplied && next === need.key ? 89 : st.home || st.site ? 80 : 95, "Make progress on the next home stage", {
+      if (!house || house.ready > 0) add(next, house ? ORDER.pieces : supplied && next === need?.key ? 89 : st.home || st.site ? 80 : 95, "Make progress on the next home stage", {
         ...pos, mode: "settle", label: stageName(next, site), tier, project,
       });
     }
+    return { missing, project, shortage, next };
+  }
+
+  private provisions(day: Day, plan: HomeNeeds) {
+    const { c, st, world, jobs, items, reg, me, p, now, memory, pos, options, eligible, add, boxes, loaded, site, works, supply } = day;
+    const { missing, project, shortage } = plan;
+    let idle: (() => Assignment | undefined) | undefined;
     if (!loaded && boxes.length && p.stock && p.inventory && p.stores && !options.some(o => o.score >= 90)) {
       const id = (name: string) => reg.index.get("core:" + name)!;
       const stored = (name: string) => boxes.reduce((n, b) => n + items.inv(b).total(id(name)), 0);
@@ -602,10 +651,12 @@ export class Autopilot {
         });
       }
     }
-    const low: string[] = [];
-    const shortages: Record<string, number> = {};
-    const nearby: string[] = [];
-    let noRoom = false;
+    return idle;
+  }
+
+  private workshop(day: Day, plan: HomeNeeds) {
+    const { c, st, pack, jobs, items, reg, me, p, now, boxes, pos, options, eligible, add, bag, load, limit, paused, loaded, site, works, supply } = day;
+    const { shortage } = plan;
     if (!loaded && !options.length && !works?.workshop && !works?.pad && site?.progressive && site.finished === "metal" && site.vault && site.compound &&
         p.stock && p.build && p.expand && p.process && p.inventory && p.stores && jobs.stores.free(c, pos, 8)) {
       const shop = this.ctx.ee.work!.production;
@@ -665,7 +716,7 @@ export class Autopilot {
       }
       // He tends them when he is home. From further off he comes only for a forge that is out or low, or for a goal: what
       // was ground for the house once lay in the mortar while he went from a building he had finished on to the next trip.
-      if (works.steps.length && (works.chores || now >= (this.nextRound.get(st) ?? 0) && (works.goalSteps || Math.hypot(here.x - pos.x, here.z - pos.z) <= SITE_RADIUS))) {
+      if (works.steps.length && (works.chores || works.goalSteps && now >= (this.nextRound.get(st) ?? 0))) {
         // Its count is the steps of the round, so that his progress reads as theirs. One that only puts goods away waits,
         // unless they are the pieces he is to set down.
         const makes = works.chores > 0 || works.steps.some(s => s.kind !== "move" || s.item === works.house?.item);
@@ -685,7 +736,7 @@ export class Autopilot {
       // What the home builds next, from a plan. A turret for an empty place goes up at once. The rest has its turn when
       // he comes home from a trip, and else after every trip for what the next goal is short of.
       const project = this.ctx.ee.work!.production.projects.offer(c, st), hammer = reg.index.get("core:template_hammer");
-      if (project && hammer && (p.gather || project.key === "foundry") && (project.arm || !works.halted)) {
+      if (project && !paused("project") && hammer && (p.gather || project.key === "foundry") && (project.arm || !works.halted)) {
         const turn = project.arm ? ORDER.arm : !project.spare || this.fetched.has(st) ? ORDER.build : ORDER.buildLater;
         add("project", project.key === "foundry" ? 85 : turn, "Build what the home has room and goods for", {
           ...pos, mode: "make", task: { ...task(hammer, project.left), mode: "project" }, amount: project.left,
@@ -730,6 +781,14 @@ export class Autopilot {
         });
       }
     }
+  }
+
+  private stockTrips(day: Day, plan: HomeNeeds) {
+    const { c, st, jobs, items, reg, me, p, home, pos, options, add, boxes, bag, load, loaded, fits, site, works } = day;
+    const { project } = plan;
+    const low: string[] = [], nearby: string[] = [];
+    const shortages: Record<string, number> = {};
+    let noRoom = false;
     // He sets out light. Heavy he cannot fly, and he once walked home from a hunt two kilometres off.
     if (load >= TRIP_LOAD && fits && options.some(o => TRIPS.has(o.key)) && !options.some(o => o.key === "empty")) {
       add("empty", ORDER.unload, "Set out with a light pack", { ...pos, mode: "empty", label: "Unloading supplies" });
@@ -792,6 +851,20 @@ export class Autopilot {
       nearby.push(...reserve.nearby);
       low.push(...reserve.low);
     }
+    return { low, nearby, shortages, noRoom };
+  }
+
+  private expeditions(day: Day, idle?: () => Assignment | undefined) {
+    const { c, st, last, drops, p, here, pos, options, retries, add, load, pref, loaded, fits, works } = day;
+    if (!loaded && drops && p.drops && p.inventory && p.stock && p.stores)
+      add("drops", 74, "A supply drop will still be there when I arrive", {
+        ...pos, mode: "trip", label: drops.label, destination: drops.destination, packing: 12, fly: true,
+      }, 1);
+    const survey = pref.explore ?? pref.settle;
+    if (survey && !loaded && p.gather && this.ctx.ee.safeTrip(c, survey.x, survey.z, false))
+      add("survey", 88, pref.explore ? "You asked for a survey" : "Check your second base site", {
+        ...survey, mode: "trip", fly: true, label: "Surveying the requested site", reach: 5,
+      }, 1);
     // With no other work he looks for prey. A home that runs as a factory first fetches what it is short of (Mind.spare),
     // which is asked only when this gives nothing: so there the look waits for the last call.
     const leg = !options.length && !retries.length && (last || !works) ? idle?.() : undefined;
@@ -805,9 +878,16 @@ export class Autopilot {
     if (!options.length && !retries.length && load >= .5 && fits) {
       add("empty", 100, "Store supplies while nothing else is to do", { ...pos, mode: "empty", label: "Unloading supplies" });
     }
+  }
+
+  private select(day: Day, planAtHome: HomeNeeds, stocks: StockTrips) {
+    const { c, st, pack, world, jobs, advice, reg, me, p, now, memory, here, home, pos, options, retries, boxes, loaded, site, works } = day;
+    const { missing, project, shortage, next } = planAtHome;
+    const { low, nearby, shortages, noRoom } = stocks;
     // Keep every fresh option ahead of a retry, even a low priority supply run.
     const retry = !options.length && retries.length > 0;
     if (retry) options.push(...retries);
+    rankTrips(world, me, here, pos, options, p.suit || p.fly);
     let best = chooseGoal(options);
     if (pack && best === "gather") {
       const load = pack();
@@ -861,7 +941,8 @@ export class Autopilot {
     if (!memory.start(selected.key, now, selected.remaining, retry)) return;
     this.initial.set(selected.action, selected.remaining);
     selected.action.auto = selected.key;
-    st.decision = selected.when;
+    const route = selected.estimate;
+    st.decision = route ? selected.when + " · about " + Math.ceil(route.minutes) + " min round trip" : selected.when;
     st.stage = next ? stageName(next, st.site) : st.site?.finished ? stageName(st.site.finished, st.site) : "";
     return selected.action;
   }

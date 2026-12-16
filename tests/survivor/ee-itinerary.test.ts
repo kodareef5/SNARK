@@ -1,0 +1,38 @@
+import { expect, test } from "bun:test";
+import { camp, id } from "../kit/kit.ts";
+import { visited } from "../../server/ee/atlas.ts";
+import { goals, observeGoals, reserveFor } from "../../server/ee/goals.ts";
+import { order } from "../../server/ee/guide.ts";
+import { estimate, rankTrips, type Candidate } from "../../server/ee/itinerary.ts";
+
+test("The long project reserves only its last bottleneck and can lend it to a capacity upgrade", () => {
+  const stock = new Map([[3, 100]]), lacks = new Map([[3, 80]]);
+  const request = { away: 2, lacks }, scarce = new Set([3]);
+  expect(reserveFor(request, stock, false, scarce)).toEqual([[3, 30]]);
+  expect(reserveFor(request, stock, true, scarce)).toEqual([]);
+  lacks.set(6, 1);
+  expect(reserveFor(request, stock, false, scarce)).toEqual([]);
+  expect(stock.get(3)).toBe(100);
+});
+
+test("A proven pocket of pearls that helps two projects beats an equal chance to wander", () => {
+  const { h, me, at } = camp({ host: { wild: false } });
+  try {
+    const w = h.world, good = id("silica_pearls"), records = h.host.records;
+    const lacks = new Map([[good, 50]]);
+    observeGoals(w, records, me, [{ key: "camp", item: id("electronics"), lacks, away: 20 }, { key: "pad", item: id("stone"), lacks, away: 90 }]);
+    order(me, w.mapHash, "first pad", at);
+    for (const amount of [100, 200]) visited(w, records, me, at.x, at.z, { item: "core:silica_pearls", amount });
+    const bid = (key: string): Candidate => ({ key, when: "test", score: 62, remaining: 1, action: { mode: "trip", label: key, x: at.x, z: at.z } });
+    const a = bid("clams"), b = bid("scout"), fire = { ...bid("works"), score: 98 };
+    rankTrips(w, me, at, at, [a, b, fire], true);
+    expect(a.estimate).toMatchObject({ first: true, amount: 150, projects: 2, chance: 1 });
+    expect(a.score).toBeGreaterThan(b.score);
+    expect(fire.score).toBe(98);
+    a.action.destination = { x: 5000, z: 1000 };
+    const far = estimate(me, w, at, at, a, goals.list(me), true);
+    expect(far.minutes).toBeGreaterThan(12);
+    expect(far.amount).toBe(1);
+    expect(far.chance).toBeLessThan(.03);
+  } finally { h.host.shutdown(); }
+});

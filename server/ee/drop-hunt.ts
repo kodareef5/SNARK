@@ -82,7 +82,7 @@ export class DropHunt {
       !ee.care?.unsafeLeg(c, d.x, d.z, t.x, t.z, false) && !this.contested(c, d);
   }
 
-  private pick(c: Client, t: HuntTrip): Drop | undefined {
+  pick(c: Client, t: HuntTrip): Drop | undefined {
     const { records, world, progression, supply } = this.ctx, { ents, tick } = world;
     const me = records.byPid.get(c.pid);
     if (c.ent < 0 || !me || !this.ready(me)) return;

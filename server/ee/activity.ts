@@ -34,7 +34,7 @@ const kinds: Record<string, Kind> = {
 };
 
 const jobs = new Set(["wood", "stone", "metal", "vault", "compound", "outpost", "pick", "hatchet", "empty",
-  "storage", "extra-vault", "repair", "home", "scout", "recover", "meals", "vessel", "crystal", "water", "drops", "outing", "station", "works", "salvage", "clams", "trap", "tame", "deliver", "loot", "prey", "away", "project", "relay"]);
+  "survey", "storage", "extra-vault", "repair", "home", "scout", "recover", "meals", "vessel", "crystal", "water", "drops", "outing", "station", "works", "salvage", "clams", "trap", "tame", "deliver", "loot", "prey", "away", "project", "relay"]);
 
 function job(key: string): string {
   return jobs.has(key) ? key : key.startsWith("stock-") ? "stock" : key.startsWith("workshop-") ? "workshop"
@@ -90,6 +90,7 @@ interface Session {
   began: number; start: number; job: string; starts: number; done: number; failed: number;
   x: number; y: number; z: number; version: number; hash: number; since: number; next: number;
   total: number; longest: number; quiet: number; report: number; muted: number;
+  found?: Map<number, number>;
   redirect?: number;
   /** Whether the last sample was of a trip, a walk or a job, and the tick the first such sample was taken. */
   moving?: boolean;
@@ -194,6 +195,7 @@ export class Activity {
     if (s.job) this.end(c, "", "paused");
     s.job = job(key);
     s.start = this.ctx.world.tick;
+    delete s.found;
     s.starts++;
     this.event(c, s, "start", "auto");
   }
@@ -277,6 +279,21 @@ export class Activity {
     const x = ents.x[c.ent]!, y = ents.y[c.ent]!, z = ents.z[c.ent]!;
     const me = this.ctx.records.byPid.get(c.pid);
     if (me) visited(this.ctx.world, this.ctx.records, me, x, z);
+    if (me && bag && kinds[s.job] === "supply" && (!s.found || hash !== s.hash)) {
+      const w = this.ctx.world, held = new Map<number, number>();
+      for (const k of ["silica_pearls", "chitin", "keratin", "oil", "crystal", "polymer", "ore", "electronics", "element"]) {
+        const item = w.reg.index.get("core:" + k);
+        if (!item) continue;
+        const count = bag.total(item);
+        held.set(item, count);
+        const n = count - (s.found?.get(item) ?? count);
+        if (n > 0 && s.job !== "relay" && s.job !== "deliver") {
+          visited(w, this.ctx.records, me, x, z, { item: w.reg.ids[item]!, amount: n });
+          this.line(c, "yield", `job=${s.job} item=${k} amount=${n} region=${Math.floor(x / 512)},${Math.floor(z / 512)}`);
+        }
+      }
+      s.found = held;
+    }
     const headway = this.ctx.led?.headway.get(c);
     headway?.sample(tick, { x, y, z }, false);
     if (hash !== s.hash) headway?.gain(tick);

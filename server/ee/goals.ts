@@ -18,6 +18,9 @@ export interface Goal {
   progress: number;
   blocked: boolean;
   review: number;
+  why?: string;
+  milestone?: string;
+  completed?: number;
   priority?: "first" | "paused";
 }
 
@@ -26,19 +29,22 @@ const counts = (a: Goal["missing"]) => Array.isArray(a) && a.length <= 16 &&
 export const goals = memory<Goal>("goals", 16384, 24, g => !!g && identifier(g.key) && whole(g.map) && identifier(g.item) &&
   horizons.includes(g.horizon) && counts(g.missing) && counts(g.reserved) && whole(g.started) && whole(g.updated) &&
   whole(g.progress) && whole(g.review) && typeof g.blocked === "boolean" &&
+  (g.completed === undefined || whole(g.completed)) && (!g.why || identifier(g.why)) && (!g.milestone || identifier(g.milestone)) &&
   (g.priority === undefined || g.priority === "first" || g.priority === "paused"),
   (g, delta) => {
+    if (g.completed) g.completed = moved(g.completed, delta);
     g.started = moved(g.started, delta);
     g.updated = moved(g.updated, delta);
     g.progress = moved(g.progress, delta);
     g.review = moved(g.review, delta);
   });
 
-interface Want { key: string; item: number; lacks?: ReadonlyMap<number, number>; away?: number }
+interface Want { reserve?: [number, number][]; key: string; item: number; lacks?: ReadonlyMap<number, number>; away?: number }
 
 export function observeGoals(w: ServerWorld, records: Records, me: EntityRecord, wants: readonly Want[]): void {
   const before = goals.list(me);
-  if (!wants.length || before[0]?.map === w.mapHash && w.tick - before[0].updated < 15 * TICK_RATE) return;
+  if (!wants.length || before[0]?.map === w.mapHash && w.tick - before[0].updated < 15 * TICK_RATE &&
+    before[0].key === wants[0]?.key && before[0].item === w.reg.ids[wants[0]!.item]) return;
   const next: Goal[] = [];
   for (const want of wants) {
     const { key } = want, item = w.reg.ids[want.item]!;
@@ -52,13 +58,16 @@ export function observeGoals(w: ServerWorld, records: Records, me: EntityRecord,
     }
     const progress = old?.item === item && old.missing.some(([id, n]) => (missing.find(([k]) => id === k)?.[1] ?? 0) < n);
     const blocked = !Number.isFinite(want.away);
-    next.push({ key, item, map: w.mapHash, missing, reserved: old?.reserved ?? [],
+    next.push({ key, item, map: w.mapHash, missing, reserved: want.reserve?.map(([k,n]) => [w.reg.ids[k]!, n]) ?? [],
+      why: key === "upgrade" ? "capacity" : key === "pad" ? "expansion" : "production",
+      milestone: blocked ? "prerequisite" : missing.length ? "supply" : "assemble",
       horizon: key === "pad" ? "later" : !next.length ? "now" : "session",
       started: old?.started ?? w.tick, progress: progress ? w.tick : old?.progress ?? 0, updated: w.tick,
       blocked, review: blocked ? old?.review || w.tick + 300 * TICK_RATE : 0, priority: old?.priority });
   }
   // Keep a paused or out-of-scope job for when its prerequisites return.
-  const kept = before.filter(old => old.map !== w.mapHash || !next.some(g => g.key === old.key));
+  const kept = before.filter(old => old.map !== w.mapHash || !next.some(g => g.key === old.key))
+    .map(old => old.map !== w.mapHash || old.completed ? old : { ...old, completed: w.tick, reserved: [], missing: [] });
   const rows = [...next, ...kept];
   while (!goals.replace(me, rows)) {
     const i = rows.findLastIndex(g => !g.priority && !g.reserved.length && !next.includes(g));
@@ -66,4 +75,15 @@ export function observeGoals(w: ServerWorld, records: Records, me: EntityRecord,
     rows.splice(i, 1);
   }
   records.dirty.add(me.pid);
+}
+
+/** Recompute the hold against actual stock. A finished income upgrade may borrow it.
+ * No goods move and a shortage of another ingredient releases the budget. */
+export function reserveFor(want: { away?: number; lacks?: ReadonlyMap<number, number> }, stock: ReadonlyMap<number, number>,
+  released: boolean, scarce: ReadonlySet<number>): [number, number][] {
+  if (released || !Number.isFinite(want.away) || want.lacks?.size !== 1) return [];
+  const [item, need] = want.lacks.entries().next().value!;
+  if (!scarce.has(item) || need < 1) return [];
+  const hold = Math.floor((stock.get(item) ?? 0) * .3);
+  return hold > 0 ? [[item, hold]] : [];
 }
