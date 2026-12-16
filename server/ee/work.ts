@@ -483,6 +483,14 @@ export class Work {
     this.leave(c, st);
     this.ctx.jobs.drop(c, a.label);
     this.ctx.led.halt(c);
+    if (st.active && a.auto === "flee" && this.mind.leaving(c)) {
+      r.outing?.cancel?.();
+      const interrupted = st.queue[0];
+      if (interrupted?.auto && !this.mind.owns(interrupted)) {
+        this.pilot.cancel(st, interrupted);
+        st.queue.shift();
+      }
+    }
     // A new escape takes the place of the one he was on.
     if (st.queue[0]?.auto === a.auto && this.mind.owns(a)) st.queue.shift();
     st.queue.unshift(a);

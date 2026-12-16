@@ -13,6 +13,7 @@ import { identifier, memory, point, whole } from "./memory.ts";
 export interface Preference {
   map: number;
   view: EeGuide["view"];
+  visitors?: "leave" | "pass";
   keep: string[];
   avoid: { x: number; z: number; radius: number }[];
   explore?: { x: number; z: number };
@@ -20,6 +21,7 @@ export interface Preference {
 }
 
 export const preferences = memory<Preference>("preferences", 8192, 12, p => !!p && whole(p.map) && EE_VIEWS.includes(p.view)
+  && (p.visitors === undefined || p.visitors === "leave" || p.visitors === "pass")
   && Array.isArray(p.keep) && p.keep.length <= 24 && p.keep.every(identifier)
   && Array.isArray(p.avoid) && p.avoid.length <= 16 && p.avoid.every(a => point(a) && a.radius === 80)
   && (!p.explore || point(p.explore)) && (!p.settle || point(p.settle)));
@@ -31,6 +33,7 @@ export function preference(me: EntityRecord, map: number): Preference {
 export function order(me: EntityRecord, map: number, name: string, at: { x: number; z: number }, item?: string): boolean {
   const [, value] = name.split(" "), p = { ...preference(me, map) };
   if (/^view (all|map|off)$/.test(name)) p.view = value as Preference["view"];
+  else if (name === "visitors leave" || name === "visitors pass") p.visitors = name === "visitors pass" ? "pass" : "leave";
   else if (name === "avoid here") p.avoid = [{ ...at, radius: 80 }, ...p.avoid.filter(a => Math.hypot(a.x - at.x, a.z - at.z) > 20)];
   else if (name === "allow here") p.avoid = p.avoid.filter(a => Math.hypot(a.x - at.x, a.z - at.z) > a.radius);
   else if (name === "explore here") p.explore = at;

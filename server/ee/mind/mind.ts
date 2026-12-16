@@ -33,6 +33,7 @@ export interface MindContext extends SideContext, DangerContext {
   distress(c: Client, why: string): void;
 }
 
+const RECENT_VISIT = 300 * TICK_RATE;
 const TURN = Math.ceil(TICK_RATE / 4);
 /** How long after his last sight of a threat he goes on getting out of its range. */
 const CLEAR_TICKS = 20 * TICK_RATE;
@@ -40,6 +41,8 @@ const CLEAR_TICKS = 20 * TICK_RATE;
 const POOR_TICKS = 1800 * TICK_RATE;
 
 interface Head {
+  withdrawing?: boolean;
+  calledAbout?: number;
   wake: number;
   /** Where the threat was when last seen or felt, the tick of that, and the headings tried in this escape. */
   threat?: Spot;
@@ -92,6 +95,7 @@ export class Mind {
       h.wake = 0;
       // Only a blow with a source marks a place: where he stands is not the danger.
       if (known) this.danger.hit(c, h.threat);
+      if (typeof striker === "number" && this.danger.people.hurt(c, striker)) h.withdrawing = true;
     });
   }
 
@@ -102,6 +106,7 @@ export class Mind {
     const h = this.heads.get(c);
     if (h) {
       h.threatAt = h.hitAt = -Infinity;
+      delete h.withdrawing;
       h.turn = 0;
     }
   }
@@ -200,6 +205,8 @@ export class Mind {
     }
   }
 
+  leaving(c: Client): boolean { return !!this.head(c).withdrawing; }
+
   /** Whether `a` is an act the mind added, which it alone ends. */
   owns(a: Assignment | undefined): boolean {
     return interrupts(a);
@@ -223,6 +230,16 @@ export class Mind {
     });
     if (tick >= h.look) {
       h.look = tick + 2 * TURN;
+      const person = st.active && this.danger.people.look(c);
+      if (person) {
+        h.threat = { x: person.x, z: person.z };
+        h.threatAt = tick;
+        h.withdrawing = true;
+        if (person.standing === "watching" && (h.calledAbout ?? 0) <= tick) {
+          h.calledAbout = tick + RECENT_VISIT;
+          this.ctx.distress(c, "a visitor has stayed close, returning by another route");
+        }
+      }
       const seen = this.danger.scan(c);
       if (seen) (h.threat = seen), (h.threatAt = tick);
     }
@@ -235,7 +252,16 @@ export class Mind {
       return;
     }
     if (ee.care?.busy(c) || this.owns(top)) return;
-    return this.thirst(f, h) ?? this.hunger(f, h) ?? (f.auto && f.policy.inventory ? ee.work?.production.bags.next(c, st) : undefined);
+    const need = this.thirst(f, h) ?? this.hunger(f, h);
+    if (need) return need;
+    if (h.withdrawing && f.auto) {
+      delete h.withdrawing;
+      if ((st.home || st.anchored) && Math.hypot(f.x - st.homeX, f.z - st.homeZ) > 15 &&
+          ee.safeTrip(c, st.homeX, st.homeZ, false)) {
+        return { auto: "home", mode: "trip", x: st.homeX, z: st.homeZ, reach: 4, fly: false, label: "Returning by a safer route" };
+      }
+    }
+    return f.auto && f.policy.inventory ? ee.work?.production.bags.next(c, st) : undefined;
   }
 
   /** Where he looks for a home: around him, or around the nearest water when that is a long walk. undefined while the land is read. */
@@ -255,7 +281,7 @@ export class Mind {
     h.fledHit = h.hitAt;
     const to = this.danger.refuge(f.c, f.st, h.threat!, h.turn++), { ee } = this.ctx;
     ee.alarm(f.c, "Danger close. Getting clear");
-    if (f.tick >= h.called) {
+    if (f.tick >= h.called && (!h.withdrawing || f.tick - h.hitAt < CLEAR_TICKS)) {
       const hit = f.tick - h.hitAt <= TICK_RATE;
       h.called = f.tick + this.ctx.tune.CallSeconds * TICK_RATE;
       this.ctx.distress(f.c, hit ? "under attack" : "danger nearby");

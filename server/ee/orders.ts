@@ -173,7 +173,7 @@ export class Orders {
     const words = input.trim().toLowerCase().replace(/^(?:please |can you )/, "").replace(/[.?!]$/, "").split(/\s+/);
     const name = words.join(" ");
     if (!name || name === "status") return yes(this.status(c));
-    if (name === "help") return yes("Try ee auto, ee gather all, ee gather 100 wood, ee store, ee sort, ee make 2 picks, ee build wood or ee home. Use ee then to queue, ee why to hear what he is at and what failed, ee dinos for the animals he tamed and wants, ee bags or ee skip bag, ee stop to pause and ee resume to continue.");
+    if (name === "help") return yes("Try ee auto, ee gather all, ee gather 100 wood, ee store, ee sort, ee make 2 picks, ee build wood or ee home. Use ee then to queue, ee why to hear what he is at and what failed, ee dinos for the animals he tamed and wants, ee contacts, ee trust #1 or ee avoid #1, ee visitors pass or leave, ee bags or ee skip bag, ee stop to pause and ee resume to continue.");
     const failures = () => st?.failures?.map(f => f.key + " · " + f.why + " (" + ago(world.tick - f.tick) + " ago)").join(" / ") || "No recent failures";
     if (name === "failures") return yes(failures());
     // What he does now, and what he gave up lately.
@@ -208,6 +208,11 @@ export class Orders {
     if (c.ent < 0) return no(NO_BODY);
     const rec = records.byPid.get(c.pid);
     if (!rec) return no(NO_BODY);
+    if (name === "contacts" || ["trust", "neutral"].includes(words[0]!) ||
+        words[0] === "avoid" && !["here", "at"].includes(words[1]!)) {
+      const text = work.mind.danger.people.order(c, rec, words[0]!, words.slice(1).join(" "));
+      return text.startsWith("Choose ") || text === "Contact list full" ? no(text) : yes(text);
+    }
     if (words[0] === "pads" || words[0] === "pad") return this.pads(c, rec.own(EE), words);
     const interior = words[0] === "interior";
     if ((name === "packup preview" || name === "interior preview") && menu) {
@@ -320,7 +325,7 @@ export class Orders {
       x = pin.x;
       z = pin.z;
     }
-    if (["view", "first", "normal", "pause", "protect", "release"].includes(verb!) ||
+    if (["view", "visitors", "first", "normal", "pause", "protect", "release"].includes(verb!) ||
       ["settle", "explore", "avoid", "allow"].includes(verb!) && (at !== -1 || words[0] === "here") || name === "cancel survey") {
       const item = verb === "protect" || verb === "release" ? this.item(words.join(" ")) : 0;
       const command = at !== -1 ? verb + " here" : name;

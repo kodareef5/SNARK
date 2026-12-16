@@ -1,3 +1,4 @@
+import { Neighbours, places } from "../contacts.ts";
 import { preferences } from "../guide.ts";
 // Danger is what can hurt him now. He breaks contact and works elsewhere: he never stands and waits it out.
 
@@ -38,10 +39,12 @@ const TAU = Math.PI * 2;
 
 export class Danger {
   private readonly ctx: DangerContext;
+  readonly people: Neighbours;
   private readonly watches = new WeakMap<Client, Watch>();
 
   constructor(ctx: DangerContext) {
     this.ctx = ctx;
+    this.people = new Neighbours(ctx);
   }
 
   private watch(c: Client): Watch {
@@ -65,7 +68,8 @@ export class Danger {
     const known = this.watches.get(c)?.ranges(this.ctx.world.tick) ?? [];
     const me = this.ctx.records.byPid.get(c.pid);
     const avoid = me && preferences.list(me).find(p => p.map === this.ctx.world.mapHash)?.avoid;
-    return avoid?.length ? [...known, ...avoid] : known;
+    const visits = me ? places(me, this.ctx.world.mapHash, this.ctx.world.tick) : [];
+    return avoid?.length || visits.length ? [...known, ...avoid ?? [], ...visits] : known;
   }
 
   /** Whether (x, z) lies inside the range of a threat he remembers. */
@@ -75,7 +79,12 @@ export class Danger {
 
   /** Whether the straight leg from (ax, az) to (x, z) passes a threat he knows of. */
   unsafe(c: Client, ax: number, az: number, x: number, z: number, escaping = false): boolean {
-    return c.ent < 0 || this.watch(c).unsafe(ax, az, x, z, this.ctx.world.tick, escaping);
+    if (c.ent < 0 || this.watch(c).unsafe(ax, az, x, z, this.ctx.world.tick, escaping)) return true;
+    const { world, records } = this.ctx, me = records.byPid.get(c.pid);
+    return !!me && places(me, world.mapHash, world.tick).some(p => {
+      const d = Math.hypot(x - p.x, z - p.z);
+      return d < p.radius && !(escaping && d > Math.hypot(ax - p.x, az - p.z));
+    });
   }
 
   /**
