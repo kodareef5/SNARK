@@ -58,6 +58,7 @@ export class Street {
     const bag = items.inv(me), until = tick + 180 * TICK_RATE;
     const seen = this.last.get(c) ?? new Map<number, number>();
     this.last.set(c, seen);
+    let started = false;
     let count = 0, due = 0, walks = 0, took = 0, car: CarTrip | undefined;
     const leave = () => {
       if (!stop) return;
@@ -71,6 +72,12 @@ export class Street {
     const step = (): ProductionStep => {
       const now = world.tick, shop = ee.work?.production;
       if (c.ent < 0 || !shop || c.open || c.drive >= 0) return { kind: "blocked", words: "Street search interrupted" };
+      // A proposal may lose to a higher priority job. Charge the ten-minute interval only
+      // for a street circuit he actually starts, leaving incidental checks on foot alone.
+      if (dry && !started) {
+        this.check.set(c, now + 600 * TICK_RATE);
+        started = true;
+      }
       const x = ents.x[c.ent]!, z = ents.z[c.ent]!;
       if (now >= until || count >= (dry ? 6 : 1) || bag.used() >= bag.bag - 3 ||
           !(stop ??= this.nearest(c, radius))) {

@@ -41,7 +41,7 @@ export class Expeditions {
     const home = { x: st.homeX, z: st.homeZ };
     const map = geography(world);
     if (!jobs.stores.free(c, home, 2)) return;
-    return this.street.plan(c, home, map.complete && !map.clams.length);
+    return this.street.plan(c, home, map.dry);
   }
 
   /**
