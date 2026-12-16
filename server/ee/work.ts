@@ -799,8 +799,8 @@ export class Work {
    * somewhere new, and asks again when that pack is home. Last of all, a home that runs as a factory may look for prey:
    * the look never takes the turn of a pack it needs.
    */
-  private choose(c: Client, st: EeState, drops?: Outing): Assignment | "thinking" | "waiting" | undefined {
-    return this.pilot.next(c, st, false, () => this.mind.spare(c, st, true), drops) ?? this.mind.spare(c, st) ?? this.pilot.next(c, st, true);
+  private choose(c: Client, st: EeState, trips: readonly Outing[] = []): Assignment | "thinking" | "waiting" | undefined {
+    return this.pilot.next(c, st, false, () => this.mind.spare(c, st, true), trips) ?? this.mind.spare(c, st) ?? this.pilot.next(c, st, true);
   }
 
   step(tick: number): void {
@@ -861,10 +861,14 @@ export class Work {
         const back = !recovery && !collect && this.activity.backtrack(c);
         const detour: Assignment | undefined = back && ee.safeTrip(c, back.x, back.z, false)
           ? { ...back, mode: "trip", auto: "backtrack", label: "Retracing my route", reach: 1.5, fly: true } : undefined;
-        const trip = !recovery && !collect && !detour && (this.trips.automatic(c, r.st, this.tune.DropTiers) ?? this.trips.byRoad(c, r.st));
-        const choice = recovery ?? collect ?? detour ?? this.choose(c, r.st, trip || undefined);
-        if (trip && choice && choice !== "waiting" && choice !== "thinking" && choice.auto === (trip.street ? "street" : "drops")) {
-          this.activity.begin(c, choice.auto);
+        const trips = recovery || collect || detour ? [] : [
+          this.trips.collect(c, r.st), this.trips.automatic(c, r.st, this.tune.DropTiers), this.trips.byRoad(c, r.st),
+        ].filter((trip): trip is Outing => !!trip);
+        const choice = recovery ?? collect ?? detour ?? this.choose(c, r.st, trips);
+        const key = choice && choice !== "waiting" && choice !== "thinking" ? choice.auto : undefined;
+        const trip = trips.find(t => key === (t.collection ? "collection" : t.street ? "street" : "drops"));
+        if (trip && key) {
+          this.activity.begin(c, key);
           r.outing = trip;
           this.outing(c, r, trip);
           continue;

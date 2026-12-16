@@ -1,3 +1,5 @@
+import { wish } from "./catalogue.ts";
+import { FLAG_BLUEPRINT } from "../../shared/sim/items.ts";
 // Loot belongs in the home stores. Equipment and hotbar slots stay with the survivor.
 import { Street } from "./street.ts";
 import { preference } from "./guide.ts";
@@ -32,6 +34,64 @@ export class Expeditions {
     this.hunt = new DropHunt(ctx);
     this.cars = new Cars(ctx);
     this.street = new Street(ctx, this.cars);
+  }
+
+  private readonly nextCar = new WeakMap<EeState, number>();
+
+  /** Leave the player's pack alone. Borrow one empty ball and put away exactly the one brought back. */
+  collect(c: Client, st: EeState): Outing | undefined {
+    const { world, items, records, containers, jobs: { stores }, ee } = this.ctx, p = st.policy;
+    const { ents, reg, tick } = world, me = records.byPid.get(c.pid);
+    if (!me || c.ent < 0 || !st.home || !st.site?.finished || !p?.inventory || !p.stock || !p.stores ||
+        !p.car || tick < (this.nextCar.get(st) ?? 0) || Math.hypot(ents.x[c.ent]! - st.homeX, ents.z[c.ent]! - st.homeZ) > STORAGE_NEAR) return;
+    const home = { x: st.homeX, z: st.homeZ }, bag = items.inv(me);
+    const empty = reg.index.get("core:soul_ball")!, full = reg.index.get("core:soul_ball_full")!;
+    if (!empty || !full || preference(me, world.mapHash).keep.includes("core:soul_ball")) return;
+    const ball = (inv: typeof bag) => inv.item.findIndex((item, slot) => item === empty && !(inv.flags[slot]! & FLAG_BLUEPRINT));
+    const source = () => stores.list(c, home, empty).find(b => ball(items.inv(b)) >= 0);
+    if (ball(bag) < 0 && !source() || !stores.free(c, home, 2)) return;
+    const t: CarTrip = { ...home, mode: "collection", only: true, until: tick + DURATION };
+    const e = this.cars.candidate(c, t);
+    if (e < 0) { this.nextCar.set(st, tick + 30 * TICK_RATE); return; }
+    t.target = ents.pid[e]!;
+    const kind = reg.ids[ents.kind[e]!]!, dest = { x: ents.x[e]!, z: ents.z[e]! };
+    let phase: "pack" | "drive" | "back" = "pack";
+    const step = (): ProductionStep => {
+      if (world.tick >= t.until) return blocked("The car trip ran out of time");
+      if (phase === "pack") {
+        this.nextCar.set(st, world.tick + 10 * 60 * TICK_RATE);
+        if (ball(bag) < 0) {
+          const box = source();
+          if (!box) return blocked("No empty soul ball at home");
+          const go = stores.open(c, home, box) ?? stores.settle(c, box);
+          if (go) return go;
+          const code = stores.move(c, box, ball(items.inv(box)), empty, 1, true);
+          if (c.open === box.pid) containers.close(c);
+          return code === RESULT_OK ? wait("Taking one empty soul ball") : blocked("No room for the ball");
+        }
+        phase = "drive";
+      }
+      if (phase === "drive") {
+        const action = this.cars.step(c, t);
+        if (action.kind !== "done") return action;
+        phase = "back";
+      }
+      if (Math.hypot(ents.x[c.ent]! - home.x, ents.z[c.ent]! - home.z) > STORAGE_NEAR)
+        return { kind: "go", ...home, y: NaN, reach: 4, words: "Carrying the car home" };
+      const slot = bag.item.findIndex((item,s) => item === full && bag.refOf(s) === t.collected);
+      if (slot < 0) return blocked("I lost track of the car's ball");
+      const fits = (r: typeof me) => !!r && items.inv(r).room(full, 0, items.table) > 0;
+      const vault = ee.work?.production.industry.plan(c, home).stations.get(reg.index.get("core:soul_vault")!)?.find(fits);
+      const box = vault ?? stores.list(c, home, full).find(fits);
+      if (!box) return blocked("No room for the car at home");
+      const go = stores.open(c, home, box) ?? stores.settle(c, box);
+      if (go) return go;
+      const code = vault ? stores.serve(c, vault, slot, full, 1, false) : stores.move(c, box, slot, full, 1);
+      if (c.open === box.pid) containers.close(c);
+      return code === RESULT_OK ? { kind: "done", words: "Stored the car at home" } : blocked("I could not store the car");
+    };
+    return { collection: wish(me) === kind ? "requested" : "new", label: "Collecting a " + kind.slice(5).replaceAll("_", " "),
+      step, destination: dest, walk: true, cancel: () => this.cars.cancel(c, t) };
   }
 
   byRoad(c: Client, st: EeState): Outing | undefined {

@@ -1,3 +1,5 @@
+import { collection, requestKind } from "./catalogue.ts";
+import { TAMEABLE } from "./collect.ts";
 // What a player asks of Sir. EE (planning/workstreams/sir-ee.md): the console's `ee` (server/commands/ee.ts) and CMD_EE,
 // which his screen sends, call the same functions here. Each answers in words, and says whether it was done.
 
@@ -208,6 +210,15 @@ export class Orders {
     if (c.ent < 0) return no(NO_BODY);
     const rec = records.byPid.get(c.pid);
     if (!rec) return no(NO_BODY);
+    if (words[0] === "fetch" || /^collection [1-9]\d{0,2}$/.test(name)) {
+      if (words[0] === "fetch" && !requestKind(world, rec, [...TAMEABLE.keys()], words.slice(1).join("_")))
+        return no("Choose a kind on the collection page");
+      const at = words[0] === "collection" ? Number(words[1]) - 1 : undefined;
+      const book = collection(world, rec, rec.own(EE).site, [...TAMEABLE.keys()], at);
+      ee.touch(c);
+      return yes(at !== undefined ? "Collection page " + ((book?.page ?? 0) + 1) :
+        book?.wish ? "Looking for " + book.wish.split(":").pop()!.replaceAll("_", " ") : "Collection priority cleared");
+    }
     if (name === "contacts" || ["trust", "neutral"].includes(words[0]!) ||
         words[0] === "avoid" && !["here", "at"].includes(words[1]!)) {
       const text = work.mind.danger.people.order(c, rec, words[0]!, words.slice(1).join(" "));

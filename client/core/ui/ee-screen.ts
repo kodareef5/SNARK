@@ -349,6 +349,31 @@ export class EeScreen extends EeBase {
     this.push({ title, lines, choices });
   }
 
+  private collection(s: ClientSession): void {
+    const title = (key: string) => key.split(":").at(-1)!.replaceAll("_", " ");
+    const send = (key: string) => {
+      this.list = this.row = 0;
+      this.send(s, EE_OP_ORDER, false, key);
+    };
+    const options = () => {
+      const book = eeNews(s.ee).pilot?.guide?.collection;
+      if (!book) return [row("Checking collection…", "", () => {}, false)];
+      const rows: Choice[] = [];
+      if (book.wish) rows.push(row(title(book.wish), "Clear request", () => send("fetch cancel")));
+      for (const k of book.rows) {
+        const status = k.level ? k.car ? "Collected" : "Best L" + k.level : k.seen ? "Seen" : "Wanted";
+        rows.push(row(title(k.kind), status, () => this.push({
+          title: title(k.kind), lines: [status, k.car ? "Requires Cars in Travel." : "Looks during normal trips."],
+          choices: [row("Fetch this one", "Prioritize", () => { this.back(); send("fetch " + k.kind); })],
+        })));
+      }
+      if (book.page) rows.push(row("Previous kinds", "", () => send("collection " + book.page)));
+      if (book.page + 1 < book.pages) rows.push(row("More kinds", (book.page + 1) + " / " + book.pages, () => send("collection " + (book.page + 2))));
+      return rows;
+    };
+    this.push({ title: "Collection", lines: ["Best catches and cars collected.", "Tap a kind to request it."], get choices() { return options(); } });
+  }
+
   private pads(s: ClientSession): void {
     const send = (words: string) => this.send(s, EE_OP_ORDER, false, words);
     const refresh = (page: number) => {
@@ -426,6 +451,7 @@ export class EeScreen extends EeBase {
       row("Options…", "Home · Carrier · Engrams", () => this.options(c, s)),
     ];
     const guide = pilot?.guide;
+    if (guide?.collection) rows.push(row("Collection…", "Animals · Cars", () => this.collection(s)));
     if (guide) rows.push(row("Projects and route…", guide.project, () => {
       const set = (words: string) => this.send(s, EE_OP_ORDER, false, words);
       const choices: Choice[] = [

@@ -39,3 +39,12 @@ test("Only a visible guide sends bounded personal visits and field camps", () =>
   expect(off?.atlas).toBeUndefined();
   expect(off?.camps).toBeUndefined();
 });
+
+test("The owner gets one page of the collection and the requested kind", () => {
+  const row = { kind: "core:compact", car: true, level: 1, seen: false };
+  const book = { page: 1, pages: 4, wish: "core:trike", rows: Array(8).fill(row) };
+  const decode = (collection: typeof book) => readEeNews(new BitReader(pack({ ...guide, collection }).bytes), 0);
+  expect(decode(book)?.pilot?.guide?.collection).toEqual({ ...book, rows: Array(6).fill(row) });
+  expect(decode({ ...book, page: 4 })).toBeNull();
+  expect(decode({ ...book, wish: "not an id" })).toBeNull();
+});

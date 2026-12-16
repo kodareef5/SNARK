@@ -544,6 +544,10 @@ export class Industry {
     if (plates.length) goals.push({ key: "plate", item: plates[0]!, parts: [...new Set(plates)].map(item => ({ item, count: plates.filter(p => p === item).length })) });
     // The ball and the narcotics of his next taming trip, made here in one go while he is at other things.
     const taming = industrial ? this.shop.collector.wants(c, anchor) : [];
+    const emptyBall = id("core:soul_ball");
+    if (industrial && st?.policy?.car && emptyBall && !(have.get(emptyBall) ?? 0) &&
+        !taming.some(r => r.item === emptyBall) && this.makes(me, st, emptyBall))
+      goals.push({ key: "collection", item: emptyBall, parts: [{ item: emptyBall, count: 1 }] });
     if (taming.length) goals.push({ key: "tame", item: taming[0]!.item, parts: taming });
     /** What an earlier line of the list asked for of a thing, beyond what the home holds: a later line does not ask it again. */
     const asked: Counts = new Map();

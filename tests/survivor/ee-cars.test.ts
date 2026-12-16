@@ -193,3 +193,53 @@ test("The scavenger leaves excess weight in the hold and closes it", () => {
     h.host.shutdown();
   }
 });
+
+import { EE_DEFAULTS } from "../../shared/net/ee.ts";
+import { collection, firsts, wish } from "../../server/ee/catalogue.ts";
+import { caughtBy } from "../../server/ee/ownership.ts";
+
+test("A requested public car is driven, kept by its collector and returned to home storage", () => {
+  const { h, ada, me } = camp({ place: ground([]), host: { wild: false } });
+  try {
+    const { box } = homeBox(h, ada, { x: 128, z: 125 });
+    const st = me.own(EE), { items, ee, records } = h.host, c = h.client(ada)!;
+    Object.assign(st, { site: { tier: "stone", finished: "stone", x: 128, z: 125, boxes: [box.pid] }, policy: { ...EE_DEFAULTS } });
+    items.mint(box, id("soul_ball"), 1);
+    const e = h.host.spawnVehicle("core:compact", 128, 50, 0, 0, { origin: "test/street" });
+    const rec = records.byPid.get(h.world.ents.pid[e]!)!;
+    items.mint(rec, id("fiber"), 7);
+    h.run(500);
+    expect(h.say(ada, "ee fetch compact")[0]).toContain("compact");
+    expect(wish(me)).toBe("core:compact");
+    const work = ee.work!;
+    expect(work.trips.collect(c, st)).toBeUndefined();
+    st.policy!.car = true;
+    const trip = work.trips.collect(c, st)!;
+    expect(trip?.collection).toBe("requested");
+    expect(work.depart(c, trip)).toBe("");
+    expect(until(h, () => c.drive === e, 40)).toBe(true);
+    expect(until(h, () => !st.leading, 90)).toBe(true);
+    expect(st.note).toBe("Stored the car at home");
+    expect(rec.stored).toBeGreaterThan(0);
+    expect(rec.part(caughtBy)?.pid).toBe(me.pid);
+    expect(items.inv(me).total(id("fiber"))).toBeGreaterThanOrEqual(7);
+    expect(items.inv(box).total(id("soul_ball_full"))).toBe(1);
+    expect(work.production.collector.balls(me, items.inv(box))).toHaveLength(1);
+    expect(firsts.list(me)[0]?.kind).toBe("core:compact");
+    expect(wish(me)).toBeUndefined();
+    expect(collection(h.world, me, st.site, [])?.pages).toBeGreaterThan(0);
+  } finally { h.host.shutdown(); }
+});
+
+test("A collection trip never boards with cargo it cannot take or without a real ball", () => {
+  const { h, rec, me, walk, car, c, cars, t } = street("collection");
+  try {
+    h.host.items.mint(rec, id("stone"), 800);
+    expect(walk().kind).toBe("blocked");
+    h.host.items.mint(me, id("soul_ball"), 1);
+    expect(cars.step(c, t).kind).toBe("blocked");
+    expect(h.host.items.inv(rec).total(id("stone"))).toBeGreaterThan(0);
+    expect(rec.team).toBe(0);
+    expect(h.host.urban.parked(car)).toBe(true);
+  } finally { h.host.shutdown(); }
+});

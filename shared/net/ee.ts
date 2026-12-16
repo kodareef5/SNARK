@@ -184,6 +184,7 @@ export interface EeRoute {
   uncertain: boolean;
 }
 export interface EeGuide {
+  collection?: { page: number; pages: number; wish: string; rows: { kind: string; car: boolean; level: number; seen: boolean }[] };
   atlas?: { x: number; z: number; productive: boolean }[];
   camps?: { x: number; z: number; linked: boolean }[];
   view: typeof EE_VIEWS[number];
@@ -209,6 +210,15 @@ function writeGuide(w: BitWriter, g: EeGuide): void {
     w.string(p.key);
     w.string(p.title);
     w.bits(p.priority === "first" ? 1 : p.priority === "paused" ? 2 : 0, 2);
+  }
+  const book = g.collection;
+  w.bool(!!book);
+  if (book) {
+    w.varint(book.page); w.varint(book.pages); w.string(book.wish);
+    w.bits(Math.min(book.rows.length, 6), 3);
+    for (const row of book.rows.slice(0, 6)) {
+      w.string(row.kind); w.bool(row.car); w.varint(row.level); w.bool(row.seen);
+    }
   }
   const atlas = g.view === "off" ? [] : g.atlas?.slice(0, 32) ?? [];
   w.bits(atlas.length, 6);
@@ -238,6 +248,14 @@ function readGuide(r: BitReader): EeGuide | null {
     const key = line(), title = line(), p = r.bits(2);
     if (p > 2 || !/^[a-z0-9:_-]{1,64}$/.test(key)) return null;
     g.projects.push({ key, title, priority: p === 1 ? "first" : p === 2 ? "paused" : "" });
+  }
+  if (r.bool()) {
+    const page = r.varint(), pages = r.varint(), wish = line(), n = r.bits(3);
+    const id = /^[a-z0-9:_-]{1,64}$/;
+    if (n > 6 || pages > 1024 || page >= pages || wish && !id.test(wish)) return null;
+    const rows = Array.from({ length: n }, () => ({ kind: line(), car: r.bool(), level: r.varint(), seen: r.bool() }));
+    if (rows.some(k => !id.test(k.kind))) return null;
+    g.collection = { page, pages, wish, rows };
   }
   const cells = r.bits(6);
   if (cells > 32 || cells && view === "off") return null;

@@ -12,6 +12,7 @@ import type { Salvage, SalvagePlan } from "./salvage.ts";
 
 export interface Outing {
   street?: boolean;
+  collection?: "requested" | "new";
   destination?: { x: number; z: number };
   label: string;
   step(): ProductionStep;

@@ -1,4 +1,9 @@
-// A scavenger inspects a parked street car. Only a garage order may get in.
+// Searching for supplies never boards a car. A collection trip drives an unclaimed car before keeping it.
+import { KEEP_REACH } from "../../shared/sim/balls.ts";
+import { FLAG_BLUEPRINT } from "../../shared/sim/items.ts";
+import type { Balls } from "../balls.ts";
+import { carKinds, firsts, recordKind, wish } from "./catalogue.ts";
+import { rememberCatch } from "./ownership.ts";
 import { rare } from "./pack.ts";
 import { CHUNK_SIZE } from "../../shared/coords.ts";
 import { BOX_OPEN, BOX_SELF, MOVE_AUTO, RESULT_OK, SESSION_ALIVE } from "../../shared/net/protocol.ts";
@@ -19,12 +24,16 @@ export interface CarContext extends AfterDeath {
   jobs: Jobs;
   urban: Urban;
   vehicles: VehicleService;
+  balls: Balls;
 }
 
 interface Spot { x: number; z: number }
 
 export interface CarTrip extends Spot {
-  mode: "cars" | "garage";
+  mode: "cars" | "garage" | "collection";
+  boarded?: boolean;
+  faced?: number;
+  collected?: number;
   until: number;
   seen?: number[];
   only?: boolean;
@@ -51,6 +60,12 @@ export class Cars {
         urban.busy(e) || !urban.freeStreetCar(e)) return false;
     const x = ents.x[e]!, z = ents.z[e]!, home = Math.hypot(x - t.x, z - t.z);
     if (home > 2 * RANGE || Math.abs(ents.y[e]! - ents.y[c.ent]!) > 5 || !ee.safeTrip(c, x, z, false)) return false;
+    if (t.mode === "collection") {
+      const me = records.byPid.get(c.pid)!, key = reg.ids[ents.kind[e]!]!, wanted = wish(me);
+      if (!carKinds(world).includes(key) || !roadworthy(world, e, 20)) return false;
+      if (wanted && carKinds(world).includes(wanted)) return key === wanted;
+      return !firsts.list(me).some(row => row.kind === key);
+    }
     if (t.mode === "garage") return home > 22 && roadworthy(world, e, home / 7 + 10);
     const car = records.byPid.get(pid)!;
     return car.extra.has(LOOT_TAG) || !t.only && !!car.inv?.used();
@@ -63,6 +78,10 @@ export class Cars {
     const x = ents.x[c.ent]!, z = ents.z[c.ent]!;
     const e = this.closest(c, { mode: "cars", x, z, until: tick, only: true }, skip);
     if (e >= 0 && Math.hypot(x - ents.x[e]!, z - ents.z[e]!) <= radius) return { x: ents.x[e]!, z: ents.z[e]!, car: ents.pid[e]! };
+  }
+
+  candidate(c: Client, t: CarTrip): number {
+    return this.closest(c, t, travelPolicy(this.ctx.records.byPid.get(c.pid)).excluded);
   }
 
   private closest(c: Client, t: CarTrip, skip: number[]): number {
@@ -84,6 +103,15 @@ export class Cars {
 
   private spot(c: Client, t: CarTrip, e: number): Spot | null {
     const { world, ee } = this.ctx, { ents, reg } = world, def = reg.vehicle[ents.kind[e]!]!;
+    if (t.mode === "collection") {
+      const yaw = ents.vehicleYaw[ents.vrow[e]!]!;
+      for (const d of [12, 9]) {
+        const x = ents.x[e]! + Math.sin(yaw) * d, z = ents.z[e]! + Math.cos(yaw) * d;
+        const y = vehicleRestY(world, def, x, z, yaw);
+        if (Number.isFinite(y) && vehiclePlaceFree(world, x, y, z, yaw, def) && ee.safeTrip(c, x, z, false)) return { x, z };
+      }
+      return null;
+    }
     const dx = ents.x[e]! - t.x, dz = ents.z[e]! - t.z;
     const side = Math.round(Math.atan2(dx, dz) * 2 / Math.PI);
     // Try a row on the approach side first so the car stops short of the house.
@@ -119,6 +147,31 @@ export class Cars {
     return took ? { kind: "done", words: "Bringing the car supplies home" } : { kind: "blocked", words: "I could not carry the car supplies" };
   }
 
+  private keep(c: Client, t: CarTrip): ProductionStep {
+    const { world, records, led, balls, items, containers, urban, ee } = this.ctx, { ents, reg } = world;
+    const me = records.byPid.get(c.pid)!, e = records.entOf.get(t.target!) ?? -1, car = records.byPid.get(t.target!);
+    if (!car || e < 0 || !t.boarded || !me.team || me.team !== car.team || !car.claim?.driven ||
+        car.claim.from || !urban.parked(e) || urban.busy(e) || car.inv?.used() || car.extra.has(LOOT_TAG))
+      return { kind: "blocked", words: "Leaving the car parked" };
+    const bag = items.inv(me), ball = reg.index.get("core:soul_ball")!;
+    if (!bag.total(ball) || !ee.work?.production.projects.hold(c, me, ball))
+      return { kind: "blocked", words: "I need a free hand and a soul ball" };
+    const x = ents.x[e]!, y = ents.y[e]!, z = ents.z[e]!;
+    led.face(c, x, y, z);
+    t.faced ??= world.tick;
+    if (world.tick === t.faced || containers.target(c, KEEP_REACH) !== e)
+      return world.tick - t.faced < 90 ? { kind: "wait", words: "Facing my car" } : { kind: "blocked", words: "My car is out of reach" };
+    const slot = bag.item.findIndex((i, s) => i === ball && !(bag.flags[s]! & FLAG_BLUEPRINT));
+    if (slot < 0) return { kind: "blocked", words: "I need an empty soul ball" };
+    const why = balls.keepIn(me, slot, e);
+    if (why) return { kind: "blocked", words: why };
+    rememberCatch(records, me, car);
+    recordKind(me, reg.ids[car.kind]!, 1);
+    t.collected = car.pid;
+    ee.touch(c);
+    return { kind: "done", words: "Bringing the car home in a soul ball" };
+  }
+
   cancel(c: Client, t: CarTrip): void {
     if (t.driving && this.ctx.led.riding(c)) this.ctx.led.halt(c);
   }
@@ -130,7 +183,9 @@ export class Cars {
       return { kind: "blocked", words: "The car trip ended" };
     }
     if (t.driving) {
-      if (led.riding(c)) return { kind: "wait", words: "Driving the car home" };
+      if (c.drive >= 0 && ents.pid[c.drive] === t.target) t.boarded = true;
+      if (led.riding(c)) return { kind: "wait", words: t.mode === "collection" ? "Taking a short drive" : "Driving the car home" };
+      if (t.mode === "collection") return this.keep(c, t);
       const e = records.entOf.get(t.target!);
       if (e !== undefined && world.trust.sameTribe(ents.team[c.ent]!, ents.team[e]!)) {
         const x = ents.x[e]!, z = ents.z[e]!;
@@ -163,6 +218,15 @@ export class Cars {
     if (t.mode === "cars") {
       delete t.target;
       return this.loot(c, e, t.only);
+    }
+    if (t.mode === "collection") {
+      const record = records.byPid.get(t.target!)!, me = records.byPid.get(c.pid)!;
+      if (!this.ctx.items.inv(me).total(reg.index.get("core:soul_ball")!)) return { kind: "blocked", words: "No empty soul ball" };
+      if (record.extra.has(LOOT_TAG) || record.inv?.used()) {
+        this.loot(c, e);
+        if (record.extra.has(LOOT_TAG) || record.inv?.used()) return { kind: "blocked", words: "I would leave cargo behind" };
+        return { kind: "wait", words: "Emptying the car before the drive" };
+      }
     }
     const place = this.spot(c, t, e);
     if (!place) return { kind: "blocked", words: "No safe parking space by home" };

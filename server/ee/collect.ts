@@ -1,3 +1,4 @@
+import { firsts, recordKind, wish } from "./catalogue.ts";
 // The collector. On every trip he looks about him, and an animal worth having goes on his wish list and on the map his
 // tribe sees, as a pin with its kind and level. When there is time he takes a crossbow, tranquilizer arrows with half as
 // many again for those that miss, berries and a soul ball, pens the best of them (the pen of trap.ts), puts it to sleep,
@@ -231,11 +232,12 @@ export class Collector {
   }
 
   /** What one is to him: Tek ones first, then by level, and a kind he has none of before one he has. */
-  private worth(site: HomeSite, species: string, level: number): number {
-    const has = site.tames?.some(t => t.species === species) ?? false, best = Math.max(0, ...(site.tames ?? []).filter(t => t.species === species).map(t => t.level));
+  private worth(site: HomeSite, species: string, level: number, owner?: EntityRecord): number {
+    const best = Math.max(owner && firsts.list(owner).find(r => r.kind === species)?.best || 0, ...(site.tames ?? []).filter(t => t.species === species).map(t => t.level));
+    const has = best > 0, requested = owner && wish(owner) === species;
     const tek = species.startsWith("core:tek_");
     if (!tek && level < (has ? GOOD_LEVEL : FIRST_LEVEL) || has && level * 1.4 <= best) return 0;
-    return level + (tek ? 200 : 0) + (has ? 0 : 60);
+    return level + (tek ? 200 : 0) + (has ? 0 : 400) + (requested ? 1000 : 0);
   }
 
   /** He looks about him, and puts what is worth having on his list and on the map. */
@@ -253,7 +255,7 @@ export class Collector {
         const species = reg.ids[ents.kind[e]!]!;
         if (!TAMEABLE.has(species) || Math.hypot(ents.x[e]! - x, ents.z[e]! - z) > SIGHT) continue;
         const rec = wildOne(world, records, e), level = rec?.genome?.level ?? 0;
-        if (!rec || rec.corpse || site.spurned?.includes(rec.pid) || !this.worth(site, species, level)) continue;
+        if (!rec || rec.corpse || site.spurned?.includes(rec.pid) || !this.worth(site, species, level, me)) continue;
         const known = finds.find(f => f.pid === rec.pid);
         if (known) {
           known.x = Math.round(ents.x[e]!);
@@ -280,8 +282,8 @@ export class Collector {
     // What is dead, another's, unwanted or long not seen goes, and past the most the least worth of them.
     const keep = finds.filter(f => {
       const rec = records.byPid.get(f.pid);
-      return !!rec && !rec.team && !rec.dead && !rec.corpse && !site.spurned?.includes(f.pid) && tick - f.seen < LOST_TICKS && this.worth(site, f.species, f.level) > 0;
-    }).sort((a, b) => this.worth(site, b.species, b.level) - this.worth(site, a.species, a.level)).slice(0, FINDS_MOST);
+      return !!rec && !rec.team && !rec.dead && !rec.corpse && !site.spurned?.includes(f.pid) && tick - f.seen < LOST_TICKS && this.worth(site, f.species, f.level, me) > 0;
+    }).sort((a, b) => this.worth(site, b.species, b.level, me) - this.worth(site, a.species, a.level, me)).slice(0, FINDS_MOST);
     if (!changed && keep.length === finds.length) return;
     for (const f of finds) if (!keep.includes(f)) this.unpin(me, f);
     site.finds = keep;
@@ -350,7 +352,7 @@ export class Collector {
   private choose(c: Client, me: EntityRecord, site: HomeSite, home: Spot, most = ARROWS_MOST): { find: Find; game: Beast } | undefined {
     const { records, world: { reg, ents, hf, tick }, tune, ee } = this.ctx;
     let judged = 0;
-    for (const find of [...site.finds ?? []].sort((a, b) => this.worth(site, b.species, b.level) - this.worth(site, a.species, a.level))) {
+    for (const find of [...site.finds ?? []].sort((a, b) => this.worth(site, b.species, b.level, me) - this.worth(site, a.species, a.level, me))) {
       const game = TAMEABLE.get(find.species), rec = records.byPid.get(find.pid), e = records.entOf.get(find.pid) ?? -1;
       if (!game || !rec || e < 0 || (this.missed.get(c.pid + "/" + find.pid) ?? 0) > tick || !wildOne(this.ctx.world, records, e)) continue;
       const x = ents.x[e]!, z = ents.z[e]!, { arrows } = this.kit(rec, game);
@@ -678,7 +680,14 @@ export class Collector {
         t.won = rec?.genome?.level ?? find.level;
         const used = new Set(site.tames?.map(t => t.name)), given = Array.from(NAMES, (_, k) => NAMES[(find.pid + k) % NAMES.length]!).find(n => !used.has(n));
         if (given && rec && !rec.name) this.ctx.name?.(c, rec, given);
-        if (rec) rememberCatch(records, me, rec);
+        if (rec) {
+          rememberCatch(records, me, rec);
+          if (site.tames?.length === TAMES_MOST) {
+            const prior = site.tames[0]!;
+            if (prior.pid) recordKind(me, prior.species, prior.level);
+          }
+          recordKind(me, find.species, t.won);
+        }
         (site.tames ??= []).push({ species: find.species, level: t.won, tick, pid: find.pid, ...(rec?.name && { name: rec.name.slice(0, MAX_NAME_BYTES) }) });
         if (site.tames.length > TAMES_MOST) {
           migrateCatches(records, me, site, reg.ids);

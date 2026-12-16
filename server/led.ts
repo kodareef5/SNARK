@@ -517,7 +517,7 @@ export class Led implements CourseOwner {
     l.tryFlight = l.mayFly = o.fly !== false && suit;
     l.fly = l.tryFlight && (!!o.fly || distance > LONG_TRIP);
     l.allowRide = o.fly !== false && !l.urgent;
-    l.preferFlyer = !!o.preferFlyer;
+    l.preferFlyer = o.preferFlyer ?? (l.allowRide && distance >= 800);
     l.allowPad = !l.urgent && (o.pad ?? o.fly !== false);
     l.failedPads.clear();
     l.checkLeg = false;

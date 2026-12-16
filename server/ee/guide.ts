@@ -1,3 +1,5 @@
+import { collection } from "./catalogue.ts";
+import { TAMEABLE } from "./collect.ts";
 import { atlas } from "./atlas.ts";
 import { localPlaces } from "./settlement.ts";
 // Private orders and a summary of real work. Nothing here is broadcast as speech.
@@ -80,7 +82,7 @@ export function guide(w: ServerWorld, led: Led, me: EntityRecord, c: Client, st:
   const why = a?.auto && st.decision || (a && !a.auto ? "You requested this order" : missing ? "The workshop needs " + missing : st.note || st.stage || now);
   const progress = a?.amount ? Math.min(a.amount, a.task?.made ?? a.done ?? 0) + " / " + a.amount : missing ? "Need " + missing : st.stage || "";
   const next = st.queue[1]?.label || (missing ? "Supply " + title(project!.item) : st.active ? "Check supplies at home" : "");
-  return { view, route, ...(site && view !== "off" && { site: { x: site.x, z: site.z } }),
+  return { view, route, collection: collection(w, me, st.site, [...TAMEABLE.keys()]), ...(site && view !== "off" && { site: { x: site.x, z: site.z } }),
     atlas: view === "off" ? undefined : atlas.list(me).filter(v => v.map === w.mapHash && v.x < 256 && v.z < 256)
       .slice(0,32).map(v => ({ x:v.x, z:v.z, productive: !!v.yields.length })),
     camps: view === "off" ? undefined : places.filter(s => s.purpose !== "home").slice(0,6)

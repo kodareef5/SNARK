@@ -82,6 +82,7 @@ function industrious(p: EePolicy): boolean {
 }
 
 export function permitted(a: Assignment, p: EePolicy): boolean {
+  if (a.auto === "collection") return p.car && p.inventory && p.stock && p.stores;
   if (a.auto === "street") return p.gather && p.inventory && p.stock && p.stores;
   if (a.auto === "drops") return p.drops && p.inventory && p.stores && p.stock;
   if (a.auto === "survey") return p.gather;
@@ -420,8 +421,8 @@ export class Autopilot {
    * home that runs as a factory may then look for prey. `pack` finds the place for a pack of the plain goods that press
    * (Industry.pressing, Mind.spare), where that comes next; "waiting" is its word while it looks.
    */
-  next(c: Client, st: EeState, last = false, pack?: () => Assignment | "waiting" | undefined, drops?: Outing): Assignment | "thinking" | undefined {
-    const day = this.assess(c, st, last, pack, drops);
+  next(c: Client, st: EeState, last = false, pack?: () => Assignment | "waiting" | undefined, trips: readonly Outing[] = []): Assignment | "thinking" | undefined {
+    const day = this.assess(c, st, last, pack, trips);
     if (!day) return;
     const home = this.homeNeeds(day);
     const idle = this.provisions(day, home);
@@ -431,7 +432,7 @@ export class Autopilot {
     return this.select(day, home, stocks);
   }
 
-  private assess(c: Client, st: EeState, last: boolean, pack?: () => Assignment | "waiting" | undefined, drops?: Outing) {
+  private assess(c: Client, st: EeState, last: boolean, pack?: () => Assignment | "waiting" | undefined, trips: readonly Outing[] = []) {
     const { world, jobs, records, advice, items } = this.ctx, { ents, reg } = world;
     const me = records.byPid.get(c.pid);
     if (!me || c.ent < 0) return;
@@ -488,7 +489,7 @@ export class Autopilot {
       if (need.key === next) memory.gain(need.key);
       this.needs.delete(st);
     }
-    return { c, st, last, pack, drops, world, jobs, advice, items, reg, me, p, now, memory, here, home, pos, options, retries, eligible, add, boxes, bag, load, limit, pref, paused, loaded, fits, next, site, homeBuilder, works, supply, need, supplied };
+    return { c, st, last, pack, trips, world, jobs, advice, items, reg, me, p, now, memory, here, home, pos, options, retries, eligible, add, boxes, bag, load, limit, pref, paused, loaded, fits, next, site, homeBuilder, works, supply, need, supplied };
   }
 
   private homeNeeds(day: Day) {
@@ -911,16 +912,17 @@ export class Autopilot {
   }
 
   private expeditions(day: Day, idle?: () => Assignment | undefined) {
-    const { c, st, last, drops, p, here, pos, options, retries, add, load, pref, loaded, fits, works } = day;
-    if (!loaded && drops?.street && p.gather && p.inventory && p.stock && p.stores) {
-      const need = works?.wild.has(day.reg.index.get("core:silica_pearls")!);
-      add("street", need ? 76 : 54, "Check public street finds on foot", {
-        ...pos, mode: "trip", label: drops.label, destination: drops.destination, packing: 15,
-      }, 1);
-    } else if (!loaded && drops && p.drops && p.inventory && p.stock && p.stores)
-      add("drops", 74, "A supply drop will still be there when I arrive", {
-        ...pos, mode: "trip", label: drops.label, destination: drops.destination, packing: 12, fly: true,
-      }, 1);
+    const { c, st, last, trips, p, here, pos, options, retries, add, load, pref, loaded, fits, works } = day;
+    if (!loaded && p.inventory && p.stock && p.stores) for (const trip of trips) {
+      const leg = { ...pos, mode: "trip" as const, label: trip.label, destination: trip.destination };
+      if (trip.collection) {
+        const asked = trip.collection === "requested";
+        if (p.car) add("collection", asked ? 89 : 56, asked ? "You requested this car" : "A new type of street car is nearby", { ...leg, packing: 25 }, 1);
+      } else if (trip.street) {
+        const need = works?.wild.has(day.reg.index.get("core:silica_pearls")!);
+        if (p.gather) add("street", need ? 76 : 54, "Check public street finds on foot", { ...leg, packing: 15 }, 1);
+      } else if (p.drops) add("drops", 74, "A supply drop will still be there when I arrive", { ...leg, packing: 12, fly: true }, 1);
+    }
     const survey = pref.explore ?? pref.settle;
     if (survey && !loaded && p.gather && this.ctx.ee.safeTrip(c, survey.x, survey.z, false))
       add("survey", 88, pref.explore ? "You asked for a survey" : "Check your second base site", {
