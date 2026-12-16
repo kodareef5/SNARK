@@ -107,3 +107,15 @@ test("a sound helmet brings several shells home in one trip, including a deep di
   expect(items.audit()).toEqual([]);
   h.host.shutdown();
 });
+
+test("An isolated first shell still wins over a shoal twice as far from home", () => {
+  const { h } = coast(bay());
+  try {
+    const chart = geography(h.world);
+    for (let i = 0; i < 20 && !chart.complete; i++) { h.host.ee.work!.production.clams.chart(); h.run(100); }
+    const a = chart.clams[0]!;
+    const home = { x: a.x + 10000, z: a.z };
+    chart.clams.push({ ...a, key: a.key + 100000, x: a.x + 4700 });
+    expect(chart.route(home, () => true)[0]!.x).toBe(a.x + 4700);
+  } finally { h.host.shutdown(); }
+});

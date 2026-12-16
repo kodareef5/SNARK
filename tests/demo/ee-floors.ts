@@ -1,4 +1,5 @@
 // SNARK_CORE_PACK=... bun tests/demo/ee-floors.ts miami 40
+// Append "window" to repeat the 13:50 Miami sill, varying angle and sub-cell position.
 // Paired, seeded ruin starts. Run on the named map in memory, with no live database or network.
 import { V_HEALTH, V_FOOD, V_WATER } from "../../shared/sim/vitals.ts";
 import { survivor, record } from "../kit/kit.ts";
@@ -36,7 +37,16 @@ for (const t of w.structs.chunks) {
 }
 console.log("eligible", map, n);
 if (places.length < count) throw Error("too few indoor floors");
-for (const suit of [false, true]) {
+const windowStart = process.argv[4] === "window";
+if (windowStart) {
+  if (map !== "miami") throw Error("The recorded window is in Miami");
+  seed = 20261216;
+  for (let i = 0; i < count; i++) {
+    const x = 7155.5 + (random() - .5) * .1, z = 4753.7 + (random() - .5) * .1;
+    places[i] = { x, y: w.hf.heightAt(x, z) + 8, z };
+  }
+}
+for (const suit of windowStart ? [true] : [false, true]) {
   if (suit) suitUp(h, ada);
   let left = 0, blind = 0;
   const ms: number[] = [];
@@ -76,6 +86,7 @@ for (const suit of [false, true]) {
     if (out) left++;
     else console.log("held", map, suit, i, searchTicks, longest, at, ents.x[e], ents.y[e], ents.z[e], why, led.state(c)?.why);
   }
+  if (windowStart && (left < count || blind)) throw Error("Repeated window approach failed");
   ms.sort((a,b) => a-b);
   console.log("result", JSON.stringify({ map, suit, left, count, blind, samples: ms.length, p95: ms[Math.floor(ms.length * .95)], max: ms.at(-1) }));
 }

@@ -668,7 +668,8 @@ export class Led implements CourseOwner {
       if (!l.wayShort && !l.route?.hop && !l.sideStep && !l.door && !l.wayN) path.push(destination);
     }
     const end = path.at(-1);
-    return { mode, path, destination, uncertain: !end || Math.hypot(end.x - l.gx, end.z - l.gz) > 1.5 };
+    return { mode, path, destination, uncertain: !end || Math.hypot(end.x - l.gx, end.z - l.gz) > 1.5 ||
+      Number.isFinite(l.gy) && Math.abs(end.y - l.gy) > 1.5 };
   }
 
   /** Horizontal metres to the destination, including the legs after this one. */
