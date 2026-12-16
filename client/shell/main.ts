@@ -297,8 +297,14 @@ async function boot(): Promise<void> {
     if (light.start(performance.now())) say("Capturing the light of every frame for ten seconds");
   });
   if (!measured) void fetch("__play").then((r) => r.status === 204 && addEventListener("keydown", (e) => void (e.code === "F9" && capture())), () => {});
-  // A device probe runs by itself, and a touch must not move or open anything.
-  if (!device) bindInput(canvas, app);
+  // The HUD draws under the splash. Keep its controls out of the tab order until play opens.
+  root.inert = true;
+  const enableInput = () => {
+    if (device || !root.inert) return;
+    root.inert = false;
+    bindInput(canvas, app);
+  };
+  if (tooled) enableInput();
   // Voice plays once the session has its token and the viewer has touched the page.
   // The world's sounds and the voices share one audio context.
   const sound = SoundIo.supported ? new SoundIo(app.ui.settings.touchFirst) : null;
@@ -444,6 +450,7 @@ async function boot(): Promise<void> {
       readout(bytesLeft);
     } else loadingBar.value = loadingBar.max;
     splash.classList.add("leaving");
+    enableInput();
   }, setTimeout);
   // A stat sheet's figure, drawn on its own stage and read back into the sheet (figure-target.ts), fetched the first time one is shown.
   let figure: { land(): void } | null = null, figureAsked = false;
@@ -464,14 +471,14 @@ async function boot(): Promise<void> {
     const cssWidth = canvas.clientWidth;
     const cssHeight = canvas.clientHeight;
     const t0 = (marks[0] = performance.now());
-    app.gamepads(document.hasFocus() ? navigator.getGamepads?.() ?? [] : [], now);
+    if (!root.inert) app.gamepads(document.hasFocus() ? navigator.getGamepads?.() ?? [] : [], now);
     if (app.ui.touch && !app.ui.layer && !layering) {
       layering = true;
       void import("../core/ui/touch.ts").then((m) => {
         m.installMobileArt(app.ui.frame);
         app.ui.layer = m;
         const step = back = new m.TouchBack(history.state);
-        const playing = () => !leavingPage && m.protectPlay(session, app.ui.touch);
+        const playing = () => !root.inert && !leavingPage && m.protectPlay(session, app.ui.touch);
         const confirmExit = (e: BeforeUnloadEvent) => {
           if (!playing()) return;
           e.preventDefault();
@@ -523,7 +530,10 @@ async function boot(): Promise<void> {
     figure?.land();
     view.apply(app.ui.frame, cssHeight);
     if (!packet) {
-      if (session.state === "closed") splash.hidden = loadingLine.hidden = true;
+      if (session.state === "closed") {
+        splash.hidden = loadingLine.hidden = true;
+        enableInput();
+      }
       return;
     }
     // A printed crowd's tees are editions only the page knows: their prints are its own.

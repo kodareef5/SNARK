@@ -108,6 +108,9 @@ ${TEK_INLAY_GLSL}
 #endif
 void main() {
   vec3 dx = dFdx(vRel), dy = dFdy(vRel);
+#ifdef FIELD_LINE
+  fieldSees(vRel);
+#endif
 #ifdef WORLD_WEATHER
   float over = overGround(vRel);
   vec2 overStep = vec2(dFdx(over), dFdy(over));
@@ -515,6 +518,9 @@ ivec4 tintsAt(ivec2 i) {
 }
 void main() {
   vec3 dx = dFdx(vRel), dy = dFdy(vRel);
+#ifdef FIELD_LINE
+  fieldSees(vRel);
+#endif
 #ifdef LOOK_FADE
   float look = lookShare(vRel);
   farLook = look >= 1.0;

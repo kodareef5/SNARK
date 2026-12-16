@@ -29,7 +29,7 @@ import { LAMP_SEES, LAMP_WASH, lampAlbedo, lampLight } from "./lamp.ts";
 import { ORB_MIRROR_GLSL, orbCast } from "./orb-light.ts";
 import { ROAD_WHITE, ROAD_WHITE_GLSL } from "./road-beams.ts";
 import { fireCast } from "./fire-lights.ts";
-import { fieldCast } from "./field-line.ts";
+import { fieldCast, FIELD_LINE_GLSL } from "./field-line.ts";
 import { CONTACT_GLSL } from "./contact.ts";
 import { SHADOW_GLSL } from "./shadowtext.ts";
 import { OVER_GROUND_GLSL, SKY_OPEN_GLSL } from "./skyopen.ts";
@@ -852,10 +852,7 @@ float gRoad = 0.0;
 #ifdef FIRE_LIGHT
 vec3 gFire = vec3(0.0);
 #endif
-#ifdef FIELD_LINE
-vec3 gField = vec3(0.0);
-#endif
-vec3 lit(vec3 albedo, vec3 mro, vec3 n, vec3 v, vec3 mirrored, float shade) {
+${FIELD_LINE_GLSL}vec3 lit(vec3 albedo, vec3 mro, vec3 n, vec3 v, vec3 mirrored, float shade) {
   float rough = max(mro.g, ${f(SMOOTHEST)});
   float a = rough * rough;
   float nv = clamp(dot(n, v), 0.001, 1.0);
@@ -1102,6 +1099,9 @@ vec3 bumped(vec2 b) {
 }
 void main() {
   vec3 relX = dFdx(vRel), relY = dFdy(vRel);
+#ifdef FIELD_LINE
+  fieldSees(vRel);
+#endif
   vec2 uvX = dFdx(vUv), uvY = dFdy(vUv);
   vec3 acrossX = dFdx(vWheelPoint), acrossY = dFdy(vWheelPoint);
   vec3 dx = dFdx(vNormal), dy = dFdy(vNormal);

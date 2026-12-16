@@ -405,6 +405,9 @@ ${POOL_SHAPE}${DETAIL_KEEPS}${RIPPLE_GLSL}${DIGITS_GLSL}${BEACON_LIGHT}vec3 line
   return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
 }
 void main() {
+#ifdef FIELD_LINE
+  fieldSees(vRel);
+#endif
 ${SWEEP_LIGHT}  if (vFlags == ${DETAIL_TEK}u) {
     vec4 wave = rippleOf();
 #ifdef LIGHT_TARGET

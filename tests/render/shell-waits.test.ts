@@ -51,6 +51,17 @@ test("only rock setup waits for a fence between frames", () => {
   expect(frame).not.toMatch(/gl\.(?:clientWaitSync|finish)\(/);
 });
 
+test("play waits for the splash to lift before accepting keys, touch or gamepads", () => {
+  const shell = readFileSync(join(import.meta.dir, "../../client/shell/main.ts"), "utf8");
+  const setup = shell.slice(0, shell.indexOf("const reveal = firstView("));
+  expect(setup).toMatch(/root\.inert = true;\s*const enableInput = /);
+  expect(setup).toMatch(/root\.inert = false;\s*bindInput\(canvas, app\);/);
+  expect(setup.match(/.*enableInput\(\);/g)?.map((line) => line.trim())).toEqual(["if (tooled) enableInput();"]);
+  expect(shell.match(/\bbindInput\(/g)).toHaveLength(1);
+  expect(shell).toMatch(/splash\.classList\.add\("leaving"\);\s*enableInput\(\);/);
+  expect(shell).toContain("if (!root.inert) app.gamepads(");
+});
+
 test("the splash can lift on the first draw without starting a timer", () => {
   const events: string[] = [];
   const draw = firstView(() => events.push("draw"), () => events.push("lift"), () => events.push("timer"));

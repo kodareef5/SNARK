@@ -255,3 +255,53 @@ function link(vertex: string, fragment: string): string[] {
   }
   return errors;
 }
+
+/** Trace the active fragment from main, visiting calls in arguments before the enclosing call. */
+export function lateGradient(text: string): string | undefined {
+  const { list } = tokens(text);
+  const bodies = new Map<string, Token[]>();
+  for (let i = 2; i < list.length; i++) {
+    if (list[i]!.t !== "(" || !isName(list[i - 2]!.t)) continue;
+    const start = closing(list, i);
+    if (list[start]?.t !== "{") continue;
+    const name = list[i - 1]!.t;
+    let depth = 1;
+    for (i = start + 1; i < list.length; i++) {
+      if (list[i]!.t === "{") depth++;
+      if (list[i]!.t === "}") depth--;
+      if (!depth) break;
+    }
+    bodies.set(name, (bodies.get(name) ?? []).concat(list.slice(start + 1, i)));
+  }
+  if (!bodies.has("main")) throw new Error("Missing fragment main");
+  let error: string | undefined;
+  function visit(name: string, path: string, cut = ""): string {
+    const body = bodies.get(name)!;
+    const calls: number[] = [];
+    const blocks: (string | undefined)[] = [];
+    for (let i = 0; i < body.length && !error; i++) {
+      const { t, line } = body[i]!;
+      if (t === "discard") cut = path + " line " + line;
+      if (t === "{") blocks.push(undefined);
+      if (t === "}") {
+        const before = blocks.pop();
+        if (before !== undefined && body[i - 2]?.t === "return") cut = before;
+      }
+      if (t === "(") calls.push(i);
+      if (t !== ")") continue;
+      const open = calls.pop()!, call = body[open - 1]?.t;
+      if (!call) continue;
+      // All four pixels follow the same detail flag, so a branch ending in return cannot affect the next one.
+      if (call === "if" && body[i + 1]?.t === "{") {
+        const condition = body.slice(open + 1, i).map((token) => token.t).join("");
+        blocks.push(/^vFlags==\d+u(?:\|\|vFlags==\d+u)*$/.test(condition) ? cut : undefined);
+        i++;
+      }
+      if (cut && /^(dFdx|dFdy|fwidth)$/.test(call)) error = `${path}.${call} line ${line} after discard in ${cut}`;
+      if (call !== name && bodies.has(call)) cut = visit(call, path + "." + call, cut);
+    }
+    return cut;
+  }
+  visit("main", "main");
+  return error;
+}

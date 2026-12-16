@@ -142,9 +142,10 @@ function sync() {
   else cancelTitleStart();
   const canShowPortrait = human && world !== "" && new URL(world).origin === location.origin;
   const portrait = canShowPortrait && !failed && (automatic || previewRequested) && survivorPreview(hint, document.hidden, previewRequested, creating);
-  const due = title && (ready || !document.hidden) && !failed && (ready || !paused) && (requested || (automatic && titleIdle && !waiting));
-  // The title's scene runs from the world Play would enter, so the files it fetches are the ones that world's page wants.
+  // A late world list can start warming the game while the title draws its first frame.
   const running = url.endsWith(TITLE_SET) ? url : null;
+  const automaticTitle = automatic && titleIdle && (!waiting || running !== null);
+  const due = title && (ready || !document.hidden) && !failed && (ready || !paused) && (requested || automaticTitle);
   // A scene the player asked for starts now, from the root if no world is known yet.
   const from = due && !portrait ? titleSceneHome(running, titleHome, listed || requested, listWaited, document.baseURI) : null;
   const opening = from === null ? null : new URL("flight.html" + TITLE_SET, from).href;

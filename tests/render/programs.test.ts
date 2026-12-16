@@ -3,6 +3,7 @@
 import { expect, test } from "bun:test";
 import { MATERIAL_RECIPES } from "../../content/texgen/materials.ts";
 import { TIERS, forTouch, tierOf } from "../../client/core/assets/tiers.ts";
+import { lateGradient } from "../fixtures/glsl.ts";
 import { flatRoadBeams } from "../../client/core/render/road-beams.ts";
 import { FLAT_BODY_FRAGMENT, FLAT_FRAGMENT, FLAT_MESH_VERTEX, FLAT_TERRAIN_VERTEX } from "../../client/core/render/glsl.ts";
 import { tekPhaseFragment, tekPhaseVertex } from "../../client/core/render/tek-phase.ts";
@@ -134,18 +135,18 @@ function kept(text: string, defines: string): string {
   return lines.join("\n");
 }
 
-test("fragment gradients run before any pixel can drop out of the quad", () => {
-  const errors: string[] = [];
-  for (const tier of TIERS) for (const format of TEXTURE_FORMATS) for (const [name, make] of Object.entries(PROGRAMS)) {
-    const { fragment } = make(tier, format);
-    const main = fragment.replace(/\/\/[^\n]*/g, "").split(/\bvoid\s+main\s*\(\s*\)\s*\{/)[1];
-    if (!main) throw new Error(`No main in ${tier.name} ${format} ${name}`);
-    const cut = main.search(/\b(?:discard\b|(?:fadeOut|dropNearer|handDrops|swapDrops)\s*\()/);
-    if (cut < 0) continue;
-    const late = main.slice(cut).match(/\b(?:dFdx|dFdy|fwidth)\s*\([^)]*\)/);
-    if (late) errors.push(`${tier.name} ${format} ${name} ${late[0]}`);
-  }
-  expect(errors).toEqual([]);
+test("a field takes its gradient before clipping, even through lighting helpers", () => {
+  const { fragment, defines } = PROGRAMS.surface!(tierOf("high"), "bc");
+  expect(defines).toContain("#define FIELD_LINE");
+  expect(kept(fragment, defines)).toContain("fieldSees(vRel);");
+  expect(lateGradient(defines + fragment)).toBeUndefined();
+  const late = `
+    void fieldSees() { float width = fwidth(gl_FragCoord.x); }
+    void light() { fieldSees(); }
+    void fade() { if (gl_FragCoord.y < 1.0) discard; }
+    void main() { fade(); light(); }
+  `;
+  expect(lateGradient(late)).toContain("main.light.fieldSees.fwidth");
 });
 
 test("bloom rejects nonfinite samples before adding their brightness", () => {

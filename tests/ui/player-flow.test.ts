@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { join } from "node:path";
+import { runInNewContext } from "node:vm";
 import type { EntrySurvivor } from "../../client/core/entry-state.ts";
 import { defaultEntrySpawn, mapChosen, playSurvivor, playWorld, titlePreloadWorld, titleSceneHome, titleSceneWorld, warmingThere } from "../../client/core/player-flow.ts";
 
@@ -82,6 +84,42 @@ test("the title's scene waits for the world list, briefly, and keeps a running f
   expect(titleSceneHome(null, "", true, false, root)).toBe(root);
   expect(titleSceneHome(null, "", false, true, root)).toBe(root);
   expect(titleSceneHome(running, open, true, true, root)).toBe(running);
+});
+
+test("a late world list keeps the title worker while its first frame loads", async () => {
+  const bundle = await Bun.build({ entrypoints: [join(import.meta.dir, "../../client/entry/scenery.ts")], target: "browser", format: "cjs" });
+  const events: string[] = [], timers: (() => void)[] = [];
+  class Worker {
+    constructor(url: URL) { events.push(url.pathname); }
+    postMessage() {}
+    terminate() { events.push("stop"); }
+  }
+  class Canvas {
+    transferControlToOffscreen() { return {}; }
+    setAttribute() {}
+    remove() {}
+  }
+  const box = { append() {}, setAttribute() {}, classList: { toggle() {} } };
+  const api = runInNewContext((await bundle.outputs[0]!.text()) + "\nmodule.exports", {
+    module: {}, URL, Worker, HTMLCanvasElement: Canvas, location: { origin }, navigator: {}, devicePixelRatio: 1,
+    document: {
+      querySelector: () => box, createElement: () => new Canvas(), baseURI: origin + "/", body: { dataset: {} },
+      addEventListener() {}, documentElement: { addEventListener() {} },
+    },
+    matchMedia: () => ({ matches: false, addEventListener() {} }), ResizeObserver: class { observe() {} },
+    addEventListener() {}, setTimeout: (run: () => void) => timers.push(run), clearTimeout() {},
+  });
+  const show = (screen: string) => api.sceneFor(screen, "", false, new Uint8Array(), 0, 0);
+  show("title");
+  timers.shift()!(); // Finish the first paint.
+  timers.shift()!(); // The world list is still missing.
+  expect(events).toEqual(["/flight-worker.js"]);
+  const warm = Promise.resolve();
+  api.titleWorld(origin + "/miami/", true, warm);
+  await warm;
+  expect(events).toEqual(["/flight-worker.js"]);
+  show("spawn");
+  expect(events).toEqual(["/flight-worker.js", "stop"]);
 });
 
 test("a spawn warm-up for the same world and place is not started again", () => {
