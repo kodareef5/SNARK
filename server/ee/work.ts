@@ -134,6 +134,7 @@ export class Work {
     this.production = production;
     this.pilot = new Autopilot(ctx);
     this.activity = new Activity(ctx, c => this.pilot.stock(c));
+    ctx.led.onBurst.on((c, out, x, z) => this.activity.pushed(c, out, x, z));
     this.outings = new Outings(ctx, production.salvage);
     this.trips = new Expeditions(ctx);
     this.mind = new Mind(ctx);

@@ -296,6 +296,12 @@ export class Activity {
     this.line(c, "still", `job=${s.job || "none"} cause=${cause} seconds=${seconds} still_s=${s.total}`);
   }
 
+  /** His body was held at (x, z) and pushed off in the suit (server/led-burst.ts): told each time, as a place to look at. */
+  pushed(c: Client, out: boolean, x: number, z: number): void {
+    const s = this.pilots.get(c);
+    if (s) this.line(c, "unstuck", `job=${s.job || "none"} cause=${out ? "out" : "held"} x=${Math.round(x)} z=${Math.round(z)}`);
+  }
+
   stop(c: Client): void {
     const s = this.pilots.get(c);
     if (!s) return;

@@ -21,6 +21,7 @@ import { DOOR_MOST, LedDoors, type DoorRights, type Passage } from "./led-doors.
 import { chooseRide, flyerDelay, LedRide, type RideContext } from "./led-rides.ts";
 import { LedRoute, LedWays, LONG_FLIGHT, LONG_TRIP, WAY_BARRED, WAY_FOUND, WAY_UNSAFE, type LedThreat } from "./led-route.ts";
 import { StairWalk, landings, type Stair } from "./led-stairs.ts";
+import { BURSTS_A_TRIP, LedBurst, type BurstTry } from "./led-burst.ts";
 import { FLY_OVER, LedSuit, ROOF_OVER, SUIT_OUT, SUIT_REST, WHY_NO_NEARER, type SuitTrip } from "./led-suit.ts";
 import { choosePads, knownPads, type KnownPad, type LedTeleport } from "./led-teleports.ts";
 import { Signal } from "./signal.ts";
@@ -191,6 +192,8 @@ export class Lead {
   /** Ticks stood against things on this leg since a stop last came nearer its end than `stoodNear` metres. */
   stoodLeg = 0;
   stoodNear = Infinity;
+  /** The directions he was pushed off in where he was held, on this trip (server/led-burst.ts). */
+  readonly bursts: BurstTry[] = [];
   /** Nothing stops it now: the trip sets off, or goes on past a door, a pad, a ride or a leg of a long way. */
   unstopped(): void {
     this.stood = this.rung = this.stoodLeg = 0;
@@ -221,6 +224,8 @@ export class Lead {
   /** The trip may be flown, where the suit is ready. */
   fly = false;
   tryFlight = false;
+  /** What `tryFlight` was when the trip was ordered. */
+  mayFly = false;
   /** The leg walked: its own end, the metres from it that count as there, and how its way is found (a WALK_). */
   tx = 0;
   tz = 0;
@@ -306,6 +311,8 @@ export class Led implements CourseOwner {
   readonly onEnd = new Signal<[c: Client, why: string]>();
   /** A trip ended: arrived, or blocked and why. The lead goes on, standing. */
   readonly onTrip = new Signal<[c: Client, arrived: boolean, why: string]>();
+  /** A body held at (x, z) was pushed off in the suit: whether it got out. */
+  readonly onBurst = new Signal<[c: Client, out: boolean, x: number, z: number]>();
   /** A door the led body opened is left open, and why in his words. */
   readonly onDoorLeft = new Signal<[c: Client, why: string]>();
   private readonly ctx: LedContext;
@@ -475,6 +482,7 @@ export class Led implements CourseOwner {
     this.faults.delete(c);
     l.closed.clear();
     l.avoid.length = 0;
+    l.bursts.length = 0;
     l.unstopped();
     l.stair = null;
     l.gx = x;
@@ -493,7 +501,7 @@ export class Led implements CourseOwner {
     l.reach = Math.max(REACH_LEAST, o.reach ?? LED_REACH);
     const suit = this.ctx.rides?.policy(c).suit ?? true;
     const { ents } = this.ctx.world, distance = Math.hypot(x - ents.x[l.e]!, z - ents.z[l.e]!);
-    l.tryFlight = o.fly !== false && suit;
+    l.tryFlight = l.mayFly = o.fly !== false && suit;
     l.fly = l.tryFlight && (!!o.fly || distance > LONG_TRIP);
     l.allowRide = o.fly !== false && !l.urgent;
     l.preferFlyer = !!o.preferFlyer;
@@ -769,6 +777,9 @@ export class Led implements CourseOwner {
         // Down the flight off an upper floor, the trip goes on from its foot.
         if (done && l.stair) this.follow(l);
         else if (done !== null) this.tripEnd(l, done, done ? "" : "he could not cross the stairs");
+      } else if (l.source instanceof LedBurst) {
+        const out = l.source.advance(l, T);
+        if (out !== null) this.pushed(l, out, l.source.made);
       } else if (l.suit?.part === SUIT_REST) {
         // It ran on while the reserve filled: the next hop is chosen from where it got to.
         if (this.suits!.rested(l)) this.follow(l);
@@ -899,7 +910,7 @@ export class Led implements CourseOwner {
     if (l.route?.hop && !l.suit && stands && ents.mode[e] === MODE_SWIM && still >= DOOR_LOOK_TICKS) {
       if (l.route.retry(world, l)) return this.follow(l);
     }
-    if (still >= (l.urgent ? 4 * TICK_RATE : STALL_TICKS)) this.blocked(l, NO_WAY);
+    if (still >= (l.urgent ? 4 * TICK_RATE : STALL_TICKS) && !this.breakOut(l)) this.blocked(l, NO_WAY);
   }
 
   /** Whether the search knows where `l`'s body stands now, on its feet or afloat: a plan from there is no straight line. */
@@ -1054,8 +1065,39 @@ export class Led implements CourseOwner {
     this.resume(l, true);
   }
 
-  /** Stopped six seconds: the trip ends where it stands, and the fault says where. */
-  private stopped(l: Lead): void {
+  /**
+   * The last thing tried before a walk is given up: in the suit, a jump and a push off in a few directions. It needs the
+   * player's leave for the suit and not the trip's: a trip to be walked still has to get off the spot. False: not now.
+   */
+  private breakOut(l: Lead): boolean {
+    // Under a tower the straight flight could not clear, the long way round is still to come (tripEnd).
+    if (l.flew === WHY_NO_NEARER && !l.route) return false;
+    if (l.door || l.bursts.length >= BURSTS_A_TRIP || !(this.ctx.rides?.policy(l.c).suit ?? true) || !this.suits?.equipped(l.e)) return false;
+    l.source?.stop(l);
+    l.suit = null;
+    l.sideStep = false;
+    l.source = new LedBurst(this.ctx.world, l);
+    l.unstopped();
+    return true;
+  }
+
+  /**
+   * `made` pushes are over. Out, the trip is planned afresh from here, and may fly where no flight of it has failed; held
+   * still, the walk is given up.
+   */
+  private pushed(l: Lead, out: boolean, made: number): void {
+    const from = l.bursts[l.bursts.length - made];
+    l.source = null;
+    if (from) this.onBurst.emit(l.c, out, from.x, from.z);
+    if (!out) return this.stopped(l, true);
+    if (l.flew === "") l.tryFlight = l.mayFly;
+    l.avoid.length = 0;
+    this.follow(l);
+  }
+
+  /** Stopped six seconds, and no push has got him off: the trip ends where it stands, and the fault says where. */
+  private stopped(l: Lead, tried = false): void {
+    if (!tried && this.breakOut(l)) return;
     const { ents } = this.ctx.world, x = ents.x[l.e]!, z = ents.z[l.e]!;
     l.fault = { code: "stalled", x, z };
     this.blocked(l, `he was stopped at ${Math.round(x)}, ${Math.round(z)}`);
