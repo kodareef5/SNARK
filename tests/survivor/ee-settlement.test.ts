@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import { atlas, visited } from "../../server/ee/atlas.ts";
+import { atlas, visited, turnedBack, retracing } from "../../server/ee/atlas.ts";
 import { contacts } from "../../server/ee/contacts.ts";
 import { goals, observeGoals } from "../../server/ee/goals.ts";
 import { EE } from "../../server/ee/ee.ts";
@@ -78,6 +78,7 @@ test("Projects, sightings and regional yields persist separately and follow a ch
     observeGoals(w, records, me, [{ key: "upgrade", item: id("piece_forge_industrial"), lacks: new Map([[id("ingot"), 70]]), away: 10 }]);
     visited(w, records, me, at.x, at.z, { item: "core:silica_pearls", amount: 150 });
     visited(w, records, me, at.x, at.z, { item: "core:silica_pearls", amount: 250 });
+    turnedBack(w, records, me, at.x + 500, at.z, at);
     expect(contacts.replace(me, [{ map: w.mapHash, pid: 55, standing: "avoid", x: 50, z: 52, seen: w.tick, until: w.tick + 30 }])).toBeTrue();
     const codec = new RecordCodec(Uint16Array.from(h.reg.ids, (_, i) => i), idMap(h.reg, h.reg.ids.map((n, i) => [n, i]), h.reg.ids.length), false);
     const copy = codec.decode({ pid: me.pid, kind: me.kind, x: 0, y: 0, z: 0, yaw: 0, data: codec.encode(me) })!;
@@ -86,6 +87,11 @@ test("Projects, sightings and regional yields persist separately and follow a ch
     expect(atlas.list(copy)[0]).toMatchObject({ yields: [["core:silica_pearls", 400, 2]], seen: w.tick + 100 });
     expect(contacts.list(copy)[0]).toMatchObject({ standing: "avoid", until: w.tick + 130 });
     expect(copy.part(EE)?.site).toBeUndefined();
+    expect(retracing(w, copy, at, at.x + 520, at.z)).toBeTrue();
+    w.tick += 3600 * 30;
+    expect(retracing(w, copy, at, at.x + 520, at.z)).toBeTrue();
+    w.tick += 100;
+    expect(retracing(w, copy, at, at.x + 520, at.z)).toBeFalse();
   } finally {
     h.host.shutdown();
   }

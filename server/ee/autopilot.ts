@@ -1,5 +1,5 @@
 import { JET_CUIRASS } from "../../shared/sim/character.ts";
-import { surveyNearby, surveyOnReturn, turnedBack } from "./atlas.ts";
+import { surveyNearby, surveyOnReturn, turnedBack, retracing } from "./atlas.ts";
 import { rare } from "./pack.ts";
 import { workshopBill } from "./round.ts";
 import { rankTrips, type Candidate } from "./itinerary.ts";
@@ -447,7 +447,13 @@ export class Autopilot {
     const home = st.home || st.anchored ? { x: st.homeX, z: st.homeZ } : st.site ?? here;
     const pos = { x: home.x, z: home.z };
     const options: Candidate[] = [], retries: Candidate[] = [];
-    const eligible = (key: string) => !memory.barred(key, now) || memory.retryWeight(key, now) > 0;
+    const eligible = (key: string) => {
+      // Recovering an unfinished structure resumes at its old coordinates, bypassing the
+      // usual search for a source. Leave it intact and come back when the approach clears.
+      const pen = st.site?.pen;
+      if (pen && key === (pen.tame ? "tame" : "trap") && retracing(world, me, home, pen.w.x, pen.w.z)) return false;
+      return !memory.barred(key, now) || memory.retryWeight(key, now) > 0;
+    };
     const add = (key: string, score: number, when: string, action: Assignment, remaining?: number) => {
       // The job set aside at a station comes back when it is due, not as a new job.
       if (!permitted({ ...action, auto: key }, p) || st.proposal?.order.auto === key || st.cooking?.auto === key || st.aside?.some(job => job.auto === key)) return;
