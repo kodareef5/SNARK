@@ -26,7 +26,7 @@ export interface Settlement {
   resource?: string;
   camp?: Works;
   bed?: number;
-  link?: { x: number; z: number; pad?: number; generator?: number };
+  link?: { x: number; z: number; pad?: number; generator?: number; reviewed?: boolean };
 }
 
 const ids = (a: number[], max: number) => Array.isArray(a) && a.length <= max && a.every(n => whole(n) && n > 0);
@@ -35,7 +35,7 @@ export const settlements = memory<Settlement>("settlements", 32768, 12, s =>
   (s.camp === undefined || validWorks([s.camp]) && s.camp.key === "field-camp") &&
   (s.bed === undefined || whole(s.bed)) &&
   (s.link === undefined || point(s.link) && (s.link.pad === undefined || whole(s.link.pad)) &&
-    (s.link.generator === undefined || whole(s.link.generator))) &&
+    (s.link.generator === undefined || whole(s.link.generator)) && (s.link.reviewed === undefined || typeof s.link.reviewed === "boolean")) &&
   point(s.ground) && Number.isFinite(s.ground.y) && ids(s.boxes, 80) && ids(s.stations, 64) &&
   Array.isArray(s.stock) && s.stock.length <= 64 && s.stock.every(a => Array.isArray(a) && identifier(a[0]) && whole(a[1])) &&
   whole(s.deliveries) && whole(s.units) && whole(s.seen) && (s.resource === undefined || identifier(s.resource)),

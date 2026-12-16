@@ -16,6 +16,8 @@ export class Geography {
   private cursor = 0;
   private tick = -1;
   complete = false;
+
+  get dry(): boolean { return this.complete && this.clams.length === 0; }
   private readonly heavy = new Set<number>();
 
   private readonly world: ServerWorld;

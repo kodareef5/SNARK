@@ -12,11 +12,11 @@ import { compile } from "../../shared/autopilot/layout.ts";
 import { PROJECTS, projectOf } from "../../shared/autopilot/projects.ts";
 import { EE_DEFAULTS } from "../../shared/net/ee.ts";
 import { pieceBook } from "../../shared/world/plan.ts";
-import { camp, id, pos, put, until } from "../kit/kit.ts";
+import { camp, id, pos, put, until, record, restart, survivor } from "../kit/kit.ts";
 
 /** A finished home on open ground with stores of what stone building and boxes take, and him beside it. */
 function home(pads = false) {
-  const { h, ada, me, at } = camp({ ...(pads && { rules: { TeleportersRequirePower: true } }), host: { startingCreatures: 0, ...(pads && { modules: [teleporter()] }) } });
+  const { h, ada, me, at } = camp({ ...(pads && { save: true, rules: { TeleportersRequirePower: true } }), host: { startingCreatures: 0, ...(pads && { modules: [teleporter()] }) } });
   const c = h.client(ada)!, { items, fixtures } = h.host, production = h.host.ee.work!.production;
   const place = (name: string, dx: number, dz = 0) => {
     const kind = id(name);
@@ -452,11 +452,47 @@ test("A powered link uses two real pads, two generators and a charge to travel",
     expect(st.pads?.length).toBe(2);
     const pads = ends!.map(e => h.host.build.devices!.pad(me, e.link!.pad!)!);
     expect(pads.map(p => p.ready)).toEqual([true,true]);
-    const [from,to] = pads;
-    stand(h, ada, from!.ref);
-    expect(h.say(ada, "ee go " + to!.x + " " + to!.z)[0]).toContain("teleporting");
-    expect(until(h, () => Math.hypot(pos(h,ada).x-to!.x,pos(h,ada).z-to!.z) < 10, 18)).toBeTrue();
     expect(links.bill(ends!)).toEqual([]);
+    expect(links.needsVisit(ends!)).toBeFalse();
+    const gen = h.host.records.byPid.get(ends![0]!.link!.generator!)!;
+    put(h, ada, { x: gen.x, z: gen.z - 3 });
+    expect(h.host.build.light(c, gen.at, 5)).toBe(0);
+    expect(gen.fire).toBeFalsy();
+    items.mint(gen, id("element"), 1);
+    expect(links.bill(ends!)).toEqual([]);
+    expect(links.needsVisit(ends!)).toBeTrue();
+    build(() => !!gen.fire, 200);
+    expect(gen.fire).toBeTruthy();
+    expect(st.pads?.length).toBe(2);
     expect(items.audit()).toEqual([]);
-  } finally { h.host.shutdown(); }
+  } catch (error) { h.host.shutdown(); throw error; }
+  // Travel after a genuine stop, save, load and rejoin. No marks, locations or charge are injected.
+  const next = restart(h);
+  try {
+    const who = survivor(next, "ada"), owner = record(next, who);
+    const places = localPlaces(owner, next.world).filter(s => s.link?.pad);
+    expect(places).toHaveLength(2);
+    expect(owner.own(EE).pads?.filter(p => p.safe)).toHaveLength(2);
+    next.run(2000);
+    const [from,to] = places.map(s => next.host.build.devices!.pad(owner, s.link!.pad!)!);
+    expect(from?.ready && to?.ready).toBeTrue();
+    stand(next, who, from!.ref);
+    expect(next.say(who, "ee go " + to!.x + " " + to!.z)[0]).toContain("teleporting");
+    expect(until(next, () => Math.hypot(pos(next,who).x-to!.x,pos(next,who).z-to!.z) < 10, 18)).toBeTrue();
+    expect(next.host.items.audit()).toEqual([]);
+    const after = next.host.ee.work!.production.links, end = places[0]!.link!;
+    // A lost fixture must be costed before a job can be selected. A different tribe's is left alone.
+    const previous = end.generator!;
+    const actor = next.client(who)!;
+    end.generator = 777777777;
+    expect(after.pair(actor, owner)).toHaveLength(2);
+    expect(end.generator).toBeUndefined();
+    expect(after.bill(places)).toContainEqual({ item: id("piece_tek_generator"), count: 1 });
+    end.generator = previous;
+    const generator = next.host.records.byPid.get(previous)!, savedTeam = generator.team;
+    generator.team = 0;
+    expect(after.pair(actor, owner)).toBeUndefined();
+    expect(end.generator).toBe(previous);
+    generator.team = savedTeam;
+  } finally { next.host.shutdown(); }
 });
