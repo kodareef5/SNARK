@@ -118,6 +118,10 @@ export class FloorSearch {
         top = Math.min(y + this.lift, top + 0.25);
       }
       y = stepOnto(w, x, z, low, top, r, h, slopeCos);
+      // A waist-high platform is too high for a normal step down but too low to
+      // count as a free shaft. Check that landing before ruling the edge out.
+      if (!Number.isFinite(y) && this.descent > .8 && capsuleFree(w, x, low, z, r, h))
+        y = stepOnto(w, x, z, a.y - Math.min(1.5, this.descent), low, r, h, slopeCos);
       if (!Number.isFinite(y)) {
         // A free shaft must fit the entire body below the edge. Never mistake the side of rubble for an exit.
         if (!capsuleFree(w, x, a.y - 1.5, z, r, h + 1.5)) return null;
