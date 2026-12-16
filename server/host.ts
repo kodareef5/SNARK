@@ -1680,6 +1680,23 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       board: (c, e, yaw, pitch) => containers.target(c, REACH, yaw, pitch) === e && containers.onRide!(c, e) === RESULT_OK,
       unsafe: (c, ax, az, x, z, escape) => care.unsafeLeg(c, ax, az, x, z, escape),
     },
+    assist: (c, from, to) => {
+      const { ents } = world, e = c.ent, team = ents.team[e]!;
+      if (carry.holding(c) >= 0 || carry.held(e) || heavy.holding(c) ||
+          world.claims.enemyNear(team, from.x, from.z, 40, 40) || world.claims.enemyNear(team, to.x, to.z, 40, 40)) return false;
+      const yaw = ents.yaw[e]! * Math.PI * 2 / 65536;
+      ents.setPosition(e, to.x, to.y, to.z);
+      world.history.discontinuity(e);
+      ents.vx[e] = ents.vy[e] = ents.vz[e] = c.body.vx = c.body.vy = c.body.vz = 0;
+      teleports.plain(e, { ...from, yaw }, { ...to, yaw });
+      return true;
+    },
+    descent: c => {
+      const e = c.ent, rec = records.byPid.get(c.pid);
+      if (!rec) return 0;
+      if (world.ents.jetGear[e]! & JET_BOOTS) return Infinity;
+      return survival.walkOff(rec, reg.tamedMove[rec.kind]!.gravity);
+    },
     // Only doors the player can open without a PIN qualify.
     doors: { mayPass: (c, ref) => build.mayPass(c, ref) },
     allowed: () => rules.on("SirEE"),

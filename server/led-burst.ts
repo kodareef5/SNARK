@@ -14,15 +14,15 @@ import type { ServerWorld } from "./world.ts";
 
 /** The directions he looks in, in eighths of a turn off the way he was going. */
 const TURNS = [0, 1, -1, 2, -2, 3, -3, 4];
-/** Directions tried in one go, and on one trip; and those on one trip he sees no way out in. */
-const TRIES = 4, BLIND_A_TRIP = 3;
+/** Directions tried in one go, and on one trip. */
+const TRIES = 4;
 export const BURSTS_A_TRIP = 8;
 /** Heights over his feet he looks for a way out at. A window between a sill and a ceiling leaves 0.3 m over a survivor, so they lie close, and he needs LIFT_SLACK over his head. */
 const LIFTS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3], LIFT_SLACK = 0.1;
 /** Metres he looks ahead, and between two looks. */
 const SEEN = 8, LOOK = 0.3;
 /** What open sky at the end of a way is worth to him, and a way over what stops a walk, in metres of clear way. */
-const SKY_WORTH = 6, OVER_WORTH = 4;
+const OVER_WORTH = 4;
 /** He pushes off this far at the most, and stops this far short of what he saw at the end: a hover brakes in under 3 m. */
 const PUSH_MOST = 5, PUSH_LEAST = 1, BRAKE = 3;
 /** Ticks for the parts of one try. Pushing, he gives up after HELD_TICKS without getting HELD_METRES on. */
@@ -44,9 +44,8 @@ export interface BurstTry {
   x: number;
   y: number;
   z: number;
-  /** The bearing, and whether he saw a way out along it: over what stops a walk, or to open sky. */
+  /** The bearing of a push ending under open sky. */
   a: number;
-  seen: boolean;
 }
 
 export class LedBurst implements KeySource {
@@ -119,15 +118,11 @@ export class LedBurst implements KeySource {
     return null;
   }
 
-  /**
-   * The next direction to try from (x, y, z). What he sees is a guide, not a condition: with no way out anywhere he still
-   * tries a few, the way he was going first, because a push can free a body the look calls held. In a shut room that is
-   * all he does.
-   */
+  /** A short push is only useful if the actual stopping point is outside. */
   private choose(l: Lead, x: number, y: number, z: number): boolean {
     const { ents, reg } = this.world, p = reg.tamedMove[ents.kind[l.e]!]!, { radius: r, height } = p;
     const ahead = Math.atan2(l.gx - x, l.gz - z);
-    let best = -Infinity, seen = false;
+    let best = -Infinity;
     for (const turn of TURNS) {
       const a = ahead + (turn * Math.PI) / 4, ux = Math.sin(a), uz = Math.cos(a);
       if (l.bursts.some((b) => Math.hypot(b.x - x, b.y - y, b.z - z) < SAME_PLACE && Math.cos(b.a - a) > Math.cos(SAME_TURN))) continue;
@@ -141,20 +136,20 @@ export class LedBurst implements KeySource {
         // Under a ceiling he rises no further.
         if (lift > LIFTS[0]! && !capsuleFree(this.world, x, y + lift, z, r, height + LIFT_SLACK)) break;
         const d = clear(lift);
-        const over = d > level + 1, sky = d > 1 && openSky(this.world, r, x + ux * d, y + lift, z + uz * d);
-        const worth = d - Math.abs(turn) / 2 - lift / 4 + (over ? OVER_WORTH : 0) + (sky ? SKY_WORTH : 0);
+        const push = Math.max(PUSH_LEAST, Math.min(PUSH_MOST, d - BRAKE));
+        if (d <= push || !openSky(this.world, r, x + ux * push, y + lift, z + uz * push)) continue;
+        const worth = d - Math.abs(turn) / 2 - lift / 4 + (d > level + 1 ? OVER_WORTH : 0);
         if (worth <= best) continue;
         best = worth;
-        seen = over || sky;
         this.a = a;
         this.top = y + lift;
-        this.push = Math.max(PUSH_LEAST, Math.min(PUSH_MOST, d - BRAKE));
+        this.push = push;
       }
     }
-    if (best === -Infinity || (!seen && l.bursts.filter((b) => !b.seen).length >= BLIND_A_TRIP)) return false;
+    if (best === -Infinity) return false;
     this.x = x;
     this.z = z;
-    l.bursts.push({ x, y, z, a: this.a, seen });
+    l.bursts.push({ x, y, z, a: this.a });
     return true;
   }
 

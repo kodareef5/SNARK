@@ -13,7 +13,7 @@ import { LED_REST_PITCH } from "../shared/sim/led.ts";
 import { SUIT_STEP_DEFAULT } from "../shared/sim/suit-params.ts";
 import { capsuleFree, groundStands, groundUnder } from "../shared/world/collide.ts";
 import { course } from "../shared/world/course.ts";
-import { GOAL_NONE, GOAL_RUN, GOAL_WALK, STANCE_PASSIVE, type Behavior } from "./behavior.ts";
+import { openSky, GOAL_NONE, GOAL_RUN, GOAL_WALK, STANCE_PASSIVE, type Behavior } from "./behavior.ts";
 import type { CourseOwner, Courses } from "./courses.ts";
 import type { Flight } from "./flight.ts";
 import type { Client, LedKeys } from "./game.ts";
@@ -21,6 +21,8 @@ import { DOOR_MOST, LedDoors, type DoorRights, type Passage } from "./led-doors.
 import { chooseRide, flyerDelay, LedRide, type RideContext } from "./led-rides.ts";
 import { LedRoute, LedWays, LONG_FLIGHT, LONG_TRIP, WAY_BARRED, WAY_FOUND, WAY_UNSAFE, type LedThreat } from "./led-route.ts";
 import { StairWalk, landings, type Stair } from "./led-stairs.ts";
+import { Headway } from "./ee/headway.ts";
+import { isolated, occupied, LedOut, type Foot } from "./led-out.ts";
 import { BURSTS_A_TRIP, LedBurst, type BurstTry } from "./led-burst.ts";
 import { FLY_OVER, LedSuit, ROOF_OVER, SUIT_OUT, SUIT_REST, WHY_NO_NEARER, type SuitTrip } from "./led-suit.ts";
 import { choosePads, knownPads, type KnownPad, type LedTeleport } from "./led-teleports.ts";
@@ -193,6 +195,7 @@ export class Lead {
   stoodLeg = 0;
   stoodNear = Infinity;
   /** The directions he was pushed off in where he was held, on this trip (server/led-burst.ts). */
+  detours = 0;
   readonly bursts: BurstTry[] = [];
   /** Nothing stops it now: the trip sets off, or goes on past a door, a pad, a ride or a leg of a long way. */
   unstopped(): void {
@@ -284,6 +287,9 @@ export interface LedContext {
   readonly rides?: RideContext;
   /** Doors stay shut unless the host supplies the player's rights. */
   readonly doors?: DoorRights;
+  /** Maximum descent a walker can survive with a reserve. */
+  descent?(c: Client): number;
+  assist?(c: Client, from: Foot, to: Foot): boolean;
   /** The setting (SirEE). */
   allowed(): boolean;
   /** Whether the session's eye is away from its body: a drone flown, a view from the sky. */
@@ -313,6 +319,8 @@ export class Led implements CourseOwner {
   readonly onTrip = new Signal<[c: Client, arrived: boolean, why: string]>();
   /** A body held at (x, z) was pushed off in the suit: whether it got out. */
   readonly onBurst = new Signal<[c: Client, out: boolean, x: number, z: number]>();
+  readonly onRoom = new Signal<[c: Client, event: "indoors" | "assisted", fields: string]>();
+  readonly headway = new WeakMap<Client, Headway>();
   /** A door the led body opened is left open, and why in his words. */
   readonly onDoorLeft = new Signal<[c: Client, why: string]>();
   private readonly ctx: LedContext;
@@ -477,12 +485,13 @@ export class Led implements CourseOwner {
     const l = this.byClient.get(c);
     if (!l) return "it is not led";
     this.halt(c);
+    if (!o.urgent && this.headway.get(c)?.avoids(this.ctx.world.tick, x, z)) return NO_WAY;
     l.fault = null;
     l.walks = 0;
     this.faults.delete(c);
     l.closed.clear();
     l.avoid.length = 0;
-    l.bursts.length = 0;
+    l.bursts.length = l.detours = 0;
     l.unstopped();
     l.stair = null;
     l.gx = x;
@@ -642,6 +651,11 @@ export class Led implements CourseOwner {
     return Math.hypot(l.gx - ents.x[l.e]!, l.gz - ents.z[l.e]!);
   }
 
+  localRoute(c: Client): LedOut | null {
+    const source = this.byClient.get(c)?.source;
+    return source instanceof LedOut ? source : null;
+  }
+
   resting(c: Client): boolean {
     const l = this.byClient.get(c);
     return !!l && (l.charging || l.recovering);
@@ -744,6 +758,7 @@ export class Led implements CourseOwner {
         l.ownPitch = pitch;
         l.ownAt = T;
       }
+      if (T % TICK_RATE === 0 && this.headway.has(c)) this.observe(l, this.headway.get(c)!);
       if (l.rung !== 0) {
         this.climb(l);
         if (c.led === null) continue;
@@ -777,6 +792,24 @@ export class Led implements CourseOwner {
         // Down the flight off an upper floor, the trip goes on from its foot.
         if (done && l.stair) this.follow(l);
         else if (done !== null) this.tripEnd(l, done, done ? "" : "he could not cross the stairs");
+      } else if (l.source instanceof LedOut) {
+        const trip = l.source, out = trip.advance(l, T);
+        if (trip.door >= 0) {
+          l.source = null;
+          if (!this.doors?.enter(l, trip.door)) {
+            l.closed.add(trip.door);
+            this.follow(l);
+          }
+        } else if (out !== null) {
+          l.source = null;
+          const known = out && this.known(l);
+          if (trip.suit && trip.path.length) this.onBurst.emit(c, known, trip.start.x, trip.start.z);
+          const h = this.headway.get(c);
+          const assist = !out && h?.failed(T, trip.start, l.gx, l.gz, trip.sealed);
+          if (assist && this.rescue(l)) this.follow(l);
+          else if (out && (known || l.detours < 4)) this.follow(l);
+          else this.stopped(l, true);
+        }
       } else if (l.source instanceof LedBurst) {
         const out = l.source.advance(l, T);
         if (out !== null) this.pushed(l, out, l.source.made);
@@ -1065,13 +1098,55 @@ export class Led implements CourseOwner {
     this.resume(l, true);
   }
 
-  /**
-   * The last thing tried before a walk is given up: in the suit, a jump and a push off in a few directions. It needs the
-   * player's leave for the suit and not the trip's: a trip to be walked still has to get off the spot. False: not now.
-   */
+  private observe(l: Lead, h: Headway): void {
+    const { world } = this.ctx, { ents, tick } = world, e = l.e, c = l.c;
+    const x = ents.x[e]!, y = ents.y[e]!, z = ents.z[e]!;
+    const walk = l.source === this.walk && !l.door && !l.ride && !l.pad && !l.sideStep;
+    h.sample(tick, { x, y, z }, walk && !l.wayBlind && l.wayN > 0);
+    const radius = world.reg.tamedMove[ents.kind[e]!]!.radius;
+    const high = y - world.hf.heightAt(x, z);
+    const indoors = high > ROOF_OVER && !openSky(world, radius, x, y, z);
+    if (indoors && !h.indoors) {
+      this.onRoom.emit(c, "indoors", `how=${h.travel} x=${x.toFixed(1)} z=${z.toFixed(1)} height=${high.toFixed(1)}`);
+    }
+    h.indoors = indoors;
+    h.travel = l.source instanceof LedOut ? "exit" : l.suit?.part === SUIT_REST ? "rest" : this.transport(c);
+    if (walk && !l.urgent && !l.charging && (ents.flags[e]! & F_GROUNDED) && h.force(tick)) this.findExit(l, this.known(l));
+  }
+
+  /** Autopilot only, after repeated exhausted room searches. A failed search on the street never qualifies. */
+  private rescue(l: Lead): boolean {
+    const { world, assist } = this.ctx, { ents } = world, e = l.e, c = l.c;
+    if (!assist || !this.suits || l.urgent || l.ride || l.pad || l.door || c.closed || ents.seat[e] ||
+        !(ents.flags[e]! & F_GROUNDED) || (ents.mflags[e]! & (MF_ROOTED | MF_DOWN | MF_LADEN | MF_NO_JUMP))) return false;
+    const x = ents.x[e]!, y = ents.y[e]!, z = ents.z[e]!, p = world.reg.tamedMove[ents.kind[e]!]!;
+    if (openSky(world, p.radius, x, y, z) || !isolated(world, e, x, z)) return false;
+    const to = this.suits.openGround(p, x, z, l.gx, l.gz, 60);
+    if (!to || !isolated(world, e, to.x, to.z) || !assist(c, { x, y, z }, to)) return false;
+    this.onRoom.emit(c, "assisted", `cause=sealed x=${x.toFixed(1)} z=${z.toFixed(1)} to_x=${to.x.toFixed(1)} to_z=${to.z.toFixed(1)}`);
+    this.headway.get(c)?.gain(world.tick);
+    return true;
+  }
+
+  private findExit(l: Lead, ground: boolean): boolean {
+    if (l.door || l.detours >= 4 || this.ctx.world.ents.mode[l.e] === MODE_SWIM) return false;
+    const suit = !!this.suits?.equipped(l.e) && (this.ctx.rides?.policy(l.c).suit ?? true);
+    l.detours++;
+    l.source?.stop(l);
+    l.suit = null;
+    l.sideStep = l.charging = l.wayBlind = false;
+    l.wayN = 0;
+    l.source = new LedOut(this.ctx.world, this.ways, l, suit, ground, this.ctx.descent?.(l.c) ?? 3);
+    l.unstopped();
+    return true;
+  }
+
   private breakOut(l: Lead): boolean {
     // Under a tower the straight flight could not clear, the long way round is still to come (tripEnd).
     if (l.flew === WHY_NO_NEARER && !l.route) return false;
+    const { world } = this.ctx;
+    if (occupied(world, l.e, world.ents.x[l.e]!, world.ents.z[l.e]!, 1.5)) return false;
+    if (!l.detours && this.findExit(l, true)) return true;
     if (l.door || l.bursts.length >= BURSTS_A_TRIP || !(this.ctx.rides?.policy(l.c).suit ?? true) || !this.suits?.equipped(l.e)) return false;
     l.source?.stop(l);
     l.suit = null;
@@ -1088,6 +1163,7 @@ export class Led implements CourseOwner {
   private pushed(l: Lead, out: boolean, made: number): void {
     const from = l.bursts[l.bursts.length - made];
     l.source = null;
+    out = out && this.known(l);
     if (from) this.onBurst.emit(l.c, out, from.x, from.z);
     if (!out) return this.stopped(l, true);
     if (l.flew === "") l.tryFlight = l.mayFly;
@@ -1338,6 +1414,10 @@ export class Led implements CourseOwner {
         // Back and forth through one door gets nowhere.
         l.closed.add(ways.doors[0]!);
         return this.walkTo(l, x, z, reach, mode, via, known);
+      }
+      if (found === WAY_FOUND && ways.blind && ents.mode[e] !== MODE_SWIM && !l.door) {
+        this.legOf(l, x, z, reach, mode);
+        return this.findExit(l, false) ? "" : NO_WAY;
       }
       if (found === WAY_FOUND) {
         n = ways.count;

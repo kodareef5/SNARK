@@ -517,6 +517,15 @@ export class LedWays {
   }
 
   /** Whether the shut door at `ref` opens for the body planned for, and has not failed it on this trip. */
+  /** Personal door permissions must not depend on who used LedWays most recently. */
+  room(l: Pick<Lead, "c" | "closed">): CollisionWorld {
+    return without(this.world, ref => !l.closed.has(ref) && !!this.rights?.mayPass(l.c, ref));
+  }
+
+  roomDoor(at: { x: number; y: number; z: number }, p: MoveParams): number {
+    return this.leafAt(at.x, at.y, at.z, p);
+  }
+
   private passes(ref: number): boolean {
     if (this.yes.has(ref)) return true;
     if (this.no.has(ref)) return false;
@@ -547,7 +556,7 @@ export class LedWays {
     const at = this.threatAt(c, gx, gz, 0, escaping);
     if (at) return this.unsafe(at);
     if (Math.hypot(gx - x, gz - z) <= reach) return this.straight(e, x, z);
-    // Standing on a roof or a rock the search takes for a wall, it walks straight and is planned for again once down.
+    // Off the terrain grid, report the goal to the caller. LedOut must find the route on this floor.
     if (this.lost(e)) {
       this.blind = true;
       return this.straight(e, gx, gz);
@@ -678,7 +687,7 @@ export class LedWays {
 
   /**
    * Whether `c`'s body `e` can walk to nowhere `far` metres from where it stands, through its own doors or by its own
-   * steps out of a nook. On a roof or a rock it is not judged: there it walks straight.
+   * steps out of a nook. A roof or a rock needs a local search.
    */
   shut(c: Client, e: number, far: number): boolean {
     const { ents } = this.world, x = ents.x[e]!, z = ents.z[e]!;

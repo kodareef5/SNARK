@@ -269,10 +269,10 @@ test("A body in a passage too narrow for the search is walked out of it, and is 
   }
 });
 
-test("From a floor too high for the search he walks straight off; held up there, the trip ends stalled", () => {
+test("From a high floor he finds a drop even behind a wall across his way", () => {
   const { h, ada, me, at } = camp({ host: { wild: false } });
   try {
-    // A floor 3 m up is over the 2.5 m the search walks: his way from it is the straight line.
+    // A floor 3 m up is over the 2.5 m the search walks: his local search picks the edge.
     const mid = { x: at.x, z: at.z + 10 }, e = h.ent(ada), ents = h.world.ents, ground = h.world.hf.heightAt(mid.x, mid.z);
     const to = { x: mid.x, z: mid.z - 14 };
     floor(h, me.team, mid.x, mid.z, 4, 3);
@@ -284,13 +284,13 @@ test("From a floor too high for the search he walks straight off; held up there,
     expect(Math.abs(ents.y[e]! - ground)).toBeLessThan(0.05);
     // 18 m at 4.5 m a second, and the drop.
     expect(went.seconds).toBeLessThan(7);
-    // Stopped up there by a wall across that line, the trip ends where he stands. It once never ended its tick.
+    // The same destination behind a new wall needs a different edge.
     ents.setPosition(e, mid.x, ground + 3, mid.z + 5);
     for (const o of [-4.5, -1.5, 1.5, 4.5]) h.world.structs.add(id("wall"), mid.x + o, ground + 4.5, mid.z + 2, 0, 0, 1000);
     h.run(300);
     const held = walk(h, ada, to, { fly: false, reach: 1, limit: 20 });
-    expect([held.refused, held.arrived, held.fault?.code, held.why.startsWith("he was stopped at ")]).toEqual(["", false, "stalled", true]);
-    expect([Math.abs(ents.y[e]! - ground - 3) < 0.05, held.seconds < 9, ents.mflags[e]! & MF_LED]).toEqual([true, true, 0]);
+    expect([held.refused, held.arrived, held.fault]).toEqual(["", true, null]);
+    expect([Math.abs(ents.y[e]! - ground) < 0.05, held.seconds < 12, ents.mflags[e]! & MF_LED]).toEqual([true, true, 0]);
   } finally {
     h.host.shutdown();
   }

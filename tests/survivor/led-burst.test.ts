@@ -1,5 +1,4 @@
-// A led body held where no walk leads out (server/led-burst.ts): in the suit he jumps and is pushed off in a few
-// directions before the trip is given up. Seen live: a survivor down on the third floor of a ruin stood twenty minutes
+// The floor search and the actual movement keys must agree. A survivor on the third floor of a ruin stood twenty minutes
 // against a window's sill, because the open ground his way led to was under it.
 
 import { expect, test } from "bun:test";
@@ -54,8 +53,13 @@ test("Held behind a window's sill over a drop, he goes out over it in the suit, 
   expect([went.refused, went.arrived, went.why, up]).toEqual(["", true, "", false]);
   expect(pushes).toEqual([true]);
   expect(hurt).toBeLessThan(1);
-  // Six seconds held, the push, 6 m down at 5 m a second, and the walk.
+  // Includes the search, the climb, a controlled descent and the walk.
   expect(went.seconds).toBeLessThan(25);
+});
+
+test("A 60 cm parapet needs a hop, even on foot", () => {
+  const { went, up } = held(0.6, { suit: false });
+  expect([went.arrived, up]).toEqual([true, false]);
 });
 
 test("With no way out of the room the pushes end, and the trip is given up where he stands", () => {
@@ -66,9 +70,9 @@ test("With no way out of the room the pushes end, and the trip is given up where
   expect(went.seconds).toBeLessThan(90);
 });
 
-test("Without the suit, or without his player's leave to use it, the walk is given up as before", () => {
+test("Without the suit, or without leave to use it, he can jump an ordinary sill on foot", () => {
   for (const o of [{ suit: false }, { leave: false }]) {
     const { went, pushes, up } = held(0.9, o);
-    expect([went.arrived, up, pushes]).toEqual([false, true, []]);
+    expect([went.arrived, up, pushes]).toEqual([true, false, []]);
   }
 });

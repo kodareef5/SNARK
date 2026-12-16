@@ -1,0 +1,72 @@
+import { test, expect } from "bun:test";
+import { BAR_AFTER, Headway, SEARCH_AFTER } from "../../server/ee/headway.ts";
+import { isolated, FloorSearch, OUT_LIMIT } from "../../server/led-out.ts";
+import { LedWays } from "../../server/led-route.ts";
+import { floor, slope } from "../fixtures/led-ways.ts";
+import { hut } from "../fixtures/wood-run.ts";
+import { camp, record, survivor } from "../kit/kit.ts";
+
+test("Walking in a circle and restarting work cannot buy another three minutes", () => {
+  const h = new Headway(), here = { x: 3, y: 20, z: 4 };
+  h.sample(0, here, false);
+  expect(h.failed(0, here, 12, 1, true)).toBe(false);
+  h.sample(SEARCH_AFTER - 1, { ...here, x: 7 }, false);
+  expect(h.force(SEARCH_AFTER - 1)).toBe(false);
+  h.sample(SEARCH_AFTER, here, true);
+  expect(h.force(SEARCH_AFTER)).toBe(true);
+  expect([h.routed, h.moved, h.productive]).toEqual([SEARCH_AFTER, SEARCH_AFTER, 0]);
+  expect(h.failed(SEARCH_AFTER, here, 12, 1, true)).toBe(false);
+  expect(h.failed(BAR_AFTER, here, 12, 1, true)).toBe(false);
+  expect(h.avoids(BAR_AFTER, 13, 1)).toBe(true);
+  expect(h.avoids(BAR_AFTER, 13, 12)).toBe(false);
+  expect(h.failed(BAR_AFTER + SEARCH_AFTER, here, 13, 12, true)).toBe(true);
+  h.gain(BAR_AFTER + SEARCH_AFTER);
+  expect(h.force(BAR_AFTER + SEARCH_AFTER + 1)).toBe(false);
+  expect(h.failed(BAR_AFTER + SEARCH_AFTER + 1, here, 12, 1, true)).toBe(false);
+  expect(h.failed(BAR_AFTER * 3, here, 12, 1, false)).toBe(false);
+});
+
+test("Assistance is barred at both ends near people and player buildings", () => {
+  const { h, ada, at } = camp({ host: { wild: false } });
+  try {
+    expect(isolated(h.world, h.ent(ada), at.x, at.z)).toBeTrue();
+    const guest = survivor(h, "bob", { at: { x: at.x + 8, z: at.z } });
+    expect(isolated(h.world, h.ent(ada), at.x, at.z)).toBeFalse();
+    const e = h.ent(guest);
+    h.world.ents.setPosition(e, at.x + 152, at.y!, at.z);
+    h.run(100);
+    expect(isolated(h.world, h.ent(ada), at.x, at.z)).toBeTrue();
+    expect(isolated(h.world, h.ent(ada), at.x + 8, at.z)).toBeFalse();
+    hut(h, record(h, guest).team, { x: at.x, z: at.z + 12 });
+    expect(isolated(h.world, h.ent(ada), at.x, at.z)).toBeFalse();
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("The fallback searches a ramp in slices and honours a locked door", () => {
+  const { h, ada, at, me } = camp({ host: { wild: false } });
+  try {
+    const w = h.world, c = h.client(ada)!, e = c.ent, p = w.reg.tamedMove[w.ents.kind[e]!]!;
+    const { x, z } = at, y = w.hf.heightAt(x, z);
+    const route = (ways: LedWays, from: number, gx: number, gy: number, gz: number) => {
+      const search = new FloorSearch(w, ways.room({ c, closed: new Set() }),
+        { x, y, z: from }, p, p.stepUp, gx, gz, gy, true, false, 0);
+      let path = search.slice();
+      while (!path) path = search.slice();
+      expect(search.searched).toBeLessThanOrEqual(OUT_LIMIT);
+      return path;
+    };
+    const open = new LedWays(w, { mayPass: () => true }, 32);
+    const locked = new LedWays(w, null, 32);
+    hut(h, me.team, { x, z: z + 12 });
+    expect(route(locked, z + 12, x, y, z)).toHaveLength(0);
+    expect(route(open, z + 12, x, y, z).length).toBeGreaterThan(2);
+    floor(h, me.team, x, z - 4.5, 1, 1.5);
+    slope(h, me.team, x, z - 4.5, 1, 1.5);
+    const up = route(open, z - 9.5, x, y + 1.5, z - 4.5);
+    expect(up.some(v => v.y > y && v.y < y + 1.5)).toBeTrue();
+  } finally {
+    h.host.shutdown();
+  }
+});

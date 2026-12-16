@@ -152,7 +152,7 @@ export class LedSuit {
     let floor = y;
     for (const d of RUN_LOOK) {
       const px = x + Math.sin(a) * d, pz = z + Math.cos(a) * d, next = this.under(px, pz, floor + 1, floor - 1);
-      if (Math.abs(next - floor) > RUN_STEP || !capsuleFree(this.world, px, next + LIFT, pz, p.radius, p.height)) return false;
+      if (Math.abs(next - floor) > RUN_STEP || !openSky(this.world, p.radius, px, next, pz) || !capsuleFree(this.world, px, next + LIFT, pz, p.radius, p.height)) return false;
       floor = next;
     }
     return this.launch(p, x + Math.sin(a) * RUN_LOOK[1]!, floor, z + Math.cos(a) * RUN_LOOK[1]!);
@@ -176,6 +176,7 @@ export class LedSuit {
     // Where a walk there is shorter than the wait, he walks: over ground. Across water it is no walk, and choosing it
     // sent a survivor 471 m from home off to a teleporter two kilometres the other way, for twelve minutes.
     const x = ents.x[e]!, z = ents.z[e]!, d = Math.hypot(l.gx - x, l.gz - z);
+    if (!openSky(this.world, reg.tamedMove[ents.kind[e]!]!.radius, x, ents.y[e]!, z)) return false;
     if (d < (ticks / TICK_RATE) * WALK_INSTEAD && !this.wet(x, z, l.gx, l.gz, d)) return false;
     t.part = SUIT_REST;
     l.yaw = ents.yaw[e]!;
@@ -285,6 +286,10 @@ export class LedSuit {
     if (ents.mode[e] !== MODE_WALK) return WHY_WATER;
     if ((ents.mflags[e]! & HEAVY) !== 0) return WHY_HELD;
     const grounded = (ents.flags[e]! & F_GROUNDED) !== 0, down = t.part === SUIT_DOWN ? WHY_NO_NEARER : "";
+    // The pilot has a tolerance around its target. A missed landing under a roof is a failed flight,
+    // even when the destination is directly below it. Hand the floor to the walker immediately.
+    if (grounded && (f.pilot.done || t.part === SUIT_DOWN || ents.jetSpent[e]! < t.spent) &&
+        !openSky(this.world, this.world.reg.tamedMove[ents.kind[e]!]!.radius, ents.x[e]!, ents.y[e]!, ents.z[e]!)) return WHY_NO_NEARER;
     // The landing may be beside the goal. Once down within reach the walker can finish immediately.
     if (grounded && !l.route?.hop && l.atHeight(ents.y[e]!) && Math.hypot(l.gx - ents.x[e]!, l.gz - ents.z[e]!) <= l.reach) return "";
     // A landing made is made 0.3 m up at the most: it is down, or its keys are let go a second on.
@@ -312,11 +317,14 @@ export class LedSuit {
         t.bestAt = tick;
       } else if (grounded) return WHY_NO_NEARER;
       else {
-        // Neither got nearer: down wherever it touches, and on foot from there.
+        // A failed crossing needs a real landing too. Never aim through the roof at the street below.
+        const p = this.world.reg.tamedMove[ents.kind[e]!]!, x = ents.x[e]!, z = ents.z[e]!;
+        const at = this.openGround(p, x, z, t.x, t.z);
+        if (!at) return WHY_NO_NEARER;
         t.part = SUIT_DOWN;
         t.until = tick + DOWN_TICKS;
-        f.course.loose = true;
-        f.course.clear().add(GATE_LAND, ents.x[e]!, this.world.hf.heightAt(ents.x[e]!, ents.z[e]!), ents.z[e]!, 0, 1, 2, 2, LAND_ROUND);
+        f.course.loose = false;
+        f.course.clear().add(GATE_LAND, at.x, at.y, at.z, 0, 1, 2, 2, LAND_ROUND);
       }
     }
     return null;

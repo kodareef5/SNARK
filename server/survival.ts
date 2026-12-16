@@ -390,6 +390,12 @@ export class Survival {
     return (kind === this.survivor ? SAFE_LANDING : CREATURE_SAFE_LANDING) * (this.rules ? this.rules.num("MaxFallSpeedMultiplier") : 1);
   }
 
+  /** Last-resort descent. Keep at least half his health even after a hop above the edge. */
+  walkOff(rec: EntityRecord, gravity: number): number {
+    const speed = this.safeLanding(rec.kind) + this.value(rec, V_HEALTH) * 0.5 / LANDING_DAMAGE;
+    return Math.max(0, speed * speed / (2 * gravity) - 1.3);
+  }
+
   /** `speed` is in metres per second. */
   landed(rec: EntityRecord, speed: number): void {
     const person = rec.kind === this.survivor;

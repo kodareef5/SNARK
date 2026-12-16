@@ -2,6 +2,8 @@
 import { TICK_RATE } from "../../shared/coords.ts";
 import type { Inventory } from "../../shared/sim/items.ts";
 import type { Client } from "../game.ts";
+import { Headway } from "./headway.ts";
+import type { Led } from "../led.ts";
 import type { Records } from "../records.ts";
 import type { ServerWorld } from "../world.ts";
 
@@ -10,6 +12,7 @@ const STILL = 20;
 const LEDGER = 300;
 interface Context {
   world: ServerWorld;
+  led?: Led;
   records: Records;
   say?: (line: string) => void;
 }
@@ -118,11 +121,13 @@ export class Activity {
   constructor(ctx: Context, stock?: (c: Client) => string) {
     this.ctx = ctx;
     this.stock = stock;
+    ctx.led?.onRoom.on((c, event, fields) => this.line(c, event, fields));
   }
 
   /** A survivor set a piece down. `passing`: it is taken up again when its work is done, and is no part of what he builds. */
   placed(pid: number, passing = false): void {
     const c = this.byPid.get(pid), s = c && this.pilots.get(c);
+    if (s && c && !passing) this.ctx.led?.headway.get(c)?.gain(this.ctx.world.tick);
     if (s) passing ? s.passing++ : s.pieces++;
   }
 
@@ -150,6 +155,7 @@ export class Activity {
   enter(c: Client): void {
     const { tick, ents } = this.ctx.world, bag = this.ctx.records.byPid.get(c.pid)?.inv;
     const current = this.pilots.get(c);
+    if (!current) this.ctx.led?.headway.set(c, new Headway());
     const s = current ?? { began: tick, start: tick, job: "", starts: 0, done: 0, failed: 0,
       total: 0, longest: 0, muted: 0, sent: new Map<string, number>(),
       ledger: tick, searchWindow: tick, searchSeconds: 0, trail: [], stuck: 0, escapes: 0, pieces: 0, passing: 0, travel: 0, waiting: 0, standing: 0, spent: { build: 0, works: 0, supply: 0, search: 0, upkeep: 0 } };
@@ -195,7 +201,10 @@ export class Activity {
     const s = this.pilots.get(c);
     if (!s?.job) return;
     if (why) s.failed++;
-    else if (outcome === "complete") s.done++;
+    else if (outcome === "complete") {
+      s.done++;
+      this.ctx.led?.headway.get(c)?.gain(this.ctx.world.tick);
+    }
     this.event(c, s, why ? "failed" : "finish", why ? reason(why, "blocked") : outcome, why && this.stopped(c, why));
     this.book(s, this.ctx.world.tick, s.ledger);
     s.job = "";
@@ -265,6 +274,7 @@ export class Activity {
     const { ents } = this.ctx.world, bag = this.ctx.records.byPid.get(c.pid)?.inv, version = bag?.version ?? 0;
     const hash = version === s.version ? s.hash : stackHash(bag);
     const x = ents.x[c.ent]!, y = ents.y[c.ent]!, z = ents.z[c.ent]!;
+    if (hash !== s.hash) this.ctx.led?.headway.get(c)?.gain(tick);
     s.version = version;
     const moved = (x - s.x) ** 2 + (y - s.y) ** 2 + (z - s.z) ** 2 >= 1;
     // These samples overlap the assignment budgets. A stationary craft isn't a route wait.
@@ -308,6 +318,7 @@ export class Activity {
     this.end(c, "", "paused");
     this.line(c, "summary", `seconds=${Math.floor((this.ctx.world.tick - s.began) / TICK_RATE)} still_s=${s.total}` +
       ` longest_s=${s.longest} starts=${s.starts} done=${s.done} failed=${s.failed} suppressed=${s.muted}`);
+    this.ctx.led?.headway.delete(c);
     this.pilots.delete(c);
     if (this.byPid.get(c.pid) === c) this.byPid.delete(c.pid);
   }
