@@ -769,19 +769,19 @@ export class Autopilot {
         });
       }
       // What no rock gives him the street's wrecks do: he takes them apart while one with it stands in reach.
-      const pearl = reg.index.get("core:silica_pearls")!, bill = works.wild.get(pearl) ?? 0;
+      const pearl = reg.index.get("core:silica_pearls")!, pearlBill = works.wild.get(pearl) ?? 0;
       const clam = reg.index.get("core:clam"), { clams } = this.ctx.ee.work!.production;
       // Keep the first hour for the house and tools. Once the first workshop has run for
       // an hour, use a spare voyage to save for electronics even while another bill waits.
       const mature = site?.finished && site.finished !== "wood" &&
         goals.list(me).some(g => g.map === day.world.mapHash && day.world.tick - g.started >= 3600 * TICK_RATE);
-      const pearls = Math.max(bill, mature ? clams.reserve(c, pearl) - supply(pearl) : 0);
+      const pearls = Math.max(pearlBill, mature ? clams.reserve(c, pearl) - supply(pearl) : 0);
       if (clam && p.gather && pearls && eligible("clams") && clams.any(c, pos)) {
         const waiting = goals.list(me).some(g => g.map === this.ctx.world.mapHash && g.priority !== "paused" &&
           !g.completed && g.missing.some(([item]) => item === "core:silica_pearls") &&
           this.ctx.world.tick - g.started >= 10 * 60 * TICK_RATE);
-        add("clams", waiting ? 87 : !bill || wanted?.has(pearl) ? ORDER.clams : ORDER.clamsLater,
-          bill ? "Gather pearls on a coastal route" : "Save pearls for the next electronics order", {
+        add("clams", waiting ? 87 : !pearlBill || wanted?.has(pearl) ? ORDER.clams : ORDER.clamsLater,
+          pearlBill ? "Gather pearls on a coastal route" : "Save pearls for the next electronics order", {
           ...pos, mode: "make", task: task(clam, pearls), amount: pearls, item: "core:clam", label: "Gathering pearls",
           destination: clams.destination(c), packing: 60, risk: .1,
         });
