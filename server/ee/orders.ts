@@ -16,6 +16,7 @@ import { PIN_REACH, lookPlace, type Pin, type Pins } from "../pins.ts";
 import type { Records } from "../records.ts";
 import type { ServerWorld } from "../world.ts";
 import { playerOrders } from "./saved-work.ts";
+import { order } from "./guide.ts";
 import { changedPolicy } from "./settings.ts";
 import { EE, EE_PAD_MARKS, type Ee, type EeState } from "./ee.ts";
 import type { Jobs } from "./jobs.ts";
@@ -318,6 +319,16 @@ export class Orders {
       if (!pin) return no(place.startsWith("#") ? "you have no such pin" : `you have no pin called "${place}"`);
       x = pin.x;
       z = pin.z;
+    }
+    if (["view", "first", "normal", "pause", "protect", "release"].includes(verb!) ||
+      ["settle", "explore", "avoid", "allow"].includes(verb!) && (at !== -1 || words[0] === "here") || name === "cancel survey") {
+      const item = verb === "protect" || verb === "release" ? this.item(words.join(" ")) : 0;
+      const command = at !== -1 ? verb + " here" : name;
+      if (!order(rec, world.mapHash, command, { x, z }, item ? reg.ids[item] : undefined))
+        return no("Choose a listed project, a valid item or a place with room in your list");
+      rec.own(EE);
+      ee.touch(c);
+      return yes("Autopilot preference saved");
     }
     const submit = (a: Assignment, spoken?: string): Said => {
       if (menu) a.menu = true;

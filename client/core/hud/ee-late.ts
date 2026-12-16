@@ -21,6 +21,7 @@ const TITLE = addStyles([
   { fill: 0, ink: 0xf7fbff, font: 12, align: 1, shadow: false, sans: true },
   { fill: 0, ink: 0xffc5ba, font: 13, align: 0, shadow: false, sans: true },
 ]);
+const WHY = KEY_EE + 23;
 const TASK = TITLE + 1, ACTION = TITLE + 2, ALERT = TITLE + 3;
 
 const NO_NEWS: EeNews = { job: null, home: null };
@@ -47,6 +48,7 @@ class Border {
   device = -1;
   kind = -1;
   trouble = false;
+  expanded = false;
   session: ClientSession | null = null;
 }
 
@@ -138,27 +140,43 @@ export const EE_CHIP: NonNullable<(typeof LED)["chip"]> = {
       }
     }
     const active = b.kind === 1;
-    const hint = active && !touch && room < 350 ? (b.device === 1 ? "Move to take over" : "Space to take over") : b.action;
+    const guide = active && eeNews(b.told).pilot?.guide;
+    const hint = guide ? "Stop" : active && !touch && room < 350 ? (b.device === 1 ? "Move to take over" : "Space to take over") : b.action;
     const action = active ? Math.max(61, Math.ceil(textWidth(hint, ACTION)) + 22) : 0;
-    const h = b.task ? 46 : 38, inset = 41, padding = inset + 18 + action;
-    const width = Math.min(room, padding + Math.ceil(Math.max(textWidth(b.title, TITLE), textWidth(b.task, TASK), active ? 122 : 0)));
+    const notes = guide ? [
+      [guide.progress, guide.next && "Next · " + guide.next].filter(Boolean).join("  ·  "),
+      (guide.seconds + Math.floor(Math.max(0, (b.session?.tickClock ?? 0) - (b.told?.at ?? 0)) / TICK_RATE)) + "s · " + (b.expanded ? "Hide details" : "Why this?"),
+      ...(b.expanded ? [guide.reason, ...guide.history] : []),
+    ].filter(Boolean) : [];
+    const h = (b.task ? 46 : 38) + 16 * notes.length, inset = 41, padding = inset + 18 + action;
+    const width = Math.min(room, padding + Math.ceil(Math.max(textWidth(b.title, TITLE), textWidth(b.task, TASK), guide ? 290 : active ? 122 : 0)));
     const x = f.snap(centre - width / 2), w = width - padding, red = b.trouble && (!active || b.red > 0);
     controlChip(f, KEY_EE, x, y, width, h, red, action);
-    const title = f.text(KEY_EE + 1, x + inset, y + (b.task ? 5 : (h - lineHeight(TITLE)) / 2), w, red ? ALERT : TITLE, b.title);
+    const title = f.text(KEY_EE + 1, x + inset, y + (b.task ? 5 : (h - lineHeight(TITLE)) / 2), w, red ? ALERT : TITLE, guide ? fitText("Sir. EE · " + guide.project, w, TITLE) : b.title);
     title.label = m.ee;
     if (b.task) f.text(KEY_EE_TASK, x + inset, y + 22, w, TASK, fitText(b.task, w, TASK));
+    for (let i = 0; i < notes.length; i++) {
+      const style = i < 2 ? TITLE : TASK;
+      f.text(WHY + i + 1, x + inset, y + (b.task ? 39 : 29) + 16 * i, w, style, fitText(notes[i]!, w, style));
+    }
     // On a phone the chat log starts just under the tools and any chip below them.
     if (plan && y + h > plan.under) plan.under = y + Math.max(h, 44 / f.unit);
     if (!active) return;
     f.text(KEY_EE_ACTION, x + width - action - 7, y + (h - lineHeight(ACTION)) / 2, action, ACTION, hint);
     const bh = touch ? Math.max(h, 44 / f.unit) : h;
-    const bw = touch ? Math.min(width, Math.max(action + 7, 44 / f.unit)) : width;
+    const bw = touch || guide ? Math.min(width, Math.max(action + 7, 44 / f.unit)) : width;
+    if (guide) {
+      const why = f.add(WHY, K_BUTTON, x, y, width - bw, h, S_HUD_HIT);
+      why.label = "Why this?";
+      why.interactive = true;
+    }
     const stop = f.add(KEY_EE_STOP, K_BUTTON, x + width - bw, y - (bh - h) / 2, bw, bh, S_HUD_HIT);
     stop.interactive = true;
     stop.label = "Stop Sir. EE";
   },
   press(key, m) {
     const b = borderOf(m);
+    if (key === WHY && b.kind === 1) { b.expanded = !b.expanded; return true; }
     if (key !== KEY_EE_STOP || b.kind !== 1 || !b.session) return false;
     b.session.command(CMD_EE, (w) => w.bits(EE_OP_STOP, 4));
     return true;

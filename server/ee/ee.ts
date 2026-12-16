@@ -4,6 +4,7 @@
 // and the jobs and care of active leads.
 
 import "./contacts.ts";
+import { guide } from "./guide.ts";
 import { CUE_EE_LEADS, CUE_EE_OUT } from "../../shared/anim/pose.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { fitBytes, type BitWriter } from "../../shared/net/codec.ts";
@@ -98,6 +99,7 @@ export interface EeState {
   /** The tick trouble came that he leads on through: the border is red for ALARM_TICKS from it. */
   alarmAt: number;
   /** Changes with what the owner is told (OWN_EE). */
+  decision?: string;
   rev: number;
   /** Lines he has said, and the tick of the last. */
   said: number;
@@ -370,8 +372,12 @@ export class Ee {
     ctx.game.own.add<number>({
       kind: OWN_EE,
       unsent: 0,
-      version: (_c, rec) => rec.part(EE)?.rev ?? 0,
-      write: (w, _c, rec) => this.write(w, rec.part(EE)!),
+      version: (_c, rec) => {
+        const s = rec.part(EE);
+        return s?.rev && s.active && s.leading && ctx.led.progress(_c) !== null
+          ? s.rev + 0x100000 * (1 + Math.floor(ctx.world.tick / TICK_RATE)) : s?.rev ?? 0;
+      },
+      write: (w, c, rec) => this.write(w, rec.part(EE)!, c, rec),
     });
   }
 
@@ -619,7 +625,7 @@ export class Ee {
     this.who.length = this.what.length = 0;
   }
 
-  private write(w: BitWriter, st: EeState): void {
+  private write(w: BitWriter, st: EeState, c: Client, rec: EntityRecord): void {
     const tick = this.ctx.world.tick, told = st.ended !== EE_END_OWN && tick - st.endedAt < WHY_TICKS;
     // An alarm shares the stop signal while the lead stays active.
     const alarm = st.leading && tick - st.alarmAt < ALARM_TICKS;
@@ -633,6 +639,7 @@ export class Ee {
       policy: st.policy ?? EE_DEFAULTS, active: !!st.active, stage: st.stage ?? "",
       directory: st.directory,
       packup: st.packup,
+      guide: guide(this.ctx.world, this.ctx.led, rec, c, st),
       failures: st.failures?.map(f => fitBytes(f.key + " · " + f.why, EE_LABEL_BYTES)),
     });
   }

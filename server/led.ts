@@ -22,6 +22,7 @@ import { chooseRide, flyerDelay, LedRide, type RideContext } from "./led-rides.t
 import { LedRoute, LedWays, LONG_FLIGHT, LONG_TRIP, WAY_BARRED, WAY_FOUND, WAY_UNSAFE, type LedThreat } from "./led-route.ts";
 import { StairWalk, landings, type Stair } from "./led-stairs.ts";
 import { Headway } from "./ee/headway.ts";
+import type { EeRoute } from "../shared/net/ee.ts";
 import { isolated, occupied, LedOut, type Foot } from "./led-out.ts";
 import { BURSTS_A_TRIP, LedBurst, type BurstTry } from "./led-burst.ts";
 import { FLY_OVER, LedSuit, ROOF_OVER, SUIT_OUT, SUIT_REST, WHY_NO_NEARER, type SuitTrip } from "./led-suit.ts";
@@ -641,6 +642,27 @@ export class Led implements CourseOwner {
     if (this.byClient.get(c)?.pad) return "teleporting";
     const mode = this.byClient.get(c)?.ride?.mode;
     return mode === "car" ? "driving" : mode === "ride" ? "riding" : this.flying(c) ? "flying" : "walking";
+  }
+
+  /** A bounded copy of just the leg being travelled. Never guess a walk beyond a partial search. */
+  route(c: Client): EeRoute | undefined {
+    const l = this.byClient.get(c);
+    if (!l || l.state !== LED_GOING) return;
+    const world = this.ctx.world, mode = this.transport(c), local = this.localRoute(c);
+    const destination = { x: l.gx, y: Number.isFinite(l.gy) ? l.gy : world.hf.heightAt(l.gx, l.gz), z: l.gz };
+    const path: EeRoute["path"] = [];
+    if (local) {
+      for (const { x, y, z } of local.path.slice(local.index, local.index + 24)) path.push({ x, y, z });
+    } else if (mode === "flying" && l.suit) {
+      const { x, y, z } = l.suit;
+      path.push({ x, y, z });
+    } else if (l.source === this.walk && !l.wayBlind) {
+      for (let i = l.wayNext; i < l.wayN && path.length < 24; i++)
+        path.push({ x: l.wayX[i]!, y: l.wayY[i]!, z: l.wayZ[i]! });
+      if (!l.wayShort && !l.route?.hop && !l.sideStep && !l.door && !l.wayN) path.push(destination);
+    }
+    const end = path.at(-1);
+    return { mode, path, destination, uncertain: !end || Math.hypot(end.x - l.gx, end.z - l.gz) > 1.5 };
   }
 
   /** Horizontal metres to the destination, including the legs after this one. */

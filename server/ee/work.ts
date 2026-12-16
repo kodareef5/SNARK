@@ -1,3 +1,4 @@
+import { preference } from "./guide.ts";
 // An order survives breaks in control. Only a live lead can act on it.
 
 import { TICK_RATE } from "../../shared/coords.ts";
@@ -1562,7 +1563,8 @@ export class Work {
       const source = a.carrier ? jobs.carrier(c, a.carrier) : records.byPid.get(c.pid);
       if (typeof source === "string") return source;
       if (!source || a.carrier && a.carrier !== r.st.carrier) return "Your assigned carrier changed";
-      const inv = items.inv(source), raw = a.auto ? stowable(reg, JOB_KINDS) : sweepResources(reg, JOB_KINDS).items;
+      const keep = a.auto && !a.carrier ? preference(source, world.mapHash).keep : [];
+      const inv = items.inv(source), raw = a.auto ? stowable(reg, JOB_KINDS).filter(k => !keep.includes(reg.ids[k]!)) : sweepResources(reg, JOB_KINDS).items;
       // On his own he puts away what still fits and leaves the rest for the next box, so one full item does not hold up the others.
       const fits = new Map<number, boolean>();
       const fit = (id: number) => {

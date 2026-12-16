@@ -1,3 +1,4 @@
+import { LED } from "../led-load.ts";
 // The minimap in the top right and the markers the maps show: the reader, its tribe, its pins, deaths, drops, and what is in view.
 // The model's pictures are the chart's (client/core/tactical.ts); the map screen draws the same markers (ui/screens.ts).
 
@@ -68,6 +69,7 @@ export const MARKER_TINT: Partial<Record<MarkerKind, number>> = { mate: 0x6fd0ff
 
 export interface MinimapModel {
   /** The most important first: the reader, mates, tames, pins, deaths, other survivors, then creatures in view. */
+  routeOwner?: ClientSession;
   markers: Marker[];
   /** How many more the last update had than a map shows. They were the least important. */
   unmarked: number;
@@ -186,7 +188,7 @@ export function zoomMinimap(m: { chart: Chart | null }, settings: Settings, turn
 
 export const MINIMAP: HudWidget<MinimapModel> = {
   name: "minimap",
-  bands: [band(KEY_MINIMAP_FRAME, 3), band(KEY_MARKER, MAX_MARKERS), band(KEY_MINIMAP_OUT, 4), band(KEY_SELF_ARROW, 1), band(KEY_CHART_PLACE, 4), band(KEY_CHART_EDGE, 7)],
+  bands: [band(KEY_MINIMAP_FRAME, 3), band(KEY_MARKER, MAX_MARKERS), band(KEY_MINIMAP_OUT, 4), band(KEY_SELF_ARROW, 1), band(KEY_CHART_PLACE, 4), band(KEY_CHART_EDGE, 7), band(964100, 64)],
   press(key, m, settings) {
     if (key !== KEY_MINIMAP_OUT && key !== KEY_MINIMAP_IN) return false;
     zoomMinimap(m, settings, key === KEY_MINIMAP_OUT ? -1 : 1);
@@ -207,6 +209,7 @@ export const MINIMAP: HudWidget<MinimapModel> = {
       model.minimapVisible = a.settings.minimap && !a.menu;
       if (model.chart && a.settings.minimapZoom >= 0) model.chart.miniZoom = a.settings.minimapZoom;
     }
+    model.routeOwner = session;
     fillMarkers(model, session, c.remote);
     model.skyOpen = SKY_CODE.open(session);
     const chart = model.chart;
@@ -233,6 +236,7 @@ export const MINIMAP: HudWidget<MinimapModel> = {
       // The minimap is a window on the map, and its markers are put on its picture. The model lists the most important marker
       // first, so drawing from the last keeps those on top.
       const view = m.chart?.mini.view;
+      if (view && m.routeOwner) LED.dots?.(f, m.routeOwner, view, mapX, mapTop, MAP, 964100);
       let shown = 0;
       for (let i = Math.min(m.markers.length, MAX_MARKERS) - 1; view && i >= 0; i--) {
         const k = m.markers[i]!;

@@ -18,7 +18,7 @@ import type { HudFill } from "../../client/core/hud/widget.ts";
 import { KEY_EE, type EeTold } from "../../client/core/led-load.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
-import { EE_JOB_WOOD, EE_OP_STOP, writeEeNews } from "../../shared/net/ee.ts";
+import { EE_DEFAULTS, EE_JOB_WOOD, EE_OP_STOP, writeEeNews } from "../../shared/net/ee.ts";
 import { CMD_EE, EE_END_ARRIVED, EE_END_STOPPED, SESSION_ALIVE } from "../../shared/net/protocol.ts";
 import { pressHud } from "../../client/core/ui/hud.ts";
 import { MF_LED } from "../../shared/sim/character.ts";
@@ -498,4 +498,23 @@ test("An alarm during a retreat never reports a stop or hides the exit", () => {
   lead(false);
   fill(16);
   expect(view.hud.ee).toBe("");
+});
+
+test("The owner's project opens a reason independently of Stop on desktop and a narrow phone", () => {
+  for (const phone of [false, true]) {
+    const { view, s, fill, lead } = ledView(phone ? 390 : 1440, phone ? 810 : 900, phone);
+    const w = new BitWriter(512);
+    writeEeNews(w, null, null, undefined, { active: true, policy: EE_DEFAULTS, stage: "Stone", guide: {
+      view: "map", project: "Workshop", seconds: 14, progress: "Need 3 stone", next: "Roof", reason: "Finish the workshop",
+      history: ["Scouted the coast"], projects: [],
+    } });
+    s.ee = { bits: 3, doing: "Walking", why: "", at: 1, more: w.buf.slice(0, w.byteLength) };
+    lead(true);
+    fill(20);
+    const f = view.build(), why = f.find(KEY_EE + 23)!, stop = f.find(KEY_EE_STOP)!;
+    expect(why.x + why.w).toBeLessThanOrEqual(stop.x + .5);
+    expect(why.interactive && stop.interactive).toBeTrue();
+    expect(EE_CHIP.press(why.key, view.hud as never, {} as never)).toBeTrue();
+    expect(view.build().find(KEY_EE + 26)?.text).toContain("Finish");
+  }
 });

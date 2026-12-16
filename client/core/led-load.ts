@@ -36,6 +36,7 @@ ownKinds.add({
 
 /** What the late file gives: its turn in the frame, the border and chip with a thumb's press on it, and the lines over the drones. */
 export const LED: {
+  dots?(f: UiFrame, s: ClientSession, view: { u0: number; v0: number; du: number; dv: number }, x: number, y: number, size: number, key: number): void;
   step: ((f: AppFrame, d: Director) => void) | null;
   chip: Pick<Required<HudWidget<EeModel>>, "fill" | "build" | "press"> & { frame(f: UiFrame, m: EeModel): void } | null;
   pick?(s: ClientSession, u: number, v: number, touchHeight: number): boolean;

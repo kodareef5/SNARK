@@ -55,7 +55,7 @@ const FEED = lateWidget(FEED_SLICE, (c) => c.widgets.feed, (m) => { m.feed = fal
 // Sir. EE's chip (ee-late.ts), which comes with the led body's code: until then nothing is drawn.
 const EE: HudWidget<EeModel> = {
   name: "ee",
-  bands: [band(KEY_EE, 2), band(KEY_EE + 20, 4)],
+  bands: [band(KEY_EE, 2), band(KEY_EE + 20, 10)],
   make: () => ({ ee: "" }),
   fill: (m, c) => LED.chip?.fill(m, c),
   build: (f, m, at) => LED.chip?.build(f, m, at),

@@ -95,7 +95,7 @@ export class MapBase implements Screen {
   pendingV = -1;
   /** The next pin's kind, sharing and label, plus the commands on the register. */
   readonly pins = new PinChoice();
-  readonly bands = [{ from: KEY_MAP_PANEL, count: KEY_MAP_LINE + 19 - KEY_MAP_PANEL }, { from: KEY_MAP_MARK, count: MAX_MARKERS }, PIN_BAND, PIN_LIST_BAND];
+  readonly bands = [{ from: KEY_MAP_PANEL, count: KEY_MAP_LINE + 19 - KEY_MAP_PANEL }, { from: KEY_MAP_MARK, count: MAX_MARKERS }, PIN_BAND, PIN_LIST_BAND, { from: 964200, count: 64 }];
   open = false;
 
   constructor() {

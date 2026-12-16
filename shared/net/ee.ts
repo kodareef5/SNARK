@@ -84,6 +84,7 @@ export function writeEeNews(w: BitWriter, job: EeJob | null, home: { x: number; 
       }
     }
     const preview = pilot.packup;
+    w.bool(!!preview);
     if (preview) {
       w.uint53(preview.token);
       w.varint(preview.count);
@@ -92,6 +93,8 @@ export function writeEeNews(w: BitWriter, job: EeJob | null, home: { x: number; 
       w.string(preview.error ?? "");
       w.bool(!!preview.interior);
     }
+    w.bool(!!pilot.guide);
+    if (pilot.guide) writeGuide(w, pilot.guide);
   }
 }
 
@@ -129,11 +132,15 @@ export function readEeNews(r: BitReader, kind: number): EeNews | null {
       }
       news.pilot.directory = { page, pages, rows };
     }
-    // Without a pack-up preview, at most seven padding bits remain.
-    if (r.remainingBits >= 8) {
+    if (r.bool()) {
       const token = r.uint53(), count = r.varint(), x = r.f32(), z = r.f32(), error = r.string(EE_WHY_BYTES);
       if (!token || !Number.isFinite(x) || !Number.isFinite(z) || !!count === !!error) return null;
       news.pilot.packup = { token, count, x, z, ...(error ? { error } : {}), ...(r.bool() ? { interior: true } : {}) };
+    }
+    if (r.bool()) {
+      const guide = readGuide(r);
+      if (!guide) return null;
+      news.pilot.guide = guide;
     }
   }
   return r.overflow ? null : news;
@@ -166,7 +173,85 @@ export interface EePad {
   metres?: number;
 }
 
+const modes = ["walking", "flying", "driving", "riding", "teleporting", "diving"] as const;
+export const EE_VIEWS = ["all", "map", "off"] as const;
+export interface EePoint { x: number; y: number; z: number }
+export interface EeRoute {
+  mode: typeof modes[number];
+  path: EePoint[];
+  destination: EePoint;
+  /** Only the last gap, from the end of path to destination, is an estimate. */
+  uncertain: boolean;
+}
+export interface EeGuide {
+  view: typeof EE_VIEWS[number];
+  route?: EeRoute;
+  site?: { x: number; z: number };
+  project: string;
+  progress: string;
+  next: string;
+  reason: string;
+  seconds: number;
+  history: string[];
+  projects: { key: string; title: string; priority: "first" | "paused" | "" }[];
+}
+
+function writeGuide(w: BitWriter, g: EeGuide): void {
+  w.bits(EE_VIEWS.indexOf(g.view), 2);
+  for (const s of [g.project, g.progress, g.next, g.reason]) w.string(s);
+  w.varint(g.seconds);
+  w.bits(Math.min(g.history.length, 3), 2);
+  for (const s of g.history.slice(0, 3)) w.string(s);
+  w.bits(Math.min(g.projects.length, 6), 3);
+  for (const p of g.projects.slice(0, 6)) {
+    w.string(p.key);
+    w.string(p.title);
+    w.bits(p.priority === "first" ? 1 : p.priority === "paused" ? 2 : 0, 2);
+  }
+  w.bool(!!g.site);
+  if (g.site) { w.f32(g.site.x); w.f32(g.site.z); }
+  const t = g.route;
+  w.bool(!!t);
+  if (!t) return;
+  w.bits(modes.indexOf(t.mode), 3);
+  w.bool(t.uncertain || t.path.length > 24);
+  w.bits(Math.min(t.path.length, 24), 5);
+  for (const p of [t.destination, ...t.path.slice(0, 24)]) { w.f32(p.x); w.f32(p.y); w.f32(p.z); }
+}
+
+function readGuide(r: BitReader): EeGuide | null {
+  const view = EE_VIEWS[r.bits(2)], line = () => r.string(EE_LABEL_BYTES);
+  if (!view) return null;
+  const g: EeGuide = { view, project: line(), progress: line(), next: line(), reason: line(), seconds: r.varint(),
+    history: Array.from({ length: r.bits(2) }, line), projects: [] };
+  const count = r.bits(3);
+  if (count > 6) return null;
+  for (let i = 0; i < count; i++) {
+    const key = line(), title = line(), p = r.bits(2);
+    if (p > 2 || !/^[a-z0-9:_-]{1,64}$/.test(key)) return null;
+    g.projects.push({ key, title, priority: p === 1 ? "first" : p === 2 ? "paused" : "" });
+  }
+  if (r.bool()) {
+    const x = r.f32(), z = r.f32();
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
+    g.site = { x, z };
+  }
+  if (r.bool()) {
+    const mode = modes[r.bits(3)], uncertain = r.bool(), n = r.bits(5);
+    if (!mode || n > 24 || view === "off") return null;
+    const path: EePoint[] = [];
+    for (let i = 0; i <= n; i++) {
+      const x = r.f32(), y = r.f32(), z = r.f32();
+      if (![x, y, z].every(Number.isFinite)) return null;
+      path.push({ x, y, z });
+    }
+    g.route = { mode, uncertain, destination: path.shift()!, path };
+  }
+  return g;
+}
+
 export interface EePilot {
+  guide?: EeGuide;
   packup?: { token: number; count: number; x: number; z: number; error?: string; interior?: boolean };
   directory?: { page: number; pages: number; rows: EePad[] };
   active: boolean;

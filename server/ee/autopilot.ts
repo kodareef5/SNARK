@@ -1,3 +1,4 @@
+import { preference } from "./guide.ts";
 // A survivor keeps one commitment until it succeeds, becomes impossible or needs care.
 import { PAR, chooseGoal, goalMoment, priority, Progress, resolveGoal } from "../../shared/autopilot/index.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
@@ -408,7 +409,8 @@ export class Autopilot {
     const load = bag.weight(items.table) / limit;
     const projects = this.ctx.ee.work!.production.projects, field = projects.fieldItem(c);
     // With no room for anything he carries a trip to the boxes is wasted: the new box goes up first.
-    const carried = boxes.length ? stowable(reg, JOB_KINDS).filter(id => bag.total(id)) : [];
+    const keep = preference(me, world.mapHash).keep;
+    const carried = boxes.length ? stowable(reg, JOB_KINDS).filter(id => bag.total(id) && !keep.includes(reg.ids[id]!)) : [];
     // A pack is full by its slots as well as by its weight. Meat and hide of a few hunts once took all but three of
     // forty slots at a tenth of the weight: nothing he went out for had room, and he did nothing else for three hours.
     const cramped = carried.length > 0 && bag.item.subarray(0, bag.bag).reduce((n, item) => n + Number(!item), 0) < SLOTS_LEAST;
@@ -859,6 +861,7 @@ export class Autopilot {
     if (!memory.start(selected.key, now, selected.remaining, retry)) return;
     this.initial.set(selected.action, selected.remaining);
     selected.action.auto = selected.key;
+    st.decision = selected.when;
     st.stage = next ? stageName(next, st.site) : st.site?.finished ? stageName(st.site.finished, st.site) : "";
     return selected.action;
   }

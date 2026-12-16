@@ -425,6 +425,27 @@ export class EeScreen extends EeBase {
       row("Manual orders…", "Jobs · Destinations", () => this.manual(c, s)),
       row("Options…", "Home · Carrier · Engrams", () => this.options(c, s)),
     ];
+    const guide = pilot?.guide;
+    if (guide) rows.push(row("Projects and route…", guide.project, () => {
+      const set = (words: string) => this.send(s, EE_OP_ORDER, false, words);
+      const choices: Choice[] = [
+        row("Lane and map", guide.view === "all" ? "On" : "Show", () => set("view all")),
+        row("Map only", guide.view === "map" ? "On" : "Show", () => set("view map")),
+        row("Hide route", guide.view === "off" ? "On" : "Hide", () => set("view off")),
+      ];
+      for (const g of guide.projects) choices.push(row(g.title, g.priority || "Normal", () => this.push({
+        title: g.title, lines: ["Change this project's priority.", "Care and safety always come first."],
+        choices: [row("Put first", "", () => set("first " + g.key)), row("Pause", "", () => set("pause " + g.key)),
+          row("Normal", "Resume", () => set("normal " + g.key))],
+      })));
+      choices.push(row("Explore here", "Survey", () => set("explore here")),
+        row("Settle here", "Survey", () => set("settle here")), row("Cancel survey", "", () => set("cancel survey")),
+        row("Avoid here", "80 m", () => set("avoid here")), row("Allow here", "Clear zone", () => set("allow here")),
+        row("Keep an item…", "Commands", () => this.push({ title: "Keep an item",
+          lines: ["Protect an item from unloading.", "Use its name or its full item ID."],
+          choices: [row("/ee protect <item>", "Keep", () => {}, false), row("/ee release <item>", "Allow unloading", () => {}, false)] })));
+      this.push({ title: "Projects and route", lines: [guide.reason, guide.next || guide.progress], choices });
+    }));
     if (work?.approval) rows.push(this.approval(s, work.approval));
     else if (list.length && !(bits & 2) && !pilot?.active) rows.push(row("Resume", list[0]!, () => this.send(s, EE_OP_ORDER, true, "resume")));
     if (list.length) rows.push(row("Queue (" + list.length + ")…", "Add or remove jobs", () => this.queue(c, s, list)));

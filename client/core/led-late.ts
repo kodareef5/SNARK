@@ -13,7 +13,9 @@ import { SUIT_STEP_DEFAULT, type SuitStep } from "../../shared/sim/suit-params.t
 import { FISTS, HOLD_CARRY, poseHold } from "../../shared/sim/weapon.ts";
 import type { AppFrame } from "./frame.ts";
 import { dronesOf } from "./ee-drones.ts";
-import { EE_CHIP } from "./hud/ee-late.ts";
+import { routeDots } from "./hud/ee-route.ts";
+import { EeLane } from "./render/ee-lane.ts";
+import { EE_CHIP, eeNews } from "./hud/ee-late.ts";
 import { LED } from "./led-load.ts";
 import type { ClientSession } from "./session.ts";
 import type { Director } from "./view/director.ts";
@@ -297,9 +299,15 @@ export function ledBody(d: Director): LedBody {
 }
 
 LED.chip = EE_CHIP;
+LED.dots = routeDots;
 // The body first: the own drone keeps beside it as it is drawn.
 LED.step = (f, d) => {
   ledBody(d).step(f, d);
+  const lane = f.scene.eeLane ??= new EeLane();
+  lane.guide = eeNews(f.session.ee).pilot?.guide;
+  lane.feet = f.session.own;
+  lane.time = f.nowMs / 1000;
+  lane.small = f.width < 920 || f.height < 510;
   dronesOf(f.session).step(f, d.orbit.inUse);
 };
 LED.pick = (s, u, v, touchHeight) => dronesOf(s).picked(s, u, v, touchHeight);

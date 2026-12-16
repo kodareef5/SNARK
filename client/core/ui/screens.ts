@@ -1,3 +1,4 @@
+import { LED } from "../led-load.ts";
 import { MARKER_DEATH, RESULT_OK } from "../../../shared/net/protocol.ts";
 import { latLonText, latOf, lonOf, mapU, mapV, xOfU, zOfV } from "../../../shared/world/coords.ts";
 import { pinAt } from "../pins.ts";
@@ -182,6 +183,7 @@ export function buildMap(f: UiFrame, session: ClientSession, hud: HudModel, corn
     const py = (v - view.v0) / view.dv;
     if (px >= 0 && px <= 1 && py >= 0 && py <= 1) f.add(key, K_PANEL, x + px * size - half, top + py * size - half, half * 2, half * 2, style).tint = tint;
   };
+  LED.dots?.(f, session, view, x, top, size, 964200);
   // Creatures in view belong to the minimap. The most important marker is drawn last, so it is on top.
   for (let i = Math.min(hud.markers.length, MAX_MARKERS) - 1; i >= 0; i--) {
     const k = hud.markers[i]!;

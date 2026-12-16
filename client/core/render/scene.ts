@@ -395,6 +395,7 @@ export class Scene {
     v.held = false;
   };
   /** The wires between the utility poles still standing (street-wires.ts). */
+  eeLane?: import("./ee-lane.ts").EeLane;
   readonly streetWires: StreetWires;
   /** What hides what this frame. */
   readonly hiding = new Hiding();
@@ -1387,6 +1388,7 @@ export class Scene {
     const fields = this.shots?.tekImpacts;
     fields?.build(this.world.structs, cam, this.now);
     const orbCards = this.world.orbs ? (this.orbs?.cards ?? null) : null;
+    this.eeLane?.build(cam);
     streetWires.build(p, cam, this.world.structs, this.world.dims.chunksX, this.world.dims.chunksZ);
     cards?.tireContacts.build(p, this.world, this.now);
     cards?.tireContacts.marks.build(cam, this.now);
@@ -1412,7 +1414,7 @@ export class Scene {
     deckPoses(f,this.characters,this.carrierKind);
     this.collector?.prepare(f, this.characters);
     this.wyvernLight?.prepare(f);
-    const cut = this.details.frame(p, cam, remote, this.characters.fallen, this.shots?.ends ?? NO_SHOTS, this.own, this.world.hf, this.assets.tier, this.now, this.world, (beacons?.count ?? 0) + (cards ? cards.tireContacts.count + cards.tireContacts.marks.count + cards.rotorBlur.count + cards.patrolLights.count + cards.thrusterPlumes.count : 0) + windscreens.count + roadLenses.count + streetLamps.count + streetWires.count + (fx?.damage.count ?? 0) + fires.count + (soulStream?.count ?? 0) + mirage.count + (this.ionPass?.count ?? 0) + (this.swordArcs?.count ?? 0) + (this.drones?.count ?? 0) + (this.collector?.count ?? 0) + (this.wyvernLight?.count ?? 0) + (fx?.dust.count ?? 0) + (blasts?.count ?? 0) + (orbCards?.count ?? 0) + (fields?.count ?? 0) + (teleports?.count ?? 0) + (fx?.generator.count ?? 0));
+    const cut = this.details.frame(p, cam, remote, this.characters.fallen, this.shots?.ends ?? NO_SHOTS, this.own, this.world.hf, this.assets.tier, this.now, this.world, (beacons?.count ?? 0) + (cards ? cards.tireContacts.count + cards.tireContacts.marks.count + cards.rotorBlur.count + cards.patrolLights.count + cards.thrusterPlumes.count : 0) + windscreens.count + roadLenses.count + streetLamps.count + streetWires.count + (this.eeLane?.count ?? 0) + (fx?.damage.count ?? 0) + fires.count + (soulStream?.count ?? 0) + mirage.count + (this.ionPass?.count ?? 0) + (this.swordArcs?.count ?? 0) + (this.drones?.count ?? 0) + (this.collector?.count ?? 0) + (this.wyvernLight?.count ?? 0) + (fx?.dust.count ?? 0) + (blasts?.count ?? 0) + (orbCards?.count ?? 0) + (fields?.count ?? 0) + (teleports?.count ?? 0) + (fx?.generator.count ?? 0));
     const particles = p.detailCount;
     // An orb's halo first of the cards, so what is nearer is drawn over it.
     orbCards?.write(p);
@@ -1428,6 +1430,8 @@ export class Scene {
     cards?.thrusterPlumes.write(p);
     const wires = p.detailCount;
     streetWires.write(p);
+    const lane = p.detailCount;
+    this.eeLane?.write(p);
     const street = p.detailCount;
     streetLamps.write(p);
     const burning = p.detailCount;
@@ -1476,7 +1480,8 @@ export class Scene {
     if (cards) this.put.drawDetails(lamps, road - lamps, DRAW_BLEND, cards.patrolLights.passes(cam));
     this.put.drawDetails(road, plumes - road, DRAW_BLEND, roadLenses.passes(cam));
     if (cards) this.put.drawDetails(plumes, wires - plumes, DRAW_BLEND, cards.thrusterPlumes.passes(cam));
-    this.put.drawDetails(wires, street - wires, DRAW_BLEND, streetWires.passes(cam));
+    this.put.drawDetails(wires, lane - wires, DRAW_BLEND, streetWires.passes(cam));
+    if (this.eeLane?.count) this.put.drawDetails(lane, street - lane, DRAW_BLEND, this.eeLane.passes(cam));
     this.put.drawDetails(street, burning - street, DRAW_BLEND, streetLamps.passes(cam));
     if (fires.count > 0) this.put.drawDetails(burning, souls - burning, DRAW_BLEND, fires.passes(cam));
     if (soulStream && soulStream.count > 0) this.put.drawDetails(souls, dust - souls, DRAW_BLEND, soulStream.passes(cam));

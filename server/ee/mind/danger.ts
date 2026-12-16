@@ -1,3 +1,4 @@
+import { preferences } from "../guide.ts";
 // Danger is what can hurt him now. He breaks contact and works elsewhere: he never stands and waits it out.
 
 import type { Behavior } from "../../behavior.ts";
@@ -61,7 +62,10 @@ export class Danger {
 
   /** The ranges of the threats he remembers: the walker keeps his ways out of them (`Led.threats`). */
   ranges(c: Client): readonly { x: number; z: number; radius: number }[] {
-    return this.watches.get(c)?.ranges(this.ctx.world.tick) ?? [];
+    const known = this.watches.get(c)?.ranges(this.ctx.world.tick) ?? [];
+    const me = this.ctx.records.byPid.get(c.pid);
+    const avoid = me && preferences.list(me).find(p => p.map === this.ctx.world.mapHash)?.avoid;
+    return avoid?.length ? [...known, ...avoid] : known;
   }
 
   /** Whether (x, z) lies inside the range of a threat he remembers. */
