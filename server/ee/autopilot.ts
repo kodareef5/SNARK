@@ -315,7 +315,9 @@ export class Autopilot {
     const after = reason || a.mode === "trip" || key === "project" ? 0 : this.left(c, st, a, me);
     // A spare trip comes directly from Mind, outside the candidate list. Its gain counter
     // starts at departure, so a stack already in the pack never counts as a fresh harvest.
-    const before = this.initial.get(a) ?? (key === "away" && a.mode === "pack" ? after + (a.done ?? 0) : after === 0 ? 1 : after);
+    // What was left at the start is not saved. Of a job that went on after the server stopped, what it made itself tells
+    // that it came to something: a hunt that brought two hundred keratin home was called fruitless and put off.
+    const before = this.initial.get(a) ?? (a.task?.made ? Infinity : key === "away" && a.mode === "pack" ? after + (a.done ?? 0) : after === 0 ? 1 : after);
     // A harvest his pack had no room for: he unloads before he gathers again, whatever the pack weighs.
     if (a.mode === "empty") this.heavy.delete(st);
     else if (reason && /carry weight|pack slots/.test(reason)) this.heavy.add(st);

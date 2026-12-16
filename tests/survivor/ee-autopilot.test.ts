@@ -132,6 +132,23 @@ test("A spare trip credits only the units gathered after departure and unloads e
   }
 });
 
+test("A hunt that went on after the server stopped is judged by what it brought home", () => {
+  const { h, c, st } = woods({ off: 8, items: { pick: 1, hatchet: 1 } });
+  try {
+    // Read back from a save: nobody knows any more what was left of it when he set out.
+    const { pilot } = h.host.ee.work!, trip = (made: number) => ({
+      mode: "make", auto: "trap", item: "core:keratin", amount: 1000, x: 8, z: 8, label: "Trapping for keratin",
+      task: { mode: "works", item: id("keratin"), amount: 1000, made, plan: 0, autopilot: true, home: 0, stores: [], anchor: { x: 8, z: 8 } },
+    }) as const;
+    pilot.finish(c, st, trip(200) as never);
+    expect(st.note).toBe("");
+    pilot.finish(c, st, trip(0) as never);
+    expect(st.note).toBe("No measurable gain");
+  } finally {
+    h.host.shutdown();
+  }
+});
+
 test("An early retry shares a cooldown and keeps the ordinary bar until a gain", () => {
   const log = new Progress();
   log.strike("wood", 0, "blocked");
