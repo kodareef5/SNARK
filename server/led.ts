@@ -22,6 +22,7 @@ import { chooseRide, flyerDelay, LedRide, type RideContext } from "./led-rides.t
 import { LedRoute, LedWays, LONG_FLIGHT, LONG_TRIP, WAY_BARRED, WAY_FOUND, WAY_UNSAFE, type LedThreat } from "./led-route.ts";
 import { StairWalk, landings, type Stair } from "./led-stairs.ts";
 import { Headway } from "./ee/headway.ts";
+import { LedDive } from "./led-dive.ts";
 import type { EeRoute } from "../shared/net/ee.ts";
 import { isolated, occupied, LedOut, type Foot } from "./led-out.ts";
 import { BURSTS_A_TRIP, LedBurst, type BurstTry } from "./led-burst.ts";
@@ -158,6 +159,7 @@ export class Lead {
   why = "";
   /** The trip: what presses its keys, and where to (gy is NaN for any height). */
   source: KeySource | null = null;
+  dive?: LedDive;
   gx = 0;
   gy = 0;
   gz = 0;
@@ -647,6 +649,10 @@ export class Led implements CourseOwner {
   /** A bounded copy of just the leg being travelled. Never guess a walk beyond a partial search. */
   route(c: Client): EeRoute | undefined {
     const l = this.byClient.get(c);
+    if (l?.dive && !l.source && this.ctx.world.tick <= l.dive.until) {
+      const { x, y, z } = l.dive;
+      return { mode: "diving", destination: {x, y, z}, path: [{x, y, z}], uncertain: false };
+    }
     if (!l || l.state !== LED_GOING) return;
     const world = this.ctx.world, mode = this.transport(c), local = this.localRoute(c);
     const destination = { x: l.gx, y: Number.isFinite(l.gy) ? l.gy : world.hf.heightAt(l.gx, l.gz), z: l.gz };
@@ -688,11 +694,19 @@ export class Led implements CourseOwner {
     return this.byClient.get(c) ?? null;
   }
 
+  swimTo(c: Client, x: number, y: number, z: number): boolean {
+    const l = this.byClient.get(c), w = this.ctx.world;
+    if (!l || l.source || l.ride || w.ents.mode[l.e] !== MODE_SWIM) return false;
+    l.dive = new LedDive(w.tick, x, y, z);
+    return true;
+  }
+
   /** Standing, the led body turns its look to a point. A trip turns it as it walks. */
   face(c: Client, x: number, y: number, z: number): void {
     const l = this.byClient.get(c);
     if (!l) return;
     const { ents, reg } = this.ctx.world, e = l.e;
+    delete l.dive;
     const dx = x - ents.x[e]!, dz = z - ents.z[e]!, dy = y - ents.y[e]! - stanceEye(reg.tamedMove[ents.kind[e]!]!, ents.stance[e]!);
     l.yaw = Math.round((Math.atan2(dx, dz) / TAU) * 65536) & 0xffff;
     l.pitch = Math.round((Math.atan2(dy, Math.hypot(dx, dz)) / (Math.PI / 2)) * 16384);
@@ -851,11 +865,15 @@ export class Led implements CourseOwner {
       }
       if (c.led === null) continue;
       const keys = l.keys;
-      if (l.source) l.source.keys(l, T, keys);
+      if (l.source) {
+        delete l.dive;
+        l.source.keys(l, T, keys);
+      }
       else {
         keys.moveX = keys.moveZ = keys.buttons = 0;
         keys.yaw = l.yaw;
         keys.pitch = l.pitch;
+        if (l.dive && !l.dive.steer(this.ctx.world, l.e, keys)) delete l.dive;
       }
       if (T <= l.until) keys.buttons |= l.held;
     }

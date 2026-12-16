@@ -1281,7 +1281,7 @@ export class CastHost {
           const item = reg.index.get(id);
           if (item !== undefined) put(item, n, reg.weapon[item] && inv.hotbar >= 0 && n === 1 ? inv.hotbar + bar++ : -1);
         }
-        for (const [id, n] of Object.entries(rollBag(a, this.rng))) {
+        for (const [id, n] of Object.entries(rollBag(a, this.rng, this.ctx.rules?.num("WorldLootAmountMultiplier")))) {
           const item = reg.index.get(id);
           if (item !== undefined) put(item, n, -1);
         }

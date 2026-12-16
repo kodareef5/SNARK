@@ -796,6 +796,7 @@ export class Work {
   }
 
   step(tick: number): void {
+    if (this.running.size) this.production.clams.chart();
     if (this.waiting.size) this.checkWaits(tick);
     for (const [c, r] of this.running) {
       const urgent = this.mind.tend(c, r.st, tick);
@@ -852,10 +853,10 @@ export class Work {
         const back = !recovery && !collect && this.activity.backtrack(c);
         const detour: Assignment | undefined = back && ee.safeTrip(c, back.x, back.z, false)
           ? { ...back, mode: "trip", auto: "backtrack", label: "Retracing my route", reach: 1.5, fly: true } : undefined;
-        const trip = !recovery && !collect && !detour && this.trips.automatic(c, r.st, this.tune.DropTiers);
+        const trip = !recovery && !collect && !detour && (this.trips.automatic(c, r.st, this.tune.DropTiers) ?? this.trips.byRoad(c, r.st));
         const choice = recovery ?? collect ?? detour ?? this.choose(c, r.st, trip || undefined);
-        if (trip && choice && choice !== "waiting" && choice !== "thinking" && choice.auto === "drops") {
-          this.activity.begin(c, "drops");
+        if (trip && choice && choice !== "waiting" && choice !== "thinking" && choice.auto === (trip.street ? "street" : "drops")) {
+          this.activity.begin(c, choice.auto);
           r.outing = trip;
           this.outing(c, r, trip);
           continue;

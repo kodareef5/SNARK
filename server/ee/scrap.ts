@@ -1,3 +1,5 @@
+import { preference } from "./guide.ts";
+import { geography } from "./geography.ts";
 // The street's wrecks hold what no rock on dry land gives: crystal, oil, electronics, polymer and gasoline, with ingots and
 // ore besides. He goes to the nearest that still has what the home is short of, searches what was left in it, takes it
 // apart with his pick, and goes on to the next until the home has enough or his pack is as full as he flies with. Then he
@@ -89,18 +91,25 @@ export class Scrap {
     const lo = (v: number) => Math.max(0, Math.floor((v - radius) / CHUNK_SIZE));
     const hi = (v: number, n: number) => Math.min(n - 1, Math.floor((v + radius) / CHUNK_SIZE));
     let best: number | undefined, least = Infinity;
+    const consider = (chunk: number, slot: number, local: boolean) => {
+      const t = structs.chunks[chunk];
+      if (!t) return;
+      const ref = chunk * 65536 + slot, x = t.x[slot]!, z = t.z[slot]!, d = Math.hypot(x - from.x, z - from.z);
+      if (d >= least || skip?.has(ref) || local && Math.hypot(x - home.x, z - home.z) > radius || !this.has(chunk, slot, wanted)) return;
+      const y = hf.heightAt(x, z);
+      if (Math.abs(t.y[slot]! - y) > 3 || hf.waterTop(x, y, z) > y + .5) return;
+      if (claims.enemyNear(me.team, x, z, ENEMY_FOUNDATION, ENEMY_PILLAR) || !ee.safeTrip(c, x, z, false)) return;
+      best = ref;
+      least = d;
+    };
     for (let cz = lo(home.z); cz <= hi(home.z, dims.chunksZ); cz++) for (let cx = lo(home.x); cx <= hi(home.x, dims.chunksX); cx++) {
       const chunk = cz * dims.chunksX + cx, t = structs.chunks[chunk];
-      for (let s = 0; t && s < t.mapped; s++) {
-        const ref = chunk * 65536 + s, x = t.x[s]!, z = t.z[s]!, d = Math.hypot(x - from.x, z - from.z);
-        if (d >= least || skip?.has(ref) || Math.hypot(x - home.x, z - home.z) > radius || !this.has(chunk, s, wanted)) continue;
-        const y = hf.heightAt(x, z);
-        // One on a deck or a roof, or standing in water, is not his to walk up to.
-        if (Math.abs(t.y[s]! - y) > 3 || hf.waterTop(x, y, z) > y + .5) continue;
-        if (claims.enemyNear(me.team, x, z, ENEMY_FOUNDATION, ENEMY_PILLAR) || !ee.safeTrip(c, x, z, false)) continue;
-        best = ref;
-        least = d;
-      }
+      for (let s = 0; t && s < t.mapped; s++) consider(chunk, s, true);
+    }
+    // Use the public map index for the long leg only when a local run cannot pay for it.
+    if (best === undefined && wanted.has(world.reg.index.get("core:silica_pearls") ?? -1)) {
+      const map = geography(world);
+      if (map.complete) for (const ref of map.wrecks) consider(Math.floor(ref / 65536), ref & 65535, false);
     }
     return best;
   }
@@ -195,8 +204,10 @@ export class Scrap {
       return { kind: "go", x: home.x, y: NaN, z: home.z, reach: 4, words: "Bringing the salvage home" };
     }
     trip.back = true;
+    const keep = preference(me, this.ctx.world.mapHash).keep;
     for (const item of haul) {
-      const box = stores.list(c, home, item).find(b => items.inv(b).room(item, 0, items.table) > 0);
+      if (keep.includes(this.ctx.world.reg.ids[item]!)) continue;
+      const box = stores.delivery(c, stores.list(c, home, item), item, bag.total(item)).find(b => items.inv(b).room(item, 0, items.table) > 0);
       if (!box) continue;
       const step = this.shop.store(c, task, box.pid, item, Math.min(bag.total(item) - (trip.had.get(item) ?? 0), items.inv(box).room(item, 0, items.table)));
       if (step.kind === "blocked") continue;

@@ -6,9 +6,23 @@ import { TICK_RATE } from "../../shared/coords.ts";
 import { proving } from "../kit/places.ts";
 import { camp, id } from "../kit/kit.ts";
 
-function coast() {
+import { writeMap } from "../../shared/world/mapfile.ts";
+import { flatMap } from "../fixtures/map.ts";
+import { suitUp } from "../fixtures/led-suit.ts";
+import { geography } from "../../server/ee/geography.ts";
+
+// Two beds on the floor of an eight-metre-deep bay.
+function bay() {
+  const heights = Uint16Array.from({ length: 257 ** 2 }, (_, i) =>
+    (32 - Math.min(9, Math.max(0, (i % 257) - 73))) * 256);
+  const nodes = [{ kinds: ["core:clam"], first: Uint32Array.from({ length: 65 }, (_, i) => i > 34 ? 2 : 0),
+    kind: new Uint8Array(2), yaw: new Uint16Array(2), x: Uint16Array.of(40 * 1024, 52 * 1024), z: Uint16Array.of(3 * 1024, 3 * 1024) }];
+  return { map: writeMap(flatMap(8, { heights, seaLevel: -1, nodes })), at: () => ({ x: 141, z: 256 }) };
+}
+
+function coast(place = proving()) {
   const home = { x: 141, z: 256 };
-  const { h, ada, me } = camp({ place: proving(), at: home, host: { startingCreatures: 0 } });
+  const { h, ada, me } = camp({ place, at: home, host: { startingCreatures: 0 } });
   const c = h.client(ada)!, { items, fixtures, led } = h.host, { clams } = h.host.ee.work!.production;
   me.own(EE).site = { tier: "stone", finished: "stone", ...home, boxes: [] };
   const kind = id("storage_large"), x = home.x - 3;
@@ -60,5 +74,36 @@ test("he leaves the clam alone when the store has no room", () => {
   const inv = items.inv(box);
   for (let i = 0; i < inv.bag; i++) inv.set(i, id("fiber"), 1, 0, 0, 0);
   expect(clams.any(c, home)).toBe(false);
+  h.host.shutdown();
+});
+
+test("a sound helmet brings several shells home in one trip, including a deep dive", () => {
+  const { h, ada, me, c, box, items, led, task, clams } = coast(bay());
+  suitUp(h, ada);
+  const sea = geography(h.world);
+  for (let i = 0; i < 20 && !sea.complete; i++) { clams.chart(); h.run(100); }
+  expect(sea.clams.map(b => b.depth)).toEqual([8, 8]);
+  task.amount = 24;
+  let bottom = 0;
+  let complete = false;
+  for (let i = 0; i < 1500; i++) {
+    if (!led.has(c)) expect(led.take(c)).toBe("");
+    const step = h.host.ee.work!.production.next(c, task);
+    bottom = Math.min(bottom, h.world.ents.y[c.ent]!);
+    if (step.kind === "go") {
+      expect(led.go(c, step.x, step.y, step.z, { reach: step.reach, run: true, fly: step.fly !== false })).toBe("");
+      for (let j = 0; j < 600 && led.progress(c) !== null; j++) h.run(100);
+    } else if (step.kind === "wait") h.run(Math.max(100, ((step.wake ?? 0) - h.world.tick) * 1000 / TICK_RATE));
+    else {
+      expect(step.kind).toBe("done");
+      complete = true;
+      break;
+    }
+  }
+  expect(complete).toBe(true);
+  expect(bottom).toBeLessThan(-7);
+  expect(items.inv(box).total(id("silica_pearls"))).toBeGreaterThanOrEqual(4);
+  expect(items.inv(me).total(id("silica_pearls"))).toBe(0);
+  expect(items.audit()).toEqual([]);
   h.host.shutdown();
 });

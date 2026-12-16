@@ -1,4 +1,5 @@
 // A scavenger inspects a parked street car. Only a garage order may get in.
+import { rare } from "./pack.ts";
 import { CHUNK_SIZE } from "../../shared/coords.ts";
 import { BOX_OPEN, BOX_SELF, MOVE_AUTO, RESULT_OK, SESSION_ALIVE } from "../../shared/net/protocol.ts";
 import { F_ALIVE, F_HELD, F_PLAYER, F_PROP } from "../../shared/sim/entities.ts";
@@ -26,6 +27,7 @@ export interface CarTrip extends Spot {
   mode: "cars" | "garage";
   until: number;
   seen?: number[];
+  only?: boolean;
   target?: number;
   driving?: Spot;
   parked?: number;
@@ -51,7 +53,16 @@ export class Cars {
     if (home > 2 * RANGE || Math.abs(ents.y[e]! - ents.y[c.ent]!) > 5 || !ee.safeTrip(c, x, z, false)) return false;
     if (t.mode === "garage") return home > 22 && roadworthy(world, e, home / 7 + 10);
     const car = records.byPid.get(pid)!;
-    return car.extra.has(LOOT_TAG) || !!car.inv?.used();
+    return car.extra.has(LOOT_TAG) || !t.only && !!car.inv?.used();
+  }
+
+  nearby(c: Client, radius: number, seen?: Map<number, number>): (Spot & { car: number }) | undefined {
+    const { records, world: { tick, ents } } = this.ctx;
+    const skip = [...travelPolicy(records.byPid.get(c.pid)).excluded];
+    if (seen) for (const [key, until] of seen) if (key < 0 && until > tick) skip.push(-key);
+    const x = ents.x[c.ent]!, z = ents.z[c.ent]!;
+    const e = this.closest(c, { mode: "cars", x, z, until: tick, only: true }, skip);
+    if (e >= 0 && Math.hypot(x - ents.x[e]!, z - ents.z[e]!) <= radius) return { x: ents.x[e]!, z: ents.z[e]!, car: ents.pid[e]! };
   }
 
   private closest(c: Client, t: CarTrip, skip: number[]): number {
@@ -87,7 +98,7 @@ export class Cars {
     return null;
   }
 
-  private loot(c: Client, e: number): ProductionStep {
+  private loot(c: Client, e: number, selective = false): ProductionStep {
     const { world, items, vehicles, containers, move, records } = this.ctx, { ents } = world;
     const pid = ents.pid[e]!, me = records.byPid.get(c.pid)!;
     if (vehicles.inspect(c, ents.handleOf(e)) !== RESULT_OK || c.open !== pid) return { kind: "wait", words: "That hold is out of reach" };
@@ -96,7 +107,7 @@ export class Cars {
       const inv = containers.openOf(c)?.inv, bag = items.inv(me), table = items.table;
       if (!inv || !inv.used()) return { kind: "wait", words: "That hold is empty" };
       for (let i = 0; i < inv.bag; i++) {
-        if (!inv.count[i]) continue;
+        if (!inv.count[i] || selective && !rare.has(world.reg.ids[inv.item[i]!]!)) continue;
         const item = inv.item[i]!, kg = table.weight[item]!, room = .9 * (me.carryWeight?.[1] ?? Infinity) - bag.weight(table);
         const slots = bag.room(item, inv.quality[i]!, table, inv.flags[i]!, inv.editionOf(i), inv.dyeOf(i));
         const n = Math.min(slots, inv.count[i]!, kg ? Math.floor(room / kg) : Infinity);
@@ -136,7 +147,7 @@ export class Cars {
     let e = t.target ? records.entOf.get(t.target) ?? -1 : -1;
     if (e < 0 || !this.eligible(c, t, e, skip)) {
       delete t.target;
-      e = seen.length >= LIMIT ? -1 : this.closest(c, t, skip);
+      e = t.only || seen.length >= LIMIT ? -1 : this.closest(c, t, skip);
       if (e < 0) return t.parked ? { kind: "done", words: "Parked " + t.parked + " by home" } :
         { kind: "blocked", words: t.mode === "cars" ? "No supplies in accessible street cars nearby" : "No more street cars I can bring home" };
       t.target = ents.pid[e]!;
@@ -151,7 +162,7 @@ export class Cars {
     }
     if (t.mode === "cars") {
       delete t.target;
-      return this.loot(c, e);
+      return this.loot(c, e, t.only);
     }
     const place = this.spot(c, t, e);
     if (!place) return { kind: "blocked", words: "No safe parking space by home" };

@@ -571,6 +571,17 @@ export class Industry {
     if (industrial && site.fr && hammer && !have.get(hammer)) plan.unshift({ item: hammer, count: 1 });
     if (plan.length) goals.push({ key: "project", item: plan[0]!.item, parts: plan });
 
+    // A second set of tools stays at home. Count the ones on the hotbar separately, since
+    // the station bill counts only things available in bags. Avoid delaying an early base.
+    if (industrial && st?.active && site.finished && policy.upgrade && policy.tools && policy.stores &&
+        (hand.get(ingot) ?? 0) >= 100 && stations.get(id("core:smithy"))?.length) {
+      const bag = items.inv(me);
+      const spare = ["core:pick_metal", "core:hatchet_metal"].map(id)
+        .filter(item => item && bag.item.subarray(bag.hotbar).includes(item) && !(hand.get(item) ?? 0))
+        .map(item => ({ item, count: 1 }));
+      if (spare.length) goals.push({ key: "spares", item: spare[0]!.item, parts: spare });
+    }
+
     const mark = () => ({ left: new Map(left), soon: new Map(soon), short: new Map(short), sought: new Map(sought), wild: new Map(look.wild), scrap: new Map(look.scrap), smelt, burn, steps: look.steps.length, busy: new Map(busy), build: look.build });
     const back = (was: ReturnType<typeof mark>) => {
       ({ left, soon, short, sought, smelt, burn } = was);
@@ -842,12 +853,14 @@ export class Industry {
    * The jobs that gather what a home wants, in order: the basics it is low on, what the list is short of, then ore, up
    * to what his tuning says a home keeps (OreKeep). With all of it there he stays by his stations.
    */
-  fetch(c: Client, anchor: Spot): string[] {
+  fetch(c: Client, anchor: Spot, field = false): string[] {
     const { items, stores, tune, world: { reg } } = this.ctx, boxes = stores.forHome(c, stores.list(c, anchor));
     const held = (name: string) => boxes.reduce((n, b) => n + items.inv(b).total(reg.index.get("core:" + name) ?? 0), 0);
     const low = boxes.length ? BASICS.filter(([name, enough]) => held(name) < enough).map(([name]) => name) : BASICS.map(([name]) => name);
     const look = this.plan(c, anchor);
-    return [...new Set([...low, ...look.fetch, ...(held("ore") < tune.OreKeep ? ["metal"] : [])])];
+    // A relay can carry finished goods and rare resources that have no gathering job.
+    const special = field ? [...look.wild.keys(), ...look.scrap.keys(), ...look.next?.lacks.keys() ?? []].map(i => reg.ids[i]!) : [];
+    return [...new Set([...low, ...special, ...look.fetch, ...(held("ore") < tune.OreKeep ? ["metal"] : [])])];
   }
 
   /**

@@ -1,4 +1,7 @@
 // Loot belongs in the home stores. Equipment and hotbar slots stay with the survivor.
+import { Street } from "./street.ts";
+import { preference } from "./guide.ts";
+import { geography } from "./geography.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { RESULT_OK } from "../../shared/net/protocol.ts";
 import type { Client } from "../game.ts";
@@ -19,6 +22,7 @@ const wait = (words: string): ProductionStep => ({ kind: "wait", words });
 export class Expeditions {
   private readonly hunt: DropHunt;
   readonly cars: Cars;
+  readonly street: Street;
   private readonly checkAt = new WeakMap<EeState, number>();
 
   private readonly ctx: ExpeditionContext;
@@ -27,6 +31,17 @@ export class Expeditions {
     this.ctx = ctx;
     this.hunt = new DropHunt(ctx);
     this.cars = new Cars(ctx);
+    this.street = new Street(ctx, this.cars);
+  }
+
+  byRoad(c: Client, st: EeState): Outing | undefined {
+    const { world, jobs } = this.ctx, p = st.policy;
+    if (!p?.gather || !p.inventory || !p.stores || !p.stock || !st.home || !st.site?.finished || c.ent < 0 ||
+        world.ents.y[c.ent]! > world.hf.heightAt(world.ents.x[c.ent]!, world.ents.z[c.ent]!) + 2) return;
+    const home = { x: st.homeX, z: st.homeZ };
+    const map = geography(world);
+    if (!jobs.stores.free(c, home, 2)) return;
+    return this.street.plan(c, home, map.complete && !map.clams.length);
   }
 
   /**
@@ -62,17 +77,16 @@ export class Expeditions {
     const car: CarTrip = { x, z, until, mode: mode === "garage" ? mode : "cars" };
     if (mode === "drops") {
       if (!this.hunt.available(c, home, least)) return "No safe drop in reach for this survivor";
-      // Leave time for work around the base between trips.
-      this.checkAt.set(st, world.tick + 4 * DURATION);
+
     }
     let phase: "empty" | "away" | "back" | "unload" = mode === "garage" ? "away" : "empty";
     let report = "", moved = 0, failed = false;
     const stow = (): ProductionStep | undefined => {
-      const bag = items.inv(me);
+      const bag = items.inv(me), keep = preference(me, world.mapHash).keep;
       for (let s = 0; s < bag.bag; s++) {
         const item = bag.item[s]!;
-        if (!item) continue;
-        for (const box of boxes()) {
+        if (!item || keep.includes(world.reg.ids[item]!)) continue;
+        for (const box of stores.delivery(c, boxes(), item, bag.count[s]!)) {
           const room = items.inv(box).room(item, bag.quality[s]!, items.table, bag.flags[s]!, bag.editionOf(s), bag.dyeOf(s));
           if (!room) continue;
           const action = stores.open(c, home, box) ?? stores.settle(c, box);
@@ -97,6 +111,7 @@ export class Expeditions {
         phase = "away";
       }
       if (phase === "away") {
+        if (mode === "drops") this.checkAt.set(st, world.tick + 4 * DURATION);
         const action = mode === "drops" ? this.hunt.step(c, drop) : this.cars.step(c, car);
         if (action.kind !== "done" && action.kind !== "blocked") return action;
         cancel();

@@ -1,3 +1,4 @@
+import { rare } from "./pack.ts";
 // The survivor's open inventory belongs to the player. A reach transfer never opens one on their behalf.
 import { PAR } from "../../shared/autopilot/index.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
@@ -185,6 +186,8 @@ export class Stores {
   delivery(c: Client, boxes: EntityRecord[], item: number, amount: number): EntityRecord[] {
     boxes = this.forHome(c, boxes);
     const site = this.ctx.ee.state(c)?.site;
+    if (site?.vault && rare.has(this.ctx.own.world.reg.ids[item]!))
+      return [...boxes].sort((a, b) => Number(b.pid === site.vault) - Number(a.pid === site.vault));
     if (boxes.length < 2 || !site?.works?.length || !amount) return boxes;
     const warehouse = site.works.find(w => w.done && w.key === "warehouse")?.fr;
     const foundry = site.works.find(w => w.done && w.key === "foundry")?.fr;

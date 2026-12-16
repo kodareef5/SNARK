@@ -15,7 +15,7 @@ export const VESSEL_ARCHETYPES: Archetype[] = [
   {
     id: "cast:fisherman", name: "Fisherman", tier: "featured", species: "core:civilian", looks: ["cast:deckhand"], traits: { calm: [0.5, 1], social: [0.3, 0.8] },
     names: "miami", reactions: "cast:folk",
-    bag: [{ item: "core:meat", n: [8, 14] }, { item: "core:silica_pearls", n: [1, 3], chance: 0.6 }, { item: "core:berry", n: [2, 6] }],
+    bag: [{ item: "core:meat", n: [8, 14] }, { item: "core:silica_pearls", n: [4, 10] }, { item: "core:berry", n: [2, 6] }],
     lines: {
       ...FOLK_LINES,
       talk: ["Fresh off the boat.", "Mind the ropes.", "Tide's turning."],

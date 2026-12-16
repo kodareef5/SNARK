@@ -1,3 +1,4 @@
+import { rare } from "./pack.ts";
 import { rankTrips, type Candidate } from "./itinerary.ts";
 import { settlements, place } from "./settlement.ts";
 import { goals } from "./goals.ts";
@@ -79,6 +80,7 @@ function industrious(p: EePolicy): boolean {
 }
 
 export function permitted(a: Assignment, p: EePolicy): boolean {
+  if (a.auto === "street") return p.gather && p.inventory && p.stock && p.stores;
   if (a.auto === "drops") return p.drops && p.inventory && p.stores && p.stock;
   if (a.auto === "survey") return p.gather;
   if (a.auto === "relay") return p.stock && p.stores && p.inventory && p.gather;
@@ -449,9 +451,13 @@ export class Autopilot {
     // forty slots at a tenth of the weight: nothing he went out for had room, and he did nothing else for three hours.
     const cramped = carried.length > 0 && bag.item.subarray(0, bag.bag).reduce((n, item) => n + Number(!item), 0) < SLOTS_LEAST;
     if (load < .3 && !cramped && !projects.harvested(c, field, bag.total(field))) this.heavy.delete(st);
+    const valuables = carried.some(id => rare.has(reg.ids[id]!) && boxes.some(b => items.inv(b).room(id, 0, items.table) > 0));
+    if (valuables && p.stock && p.stores && p.inventory) {
+      add("empty", 99, "Secure valuables before setting out", { ...pos, mode: "empty", label: "Storing valuables" });
+    }
     const loaded = projects.returning(c) && load > 0 || load >= .85 || cramped || !bag.item.subarray(0, bag.bag).includes(0) || this.heavy.has(st);
     const fits = boxes.some(b => carried.some(id => items.inv(b).room(id, 0, items.table)));
-    if (priority({ danger: false, critical: false, overloaded: loaded, needs: false, working: true }) === "unload" && fits) {
+    if (priority({ danger: false, critical: false, overloaded: loaded, needs: false, working: true }) === "unload" && fits && !options.some(o => o.key === "empty")) {
       add("empty", 100, "Free room before gathering", { ...pos, mode: "empty", label: "Unloading supplies" });
     }
     let next: keyof typeof NAMES | undefined = stageOf(st.site, p);
@@ -690,8 +696,8 @@ export class Autopilot {
         for (const w of site.works) {
           if (!w.done || !w.depot || !w.resource) continue;
           // A cached load replaces a mining trip when the home next needs that resource.
-          demand ??= this.ctx.ee.work!.production.industry.fetch(c, pos);
-          if (!demand.some(material => jobs.supply(material)?.keeps[0] === w.resource)) continue;
+          demand ??= this.ctx.ee.work!.production.industry.fetch(c, pos, true);
+          if (!demand.includes(w.resource) && !demand.some(material => !material.includes(":") && jobs.supply(material)?.keeps[0] === w.resource)) continue;
           const field = jobs.stores.box(c, w.depot), id = reg.index.get(w.resource);
           if (!field || !id || !field.inv?.total(id) || !this.ctx.ee.safeTrip(c, field.x, field.z, false)) continue;
           const room = Math.max(0, ...boxes.filter(b => b.pid !== field.pid && Math.hypot(b.x - pos.x, b.z - pos.z) <= 54)
@@ -747,8 +753,9 @@ export class Autopilot {
       const pearl = reg.index.get("core:silica_pearls")!, pearls = works.wild.get(pearl) ?? 0;
       const clam = reg.index.get("core:clam");
       if (clam && p.gather && pearls && eligible("clams") && this.ctx.ee.work!.production.clams.any(c, pos)) {
-        add("clams", wanted?.has(pearl) ? ORDER.clams : ORDER.clamsLater, "Gather nearby pearls", {
+        add("clams", wanted?.has(pearl) ? ORDER.clams : ORDER.clamsLater, "Gather pearls on a coastal route", {
           ...pos, mode: "make", task: task(clam, pearls), amount: pearls, item: "core:clam", label: "Gathering pearls",
+          destination: this.ctx.ee.work!.production.clams.destination(c), packing: 60, risk: .1,
         });
       }
       // Keratin does for chitin, and what gives it stands in every district: he pens one and shoots it (trap.ts). It
@@ -856,7 +863,12 @@ export class Autopilot {
 
   private expeditions(day: Day, idle?: () => Assignment | undefined) {
     const { c, st, last, drops, p, here, pos, options, retries, add, load, pref, loaded, fits, works } = day;
-    if (!loaded && drops && p.drops && p.inventory && p.stock && p.stores)
+    if (!loaded && drops?.street && p.gather && p.inventory && p.stock && p.stores) {
+      const need = works?.wild.has(day.reg.index.get("core:silica_pearls")!);
+      add("street", need ? 76 : 54, "Check public street finds on foot", {
+        ...pos, mode: "trip", label: drops.label, destination: drops.destination, packing: 15,
+      }, 1);
+    } else if (!loaded && drops && p.drops && p.inventory && p.stock && p.stores)
       add("drops", 74, "A supply drop will still be there when I arrive", {
         ...pos, mode: "trip", label: drops.label, destination: drops.destination, packing: 12, fly: true,
       }, 1);

@@ -2,6 +2,7 @@
 // street things and rooms. content/supply/starter.ts joins it to the drops' sets and tables.
 
 import type { EntryDoc, SetDoc, SourceDoc, SupplyBook, TableDoc } from "../../shared/supply/book.ts";
+import { ROAD_FLEET } from "../vehicles/road-fleet.ts";
 import { SPORT_BALLS } from "../items/sports.ts";
 import { withSpecials } from "./maps.ts";
 
@@ -60,6 +61,16 @@ export const LOOT_SETS: Readonly<Record<string, SetDoc>> = {
       some("gasoline", 1, 1, 0.1),
     ],
   },
+  // Independent of the usual contents. Element odds including empty finds are 1/400, 1/100 and 1/70.
+  "find.parcel": { name: "small parcel", min: 1, max: 1, entries: [
+    some("silica_pearls", 4, 10, 20), some("electronics", 2, 4, 12), some("element_shard", 5, 15, 7), some("element", 1, 1),
+  ] },
+  "find.case": { name: "travel case", min: 1, max: 1, entries: [
+    some("silica_pearls", 5, 12, 10), some("electronics", 2, 5, 6), some("element_shard", 5, 15, 3), some("element", 1, 1),
+  ] },
+  "find.freight": { name: "fragile cargo", min: 1, max: 1, entries: [
+    some("silica_pearls", 15, 30, 22), some("polymer", 3, 7, 11), some("element", 1, 2, 2),
+  ] },
   "find.post": { name: "post", min: 1, max: 1, entries: [some("fiber", 5, 12), some("sparkpowder", 3, 6, 0.6), some("narcotic", 1, 2, 0.4), some("stimulant", 1, 2, 0.4)] },
   "find.papers": { name: "papers", min: 1, max: 1, entries: [some("fiber", 4, 10), some("thatch", 3, 6, 0.5)] },
   "find.coins": { name: "coins and works", min: 1, max: 2, entries: [some("ingot", 2, 5), some("ore", 3, 8), some("electronics", 1, 2, 0.5), some("crystal", 1, 1, 0.2)] },
@@ -131,6 +142,9 @@ export const LOOT_SETS: Readonly<Record<string, SetDoc>> = {
 export const LOOT_TABLES: Readonly<Record<string, TableDoc>> = {
   "body/scraps": { slots: [{ name: "scraps", from: [{ set: "find.scraps" }] }], note: "What any creature's body may hold." },
   "street/bin": { slots: [{ name: "rubbish", from: [{ set: "find.rubbish" }] }], note: "A street bin." },
+  "street/parcel": { slots: [{ name: "parcel", from: [{ set: "find.parcel" }] }] },
+  "hold/case": { slots: [{ name: "case", from: [{ set: "find.case" }] }] },
+  "hold/freight": { slots: [{ name: "cargo", from: [{ set: "find.freight" }] }] },
   "street/mailbox": { slots: [{ name: "post", from: [{ set: "find.post" }] }, { name: "plan", chance: 0.25, from: [{ set: "find.plans" }] }], note: "A mailbox: post, and now and then a plan somebody sent for." },
   "street/newsbox": { slots: [{ name: "papers", from: [{ set: "find.papers" }] }, { name: "plan", chance: 0.04, from: [{ set: "find.plans" }] }], note: "A newspaper box." },
   "hold/car": { slots: [{ name: "boot", from: [{ set: "find.trunk" }] }], note: "A found car's boot." },
@@ -159,6 +173,9 @@ export const LOOT_SOURCES: readonly SourceDoc[] = [
   { key: "body/large", name: "Large body", on: true, kind: "body", when: { size: ["large"] }, chance: 0.18, tier: "white", ladder: BY_LEVEL, tables: [prize("provisions"), prize("works"), prize("stable")], share: 0.065 },
   { key: "body/apex", name: "Apex body", on: true, kind: "body", when: { size: ["apex"] }, chance: 0.5, tier: "white", ladder: BY_LEVEL, tables: [prize("arms"), prize("armour"), prize("stable"), prize("works")], share: 0.18 },
   { key: "street/bin", name: "Street bin", on: true, kind: "static", when: { holds: ["bin"] }, chance: 0.6, tables: [{ table: "street/bin" }], refillHours: [20, 30], target: 5 },
+  { key: "street/parcel", name: "Mailbox parcel", on: true, kind: "static", when: { holds: ["mailbox"] }, chance: 0.1, tables: [{ table: "street/parcel" }], refillHours: [40, 60], target: 6.3 },
+  { key: "vehicle/case", name: "Car travel case", on: true, kind: "vehicle", when: { species: ROAD_FLEET.map(s => s.id).filter(k => !HAULERS.some(n => id(n) === k)) }, chance: 0.2, tables: [{ table: "hold/case" }], target: 17 },
+  { key: "vehicle/freight", name: "Fragile freight", on: true, kind: "vehicle", when: { species: HAULERS.map(id) }, chance: 0.25, tables: [{ table: "hold/freight" }], target: 50 },
   { key: "street/mailbox", name: "Mailbox", on: true, kind: "static", when: { holds: ["mailbox"] }, chance: 0.5, tables: [{ table: "street/mailbox" }], refillHours: [40, 60], target: 10 },
   { key: "street/newsbox", name: "Newspaper box", on: true, kind: "static", when: { holds: ["newsbox"] }, chance: 0.35, tables: [{ table: "street/newsbox" }], refillHours: [20, 30], target: 2.6 },
   { key: "street/paystation", name: "Pay station", on: true, kind: "static", when: { holds: ["paystation"] }, chance: 0.7, tables: [{ table: "street/paystation" }], refillHours: [40, 60], target: 21 },

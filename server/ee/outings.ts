@@ -11,6 +11,7 @@ import type { AfterDeath } from "./recovery.ts";
 import type { Salvage, SalvagePlan } from "./salvage.ts";
 
 export interface Outing {
+  street?: boolean;
   destination?: { x: number; z: number };
   label: string;
   step(): ProductionStep;

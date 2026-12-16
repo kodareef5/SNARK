@@ -1,3 +1,4 @@
+import { bulkCeiling } from "../pack.ts";
 // One mind for the survivor. Four times a second it reads him, does what costs no body time, and says whether
 // something more urgent than his act has come up. Work runs the act it names with the same hands as any order.
 
@@ -169,6 +170,8 @@ export class Mind {
     for (const material of (pressing ? industry?.pressing(c, home) : industry?.fetch(c, home)) ?? []) {
       const kind = jobs.supply(material), item = world.reg.index.get(kind?.keeps[0] ?? "") ?? 0;
       if (!kind || !item || boxes.length && !boxes.some(b => items.inv(b).room(item, 0, items.table))) continue;
+      const max = bulkCeiling[kind.keeps[0]!];
+      if (!pressing && max && boxes.reduce((n, b) => n + items.inv(b).total(item), 0) >= max) continue;
       if (kind.tool && jobs.best(me, kind) < 0) continue;
       // Give a new depot its first run while its patch still yields. A depleted or unsafe patch never blocks work.
       const field = st.site?.works?.find(w => w.done && w.depot && !w.delivered && w.resource === kind.keeps[0]);

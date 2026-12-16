@@ -1,0 +1,35 @@
+import { expect, test } from "bun:test";
+import { rare } from "../../server/ee/pack.ts";
+import { loadConfig } from "../../server/settings/config.ts";
+import { city } from "../fixtures/city.ts";
+
+test("street finds take a real search, leave ordinary post and skip a checked mailbox", () => {
+  const config = loadConfig({ gus: "[SnarkSettings]\nWorldLootChanceMultiplier=20", game: "" }).rules;
+  const { h } = city([{ kind: "core:zzstreet_mailbox", x: 140, z: 120 }], 4, { config });
+  try {
+    const ada = h.join("ada");
+    h.run(500);
+    h.say(ada, "enablecheats");
+    h.say(ada, "tp 141.5 120", 300);
+    const c = h.client(ada)!, { ee, led, items, records } = h.host;
+    const me = records.byPid.get(c.pid)!, bag = items.inv(me);
+    const home = { x: 142, z: 120 };
+    expect(led.take(c)).toBe("");
+    const street = ee.work!.trips.street;
+    const trip = street.plan(c, home, false)!;
+    expect(trip.step().words).toBe("Searching a mailbox");
+    const n = [...rare].map(key => h.reg.index.get(key)!);
+    const count = () => n.reduce((sum, id) => sum + bag.total(id), 0);
+    expect(count()).toBe(0);
+    for (let i = 0; i < 60; i++) {
+      h.run(250);
+      if (trip.step().kind === "done") break;
+    }
+    expect(count()).toBeGreaterThan(0);
+    expect(bag.total(h.reg.index.get("core:fiber")!)).toBe(0);
+    expect(c.open).toBeFalsy();
+    h.run(11000);
+    expect(street.plan(c, home, false)).toBeUndefined();
+    expect(items.audit()).toEqual([]);
+  } finally { h.host.shutdown(); }
+});

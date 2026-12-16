@@ -26,11 +26,13 @@ const AWAY_S = 3600, ROUTINE_H = 3;
 const pick = <T>(rng: Rng, xs: readonly T[]): T => xs[rng.int(xs.length)]!;
 
 /** The small bag one of an archetype carries this time: each line's count in its range, by its chance. */
-export function rollBag(a: Archetype, rng: Rng): Record<string, number> {
+export function rollBag(a: Archetype, rng: Rng, amount = 1): Record<string, number> {
   const out: Record<string, number> = {};
   for (const l of a.bag ?? []) {
     if (l.chance !== undefined && rng.float() >= l.chance) continue;
-    const n = l.n[0] + rng.int(l.n[1] - l.n[0] + 1);
+    const count = l.n[0] + rng.int(l.n[1] - l.n[0] + 1);
+    const n = ["core:silica_pearls", "core:electronics", "core:element", "core:element_shard"].includes(l.item)
+      ? Math.round(count * amount) : count;
     if (n > 0) out[l.item] = (out[l.item] ?? 0) + n;
   }
   return out;

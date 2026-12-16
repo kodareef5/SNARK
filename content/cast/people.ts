@@ -52,7 +52,7 @@ export const FOLK_LINES: Archetype["lines"] = FOLK;
 
 /** Small bags of what everyday people carry: what a robbed one hands over, and part of what a killed one leaves. */
 const POCKETS: BagLine[] = [{ item: "core:berry", n: [2, 6] }, { item: "core:fiber", n: [1, 4], chance: 0.5 }, { item: "core:jerky", n: [1, 1], chance: 0.3 }];
-const GANG_BAG: BagLine[] = [{ item: "core:narcotic", n: [1, 2], chance: 0.5 }, { item: "core:ingot", n: [1, 2], chance: 0.3 }, { item: "core:gunpowder", n: [2, 5], chance: 0.3 }];
+const GANG_BAG: BagLine[] = [{ item: "core:narcotic", n: [1, 2], chance: 0.5 }, { item: "core:ingot", n: [1, 2], chance: 0.3 }, { item: "core:gunpowder", n: [2, 5], chance: 0.3 }, { item: "core:element_shard", n: [5, 15], chance: 0.15 }, { item: "core:element", n: [1, 1], chance: 0.01 }];
 const GANG_LINES = {
   approve: ["Heard what you did. Respect.", "You've got a name round here now.", "We could use someone like you."],
   call: ["Yo! Over here, now!", "We got a problem on the corner.", "Bring the boys."],
@@ -87,7 +87,7 @@ export const ARCHETYPES: Archetype[] = [
   {
     id: "cast:worker", name: "Worker", tier: "extra", species: "core:civilian", looks: ["cast:office", "cast:street_plain"],
     traits: { calm: [0.4, 0.9] }, names: "miami", lines: { ...FOLK, talk: ["On my lunch break, sorry.", "Late for a shift.", "Ask at the front desk."] }, reactions: "cast:folk", talk: "cast:folk_talk",
-    bag: [{ item: "core:jerky", n: [1, 2] }, { item: "core:berry", n: [2, 4], chance: 0.5 }, { item: "core:ingot", n: [1, 1], chance: 0.15 }],
+    bag: [{ item: "core:jerky", n: [1, 2] }, { item: "core:berry", n: [2, 4], chance: 0.5 }, { item: "core:ingot", n: [1, 1], chance: 0.15 }, { item: "core:silica_pearls", n: [4, 10], chance: 0.1 }, { item: "core:electronics", n: [2, 4], chance: 0.05 }],
     wants: ["a raise", "a weekend off"], struggles: ["a bad boss", "the bus never comes"], hopes: ["to retire early"],
     routine: FOLK_DAY,
   },
@@ -115,7 +115,7 @@ export const ARCHETYPES: Archetype[] = [
     id: "cast:vendor", name: "Street vendor", tier: "featured", species: "core:civilian", looks: ["cast:vendor_apron"],
     traits: { social: [0.6, 1], calm: [0.5, 1] }, names: "miami",
     lines: { ...FOLK, sell: ["Cafecito! Croquetas!", "Fresh coconut water!", "Next!", "Who's hungry?"], talk: ["You want something? Get in line.", "Best croquetas in Miami, ask anybody."] },
-    bag: [{ item: "core:meat_cooked", n: [2, 5] }, { item: "core:jerky", n: [1, 3] }, { item: "core:berry", n: [4, 10] }],
+    bag: [{ item: "core:meat_cooked", n: [2, 5] }, { item: "core:jerky", n: [1, 3] }, { item: "core:berry", n: [4, 10] }, { item: "core:silica_pearls", n: [4, 10], chance: 0.1 }, { item: "core:electronics", n: [2, 4], chance: 0.05 }],
     reactions: "cast:vendor", talk: "cast:vendor_trade", wants: ["a second cart", "regulars"], struggles: ["permits", "the heat", "raptors scaring customers"], hopes: ["a little restaurant of my own"],
     faction: "cast:vendors",
   },

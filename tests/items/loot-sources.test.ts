@@ -120,3 +120,20 @@ test("a map's specials join its book and no other's, and a book with sources of 
   const gives = (b: SupplyBook, item: string): string[] => reachOf(CORE_CONTENT, b).ways.get(item)!.filter((w) => w.how === "found").map((w) => w.from);
   expect([gives(miami, "core:organic_polymer"), gives(vegas, "core:organic_polymer")]).toEqual([["dead/hull", "miami/weed"], ["dead/hull"]]);
 });
+
+test("extra parcels keep their unconditional odds and a hauler gets just the freight roll", () => {
+  const hauler = { kind: "vehicle", species: "core:panel_van", vehicle: "wheeled" } as const;
+  expect(matches(source("vehicle/case"), hauler)).toBe(false);
+  expect(matches(source("vehicle/freight"), hauler)).toBe(true);
+  expect(matches(source("vehicle/case"), { ...hauler, species: "core:compact" })).toBe(true);
+  for (const [key, rate, rare] of [["street/parcel", .1, 400], ["vehicle/case", .2, 100], ["vehicle/freight", .25, 70]] as const) {
+    const s = source(key), rng = new Rng(1111);
+    let parcels = 0, element = 0;
+    for (let i = 0; i < 100000; i++) for (const d of rollSource(compiled, s, "", rng)) {
+      parcels++;
+      if (reg.ids[d.item] === "core:element") element++;
+    }
+    expect(Math.abs(parcels / 100000 - rate)).toBeLessThan(.01);
+    expect(Math.abs(element * rare / 100000 - 1)).toBeLessThan(.15);
+  }
+});

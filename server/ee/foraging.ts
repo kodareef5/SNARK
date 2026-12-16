@@ -1,3 +1,4 @@
+import { rare } from "./pack.ts";
 // Mixed gathering expands around one fixed point. Finish a sample of each resource before repeating one.
 
 import type { Registry } from "../../shared/content/registry.ts";
@@ -52,7 +53,7 @@ const resources = new WeakMap<Registry, Resources>();
 /** What unloading puts away: all that a node gives, and what wildlife gives. */
 export function stowable(reg: Registry, kinds: readonly JobKind[]): number[] {
   const game = ["meat", "spoiled_meat", "hide", "chitin", "keratin", "oil", "silica_pearls"].map(name => reg.index.get("core:" + name) ?? 0).filter(Boolean);
-  return [...new Set([...sweepResources(reg, kinds).items, ...game])];
+  return [...new Set([...sweepResources(reg, kinds).items, ...game, ...[...rare].map(k => reg.index.get(k) ?? 0).filter(Boolean)])];
 }
 
 export function sweepResources(reg: Registry, kinds: readonly JobKind[]): Resources {

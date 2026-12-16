@@ -27,8 +27,8 @@ export interface Estimate {
   first: boolean;
 }
 
-const source = new Map([["clams", "core:silica_pearls"], ["trap", "core:chitin"], ["salvage", "core:silica_pearls"]]);
-const tripKeys = new Set(["clams", "trap", "salvage", "drops", "tame", "relay", "scout", "away", "survey", "gather"]);
+const source = new Map([["street", "core:silica_pearls"], ["clams", "core:silica_pearls"], ["trap", "core:chitin"], ["salvage", "core:silica_pearls"]]);
+const tripKeys = new Set(["street", "clams", "trap", "salvage", "drops", "tame", "relay", "scout", "away", "survey", "gather"]);
 export const trip = (key: string) => tripKeys.has(key) || key.startsWith("stock-") || key.startsWith("hunt-");
 const distance = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z);
 
