@@ -395,7 +395,7 @@ export class GlRenderer {
   private forced: string | null;
 
   private readonly transparentStage: boolean;
-  constructor(canvas: HTMLCanvasElement, pack: Pack, hf: Heightfield, manifest: Manifest, forced: string | null = null, transparentStage = false, readAtlas?: ReadAtlas) {
+  constructor(canvas: HTMLCanvasElement | OffscreenCanvas, pack: Pack, hf: Heightfield, manifest: Manifest, forced: string | null = null, transparentStage = false, readAtlas?: ReadAtlas) {
     this.transparentStage = transparentStage;
     const gl = canvas.getContext("webgl2", { alpha: transparentStage, antialias: !GlRenderer.probes.has("canvasaa0"), depth: !GlRenderer.probes.has("canvasdepth0"), powerPreference: "high-performance" });
     if (!gl) throw new Error("WebGL2 is not available in this browser");

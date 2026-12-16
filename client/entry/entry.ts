@@ -10,7 +10,7 @@ import { readLaunch, launchKey, savedName, validName, type Launch, type Placed, 
 import { afterSignIn, forgetWorld, groupWorlds, homeMap, keepIntent, mapsOf, mergeRosters, ROSTER_KEY, startMaps, takeIntent, type Intent } from "../core/entry-worlds.ts";
 import { appearanceFields, bodyFields, faceFields, identityFields } from "./forms.ts";
 import { accountLine, button, esc, field, entryCard, needsList, spawnButton, spawnCard, startCard, type Needs } from "../core/entry-card.ts";
-import { defaultEntrySpawn, playSurvivor, playWorld, titlePreloadWorld, titleSceneWorld, warmingThere } from "../core/player-flow.ts";
+import { defaultEntrySpawn, mapChosen, playSurvivor, playWorld, titlePreloadWorld, titleSceneWorld, warmingThere } from "../core/player-flow.ts";
 import { sceneFor, titleWorld } from "./scenery.ts";
 import { listingsOf, mergeListings, type Listing } from "../core/directories.ts";
 import { featuredFirst } from "../core/lobby.ts";
@@ -125,7 +125,7 @@ let pendingAt = "";
 interface SpawnWarm { job: AbortController; signal: AbortSignal; address: string; x: number; z: number; done: boolean }
 let prep: SpawnWarm | null = null,
   selectionPrep: AbortController | null = null,
-  titlePrep: { address: string; job: AbortController } | null = null,
+  titlePrep: { address: string; job: AbortController; done: Promise<void> } | null = null,
   version = 0,
   loadingWorld = false,
   loadError = false,
@@ -228,12 +228,11 @@ function remember(rows: Placed[], answered: string[], tag: string) {
   }
   write(ROSTER_KEY, JSON.stringify(next));
 }
-function launchWarm(address: string, chosen: boolean): AbortController {
-  const job = new AbortController();
-  void loadWarmers().then(({ preloadLaunch }) => {
+function launchWarm(address: string, chosen: boolean, job = new AbortController()) {
+  const done = loadWarmers().then(({ preloadLaunch }) => {
     if (!job.signal.aborted) return preloadLaunch(address, job.signal, chosen);
   }).catch(() => {});
-  return job;
+  return { job, done };
 }
 
 function warmTitleAfterPaint(): void {
@@ -242,11 +241,12 @@ function warmTitleAfterPaint(): void {
     const here = direct ? home : null, recent = lastPlayed()?.world ?? null;
     const address = titlePreloadWorld(worlds, here, recent, location.origin);
     const scene = titleSceneWorld(worlds, here, recent, location.origin);
-    titleWorld(scene, direct || worldsHeard);
+    if (titlePrep?.address !== address) {
+      titlePrep?.job.abort();
+      titlePrep = address ? { address, ...launchWarm(address, false) } : null;
+    }
+    titleWorld(scene, direct || worldsHeard, titlePrep?.done);
     music.from(scene);
-    if (titlePrep?.address === address) return;
-    titlePrep?.job.abort();
-    titlePrep = address ? { address, job: launchWarm(address, false) } : null;
   }));
 }
 
@@ -255,6 +255,7 @@ function warm() {
   const survivor = screen === "roster" ? selectedRow() : undefined;
   const alive = survivor && !survivor.dead && typeof survivor.x === "number" && typeof survivor.z === "number" ? survivor : null;
   const place = screen === "spawn" ? startAt : null;
+  if (!mapChosen(startMaps(worldMaps, location.origin).length, !!survivor, !!place)) return;
   const p = alive ? { x: alive.x!, z: alive.z! } : (place?.info ?? data)?.spawns[spawn];
   const address = alive?.world ?? place?.map.address ?? base();
   if (p && warmingThere(prep, address, p.x, p.z)) return;
@@ -299,7 +300,8 @@ async function selectWorld(w: World, to: Screen = "roster", wanted = ""): Promis
   prep = null;
   selectionPrep?.abort();
   // The title's guess goes on under the choice, so nothing it is fetching starts again.
-  selectionPrep = launchWarm(address, true);
+  const count = worldsHeard ? startMaps(mapsOf(allRows(), w), location.origin).length : 0;
+  selectionPrep = launchWarm(address, mapChosen(count, !!wanted, false)).job;
   if (alreadyWarming) selectionPrep.signal.addEventListener("abort", () => alreadyWarming.abort(), { once: true });
   lastWorldRequest = { screen: to, wanted };
   intent = to === "create" ? "create" : "roster";
@@ -908,6 +910,8 @@ async function action(a: string, b: HTMLElement) {
   if (a === "start-map") {
     const m = startMaps(worldMaps, location.origin).find((m) => m.address === b.dataset.world);
     if (!m) return;
+    // Keep a guess for this map in flight. Changing maps closes the old queue.
+    selectionPrep = launchWarm(m.address, true, selectionPrep ?? undefined).job;
     const info: Details = m.address === base() ? data! : await json(new URL("entry-world.json", m.address).href);
     if (gesture !== actionVersion || screen !== "spawn") return;
     spawn = m.address === home && priorLaunch?.intent === "create" && info.spawns[priorLaunch.spawn!]

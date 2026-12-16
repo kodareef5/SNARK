@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { EntrySurvivor } from "../../client/core/entry-state.ts";
-import { defaultEntrySpawn, playSurvivor, playWorld, titlePreloadWorld, titleSceneHome, titleSceneWorld, warmingThere } from "../../client/core/player-flow.ts";
+import { defaultEntrySpawn, mapChosen, playSurvivor, playWorld, titlePreloadWorld, titleSceneHome, titleSceneWorld, warmingThere } from "../../client/core/player-flow.ts";
 
 const origin = "https://play.example.com";
 const world = (address: string, changes: Partial<{ password: boolean; online: boolean; players: number }> = {}) =>
@@ -12,6 +12,24 @@ test("Play uses its own world or an open local world with room", () => {
   expect(playWorld([remote, locked, offline, full, open], null, origin)).toBe(open);
   expect(playWorld([locked, open], locked.address, origin)).toBe(locked);
   expect(playWorld([remote, locked, offline, full], null, origin)).toBeNull();
+});
+
+test("a new player warms the busiest available map and ties keep list order", () => {
+  const busy = world("/miami/", { players: 12 }), local = world("/tampa/");
+  const worlds = [local, world("/full/", { players: 30 }), busy, world("/tie/", { players: 12 })];
+  expect(playWorld(worlds, null, origin)).toBe(busy);
+  expect(titlePreloadWorld(worlds, null, null, origin)).toBe(busy.address);
+  expect(titleSceneWorld(worlds, null, null, origin)).toBe(busy.address);
+  expect(playWorld(worlds, local.address, origin)).toBe(local);
+  expect(titlePreloadWorld(worlds, null, local.address, origin)).toBe(local.address);
+});
+
+test("a new survivor owes a map only after picking one or when it is the only map", () => {
+  expect(mapChosen(0, false, false)).toBe(false);
+  expect(mapChosen(2, false, false)).toBe(false);
+  expect(mapChosen(2, false, true)).toBe(true);
+  expect(mapChosen(1, false, false)).toBe(true);
+  expect(mapChosen(2, true, false)).toBe(true);
 });
 
 test("returning picks the named survivor or the most recently used one", () => {

@@ -66,7 +66,7 @@ async function start(): Promise<void> {
   const renderer = new GlRenderer(canvas, pack, hf, manifest, null);
   const tier = { ...tierOf("high"), finishes: 0 };
   const world: RenderWorld = { mapId: "stage", dims: hf.dims, hf, structs: new StructureStore(hf.dims, reg.halfX, reg.halfY, reg.halfZ, null, reg.parts) };
-  const port = new WorkerPort(manifest, "assets", tier.diskBytes, null);
+  const port = new WorkerPort(manifest, "assets", tier.diskBytes, null, matchMedia("(pointer: coarse)").matches);
   const scene = new Scene(world, reg, pack, { manifest, port });
   scene.assets.tier = tier;
   scene.assets.format = renderer.format;

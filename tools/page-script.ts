@@ -26,7 +26,7 @@ export const PAGE = "page.js";
  * Pages beside the game's that draw with its renderer, each built as a late file is: the title's live scene takes the
  * first frame's modules from page.js, so a player who saw it has the game's script already.
  */
-export const GUESTS = ["client/entry/flight.ts"];
+export const GUESTS = ["client/entry/flight.ts", "client/entry/flight-worker.ts"];
 const FROM_PAGE = `./${PAGE}`;
 
 export { withoutNotes };

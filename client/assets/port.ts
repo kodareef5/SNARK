@@ -22,7 +22,7 @@ export class WorkerPort implements AssetPort {
    * `folder` is where the manifest's files are, and `keep` the most bytes to keep on disk between visits. `net` is a
    * made-up link for trying things by hand: "delay ms, KB/s, % lost".
    */
-  constructor(manifest: Manifest, folder: string, keep: number, net: string | null) {
+  constructor(manifest: Manifest, folder: string, keep: number, net: string | null, touch: boolean) {
     this.manifest = manifest;
     this.folder = folder;
     this.worker.onmessage = (e) => {
@@ -34,7 +34,7 @@ export class WorkerPort implements AssetPort {
         if (protocol) this.protocol = protocol;
       } else this.arrived.push(m);
     };
-    this.worker.postMessage({ open: { keep, touch: matchMedia("(pointer: coarse)").matches }, ...(net ? { net: net.split(",").map(Number) } : {}) });
+    this.worker.postMessage({ open: { keep, touch }, ...(net ? { net: net.split(",").map(Number) } : {}) });
   }
 
   private url(file: number): string {

@@ -22,10 +22,15 @@ live shot follows. Reduced motion and data saver keep the still.
   or create, and the page carries on from there when Discord sends the player back.
 - **Linking another browser**: the owning browser approves a code that lasts five minutes.
   Recovery needs a one-use code saved beforehand.
-- **The live scene** (`flight.html`) runs on the game's own `page.js`: `flight.ts` is built with
-  the page's script as a guest (`tools/page-script.ts`) and keeps only its own modules. It loads
-  from the world Play would enter, so its files are the ones that world's page wants. A change to
-  `flight.ts` needs `bun run build`; `bun tools/build-entry.ts` does not build it.
+- **The live scene** starts on the Red Tide still. After the game files warm, a worker draws
+  the title on an offscreen canvas. The survivor preview uses the same worker. On a slow link,
+  with reduced motion or data saver, or without offscreen WebGL 2, Play live scene opens
+  `flight.html` on request. Scene Studio and the camera tools also use that page.
+  The worker and the page share `flight-scene.ts` and import the renderer from the game's
+  `page.js`. Rebuild them with `bun run build`.
+- **The title** warms the last map played or the page's own map. At a cluster root with
+  no history it guesses the busiest open local map with room. Ties keep list order. For a new
+  survivor with several starting maps, that guess stays at low priority until they pick a map.
 - **Choosing a world** downloads what its game page waits for, at the address of the map it opens on: the
   script, manifest, reaction curves, asset worker, HUD atlas and font (`entry-media.json`'s
   `game`), the boot pack, content and sky, the map's head, its landmarks' files, then the ground
@@ -59,23 +64,17 @@ Edited shots are kept beside the cluster's saves. To add a player scene, write a
 - After a Miami map update, `bun tools/title/shore.ts var/maps/miami.parts` recuts the
   shoreline and building heights.
 - `bun run build` renders the default stills in local Chrome and caches them. Without Chrome or
-  WebGL it keeps the existing still.
+  WebGL it copies each matching landscape or portrait file from `client/entry/media`.
+  The first loader shares the title camera. The other loader scenes stay available in Studio.
 
 ## Retaking the title art
 
-Build the client, start a server on the built Miami map, then from the repository's root:
+Build the client and run `bun run title:retake` to draw the title and loader posters from
+the built packs in Chrome. Use `--out` for a review folder. Commit both sizes of each
+poster in `client/entry/media`. Run `bun tools/build-entry.ts client/dist` to refresh the entry.
 
-```sh
-bun run title:retake --world http://localhost:8799/miami/ --video
-bun run title:retake --world http://localhost:8799/miami/ --regions
-bun tools/build-entry.ts client/dist
-```
-
-Chrome draws the shots from the built packs, and FFmpeg encodes them into `client/entry/media`.
-Leave out `--video` to retake only the stills, and use `--out` to review elsewhere first.
-`--regions` takes an aerial picture at each public spawn for the world gallery. The route,
-light and shot times are in `client/core/title-route.ts`, and the camera and cast in
-`client/entry/flight.ts`.
+With a built Miami world running, `bun run title:retake --regions --world http://localhost:8799/miami/`
+takes an aerial picture at each public spawn for the gallery. FFmpeg encodes those stills.
 
 ## The wiki's 3D view
 
