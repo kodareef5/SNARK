@@ -64,6 +64,7 @@ function reason(words: string, fallback: string): string {
 const WHYS: readonly (readonly [RegExp, string])[] = [
   [/^No progress/, "no-progress"], [/found no way/, "no-way"], [/was stopped at/, "stopped"],
   [/^Route (home )?blocked/, "route-blocked"], [/not safe|unsafe/i, "unsafe"],
+  [/^Waiting for animals around the pen/, "crowded-pen"],
   [/takes no pen/, "no-pen-ground"], [/does not stand alone/, "not-alone"], [/^Nothing to pen/, "no-prey"], [/^No safe prey/, "no-prey"],
   [/clear shot/, "no-shot"], [/^It was gone/, "prey-gone"], [/out before the pen closed/, "escaped"], [/^The pen took too long/, "pen-late"],
   [/^I ran out of arrows/, "no-arrows"], [/^I was hurt/, "hurt"], [/^It would not go down/, "too-tough"], [/ no harm$/, "no-harm"],
@@ -189,6 +190,11 @@ export class Activity {
   }
   /** Items by what he calls them, for `stopped`. */
   private names?: Map<string, string>;
+
+  diversion(c: Client, cause: "start" | "return" | "rest"): void {
+    const s = this.pilots.get(c);
+    if (s) this.event(c, s, "diversion", cause);
+  }
 
   begin(c: Client, key: string): void {
     const s = this.pilots.get(c);

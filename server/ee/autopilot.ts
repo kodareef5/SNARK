@@ -1,5 +1,6 @@
 import { JET_CUIRASS } from "../../shared/sim/character.ts";
 import { surveyNearby, surveyOnReturn, turnedBack, retracing } from "./atlas.ts";
+import { restingPen } from "./mind/pen-detour.ts";
 import { rare } from "./pack.ts";
 import { workshopBill } from "./round.ts";
 import { rankTrips, type Candidate } from "./itinerary.ts";
@@ -833,7 +834,7 @@ export class Autopilot {
       const chitin = canon(reg, reg.index.get("core:chitin") ?? 0), keratin = reg.index.get("core:keratin");
       const held = shortage && canon(reg, shortage.item) === chitin ? shortage.lack : 0, soon = Math.ceil(1.25 * (wanted?.get(chitin) ?? 0));
       const lack = soon || Math.max(held, works.wild.get(chitin) ?? 0);
-      if (keratin && lack && p.gather && p.hunt && p.build && eligible("trap") && this.ctx.ee.work!.production.trap.any(c, pos)) {
+      if (keratin && lack && p.gather && p.hunt && p.build && !restingPen(st, "trap", day.world.tick) && eligible("trap") && this.ctx.ee.work!.production.trap.any(c, pos)) {
         add("trap", held ? 88 : soon ? ORDER.hunt : ORDER.huntLater, "Pen what gives keratin and shoot it, for the paste the build waits on", {
           ...pos, mode: "make", task: task(keratin, lack), amount: lack, item: "core:keratin", label: "Trapping for keratin",
         });
@@ -841,7 +842,7 @@ export class Autopilot {
       // The animals on his list. Now and then one of them comes before his other trips, or a busy home would never see
       // one; between two of them he goes only when there is nothing nearer to do.
       const tame = reg.index.get(TAME_ITEM), { collector } = this.ctx.ee.work!.production;
-      if (tame && p.gather && p.hunt && p.build && eligible("tame") && collector.any(c, pos)) {
+      if (tame && p.gather && p.hunt && p.build && !restingPen(st, "tame", day.world.tick) && eligible("tame") && collector.any(c, pos)) {
         add("tame", collector.due(st.site) ? ORDER.tame : ORDER.tameLater, "Tame the best animal on the list and bring it home", {
           ...pos, mode: "make", task: task(tame, 1), amount: 1, item: TAME_ITEM, label: "Taming an animal",
         });
