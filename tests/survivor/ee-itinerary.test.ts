@@ -77,3 +77,27 @@ test("Spare scouting picks dry unvisited land, respects exclusions and records n
     expect(atlas.list(me)).toHaveLength(1);
   } finally { h.host.shutdown(); }
 });
+
+import { turnedBack, retracing } from "../../server/ee/atlas.ts";
+import { TICK_RATE } from "../../shared/coords.ts";
+
+test("A failed supply approach rests across jobs, leaving home and an alternate source available", () => {
+  const { h, me, at } = camp({ host: { wild: false } });
+  try {
+    const w = h.world, records = h.host.records;
+    const turn = (distance: number) => turnedBack(w, records, me, at.x + distance, at.z, at);
+    const skipped = (distance: number, side = 0) => retracing(w, me, at, at.x + distance, at.z + side);
+    turn(55);
+    expect(skipped(800)).toBe(false);
+    turn(1850);
+    expect(skipped(1800)).toBe(true);
+    expect(skipped(2200, 100)).toBe(true);
+    expect(skipped(2200, 500)).toBe(false);
+    expect(skipped(1200)).toBe(false);
+    expect(skipped(10)).toBe(false);
+    expect(skipped(-2000)).toBe(false);
+    expect(retracing(w, me, { x: at.x + 1850, z: at.z }, at.x + 2400, at.z)).toBe(false);
+    w.tick += 3600 * TICK_RATE;
+    expect(skipped(2000)).toBe(false);
+  } finally { h.host.shutdown(); }
+});

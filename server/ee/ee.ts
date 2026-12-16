@@ -4,6 +4,7 @@
 // and the jobs and care of active leads.
 
 import "./contacts.ts";
+import { retracing } from "./atlas.ts";
 import { guide } from "./guide.ts";
 import { CUE_EE_LEADS, CUE_EE_OUT } from "../../shared/anim/pose.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
@@ -411,6 +412,12 @@ export class Ee {
   }
 
   safeTrip(c: Client, x: number, z: number, pads = true): boolean {
+    // Direct source checks only. Leave manual orders, local errands and return travel alone.
+    if (!pads) {
+      const me = this.ctx.records.byPid.get(c.pid), st = me?.part(EE);
+      if (me && st?.active && st.site && (!st.queue.length || st.queue[0]?.auto) &&
+          retracing(this.ctx.world, me, st.site, x, z)) return false;
+    }
     return !this.care?.unsafe(c, x, z) || pads && this.ctx.led.safeByPad(c, x, z);
   }
 

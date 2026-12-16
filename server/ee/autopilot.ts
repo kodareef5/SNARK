@@ -1,5 +1,5 @@
 import { JET_CUIRASS } from "../../shared/sim/character.ts";
-import { surveyNearby, surveyOnReturn } from "./atlas.ts";
+import { surveyNearby, surveyOnReturn, turnedBack } from "./atlas.ts";
 import { rare } from "./pack.ts";
 import { workshopBill } from "./round.ts";
 import { rankTrips, type Candidate } from "./itinerary.ts";
@@ -371,9 +371,13 @@ export class Autopilot {
     // A harvest his pack had no room for: he unloads before he gathers again, whatever the pack weighs.
     if (a.mode === "empty") this.heavy.delete(st);
     else if (reason && /carry weight|pack slots/.test(reason)) this.heavy.add(st);
-    // A threat on the way is no fault of the job: it is asked again soon, with no strike.
-    if (reason && /unsafe|safe way/i.test(reason)) memory.defer(key, this.time(), this.ctx.tune.DangerRetrySeconds * 1000, reason);
-    else if (reason) memory.strike(key, this.time(), reason);
+    if (reason && /unsafe|safe way/i.test(reason)) {
+      const { world, records } = this.ctx;
+      if (TRIPS.has(key) && key !== "away" && st.site && c.ent >= 0) {
+        turnedBack(world, records, me, world.ents.x[c.ent]!, world.ents.z[c.ent]!, st.site);
+      }
+      memory.defer(key, this.time(), this.ctx.tune.DangerRetrySeconds * 1000, reason);
+    } else if (reason) memory.strike(key, this.time(), reason);
     else if (memory.settle(key, this.time(), before, after, "No measurable gain") && this.ctx.advice) this.ctx.advice.totals.progress++;
     if (!reason && a.mode === "storage") memory.roomier();
     if (reason || memory.barred(key, this.time())) {

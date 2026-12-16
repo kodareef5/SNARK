@@ -72,3 +72,30 @@ export function surveyNearby(w: ServerWorld, me: EntityRecord, home: { x: number
   }
   return best;
 }
+
+/** Where an automatic expedition had to turn back. No inference about what lies ahead.
+ * A failed approach rests for an hour, leaving the same job available from other sources. */
+type Turn = { map: number; x: number; z: number; until: number };
+const turns = memory<Turn>("turns", 2048, 16, a => !!a && whole(a.map) && whole(a.until) &&
+  Number.isFinite(a.x) && Number.isFinite(a.z), (a, d) => { a.until = moved(a.until, d); });
+
+export function turnedBack(w: ServerWorld, records: Records, me: EntityRecord, x: number, z: number,
+  home: { x: number; z: number }): void {
+  if (Math.hypot(x - home.x, z - home.z) < 300) return;
+  const map = w.mapHash, until = w.tick + 3600 * TICK_RATE;
+  const old = turns.list(me).filter(a => a.until > w.tick && (a.map !== map || Math.hypot(x - a.x, z - a.z) > 120));
+  if (turns.replace(me, [{ map, x, z, until }, ...old].slice(0, turns.limit))) records.dirty.add(me.pid);
+}
+
+export function retracing(w: ServerWorld, me: EntityRecord, home: { x: number; z: number }, x: number, z: number): boolean {
+  const dx = x - home.x, dz = z - home.z, d2 = dx * dx + dz * dz;
+  if (d2 < 150 * 150) return false;
+  for (const a of turns.list(me)) {
+    if (a.map !== w.mapHash || a.until <= w.tick) continue;
+    const ax = a.x - home.x, az = a.z - home.z;
+    if (ax * ax + az * az < 300 * 300) continue;
+    const t = Math.min(1, (dx * ax + dz * az) / d2);
+    if (t > 0 && Math.hypot(ax - dx * t, az - dz * t) < 150) return true;
+  }
+  return false;
+}
