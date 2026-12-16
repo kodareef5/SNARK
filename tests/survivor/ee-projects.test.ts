@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test";
+import { teleporter } from "../../modules/teleporter.ts";
+import { stand } from "../fixtures/teleport.ts";
 import { cellAt, draw, fittingAt } from "../../server/ee/blueprints.ts";
+import { place, settlements, localPlaces } from "../../server/ee/settlement.ts";
 import { EE } from "../../server/ee/ee.ts";
 import { validSite } from "../../server/ee/homestead.ts";
 import type { ProductionTask } from "../../server/ee/production.ts";
@@ -12,8 +15,8 @@ import { pieceBook } from "../../shared/world/plan.ts";
 import { camp, id, pos, put, until } from "../kit/kit.ts";
 
 /** A finished home on open ground with stores of what stone building and boxes take, and him beside it. */
-function home() {
-  const { h, ada, me, at } = camp({ host: { startingCreatures: 0 } });
+function home(pads = false) {
+  const { h, ada, me, at } = camp({ ...(pads && { rules: { TeleportersRequirePower: true } }), host: { startingCreatures: 0, ...(pads && { modules: [teleporter()] }) } });
   const c = h.client(ada)!, { items, fixtures } = h.host, production = h.host.ee.work!.production;
   const place = (name: string, dx: number, dz = 0) => {
     const kind = id(name);
@@ -68,7 +71,7 @@ function home() {
     }
     return said;
   };
-  return { h, ada, me, c, at, st, boxes, items, production, build };
+  return { h, ada, me, c, at, st, boxes, items, production, build, task };
 }
 
 test("Every project of his draws as a blueprint the game takes, and each fitting names a thing it has", () => {
@@ -380,4 +383,66 @@ test("a field store follows a productive route and a second one waits for a load
   expect(projects.offer(c, st)?.key).toBe("collection");
   expect(items.audit()).toEqual([]);
   h.host.shutdown();
+});
+
+test("A delivered route earns a camp with its own bed, roof, stores and workshop, even after a saved plan reload", () => {
+  const { h, me, c, at, st, boxes, items, production, build, task } = home();
+  try {
+    const colony = production.colonies;
+    const here = place(h.world, "depot-7", "resource", at.x + 52, at.z + 65);
+    const homeBoxes = [...st.site!.boxes];
+    here.stage = "surveyed";
+    expect(settlements.replace(me, [here])).toBeTrue();
+    expect(colony.offer(c, me)).toBeUndefined();
+    here.deliveries = 1;
+    here.units = 600;
+    here.stage = "delivered";
+    expect(colony.offer(c, me)).toBe(here);
+    task.field = here.id;
+    for (const { item, count } of colony.bill(here)) expect(items.mint(boxes[3]!, item, count)).toBe(count);
+    build(() => !!localPlaces(me, h.world)[0]?.camp?.plan, 200);
+    const before = localPlaces(me, h.world)[0]!;
+    expect(before.camp?.plan).toBeGreaterThan(0);
+    expect(settlements.replace(me, JSON.parse(JSON.stringify(settlements.list(me))))).toBeTrue();
+    const camp = localPlaces(me, h.world)[0]!;
+    build(() => !!camp.camp?.done);
+    expect(camp.stage).toBe("outpost");
+    expect(camp.bed).toBeGreaterThan(0);
+    expect(camp.boxes).toHaveLength(2);
+    expect(camp.stations).toHaveLength(2);
+    expect(st.site!.boxes).toEqual(homeBoxes);
+    expect(items.audit()).toEqual([]);
+  } finally { h.host.shutdown(); }
+});
+
+test("A powered link uses two real pads, two generators and a charge to travel", () => {
+  const { h, ada, me, c, st, boxes, items, production, build, task } = home(true);
+  try {
+    const w = h.world, links = production.links;
+    me.xp = h.host.progression.most(me);
+    st.policy!.teleport = true;
+    const a = place(w, "home", "home", 40, 90), b = place(w, "depot-5", "resource", 212, 90);
+    a.stage = b.stage = "settlement";
+    expect(settlements.replace(me, [a,b])).toBeTrue();
+    let ends = links.pair(c, me);
+    for (let i = 0; !ends && i < 35; i++) { h.run(1100); ends = links.pair(c, me); }
+    expect(ends?.length).toBe(2);
+    for (const n of links.bill(ends!)) {
+      expect(n.count).toBe(2);
+      expect(items.mint(boxes[3]!, n.item, n.count)).toBe(2);
+    }
+    task.link = b.id;
+    task.amount = 6;
+    build(() => (st.pads?.length ?? 0) === 2, 400);
+    h.run(2000);
+    expect(st.pads?.length).toBe(2);
+    const pads = ends!.map(e => h.host.build.devices!.pad(me, e.link!.pad!)!);
+    expect(pads.map(p => p.ready)).toEqual([true,true]);
+    const [from,to] = pads;
+    stand(h, ada, from!.ref);
+    expect(h.say(ada, "ee go " + to!.x + " " + to!.z)[0]).toContain("teleporting");
+    expect(until(h, () => Math.hypot(pos(h,ada).x-to!.x,pos(h,ada).z-to!.z) < 10, 18)).toBeTrue();
+    expect(links.bill(ends!)).toEqual([]);
+    expect(items.audit()).toEqual([]);
+  } finally { h.host.shutdown(); }
 });

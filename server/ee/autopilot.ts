@@ -1,3 +1,4 @@
+import { surveyOnReturn } from "./atlas.ts";
 import { rare } from "./pack.ts";
 import { workshopBill } from "./round.ts";
 import { rankTrips, type Candidate } from "./itinerary.ts";
@@ -116,6 +117,7 @@ function stageName(key: keyof typeof NAMES, site: EeState["site"]): string {
 }
 
 export class Autopilot {
+  private readonly surveyed = new WeakMap<EeState,number>();
   private readonly blockedRounds = new WeakMap<EeState, string[]>();
   private readonly bills = new WeakMap<Assignment, string>();
   private readonly nextRound = new WeakMap<EeState, number>();
@@ -300,6 +302,7 @@ export class Autopilot {
     if (a.auto === "relay") return (a.amount ?? 0) - (a.done ?? 0);
     if (a.mode === "empty") return a.auto?.startsWith("hunt-") ? -(a.done ?? 0) : bag.weight(items.table);
     if (a.task?.mode === "works") return this.ctx.ee.work!.production.industry.left(c, a.task);
+    if (a.task?.field || a.task?.link) return Math.max(0, (a.amount ?? 1) - (a.task.made ?? 0));
     if (a.task?.mode === "project") return this.ctx.ee.work!.production.projects.left(c, st);
     if (a.auto?.startsWith("upgrade-")) return bag.total(world.reg.index.get(a.item!)!) ? 0 : 1;
     if (a.task?.worn !== undefined) return bag.item.filter((id, i) => id === a.task?.item && !(bag.flags[i]! & FLAG_BLUEPRINT) && bag.dur[i]! <= a.task!.worn!).length;
@@ -313,6 +316,7 @@ export class Autopilot {
     const memory = this.memory(st), key = a.auto!;
     const me = this.ctx.records.byPid.get(c.pid);
     if (!me) return;
+    if (key === "recon") this.surveyed.set(st, this.ctx.world.tick);
     if (key === "survey" && !reason) {
       const map = this.ctx.world.mapHash;
       const survey = place(this.ctx.world, "selected-" + Math.round(a.x) + "-" + Math.round(a.z), "reach", a.x, a.z);
@@ -724,6 +728,29 @@ export class Autopilot {
       // The home's industry: a station the list calls for, then one round of them all. Both name only what can be done now.
       const task = (item: number, amount: number): ProductionTask =>
         ({ mode: "works", item, amount, plan: 0, autopilot: true, home: st.home, stores: st.boxes, anchor: { ...pos } });
+      const colonies = this.ctx.ee.work!.production.colonies;
+      const field = p.expand && p.build && p.gather && site?.fr && site.finished && !paused("camp") &&
+        eligible("camp") && colonies.offer(c, me);
+      if (field) {
+        const amount = colonies.bill(field).reduce((n, row) => n + row.count, 0);
+        add("camp", field.purpose === "reach" ? 87 : field.camp ? 80 : 76,
+          field.purpose === "reach" ? "Settle the site you chose" : "Build a workshop on a productive delivery route", {
+            ...pos, mode: "make", task: { ...task(reg.index.get("core:template_hammer")!, amount), mode: "project", field: field.id },
+            amount, item: "core:template_hammer", label: "Building the field camp", destination: field.ground,
+          });
+      }
+      const links = this.ctx.ee.work!.production.links;
+      const pair = p.teleport && p.expand && p.build && site?.finished && eligible("link") && !paused("link") && links.pair(c, me);
+      if (pair) {
+        const due = links.bill(pair);
+        if (due.length && due.every(row => supply(row.item) >= row.count)) {
+          const item = reg.index.get("core:piece_teleporter_large")!;
+          add("link", 86, "Both sites and the complete teleporter kit are ready", {
+            ...pos, mode: "make", task: { ...task(item, 6), mode: "project", link: pair[1]!.id },
+            amount: 6, item: reg.ids[item]!, label: "Linking the two bases", destination: pair[1]!.link,
+          });
+        }
+      }
       const { build } = works, piece = build && reg.defs[build.piece];
       if (build) {
         add("station", ORDER.station, "Another station makes more at once", {
@@ -898,6 +925,13 @@ export class Autopilot {
     // A home that runs as a factory is all of its yard: among his boxes and stations he is home, and does not walk
     // back to the first box after every round.
     if (!options.length && (st.anchored || st.home) && Math.hypot(pos.x - here.x, pos.z - here.z) > (works ? STORAGE_NEAR : 8)) {
+      const { world, me } = day;
+      const spot = !loaded && load < .3 && p.gather && !st.note &&
+        world.tick - (this.surveyed.get(st) ?? -Infinity) > 20 * 60 * TICK_RATE &&
+        surveyOnReturn(world, me, here, pos, (x,z) => this.ctx.ee.safeTrip(c,x,z,false));
+      if (spot) add("recon", 2, "Visit new ground on the way home", {
+        ...spot, mode: "trip", fly: true, reach: 6, label: "Charting the way home",
+      });
       add("home", 1, "Return home when finished", { ...pos, mode: "trip", fly: true, reach: 5, label: "Home" });
     }
     // With nothing else to do he stores a pack half full or more, and the next gather starts light.

@@ -1,3 +1,5 @@
+import { atlas } from "./atlas.ts";
+import { localPlaces } from "./settlement.ts";
 // Private orders and a summary of real work. Nothing here is broadcast as speech.
 import { TICK_RATE } from "../../shared/coords.ts";
 import { fitBytes } from "../../shared/net/codec.ts";
@@ -72,12 +74,17 @@ export function guide(w: ServerWorld, led: Led, me: EntityRecord, c: Client, st:
     previous.set(st, { key, since: w.tick, history: history.slice(0, 3) });
   }
   const { history, since } = previous.get(st)!;
-  const site = st.site ?? (st.home || st.anchored ? { x: st.homeX, z: st.homeZ } : undefined);
+  const places = localPlaces(me,w);
+  const site = places.find(s => s.id === (a?.task?.field ?? a?.task?.link))?.ground ?? st.site ?? (st.home || st.anchored ? { x: st.homeX, z: st.homeZ } : undefined);
   const missing = project?.missing.slice(0, 2).map(([k, n]) => n + " " + title(k)).join(", ");
   const why = a?.auto && st.decision || (a && !a.auto ? "You requested this order" : missing ? "The workshop needs " + missing : st.note || st.stage || now);
-  const progress = a?.amount ? (a.done ?? 0) + " / " + a.amount : missing ? "Need " + missing : st.stage || "";
+  const progress = a?.amount ? Math.min(a.amount, a.task?.made ?? a.done ?? 0) + " / " + a.amount : missing ? "Need " + missing : st.stage || "";
   const next = st.queue[1]?.label || (missing ? "Supply " + title(project!.item) : st.active ? "Check supplies at home" : "");
   return { view, route, ...(site && view !== "off" && { site: { x: site.x, z: site.z } }),
+    atlas: view === "off" ? undefined : atlas.list(me).filter(v => v.map === w.mapHash && v.x < 256 && v.z < 256)
+      .slice(0,32).map(v => ({ x:v.x, z:v.z, productive: !!v.yields.length })),
+    camps: view === "off" ? undefined : places.filter(s => s.purpose !== "home").slice(0,6)
+      .map(s => ({ x:s.camp?.x ?? s.ground.x, z:s.camp?.z ?? s.ground.z, linked: !!s.link?.pad })),
     project: short(project && a?.auto ? title(project.item) : now), progress: short(progress), next: short(next), reason: short(why),
     seconds: st.leading ? Math.max(0, Math.floor((w.tick - since) / TICK_RATE)) : 0, history,
     projects: list.slice(0, 6).map(g => ({ key: g.key, title: title(g.item), priority: g.priority ?? "" })) };

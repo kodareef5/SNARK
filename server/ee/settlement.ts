@@ -2,6 +2,7 @@
 // Inventories and access rights are always resolved again at use. A stock observation cannot authorise a transfer.
 import { TICK_RATE } from "../../shared/coords.ts";
 import type { EntityRecord, Records } from "../records.ts";
+import { validWorks, type Works } from "./projects.ts";
 import { moved } from "../saved.ts";
 import type { ServerWorld } from "../world.ts";
 import type { EeState } from "./ee.ts";
@@ -23,11 +24,18 @@ export interface Settlement {
   units: number;
   seen: number;
   resource?: string;
+  camp?: Works;
+  bed?: number;
+  link?: { x: number; z: number; pad?: number; generator?: number };
 }
 
 const ids = (a: number[], max: number) => Array.isArray(a) && a.length <= max && a.every(n => whole(n) && n > 0);
 export const settlements = memory<Settlement>("settlements", 32768, 12, s =>
   !!s && identifier(s.id) && whole(s.map) && PURPOSES.includes(s.purpose) && STAGES.includes(s.stage) &&
+  (s.camp === undefined || validWorks([s.camp]) && s.camp.key === "field-camp") &&
+  (s.bed === undefined || whole(s.bed)) &&
+  (s.link === undefined || point(s.link) && (s.link.pad === undefined || whole(s.link.pad)) &&
+    (s.link.generator === undefined || whole(s.link.generator))) &&
   point(s.ground) && Number.isFinite(s.ground.y) && ids(s.boxes, 80) && ids(s.stations, 64) &&
   Array.isArray(s.stock) && s.stock.length <= 64 && s.stock.every(a => Array.isArray(a) && identifier(a[0]) && whole(a[1])) &&
   whole(s.deliveries) && whole(s.units) && whole(s.seen) && (s.resource === undefined || identifier(s.resource)),
@@ -66,6 +74,7 @@ export function surveyHome(w: ServerWorld, records: Records, me: EntityRecord, s
   here.stock = [...held].slice(0, 64);
   here.deliveries = old?.deliveries ?? 0;
   here.units = old?.units ?? 0;
+  if (old?.link) here.link = old.link;
   const next = [here, ...list.filter(s => s !== old)];
   for (const job of site?.works ?? []) {
     if (!job.depot || !job.done) continue;
@@ -74,10 +83,10 @@ export function surveyHome(w: ServerWorld, records: Records, me: EntityRecord, s
     if (prior && prior.units === (job.delivered ?? 0)) continue;
     if (!prior && next.length >= settlements.limit) continue;
     const field = prior ? { ...prior } : place(w, id, "resource", job.x, job.z);
-    field.boxes = [job.depot];
+    field.boxes = [...new Set([job.depot, ...field.boxes])];
     field.resource = job.resource;
     field.units = job.delivered ?? 0;
-    field.stage = "camp";
+    if (!prior?.camp) field.stage = field.units ? "delivered" : "surveyed";
     field.seen = w.tick;
     if (prior) next[next.indexOf(prior)] = field;
     else next.push(field);
@@ -93,7 +102,10 @@ export function bookDelivery(w: ServerWorld, records: Records, pid: number, depo
   const places = settlements.list(me).map(s => {
     if (s.map !== w.mapHash || s.id !== "depot-" + depot) return s;
     found = true;
-    return { ...s, deliveries: s.deliveries + 1, units: s.units + units, seen: w.tick };
+    const next = { ...s, deliveries: s.deliveries + 1, units: s.units + units, seen: w.tick };
+    if (!s.camp) next.stage = "delivered";
+    else if (s.camp.done && next.deliveries >= 2) next.stage = "settlement";
+    return next;
   });
   if (found && settlements.replace(me, places)) records.dirty.add(me.pid);
 }

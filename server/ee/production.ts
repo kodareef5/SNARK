@@ -37,6 +37,8 @@ import { Trap } from "./trap.ts";
 import type { Corpses } from "../corpses.ts";
 import type { Pins } from "../pins.ts";
 import type { Rules } from "../settings/rules.ts";
+import { Links } from "./links.ts";
+import { Colonies } from "./colonies.ts";
 import { Projects } from "./projects.ts";
 import { Salvage } from "./salvage.ts";
 import type { JobKind, Jobs, JobsContext } from "./jobs.ts";
@@ -95,6 +97,8 @@ export interface ProductionTask {
   amount: number;
   plan: number;
   autopilot?: boolean;
+  field?: string;
+  link?: string;
   noBuild?: boolean;
   noProcess?: boolean;
   noStores?: boolean;
@@ -179,6 +183,8 @@ export class Production {
   readonly bags: Bags;
   /** What a finished home builds next, from plans (projects.ts). */
   readonly projects: Projects;
+  readonly colonies: Colonies;
+  readonly links: Links;
   private readonly ctx: ProductionContext;
   private readonly found = new Found();
 
@@ -193,6 +199,8 @@ export class Production {
     this.bags = new Bags(ctx, c => this.trap.busy(c) || this.collector.busy(c));
     this.industry = new Industry(ctx, this);
     this.projects = new Projects(ctx, this);
+    this.colonies = new Colonies(ctx, this);
+    this.links = new Links(ctx, this);
   }
 
   interrupt(c: Client, task: ProductionTask): void {
@@ -218,6 +226,8 @@ export class Production {
     task.anchor ??= { x: world.ents.x[c.ent]!, z: world.ents.z[c.ent]! };
     const result = task.pending ? this.finish(c, me, task, task.pending)
       : task.mode === "works" ? this.industry.step(c, me, task)
+      : task.mode === "project" && task.link ? this.links.step(c, me, task)
+      : task.mode === "project" && task.field ? this.colonies.step(c, me, task)
       : task.mode === "project" ? this.projects.step(c, me, task)
       : task.slot !== undefined ? this.mend(c, me, task, task.slot)
       : plan ? this.fill(c, me, task, plan)

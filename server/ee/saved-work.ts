@@ -44,6 +44,8 @@ const stacks = (v: unknown) => Array.isArray(v) && v.every(row =>
 
 function task(t: ProductionTask): boolean {
   if (!t || !["make", "build", "repair", "works", "project"].includes(t.mode) || !amount(t.item) || !amount(t.plan) || !amount(t.amount)) return false;
+  if (t.link !== undefined && (typeof t.link !== "string" || !/^[a-z0-9_-]{1,64}$/.test(t.link) || !t.autopilot || t.mode !== "project" || t.field)) return false;
+  if (t.field !== undefined && (typeof t.field !== "string" || !/^[a-z0-9_-]{1,64}$/.test(t.field) || !t.autopilot || t.mode !== "project")) return false;
   if (t.anchor !== undefined && !point(t.anchor)) return false;
   if ([t.made, t.home, t.slot, t.cursor, t.retry, t.deferred, t.fire].some(n => n !== undefined && !amount(n))) return false;
   if ([t.retried, t.autopilot, t.noBuild, t.noProcess, t.noStores].some(v => v !== undefined && typeof v !== "boolean")) return false;

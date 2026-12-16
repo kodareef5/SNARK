@@ -33,3 +33,21 @@ export function visited(w: ServerWorld, records: Records, me: EntityRecord, px: 
   while (rows.length && !atlas.replace(me, rows)) rows.pop();
   if (rows.length) records.dirty.add(me.pid);
 }
+
+/** A new district on the way home. Keep the roundabout route under ten per cent longer
+ * and never turn back to reach one. A visit still requires actually travelling there. */
+export function surveyOnReturn(w: ServerWorld, me: EntityRecord, here: { x: number; z: number },
+  home: { x: number; z: number }, safe: (x: number,z: number) => boolean) {
+  const dx = home.x - here.x, dz = home.z - here.z, d = Math.hypot(dx,dz);
+  if (d < REGION) return;
+  const visited = atlas.list(me).filter(r => r.map === w.mapHash);
+  for (const t of [.4,.6]) for (const side of [0,1,-1]) {
+    const off = side * Math.min(230,d*.18);
+    const x = here.x + dx*t - dz*off/d, z = here.z + dz*t + dx*off/d;
+    if (x < 12 || z < 12 || x > w.hf.sizeX-12 || z > w.hf.sizeZ-12) continue;
+    const i = Math.floor(x/REGION), j = Math.floor(z/REGION);
+    if (visited.some(a => a.x === i && a.z === j)) continue;
+    const height = w.hf.heightAt(x,z);
+    if (w.hf.waterTop(x,height,z) <= height && safe(x,z)) return { x,z };
+  }
+}

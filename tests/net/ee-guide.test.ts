@@ -28,3 +28,14 @@ test("A clipped route marks the leg ahead as uncertain", () => {
   expect(route?.uncertain).toBe(true);
   expect(bytes.length).toBeLessThan(512);
 });
+
+test("Only a visible guide sends bounded personal visits and field camps", () => {
+  const g = { ...guide, atlas: Array(90).fill({ x: 9, z: 13, productive: true }),
+    camps: [{ x: 500, z: 400, linked: true }] };
+  const show = readEeNews(new BitReader(pack(g).bytes), 0)?.pilot?.guide;
+  expect(show?.atlas).toHaveLength(32);
+  expect(show?.camps).toEqual(g.camps);
+  const off = readEeNews(new BitReader(pack({ ...g, view: "off", route: undefined }).bytes), 0)?.pilot?.guide;
+  expect(off?.atlas).toBeUndefined();
+  expect(off?.camps).toBeUndefined();
+});

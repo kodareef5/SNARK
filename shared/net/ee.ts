@@ -184,6 +184,8 @@ export interface EeRoute {
   uncertain: boolean;
 }
 export interface EeGuide {
+  atlas?: { x: number; z: number; productive: boolean }[];
+  camps?: { x: number; z: number; linked: boolean }[];
   view: typeof EE_VIEWS[number];
   route?: EeRoute;
   site?: { x: number; z: number };
@@ -208,6 +210,12 @@ function writeGuide(w: BitWriter, g: EeGuide): void {
     w.string(p.title);
     w.bits(p.priority === "first" ? 1 : p.priority === "paused" ? 2 : 0, 2);
   }
+  const atlas = g.view === "off" ? [] : g.atlas?.slice(0, 32) ?? [];
+  w.bits(atlas.length, 6);
+  for (const cell of atlas) { w.u8(cell.x); w.u8(cell.z); w.bool(cell.productive); }
+  const camps = g.view === "off" ? [] : g.camps?.slice(0, 6) ?? [];
+  w.bits(camps.length, 3);
+  for (const camp of camps) { w.u16(Math.round(camp.x)); w.u16(Math.round(camp.z)); w.bool(camp.linked); }
   w.bool(!!g.site);
   if (g.site) { w.f32(g.site.x); w.f32(g.site.z); }
   const t = g.route;
@@ -231,6 +239,12 @@ function readGuide(r: BitReader): EeGuide | null {
     if (p > 2 || !/^[a-z0-9:_-]{1,64}$/.test(key)) return null;
     g.projects.push({ key, title, priority: p === 1 ? "first" : p === 2 ? "paused" : "" });
   }
+  const cells = r.bits(6);
+  if (cells > 32 || cells && view === "off") return null;
+  if (cells) g.atlas = Array.from({ length: cells }, () => ({ x: r.u8(), z: r.u8(), productive: r.bool() }));
+  const camps = r.bits(3);
+  if (camps > 6 || camps && view === "off") return null;
+  if (camps) g.camps = Array.from({ length: camps }, () => ({ x: r.u16(), z: r.u16(), linked: r.bool() }));
   if (r.bool()) {
     const x = r.f32(), z = r.f32();
     if (!Number.isFinite(x) || !Number.isFinite(z)) return null;

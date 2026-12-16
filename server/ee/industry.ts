@@ -454,7 +454,7 @@ export class Industry {
       // What no recipe makes lies under the sea or comes in a drop. What the hands make is not this list's.
       if (!craft || craft.fired || !at || path.includes(item) || path.length >= DEPTH || !this.makes(me, st, item)) return never(item);
       // What is only made into something else is not made far ahead of the rest that goes with it.
-      if (path.length && path[0] !== id("core:piece_forge_industrial") && (have.get(item) ?? 0) + (coming.get(item) ?? 0) >= AHEAD) return true;
+      if (path.length && path[0] !== id("core:piece_forge_industrial") && path[0] !== id("core:piece_teleporter_large") && (have.get(item) ?? 0) + (coming.get(item) ?? 0) >= AHEAD) return true;
       if (!standing(at)) return station(at, 1, [...path, item]);
       const idle = stations.get(at)!.filter(s => !s.jobs.length && !busy.has(s.pid) && !taken.has(s.pid));
       // One that runs on fuel has to be lit for it. One that is out is lit only for a queue worth its fuel.
@@ -565,6 +565,18 @@ export class Industry {
       const first = item === advanced ? placed(turret) > 0 && rounds < most : name === "core:round_shotgun" && !!have.get(id("core:shotgun")) && (have.get(item) ?? 0) < SHELLS_FIRST;
       (first ? goals : list).push({ key: name, item, parts: [{ item, count }] });
     }
+    if (industrial && policy.build && policy.expand && site.fr && site.finished) {
+      const link = st?.active && policy.teleport && this.shop.links.pair(c, me);
+      if (link && this.ctx.progression.level(me) >= 90) {
+        const parts = this.shop.links.bill(link);
+        if (parts.length) goals.push({ key: "link", item: id("core:piece_teleporter_large"), parts });
+      }
+      const colony = this.shop.colonies.offer(c, me);
+      if (colony) {
+        const parts = this.shop.colonies.bill(colony);
+        if (parts.length) goals.push({ key: "camp", item: id("core:piece_bed"), parts });
+      }
+    }
     // Last of the goals, since what it is made of lies all about: the building he has begun from a plan.
     // Every building is set out with the template hammer.
     const plan = industrial ? this.shop.projects.ahead(site, 4 * PIECES_AHEAD) : [], hammer = id("core:template_hammer");
@@ -636,7 +648,7 @@ export class Industry {
     const priority = new Map(recordsOfGoals.list(me).filter(g => g.map === map).map(g => [g.key, g.priority]));
     const first = (w: Want) => Number(priority.get(w.key) === "first" && Number.isFinite(w.away));
     goals.sort((a, b) => first(b) - first(a) || a.away! - b.away!);
-    const long = goals.find(w => first(w)) ?? goals.find(w => w.key === "upgrade" || w.key === "pad");
+    const long = goals.find(w => first(w)) ?? goals.find(w => w.key === "upgrade" || w.key === "pad") ?? goals.find(w => w.key === "link");
     if (long && priority.get(long.key) !== "paused") {
       const borrow = goals.some(w => w.key === "upgrade" && w !== long && !w.lacks?.size && Number.isFinite(w.away));
       long.reserve = reserveFor(long, have, borrow, new Set(["silica_pearls", "crystal", "polymer", "chitin", "paste"]

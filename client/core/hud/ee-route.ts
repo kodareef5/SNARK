@@ -16,6 +16,18 @@ export const routeDots: NonNullable<typeof LED.dots> = (f, s, view, x, y, size, 
     n.tint = tint;
     n.alpha = alpha;
   };
+  // Only on the full map. Region centres indicate visits, never a precise resource position.
+  if (size > 240) {
+    for (const cell of g.atlas ?? []) {
+      dot(px(cell.x * 512 + 256), py(cell.z * 512 + 256), cell.productive ? 2.7 : 1.7,
+        cell.productive ? 0x8ce68b : 0xbddbe2, cell.productive ? .85 : .48);
+    }
+    for (const camp of g.camps ?? []) {
+      const u = px(camp.x), v = py(camp.z);
+      dot(u, v, 5.2, 0x152633, .9);
+      dot(u, v, 3.2, camp.linked ? 0x6ae7ff : 0xffcc65, 1);
+    }
+  }
   if (g.site) for (let i = 0; i < 12; i++) {
     const t = i * Math.PI / 6;
     dot(px(g.site.x) + Math.cos(t) * 9, py(g.site.z) + Math.sin(t) * 9, 1.4, 0xffc569, .9);

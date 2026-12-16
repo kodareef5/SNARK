@@ -783,7 +783,7 @@ export class Projects {
    * Puts one fitting on its floor. True once it stands, or stood already: a box of the kind where it goes is the fitting.
    * A store of his is added to the home's boxes.
    */
-  private fit(c: Client, me: EntityRecord, task: ProductionTask, site: HomeSite, frame: Frame, d: Drawn, f: Fitting): ProductionStep | true {
+  fit(c: Client, me: EntityRecord, task: ProductionTask, site: HomeSite, frame: Frame, d: Drawn, f: Fitting, placed?: (pid: number) => void): ProductionStep | true {
     const { world, items, build, fixtures, progression } = this.ctx, { reg, structs, ents, hf } = world;
     const kind = reg.index.get("core:" + f.item) ?? 0, item = reg.pieceItem[kind] ?? 0;
     if (!kind || !item) return blocked(`This world has no ${f.item}`);
@@ -805,7 +805,12 @@ export class Projects {
     if (!floor) return blocked(`No floor yet for ${name}`);
     // The same thing stands there already: after a save that lost his count, or set down by his player. It is the fitting.
     const there = same.find(o => Math.abs(o.y - floor.y) < 0.4);
-    if (there) return this.keep(site, f, fixtures.ensure(there.ref).pid);
+    if (there) {
+      const rec = fixtures.ensure(there.ref);
+      if (placed && !world.trust.sameTribe(me.team, rec.team)) return blocked("The fitting belongs to another tribe");
+      placed?.(rec.pid);
+      return this.keep(site, f, rec.pid);
+    }
     const ask = { structs, tables: reg, heightAt: (x: number, z: number) => hf.heightAt(x, z) };
     if (validateFree(ask, kind, floor.pose, NaN, NaN, NaN, this.verdict, frame) !== RESULT_OK) return blocked(`Something stands where ${name} goes`);
     if (!items.inv(me).total(item)) return this.shop.piece(c, me, task, item);
@@ -827,7 +832,9 @@ export class Projects {
     if (code === RESULT_RATE) return wait("Waiting for the next building turn");
     if (code === RESULT_BODY) return wait(`Someone is in the way of ${name}`);
     if (code !== RESULT_OK) return blocked(`I cannot place ${name} in the ${d.project.title.toLowerCase()}`);
-    return this.keep(site, f, fixtures.ensure(build.last).pid);
+    const pid = fixtures.ensure(build.last).pid;
+    placed?.(pid);
+    return this.keep(site, f, pid);
   }
 
   private keep(site: HomeSite, f: Fitting, pid: number): true {
