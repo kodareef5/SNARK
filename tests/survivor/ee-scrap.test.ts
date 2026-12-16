@@ -108,11 +108,11 @@ test("a generator reserve credits finished components, the queue and the generat
 test("the dry reserve waits for a mature workshop and respects the travel setting", () => {
   const { c, cl, home, me, h, box, items } = street(true);
   try {
-    const state = me.own(EE), map = geography(h.world), fab = id("fabricator");
+    const state = me.own(EE), map = geography(h.world), smithy = id("smithy");
     map.complete = true;
     map.wrecks.push(c.refs[2]!);
     state.active = true;
-    h.host.fixtures.ensure(h.world.structs.add(fab, home.x + 4, h.reg.halfY[fab]!, home.z, 0, me.team, 2000));
+    h.host.fixtures.ensure(h.world.structs.add(smithy, home.x + 4, h.reg.halfY[smithy]!, home.z, 0, me.team, 2000));
     const pearl = id("silica_pearls");
     items.mint(box, pearl, 12);
     const plan = () => h.host.ee.work!.production.industry.plan(cl, home, true);

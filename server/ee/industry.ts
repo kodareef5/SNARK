@@ -725,7 +725,7 @@ export class Industry {
     // This never overrides an existing order or buys a part from a shop.
     if (!missingPearls && !look.scrap.size && industrial && site.finished !== "wood" && st?.active &&
         policy.teleport && policy.expand && policy.process && priority.get("link") !== "paused" &&
-        geography(this.ctx.world).dry && !defences.get(generator)?.length && standing(fab) &&
+        geography(this.ctx.world).dry && !defences.get(generator)?.length && (standing(fab) || standing(id("core:smithy"))) &&
         recordsOfGoals.list(me).some(g => g.map === map && tick - g.started >= 3600 * TICK_RATE)) {
       missingPearls = generatorPearls(reg, have, coming);
       if (missingPearls > 0) look.powerStock = true;
