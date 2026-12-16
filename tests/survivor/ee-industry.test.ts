@@ -4,7 +4,7 @@ import type { ProductionTask } from "../../server/ee/production.ts";
 import type { EntityRecord } from "../../server/records.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { EE_DEFAULTS } from "../../shared/net/ee.ts";
-import { camp, creature, id } from "../kit/kit.ts";
+import { camp, creature, id, put } from "../kit/kit.ts";
 
 /** A finished home with one large box, and him on a lead beside it, so that boxes and stations are in his reach. */
 function factory() {
@@ -41,7 +41,7 @@ function factory() {
       progression.due(station.pid, station.jobs[0]!.doneAt);
     }
   };
-  return { h, me, c, at, box, items, industry, place, stock, held, look, round, finish };
+  return { h, me, ada, c, at, box, items, industry, place, stock, held, look, round, finish };
 }
 
 test("One round fills and lights every forge, and starts no craft it lacks the goods for", () => {
@@ -574,4 +574,26 @@ test("a route reported as blocked takes an alternate approach before deferring t
   expect(st.active).toBe(true);
   expect(industry.hauls.available(c, h.world.tick, box.pid, f.pid, id("gasoline"))).toBe(true);
   h.host.shutdown();
+});
+
+test("A ball kept for the player cannot replace the catch a station trip needs from a box", () => {
+  const { h, c, me, ada, at, box, items, place, stock } = factory();
+  try {
+    h.say(ada, "setting SirEEStorageReach 0");
+    const full = id("soul_ball_full"), vault = place("soul_vault", -4);
+    items.mintRef(me, full, 812);
+    items.mintRef(box, full, 913);
+    stock(vault, { gasoline: 20 });
+    me.own(EE).site!.tames = [{ species: "core:trike", level: 60, tick: 1, pid: 913 }];
+    const task: ProductionTask = { mode: "works", item: id("ingot"), amount: 2, plan: 0, autopilot: true, anchor: at };
+    for (let i = 0; i < 90 && !items.inv(vault).total(full); i++) {
+      const step = h.host.ee.work!.production.next(c, task);
+      if (step.kind === "go") put(h, ada, step.x < at.x ? { x: vault.x, z: vault.z - 1.8 } : { x: box.x, z: box.z - 1.5 });
+      if (step.kind === "done" || step.kind === "blocked") break;
+      h.run(300);
+    }
+    const owns = (r: EntityRecord, n: number) => items.inv(r).item.some((item,i) => item === full && items.inv(r).refOf(i) === n);
+    expect(owns(me,812)).toBeTrue();
+    expect(owns(vault,913)).toBeTrue();
+  } finally { h.host.shutdown(); }
 });
