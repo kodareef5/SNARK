@@ -167,3 +167,23 @@ test("The gather job delivers the entire excess fiber harvest to the warehouse i
   expect(items.audit()).toEqual([]);
   h.host.shutdown();
 });
+
+test("With no bag slots left he stows surplus stacks before giving back a lone ingredient", () => {
+  const { h, c, me, items, production, task } = compound();
+  try {
+    const bag = items.inv(me), stone = id("stone"), meat = id("meat");
+    items.mint(me, stone, 420);
+    const room = bag.item.subarray(0, bag.bag).filter(k => !k).length;
+    items.mint(me, meat, room * stackOf(meat, 0, items.table));
+    expect(bag.item.subarray(0, bag.bag).includes(0)).toBe(false);
+    const stored: number[] = [];
+    production.store = (_c, _t, _pid, kind) => {
+      stored.push(kind);
+      return { kind: "wait", words: "" };
+    };
+    production.lighten(c, task, []);
+    expect(stored).toEqual([meat]);
+    production.lighten(c, task, [{ item: meat, count: bag.total(meat) }]);
+    expect(stored).toEqual([meat, stone]);
+  } finally { h.host.shutdown(); }
+});
