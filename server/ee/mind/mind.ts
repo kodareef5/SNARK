@@ -1,3 +1,4 @@
+import { PenDetour } from "./pen-detour.ts";
 import { bulkCeiling } from "../pack.ts";
 // One mind for the survivor. Four times a second it reads him, does what costs no body time, and says whether
 // something more urgent than his act has come up. Work runs the act it names with the same hands as any order.
@@ -8,7 +9,7 @@ import type { Client } from "../../game.ts";
 import type { Led } from "../../led.ts";
 import type { EntityRecord, Records } from "../../records.ts";
 import type { Signal } from "../../signal.ts";
-import type { Ee, EeState } from "../ee.ts";
+import { EE, type Ee, type EeState } from "../ee.ts";
 import type { Jobs } from "../jobs.ts";
 import { SAY_HURT } from "../lines.ts";
 import { carrier, safeFood } from "../senses.ts";
@@ -45,7 +46,7 @@ interface Head {
   calledAbout?: number;
   wake: number;
   /** Where the threat was when last seen or felt, the tick of that, and the headings tried in this escape. */
-  threat?: Spot;
+  threat?: Spot & { wild?: number };
   /** The tick before which he starts no other gather of his own. */
   rest?: number;
   /** Places that gave him nothing of late, and how many in a row did. */
@@ -67,6 +68,7 @@ const cell = (x: number, z: number): string => `${Math.round(x / 16)},${Math.rou
 export class Mind {
   readonly land: Land;
   readonly danger: Danger;
+  private readonly detour = new PenDetour();
   private readonly ctx: MindContext;
   private readonly heads = new WeakMap<Client, Head>();
   private readonly tended = new Map<number, Client>();
@@ -79,7 +81,7 @@ export class Mind {
       return !!shop && (shop.trap.spares(c, e) || shop.collector.spares(c, e));
     };
     this.danger = new Danger({ ...ctx, spared: spares });
-    ctx.led.threats = c => this.danger.ranges(c);
+    ctx.led.threats = c => this.detour.route(c, ctx.records.byPid.get(c.pid)?.part(EE)?.queue[0], this.danger);
     ctx.harm.on((victim, points, by, x, z) => {
       if (points <= 0) return;
       // A blow on what he rides is a blow on him.
@@ -248,6 +250,10 @@ export class Mind {
     if (led.riding(c) || led.flying(c) || carrier(world, c) >= 0 || !f.grounded && world.ents.mode[c.ent] !== MODE_SWIM) return;
     const top = st.queue[0];
     if (h.threat && tick - h.threatAt <= TICK_RATE) {
+      if (top && this.detour.has(top)) {
+        if (this.detour.following(top, h.threat.wild) && !h.withdrawing && h.fledHit === h.hitAt && f.health >= .8) return;
+        return this.flee(f, h);
+      }
       // Run again only when the way he is on now leads back through it.
       if (top?.auto !== "flee" || h.fledHit !== h.hitAt || this.danger.unsafe(c, f.x, f.z, top.x, top.z, true)) return this.flee(f, h);
       return;
@@ -274,13 +280,26 @@ export class Mind {
 
   /** Whether an act of the mind's own has met its need and may end where he stands. */
   over(c: Client, st: EeState, a: Assignment): boolean {
-    return this.dwell(c, st, a) === "done";
+    if (!this.detour.has(a)) return this.dwell(c, st, a) === "done";
+    const { ents, tick } = this.ctx.world;
+    return this.detour.stop(a, tick, this.danger, { c, x: ents.x[c.ent]!, z: ents.z[c.ent]! });
   }
 
   private flee(f: Facts, h: Head): Assignment {
     if (h.fledHit !== h.hitAt) h.turn = 0;
     h.fledHit = h.hitAt;
-    const to = this.danger.refuge(f.c, f.st, h.threat!, h.turn++), { ee } = this.ctx;
+    const { ee, world, led } = this.ctx;
+    if (!h.withdrawing && f.tick - h.hitAt > 5 * TICK_RATE && f.st.site?.pen && led.suitReady(f.c, true)) {
+      const before = f.st.site.pen.restUntil;
+      const circle = this.detour.start(world, this.danger, f, h.threat!);
+      if (f.st.site.pen.restUntil !== before) this.ctx.records.dirty.add(f.me.pid);
+      if (circle) {
+        ee.work?.activity.diversion(f.c, "start");
+        ee.alarm(f.c, circle.label);
+        return circle;
+      }
+    }
+    const to = this.danger.refuge(f.c, f.st, h.threat!, h.turn++);
     ee.alarm(f.c, "Danger close. Getting clear");
     if (f.tick >= h.called && (!h.withdrawing || f.tick - h.hitAt < CLEAR_TICKS)) {
       const hit = f.tick - h.hitAt <= TICK_RATE;
@@ -345,6 +364,14 @@ export class Mind {
     const f = read(world, c, st, me);
     if (a.auto === "flee") {
       const h = this.head(c);
+      if (this.detour.has(a)) {
+        const step = h.withdrawing || !this.ctx.led.suitReady(c) ? "done" : this.detour.next(world, this.danger, f, a);
+        if (step === "done") {
+          records.dirty.add(me.pid);
+          this.ctx.ee.work?.activity.diversion(c, st.site?.pen?.restUntil ? "rest" : "return");
+        }
+        if (step) return step;
+      }
       // Out of its sight and reach the escape is over: he goes back to work at once, somewhere it is not.
       const near = Math.hypot(a.x - f.x, a.z - f.z) <= (a.reach ?? 1) + .5 && (a.y === undefined || Math.abs(a.y - f.y) < .1);
       // In its range still, though out of its sight, he is not clear of it: from there every way he is asked to go leads
