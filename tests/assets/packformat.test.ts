@@ -180,7 +180,12 @@ test("the flat renderer's shader text is the text low poly was always drawn with
   const deckCall = "    onDeck(p);\n";
   expect(PIECE_FIT_GLSL).toContain(DECK_GLSL);
   expect(FLAT_MESH_VERTEX).toContain(`+ iPos + uOffset;\n${deckCall}`);
+  // Only the vault program reads the tier inlay on a flat mesh.
+  const inlay = "#ifdef VAULT_PALETTE\nflat out float vInlay;\n#endif\n";
+  const tier = `#ifdef VAULT_PALETTE\n  vInlay = aColor == ${REGION_BASE}u ? 1.0 : 0.0;\n#endif\n`;
+  for (const part of [inlay, tier]) expect(FLAT_MESH_VERTEX).toContain(part);
   const uncut = (vertex: string): string => vertex.replace(deckCall, "").replace(`${DECK_GLSL}\n`, "")
+    .replace(inlay, "").replace(tier, "")
     .replace(TRANSFER_VERTEX, "").replace(TRANSFER_HEIGHT, "").replace(FELL_VERTEX, "").replace(FELL_HEIGHT, "")
     .replace(NODE_SWAY, "").replace(`  if (uSkin == -1.0 && aColor == ${REGION_BASE + 4}u) i = 0u;\n`, "");
   expect(hashString(fragment + uncut(unbent).replace(sizing, "") + originalTerrain)).toBe(2880639374);
