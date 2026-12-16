@@ -35,8 +35,8 @@ type Catalog = Record<string, MapArt>;
 let catalogue: Catalog = {};
 const miami: MapArt = {
   label: "Miami",
-  mapTile: "title/miami-flight.webp",
-  cover: "title/miami-flight.webp",
+  mapTile: "title/red-tide.webp",
+  cover: "title/red-tide.webp",
   regions: {
     "Bayfront Park": "title/atlas/miami/spawn-bayfront-park.webp",
     "Belle Isle": "title/atlas/miami/spawn-belle-isle.webp",

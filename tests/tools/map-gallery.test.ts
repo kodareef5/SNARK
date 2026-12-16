@@ -39,8 +39,20 @@ test("Miami's authored spawn places use the real checked-in photos", () => proof
     expect(art.regions[name]).toBe(`title/atlas/miami/${file}`);
     expect(readFileSync(titleFile(out, art.regions[name]!))).toEqual(readFileSync(join(photos, file)));
   }
-  expect(art.cover).toBe("title/miami-splash.webp");
-  expect(existsSync(titleFile(out, art.cover))).toBe(true);
+  expect(art.cover).toBe("title/red-tide.webp");
+  expect(art.mapTile).toBe(art.cover);
+  expect(readFileSync(titleFile(out, art.cover))).toEqual(readFileSync(join(media, "red-tide.webp")));
+}));
+
+test("Miami keeps its map overview but shows the title on both cards", () => proof((dir) => {
+  const maps = join(dir, "built"), out = join(dir, "title");
+  mkdirSync(maps);
+  writeFileSync(join(maps, "miami.snmap"), writeMap(flatMap(4, { id: "core:miami" })));
+  buildMapGallery(join(dir, "no-source-maps"), out, join(ROOT, "client/entry/media"), maps);
+  const art = catalog(out)["core:miami"]!;
+  expect(art.overview).toBe("title/atlas/miami/map.png");
+  expect(art.cover).toBe("title/red-tide.webp");
+  expect(art.mapTile).toBe(art.cover);
 }));
 
 test("a packed city supplies chart art and spawn crops without reports", () => proof((dir) => {

@@ -31,23 +31,17 @@ body {
   overflow: clip;
   background: var(--water) url("/cluster/title-poster.webp") center/cover no-repeat;
 }
-#scenery iframe, #scenery video {
+#scenery iframe, #scenery canvas {
   position: absolute;
   inset: 0;
   border: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
   pointer-events: none;
+  opacity: 0;
+  transition: opacity .45s;
 }
-#scenery iframe { opacity: 0; transition: opacity .45s; }
-#scenery iframe.visible { opacity: 1; }
-#scenery.portrait:not(:has(.visible)) { background-image: url("title/survivor.webp"); }
-#scenery.portrait.left:not(:has(.visible)) { background-image: url("title/survivor-create.webp"); }
-#scenery.portrait video { visibility: hidden; }
-body[data-entry-screen="spawn"] #scenery:not(.portrait) {
-  background-image: var(--world-cover, url("/cluster/title-poster.webp"));
-}
+#scenery .visible { opacity: 1; }
 .shade {
   z-index: -1;
   pointer-events: none;
@@ -442,8 +436,7 @@ body:has(.home) #title-changelog:not([hidden]) {
 #title-changelog li + li { margin-top: .12rem; }
 
 @media (orientation: portrait) {
-  #scenery:not(.portrait) { background-image: url("/cluster/title-poster.webp?portrait"); }
-  body[data-entry-screen="spawn"] #scenery:not(.portrait) { background-image: var(--world-cover, url("/cluster/title-poster.webp?portrait")); }
+  #scenery { background-image: url("/cluster/title-poster.webp?portrait"); }
 }
 @media (max-width: 760px) {
   :root { --gutter: 17px; --flow-width: 100%; --dock-width: 100%; }

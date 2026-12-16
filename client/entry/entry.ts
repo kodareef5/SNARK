@@ -440,9 +440,6 @@ function nav(next: Screen) {
 function syncScene() {
   const saved = screen === "roster" && fromWorld ? selectedRow()?.look : null;
   const portrait = screen === "create" || !!saved;
-  const on = startAt?.map ?? selected;
-  const cover = screen === "spawn" ? mapArt(on?.mapId, on?.map)?.cover : undefined;
-  document.body.style.setProperty("--world-cover", cover ? "url(" + JSON.stringify(cover) + ")" : "");
   sceneFor(screen, selected?.address ?? "", portrait, saved ? Uint8Array.from(saved) : look, Math.max(0, spawn), turn, false);
 }
 

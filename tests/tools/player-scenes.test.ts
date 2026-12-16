@@ -1,11 +1,12 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { TitleScenes } from "../../server/admin/title-scenes.ts";
-import { compileSceneDeclarations, DEFAULT_LOADER_SHOT, readLoaderScene } from "../../shared/player-scenes.ts";
+import { compileSceneDeclarations, DEFAULT_LOADER_SHOT, DEFAULT_TITLE_SHOT, initialShots, readLoaderScene } from "../../shared/player-scenes.ts";
 import schema from "../../shared/player-scene-declarations.schema.json" with { type: "json" };
 import { CAMERA_FIELDS, OPENING_SHOT, type CameraField } from "../../shared/title-scene.ts";
+import { titlePoster } from "../../tools/title/poster.ts";
 import { photoName, photoPosition, WIKI_SCENE_BRIEFS } from "../../tools/wiki/photo-recipes.ts";
 import { PLACE_RECIPES } from "../../tools/wiki/places-shots.ts";
 import { wikiSceneCatalog, wikiSceneMedia } from "../../tools/wiki/studio-catalog.ts";
@@ -20,10 +21,39 @@ test("a declaration can inherit a camera and override just one field", () => {
   expect(scenes.title[0]?.camera).toEqual(OPENING_SHOT.camera);
   expect(scenes.title[0]?.subject).toBeUndefined();
   expect(scenes.loaders[0]?.subject).toBe("coast");
-  expect(scenes.loaders[0]?.camera).toEqual({ ...DEFAULT_LOADER_SHOT.camera, hour: 8 });
+  const bay = initialShots("loaders").shots.find((s) => s.id === "across-biscayne-bay")!;
+  expect(scenes.loaders[0]?.camera).toEqual({ ...bay.camera, hour: 8 });
   for (const field of Object.keys(CAMERA_FIELDS) as CameraField[]) {
     const [, low, high] = CAMERA_FIELDS[field];
     expect(schema.properties.scenes.items.properties.camera.properties[field]).toMatchObject({ minimum: low, maximum: high });
+  }
+});
+
+test("the loader opens on the title rider and keeps both alternative views", () => {
+  const loaders = initialShots("loaders");
+  expect(loaders.published).toMatchObject({ set: DEFAULT_TITLE_SHOT.set, subject: "rider", camera: DEFAULT_TITLE_SHOT.camera });
+  expect(loaders.shots).toContainEqual(expect.objectContaining({ id: "across-biscayne-bay", subject: "coast" }));
+  expect(loaders.shots).toContainEqual(expect.objectContaining({ id: "under-the-sextant" }));
+});
+
+test("a build without a renderer uses the matching Red tide stills", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "snark-title-fallback-"));
+  try {
+    mkdirSync(join(dir, "assets"));
+    mkdirSync(join(dir, "title"));
+    for (const file of ["flight.js", "title/wynwood-shore.json", "assets/manifest.json", "entry-media.json"]) writeFileSync(join(dir, file), "");
+    await titlePoster(dir);
+    const still = (name: string) => {
+      const image = readFileSync(join(dir, "title", name));
+      expect(image.equals(readFileSync(join(import.meta.dir, "../../client/entry/media", name)))).toBe(true);
+      return image;
+    };
+    const wide = still("red-tide.webp"), tall = still("red-tide-portrait.webp");
+    expect(wide.equals(tall)).toBe(false);
+    expect(wide.equals(still("loader-wynwood.webp"))).toBe(true);
+    expect(tall.equals(still("loader-wynwood-portrait.webp"))).toBe(true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 

@@ -299,7 +299,9 @@ test("the front sends each path to its world and the site to the lowest world, s
   const loader = await (await get(at + "/cluster/loader-scene.json")).json() as { landscape: string; portrait: string };
   expect(loader.landscape).toBe("/cluster/loader-poster.webp");
   expect(loader.portrait).toBe("/cluster/loader-poster.webp?portrait");
-  expect((await get(at + loader.landscape)).status).toBe(307);
+  const landscape = await get(at + loader.landscape), portrait = await get(at + loader.portrait);
+  expect([landscape.status, landscape.headers.get("location")]).toEqual([307, "/title/loader-wynwood.webp"]);
+  expect([portrait.status, portrait.headers.get("location")]).toEqual([307, "/title/loader-wynwood-portrait.webp"]);
   expect((await get(at + "/cluster/loader-scene.json", { method: "POST" })).status).toBe(405);
   const director = { authorization: `Basic ${btoa("operator:miami password")}` };
   expect((await get(`${at}/cluster/admin/scenes/api`, {headers:director})).status).toBe(200);
