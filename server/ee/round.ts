@@ -35,6 +35,7 @@ interface Loop {
   stow: Counts;
   /** How many times he has looked at the stations anew in this order. */
   turns: number;
+  madeAtStart: number;
 }
 
 /** The most loops one order takes: what the first one starts may call for another at once. */
@@ -44,6 +45,12 @@ const SLOTS_FREE = 4, LADEN = 0.8;
 
 const add = (m: Counts, item: number, n: number) => m.set(item, (m.get(item) ?? 0) + n);
 const wait = (words: string): ProductionStep => ({ kind: "wait", words });
+
+export function roomForDelivery(bag: { bag: number; item: ArrayLike<number> }): boolean {
+  let free = 0;
+  for (let i = 0; i < bag.bag; i++) if (!bag.item[i] && ++free > SLOTS_FREE) return true;
+  return false;
+}
 
 export class Rounds {
   private readonly ctx: ProductionContext;
@@ -142,7 +149,8 @@ export class Rounds {
   /** How many of an item his pack takes on now. */
   private fit(me: EntityRecord, item: number): number {
     const { items } = this.ctx, bag = items.inv(me), kg = items.table.weight[item]!;
-    if (bag.bag - bag.used() <= SLOTS_FREE && !bag.total(item)) return 0;
+    // used() includes equipped armour and the hotbar. Neither fills a pack slot.
+    if (!bag.total(item) && !roomForDelivery(bag)) return 0;
     const free = LADEN * (me.carryWeight?.[1] ?? Infinity) - bag.weight(items.table);
     return Math.max(0, Math.min(bag.room(item, 0, items.table), kg ? Math.floor(free / kg) : Infinity));
   }
@@ -168,7 +176,7 @@ export class Rounds {
     let loop = this.loops.get(task);
     if (!loop) {
       const look = fresh();
-      this.loops.set(task, loop = { stops: this.stops(me, look, task.autopilot), skip: new Set(), load: new Map(), stow: new Map(), turns: 1 });
+      this.loops.set(task, loop = { stops: this.stops(me, look, task.autopilot), skip: new Set(), load: new Map(), stow: new Map(), turns: 1, madeAtStart: task.made ?? 0 });
     }
     const bag = items.inv(me), here = (r: EntityRecord) => Math.hypot(r.x - ents.x[c.ent]!, r.z - ents.z[c.ent]!);
     /** A turn at a container: what it gives is told as his progress, and one that refuses him is left out of this round. */
@@ -293,11 +301,13 @@ export class Rounds {
 
     // What this loop started may call for more at once, as a fabricator just lit does for its queue.
     const look = fresh();
-    if (loop.turns < LOOPS && (look.goalSteps || look.chores)) {
+    if (loop.turns < LOOPS && (look.goalSteps || look.chores) &&
+        (!task.autopilot || (task.made ?? 0) > loop.madeAtStart)) {
       const stops = this.stops(me, look, task.autopilot);
       if (stops.some(stop => this.reachable(c, me, loop!, stop.pid))) {
         loop.stops = stops;
         loop.turns++;
+        loop.madeAtStart = task.made ?? 0;
         return wait("Looking over the stations");
       }
     }
@@ -324,7 +334,9 @@ export function workshopBill(look: Pick<Look, "steps" | "chores" | "goalSteps">)
     if (step.kind === "light") return "light/" + step.station.pid;
     if (step.kind === "craft") return ["make", step.station.pid, step.item, step.runs,
       step.station.jobs.length, step.station.inv?.used(), !!step.station.fire].join("/");
-    return ["load", step.from.pid, step.to.pid, step.item, step.count, step.from.inv?.total(step.item),
-      step.to.inv?.total(step.item), step.to.inv?.used()].join("/");
+    // Burning one more piece of wood changes the requested load, not the failed delivery.
+    // A new source, new space or a stopped fire changes the actual work.
+    return ["load", step.from.pid, step.to.pid, step.item, step.from.inv?.total(step.item),
+      step.to.inv?.used(), !!step.to.fire].join("/");
   }).sort().join("|");
 }
