@@ -1,3 +1,4 @@
+import { workshopBill } from "./round.ts";
 import { rankTrips, type Candidate } from "./itinerary.ts";
 import { settlements, place } from "./settlement.ts";
 import { goals } from "./goals.ts";
@@ -113,6 +114,8 @@ function stageName(key: keyof typeof NAMES, site: EeState["site"]): string {
 }
 
 export class Autopilot {
+  private readonly blockedRounds = new WeakMap<EeState, string[]>();
+  private readonly bills = new WeakMap<Assignment, string>();
   private readonly nextRound = new WeakMap<EeState, number>();
   /** The rounds of the stations he has gone one after the other, with no other work between them. */
   private readonly rounds = new WeakMap<EeState, number>();
@@ -348,6 +351,14 @@ export class Autopilot {
     // What was left at the start is not saved. Of a job that went on after the server stopped, what it made itself tells
     // that it came to something: a hunt that brought two hundred keratin home was called fruitless and put off.
     const before = this.initial.get(a) ?? (a.task?.made ? Infinity : key === "away" && a.mode === "pack" ? after + (a.done ?? 0) : after === 0 ? 1 : after);
+    const bill = this.bills.get(a);
+    if (bill) {
+      if (!reason && after < before) this.blockedRounds.delete(st);
+      else if (!reason || /no gain|no measurable|no room|blocked|would not|cannot hold/i.test(reason)) {
+        const previous = this.blockedRounds.get(st) ?? [];
+        this.blockedRounds.set(st, [bill, ...previous.filter(k => k !== bill)].slice(0, 12));
+      }
+    }
     // A harvest his pack had no room for: he unloads before he gathers again, whatever the pack weighs.
     if (a.mode === "empty") this.heavy.delete(st);
     else if (reason && /carry weight|pack slots/.test(reason)) this.heavy.add(st);
@@ -716,17 +727,20 @@ export class Autopilot {
       }
       // He tends them when he is home. From further off he comes only for a forge that is out or low, or for a goal: what
       // was ground for the house once lay in the mortar while he went from a building he had finished on to the next trip.
-      if (works.steps.length && (works.chores || works.goalSteps && now >= (this.nextRound.get(st) ?? 0))) {
+      const bill = workshopBill(works);
+      if (bill && !this.blockedRounds.get(st)?.includes(bill) && (works.chores || now >= (this.nextRound.get(st) ?? 0))) {
         // Its count is the steps of the round, so that his progress reads as theirs. One that only puts goods away waits,
         // unless they are the pieces he is to set down.
         const makes = works.chores > 0 || works.steps.some(s => s.kind !== "move" || s.item === works.house?.item);
         // With enough forges one of them is always low, and a round was always the first thing to do: one home went
         // seventy-six of them in a row and smelted nineteen thousand ingots, while the pearls it lacked lay in the sea.
         const again = (this.rounds.get(st) ?? 0) >= ROUNDS_MOST;
-        add("works", again ? ORDER.stationsAgain : makes ? ORDER.stations : ORDER.stow, "Keep the stations working", {
+        const order: Assignment = {
           ...pos, mode: "make", task: task(reg.index.get("core:ingot")!, works.steps.length), amount: works.steps.length,
           item: "core:ingot", label: "Working the stations",
-        });
+        };
+        this.bills.set(order, bill);
+        add("works", again ? ORDER.stationsAgain : makes ? ORDER.stations : ORDER.stow, "Keep the stations working", order);
       }
       // What the goal nearest to done is short of. Stone, wood and the like come first: they lie near, and all waits on them.
       const wanted = works.next?.lacks, industry = this.ctx.ee.work!.production.industry;

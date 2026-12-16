@@ -36,3 +36,19 @@ test("A proven pocket of pearls that helps two projects beats an equal chance to
     expect(far.chance).toBeLessThan(.03);
   } finally { h.host.shutdown(); }
 });
+
+import { workshopBill } from "../../server/ee/round.ts";
+
+test("a station bill responds to new work but not to the same stops in another order or speculative tidying", () => {
+  const { h, me } = camp({ host: { wild: false } });
+  try {
+    const make = { kind: "craft" as const, item: id("fiber"), station: me, runs: 1 };
+    const light = { kind: "light" as const, station: me };
+    const look = { steps: [make, light], chores: 1, goalSteps: 1 };
+    const key = workshopBill(look);
+    expect(key).toBe(workshopBill({ ...look, steps: [light, make, light] }));
+    make.runs++;
+    expect(key).not.toBe(workshopBill(look));
+    expect(workshopBill({ ...look, goalSteps: 0, chores: 0 })).toBe("");
+  } finally { h.host.shutdown(); }
+});
