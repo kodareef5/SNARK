@@ -92,8 +92,7 @@ uniform float uRockSpan;
 vec3 rockLayer(int layer,vec2 uv,vec2 dx,vec2 dy) {
 ${reads.join("\n")}
 }
-void rockSurface(inout vec3 albedo,inout vec2 bump,vec2 uv) {
-  vec2 dx=dFdx(uv), dy=dFdy(uv);
+void rockSurface(inout vec3 albedo,inout vec2 bump,vec2 uv,vec2 dx,vec2 dy) {
   float near=1.0-smoothstep(12.0,20.0,length(vRel));
   if (near<=0.0) return;
   vec3 m=textureGrad(uRockMask,uv,dx,dy).rgb;
@@ -117,6 +116,6 @@ void rockSurface(inout vec3 albedo,inout vec2 bump,vec2 uv) {
 }
 `;
   const fragment = text.fragment.replace("vec3 bumped(vec2 b)", shader + "vec3 bumped(vec2 b)")
-    .replace("vec3 n = bumped(bump);", "rockSurface(albedo,bump,uv);\n  vec3 n = bumped(bump);");
+    .replace("vec3 n = bumped(bump);", "rockSurface(albedo,bump,uv,uvX,uvY);\n  vec3 n = bumped(bump);");
   return { ...text, fragment, samplers };
 }

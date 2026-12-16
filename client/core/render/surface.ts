@@ -1101,12 +1101,23 @@ vec3 bumped(vec2 b) {
   return gl_FrontFacing || uSpray > 0.0 ? n : -n;
 }
 void main() {
-${drops ? TRANSFER_CLIP : ""}${drops ? "  if (handDrops() || swapDrops()) discard;\n" : ""}  if (int(uStreetMaterial) == ${CHANNEL}) {
+  vec3 relX = dFdx(vRel), relY = dFdy(vRel);
+  vec2 uvX = dFdx(vUv), uvY = dFdy(vUv);
+  vec3 acrossX = dFdx(vWheelPoint), acrossY = dFdy(vWheelPoint);
+  vec3 dx = dFdx(vNormal), dy = dFdy(vNormal);
+  float normalSpread = dot(dx,dx)+dot(dy,dy);
+  vec3 v = -normalize(vRel);
+  float viewStep = max(length(dFdx(v)), length(dFdy(v)));
+  float depth = 1.0/gl_FragCoord.w, depthStep = fwidth(depth);
+  ${BENT_GRAIN}  vec4 base = texture(uBase, uv);
+${drops ? `  float cover = uCutoff > 0.0 ? clamp((base.a - uCutoff) / max(fwidth(base.a), 0.0001) + 0.5, 0.0, 1.0) : 1.0;
+${TRANSFER_CLIP}  if (handDrops() || swapDrops()) discard;
+` : ""}  if (int(uStreetMaterial) == ${CHANNEL}) {
     // An instrument's own light (tide-eye.ts eyeEnergy). Its strip's row is the band that says how it is lit across, a
     // tube by how it faces the eye, a band across its width; along a tube it is metres along the run, in strips of 32.
-    float row = 8.0*vUv.y, band = floor(row), v = clamp((row-band-0.04)/0.92,0.0,1.0);
+    float row = 8.0*vUv.y, band = floor(row), strip = clamp((row-band-0.04)/0.92,0.0,1.0);
     float facing = abs(dot(normalize(vNormal), normalize(vRel)));
-    vec3 e = eyeEnergy(vRel, band == ${CHANNEL_STRIP}.0 ? -2.0e9 : vUv.x*32.0, band == ${CHANNEL_STRIP}.0 ? 2.0*v-1.0 : sqrt(max(0.0,1.0-facing*facing)), length(fwidth(vRel)));
+    vec3 e = eyeEnergy(vRel, band == ${CHANNEL_STRIP}.0 ? -2.0e9 : vUv.x*32.0, band == ${CHANNEL_STRIP}.0 ? 2.0*strip-1.0 : sqrt(max(0.0,1.0-facing*facing)), length(abs(relX) + abs(relY)));
     e *= band == ${CHANNEL_DIM}.0 ? 0.3 : 1.0;
 #ifdef LIGHT_TARGET
     o = vec4(e,1.0);
@@ -1146,8 +1157,7 @@ ${drops ? TRANSFER_CLIP : ""}${drops ? "  if (handDrops() || swapDrops()) discar
     // the two depth ranges it is drawn in each, and in the far one what the near one drew adds nothing (glsl.ts
     // SEE_THROUGH_SPLIT, without the drop: this program never drops a fragment).
     vec4 g = dropGlow(floor(8.0*vUv.y), vUv.x, abs(dot(normalize(vNormal), normalize(vRel))), uEffect);
-    float depth = 1.0/gl_FragCoord.w;
-    if (depth + 0.5*fwidth(depth) < uFrom) g = vec4(0.0);
+    if (depth + 0.5*depthStep < uFrom) g = vec4(0.0);
 #ifdef LIGHT_TARGET
     o = vec4(g.rgb, g.a);
 #else
@@ -1155,11 +1165,9 @@ ${drops ? TRANSFER_CLIP : ""}${drops ? "  if (handDrops() || swapDrops()) discar
 #endif
     return;
   }
-  ${BENT_GRAIN}  vec4 base = texture(uBase, uv);
 ${dyed ? "  vec3 mask = texture(uMask, uv).rgb;\n  vec3 mask2 = texture(uMask2, uv).rgb;\n  float glowWhere = uGlowRegion < 0.0 ? 1.0 : uGlowRegion < 2.5 ? mask[int(uGlowRegion)] : mask2[int(uGlowRegion) - 3];\n  float glassWhere = uGlassRegion < 0.0 ? 0.0 : uGlassRegion < 2.5 ? mask[int(uGlassRegion)] : mask2[int(uGlassRegion) - 3];\n" : "  float glowWhere = 1.0, glassWhere = 0.0;\n"}  vec3 mro = texture(uMro, uv).rgb;
   vec2 bump = texture(uNormal, uv).${format === "astc" ? "ra" : "rg"};
-  vec3 v = -normalize(vRel);
-${drops ? "  float cover = uCutoff > 0.0 ? clamp((base.a - uCutoff) / max(fwidth(base.a), 0.0001) + 0.5, 0.0, 1.0) : 1.0;\n" + GLASS_COVER + "  if (cover == 0.0) discard;\n" : "  float cover = 1.0, reflected = -1.0;\n"}
+${drops ? GLASS_COVER + "  if (cover == 0.0) discard;\n" : "  float cover = 1.0, reflected = -1.0;\n"}
   // The colour first, so the masks are let go before the shadow's loop: held past it they spilled on the Intel GPU.
   vec3 albedo = ${layered ? `wounded(${albedo}, mro)` : albedo};
   if (dropAlloy) albedo *= dropMetal(floor(vUv.y));
@@ -1189,18 +1197,17 @@ ${drops ? "  float cover = uCutoff > 0.0 ? clamp((base.a - uCutoff) / max(fwidth
   bool burntSheet = int(uStreetMaterial) == ${BURNT_SHEET};
   if (age > 0.0) weatherVehicle(albedo,mro,vWheelPoint,vFinishSeed,age,burntSheet);
 #ifdef BENT_WEAR
-  if (uSkin < -2.5 && fFacade.w < 7.5) bentWear(albedo, mro, vWheelPoint, face.y, vFinishSeed, vWheel.xyz, fwidth(vWheelPoint.x));
+  if (uSkin < -2.5 && fFacade.w < 7.5) bentWear(albedo, mro, vWheelPoint, face.y, vFinishSeed, vWheel.xyz, abs(acrossX.x)+abs(acrossY.x));
 #endif
   float coat = 0.0, chrome = 0.0;
   // How much of the sky a wheeled body's own arches, floor and tyres leave it (vehicle-shade.ts).
   float own = 1.0;
 
-  float footprint = max(length(dFdx(vUv)),length(dFdy(vUv)));
+  float footprint = max(length(uvX),length(uvY));
   if (vWheel.w > 0.5) {
     float near = (1.0-smoothstep(8.0,24.0,length(vRel)))${layered ? "*(1.0-smoothstep(0.15,0.85,uLevel))" : ""};
     float radial = length(vWheelPoint.yz);
     float outboard = vWheelPoint.x*(vWheel.w < 1.5 ? -1.0 : 1.0);
-    vec3 acrossX = dFdx(vWheelPoint), acrossY = dFdy(vWheelPoint);
     float width = max(length(acrossX),length(acrossY));
     float rubber = rubberShare(mro,radial);
     // A bake of the tyre in place would turn with it: on rubber the shade under the arch is worked out instead.
@@ -1211,9 +1218,9 @@ ${drops ? "  float cover = uCutoff > 0.0 ? clamp((base.a - uCutoff) / max(fwidth
     if (rubber > 0.0 && width < 0.023) {
       // The mould's ribs and grooves in the normal. The wheel-local point runs evenly across a triangle, so its change
       // to the next pixel turns the relief's slope there into the world's, along the face.
-      vec3 slope = tireRelief(vWheelPoint,width), x = dFdx(vRel), y = dFdy(vRel), m = cross(x,y);
-      float metres = length(x)/max(length(acrossX),0.000001);
-      n = normalize(n-rubber*metres*(dot(slope,acrossX)*cross(y,m)+dot(slope,acrossY)*cross(m,x))/max(dot(m,m),1e-20));
+      vec3 slope = tireRelief(vWheelPoint,width), m = cross(relX,relY);
+      float metres = length(relX)/max(length(acrossX),0.000001);
+      n = normalize(n-rubber*metres*(dot(slope,acrossX)*cross(relY,m)+dot(slope,acrossY)*cross(m,relX))/max(dot(m,m),1e-20));
     }
     if (chrome > 0.0) {
       // A gently crowned face turns a flat spoke through a range of real reflection directions.
@@ -1243,7 +1250,7 @@ ${drops ? "  float cover = uCutoff > 0.0 ? clamp((base.a - uCutoff) / max(fwidth
   float skin = 0.0;
   if (int(uStreetMaterial) == ${SKIN}) {
     // The pixel's width in metres across the view, as skinNear takes it.
-    float near = skinNear(max(length(dFdx(v)), length(dFdy(v))) * length(vRel), uThreshold);
+    float near = skinNear(viewStep * length(vRel), uThreshold);
     skin = ${dyed ? "mask.r" : "1.0"} * near;
     mro.rg = mix(vec2(1.0), mro.rg, near);
   }
@@ -1253,8 +1260,7 @@ ${drops ? "  float cover = uCutoff > 0.0 ? clamp((base.a - uCutoff) / max(fwidth
   float specularLayer = 0.0;
   float coatA2 = 0.00104976; // 0.18 perceptual roughness, to the fourth power for GGX.
   if (armor || lens || glazed || eye) {
-    vec3 dx = dFdx(vNormal), dy = dFdy(vNormal);
-    coatA2 += min(0.024,0.16*(dot(dx,dx)+dot(dy,dy)));
+    coatA2 += min(0.024,0.16*normalSpread);
   }
   vec3 coatNormal = n;
   if (polished > 0.0) {

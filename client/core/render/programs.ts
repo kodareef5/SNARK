@@ -12,7 +12,7 @@ import { DETAIL_FLAT_FRAGMENT, DETAIL_LIT_FRAGMENT, DETAIL_LIT_VERTEX, DETAIL_VE
 import { FACADE_GLSL, FACADE_TIERS, facadeFarVertex, facadeVertex, farColourVertex } from "./facade.ts";
 import { FELL, FELL_FLOATS } from "./fell-cut.ts";
 import { FIRE_FRAGMENT, FIRE_VERTEX } from "./fire-light.ts";
-import { CITY_FRAGMENT, CITY_VERTEX, FAR_FADE, FAR_MESH_VERTEX, FLAT_BODY_FRAGMENT, FLAT_FAR_FRAGMENT, FLAT_FRAGMENT, FLAT_MESH_VERTEX, FLAT_SPLIT_FRAGMENT, FLAT_TERRAIN_VERTEX, LIT_FAR_FRAGMENT, LIT_MESH_FRAGMENT, LIT_SPLIT_FRAGMENT, LIT_TERRAIN_FRAGMENT, LIT_TERRAIN_VERTEX, PULLED_VERTEX, finishVertex } from "./glsl.ts";
+import { CITY_FRAGMENT, CITY_VERTEX, FAR_MESH_VERTEX, FLAT_BODY_FRAGMENT, FLAT_FAR_FRAGMENT, FLAT_FRAGMENT, FLAT_MESH_VERTEX, FLAT_SPLIT_FRAGMENT, FLAT_TERRAIN_VERTEX, LIT_FAR_FRAGMENT, LIT_MESH_FRAGMENT, LIT_SPLIT_FRAGMENT, LIT_TERRAIN_FRAGMENT, LIT_TERRAIN_VERTEX, PULLED_VERTEX, fadeFragment, finishVertex } from "./glsl.ts";
 import { EYE_DOME_FRAGMENT, EYE_DOME_VERTEX, EYE_ENERGY_GLSL, EYE_STRIKE_GLSL } from "./tide-eye.ts";
 import { DROP_GLSL, FLAT_VAULT_GLSL } from "./supply-light.ts";
 import { DRAW_BLEND, DRAW_EMISSIVE, DRAW_FIELD, DRAW_FIRE, DRAW_ORB, DRAW_SPLASH, DRAW_PRINTED, DRAW_SCREENS, DRAW_SKINNED, DRAW_SKYLINE, FAR_LOOK_NEAR, FAR_LOOK_ON, FRAME_BLOCK, SKYLINE_MAX_FOG, DRAW_CUTOUT, DRAW_PULLED, DRAW_TEXTURED, DRAW_WATER, SOURCE_MAP, SOURCE_WINDOW, WATER_HIT_COUNT, WATER_MARK_COUNT, type FramePacket } from "./packet.ts";
@@ -234,10 +234,11 @@ uniform float uAlpha;
 out vec4 o;
 ${FRAME_BLOCK}${EYE_STRIKE_GLSL}${EYE_ENERGY_GLSL}${DROP_GLSL}
 void main() {
-${TRANSFER_CLIP}  vec3 n = normalize(cross(dFdx(vRel), dFdy(vRel)));
+  vec3 dx = dFdx(vRel), dy = dFdy(vRel);
+${TRANSFER_CLIP}  vec3 n = normalize(cross(dx, dy));
   float facing = abs(dot(n, normalize(vRel)));
   vec3 light = uEffect.y > 0. ? dropLight(0., sqrt(max(0., 1.-facing*facing)), uEffect)
-    : fEyes[0].w > 0. ? eyeEnergy(vRel, -2.e9, .85*sqrt(max(0., 1.-facing*facing)), length(fwidth(vRel))) : vColor*vColor;
+    : fEyes[0].w > 0. ? eyeEnergy(vRel, -2.e9, .85*sqrt(max(0., 1.-facing*facing)), length(abs(dx) + abs(dy))) : vColor*vColor;
 ${tier.lit ? "" : FLAT_VAULT_GLSL}#ifdef LIGHT_TARGET
   o = vec4(light, uAlpha);
 #else
@@ -283,7 +284,7 @@ ${TRANSFER_RIM}}`, defines: "#define TRANSFER_CUT\n" + (tier.lit ? "" : "#define
   cityFade: (tier, format, hard = false, light = false): ProgramText => {
     if (!looksFar(tier)) return MAKE.far(tier, format, hard, light);
     const city = MAKE.cityFar(tier, format, hard, light);
-    return { ...city, fragment: city.fragment.replace("void main() {\n", `${FAR_FADE}void main() {\n  fadeOut();\n`) };
+    return { ...city, fragment: fadeFragment(city.fragment) };
   },
   // The ground in the far range in the far look: no wear of roads and walks, and the window's tiles keep the streets' edges.
   terrainFar: (tier, format, hard = false, light = false): ProgramText => flatOr(tier, format, hard, light, FLAT_TERRAIN_VERTEX, FLAT_FRAGMENT, LIT_TERRAIN_FRAGMENT, tier.lit ? { ...GROUND, uRoad: UNIT.road, uStreets: UNIT.streets, uStreetKinds: UNIT.streetKinds } : GROUND, LIT_TERRAIN_VERTEX, false, "far"),

@@ -49,12 +49,13 @@ const HEAD = `  vRel = vRelIn;
   float fellKeep = ${FELL_KEEP};
   float fellCover = clamp(fellKeep / max(fwidth(fellKeep), 1e-5) + 0.5, 0.0, 1.0);
   bool fellFace = fellMode > 0.5 && vFellCode < 0.0 && !gl_FrontFacing;
-  ${FELL_FACED}  if (fellCover == 0.0 || (fellFace && fellOver * fellEye > 0.0 && abs(fellOver) > fwidth(fellOver))) discard;
-  if (fellFace) {
+  ${FELL_FACED}  float fellWidth = fwidth(fellOver);
+  bool fellCut = fellCover == 0.0 || (fellFace && fellOver * fellEye > 0.0 && abs(fellOver) > fellWidth);
+  if (fellFace && !fellCut) {
     vRel = vRelIn * clamp(fellEye / (fellEye - fellOver), 0.0, 1.0);
     vNormal = fellEye > 0.0 ? -vFellUp.xyz : vFellUp.xyz;
     float span = distance(vRel, vFellAt.xyz), steep = smoothstep(${FELL_LOW}, ${FELL_STEEP}, abs(dot(normalize(vRelIn), vFellUp.xyz)));
-    if ((fellMode < 3.5 || vFell.w < 0.0) && span > vFellUp.w) discard;
+    fellCut = (fellMode < 3.5 || vFell.w < 0.0) && span > vFellUp.w;
     if (span < min(vFellAt.w, mix(${FELL_IN} * vFellOff, vFellAt.w, steep))) {
       vec4 deep = uViewProj * vec4(vRel, 1.0);
       gl_FragDepth = gl_DepthRange.near + gl_DepthRange.diff * (deep.z / deep.w * 0.5 + 0.5);
@@ -77,7 +78,7 @@ function felled(text: ProgramText): ProgramText {
   vertex = vertex.replace(/\bvRel\b/g, "vRelIn").replace(/\bvNormal\b/g, "vNormalIn");
   let fragment = put(text.fragment, "in vec3 vRel, vNormal;\n", `${FELL_FRAGMENT}in vec3 vRelIn, vNormalIn;\nflat in vec4 vFellAt, vFellUp, vFellAlong;\nin float vFellOff;\nuniform highp vec4 uFellPlane;\nuniform highp mat4 uViewProj;\nvec3 vRel, vNormal;\n`, false);
   fragment = put(fragment, "void main() {\n", `${FELL_GRAIN}void main() {\n${HEAD}`, false);
-  fragment = put(fragment, "  if (cover == 0.0) discard;\n", "  cover *= fellCover;\n  if (cover == 0.0) discard;\n", false);
+  fragment = put(fragment, "  if (cover == 0.0) discard;\n", "  cover *= fellCover;\n  if (fellCut || cover == 0.0) discard;\n", false);
   fragment = put(fragment, "  vec3 mro = texture(uMro, uv).rgb;\n", `  if (fellFace) mro = ${v3(FACE_MRO)};\n`);
   fragment = put(fragment, /  vec2 bump = texture\(uNormal, uv\)\.r[ag];\n/, `  if (fellFace) bump = vec2(${FLAT_BUMP.toFixed(5)});\n`);
   fragment = put(fragment, "  vec3 albedo = base.rgb * uTint;\n", `  if (fellFace) {

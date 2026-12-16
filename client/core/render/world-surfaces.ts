@@ -1590,8 +1590,8 @@ vec4 stamped(int bay, int storey, int key, float u, float down, vec2 gx, vec2 gy
   float lx = length(gx), ly = length(gy), least = max(lx, ly) / ${fl(STAMP_TAPS)};
   return textureGrad(uTexgen, vec3(q, layer), vec2(gx.x * flip, gx.y) * max(1.0, least / max(lx, 1e-12)), vec2(gy.x * flip, gy.y) * max(1.0, least / max(ly, 1e-12)));
 }
-void weathered(inout vec3 albedo, inout vec3 orm, int id, float over, float open, vec3 rel, vec3 face, vec3 dpx, vec3 dpy) {
-  float ox = dFdx(over), oy = dFdy(over);
+void weathered(inout vec3 albedo, inout vec3 orm, int id, float over, vec2 overStep, float open, vec3 rel, vec3 face, vec3 dpx, vec3 dpy) {
+  float ox = overStep.x, oy = overStep.y;
   vec3 p = rel + uWorldEye;
   float along, share;
   ivec2 keys;
@@ -1643,8 +1643,7 @@ void weathered(inout vec3 albedo, inout vec3 orm, int id, float over, float open
 const vec3 WE[${N}] = vec3[${N}](${edgings.map((e) => `vec3(${e.map(fl).join(",")})`).join(",")});
 // edgeOf's and edged's twins: face is the static's corners across its face (vFace), edges its outer borders (vEdges),
 // painted worldSurface's height there.
-void edged(inout vec3 albedo, inout vec3 orm, inout vec3 n, int id, vec2 face, uint edges, float painted, vec3 rel, vec3 dpx, vec3 dpy) {
-  vec2 fx = dFdx(face), fy = dFdy(face);
+void edged(inout vec3 albedo, inout vec3 orm, inout vec3 n, int id, vec2 face, vec2 fx, vec2 fy, uint edges, float painted, vec3 rel, vec3 dpx, vec3 dpy) {
   float height = (painted - WM[id].w) / WM[id].z;
   float det = fx.x * fy.y - fy.x * fx.y;
   // Nothing of an edge shows on a pixel four of the widest arrises wide, nor three of them from the edge.

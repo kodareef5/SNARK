@@ -174,7 +174,10 @@ test("the flat renderer's shader text is the text low poly was always drawn with
   for (const part of [FELL_FRAGMENT, FELL_CLIP, FELL_FACE, FELL_FLAT]) expect(FLAT_FRAGMENT).toContain(part);
   for (const part of [FELL_VERTEX, FELL_HEIGHT]) expect(FLAT_MESH_VERTEX).toContain(part);
   for (const part of [FELL_VERTEX, FELL_HEIGHT, FELL_FRAGMENT, FELL_CLIP, FELL_FACE, FELL_FLAT]) expect(part.startsWith("#ifdef FELL_CUT\n") && part.endsWith("#endif\n")).toBe(true);
-  const fragment = [TRANSFER_FRAGMENT, TRANSFER_CLIP, TRANSFER_RIM, FELL_FRAGMENT, FELL_CLIP, FELL_FACE, FELL_FLAT].reduce((text, part) => text.replace(part, ""), FLAT_FRAGMENT);
+  const clipped = [TRANSFER_FRAGMENT, TRANSFER_CLIP, TRANSFER_RIM, FELL_FRAGMENT, FELL_CLIP, FELL_FACE, FELL_FLAT].reduce((text, part) => text.replace(part, ""), FLAT_FRAGMENT);
+  // The face uses the same normal with the derivatives taken before clipping.
+  const fragment = clipped.replace("  vec3 dx = dFdx(vRel), dy = dFdy(vRel);\n  vec3 n = normalize(cross(dx, dy));",
+    "  vec3 n = normalize(cross(dFdx(vRel), dFdy(vRel)));");
   expect(FLAT_MESH_VERTEX).toContain(NODE_SWAY);
   // A Grayzer's deck turns rigid pieces after placement. Remove the call and helper to compare the original program.
   const deckCall = "    onDeck(p);\n";

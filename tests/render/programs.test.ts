@@ -16,6 +16,8 @@ import { MATERIAL_CUTOUT, MATERIAL_SPRAY, MATERIAL_TWO_SIDED, type PackMaterial 
 import { TEXTURE_FORMATS } from "../../shared/pack/texture.ts";
 import "../../client/core/render/splash-late.ts";
 import "../../client/core/render/fell-late.ts";
+import "../../client/core/render/field-sight.ts";
+import "../../client/core/effects-late.ts";
 import { Camera } from "../../client/core/render/camera.ts";
 import type { Characters } from "../../client/core/render/characters.ts";
 import type { CombatEvent } from "../../client/core/session.ts";
@@ -131,6 +133,25 @@ function kept(text: string, defines: string): string {
   }
   return lines.join("\n");
 }
+
+test("fragment gradients run before any pixel can drop out of the quad", () => {
+  const errors: string[] = [];
+  for (const tier of TIERS) for (const format of TEXTURE_FORMATS) for (const [name, make] of Object.entries(PROGRAMS)) {
+    const { fragment } = make(tier, format);
+    const main = fragment.replace(/\/\/[^\n]*/g, "").split(/\bvoid\s+main\s*\(\s*\)\s*\{/)[1];
+    if (!main) throw new Error(`No main in ${tier.name} ${format} ${name}`);
+    const cut = main.search(/\b(?:discard\b|(?:fadeOut|dropNearer|handDrops|swapDrops)\s*\()/);
+    if (cut < 0) continue;
+    const late = main.slice(cut).match(/\b(?:dFdx|dFdy|fwidth)\s*\([^)]*\)/);
+    if (late) errors.push(`${tier.name} ${format} ${name} ${late[0]}`);
+  }
+  expect(errors).toEqual([]);
+});
+
+test("bloom rejects nonfinite samples before adding their brightness", () => {
+  const down = PROGRAMS.bloomDown!(tierOf("high"), "rgba").fragment;
+  expect(down).toContain("vec3 bright(vec3 c) {\n  if (any(isnan(c)) || any(isinf(c))) return vec3(0.0);");
+});
 
 test("only fading city draws drop pixels in the far range", () => {
   const detail = ["FACADE", "STREET_FINISH", "WORLD_EDGES", "WORLD_EDGE_LINE", "WORLD_ROAD", "GROUND_ROAD"];

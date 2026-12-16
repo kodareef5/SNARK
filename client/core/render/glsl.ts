@@ -47,7 +47,8 @@ uniform vec2 uFog;
 uniform float uSolid, uAlpha, uLight;
 out vec4 o;
 void main() {
-${TRANSFER_CLIP}${FELL_CLIP}${FELL_FACE}  vec3 n = normalize(cross(dFdx(vRel), dFdy(vRel)));
+  vec3 dx = dFdx(vRel), dy = dFdy(vRel);
+${TRANSFER_CLIP}${FELL_CLIP}${FELL_FACE}  vec3 n = normalize(cross(dx, dy));
   float light = (${f(AMBIENT)} + ${f(DIFFUSE)} * max(dot(n, uSun), 0.0)) * uLight;
   vec3 w = vRel + uCamMod - n * ${f(CHECK_INSET)};
   if (uSolid < 0.5) w.y = 0.0;
@@ -106,8 +107,16 @@ ${TEK_FRAME_GLSL}
 ${TEK_INLAY_GLSL}
 #endif
 void main() {
-${TRANSFER_CLIP}${FELL_CLIP}${FELL_FACE}  vec3 dx = dFdx(vRel), dy = dFdy(vRel);
-#ifdef LOOK_FADE
+  vec3 dx = dFdx(vRel), dy = dFdy(vRel);
+#ifdef WORLD_WEATHER
+  float over = overGround(vRel);
+  vec2 overStep = vec2(dFdx(over), dFdy(over));
+  vec2 faceX = dFdx(vFace), faceY = dFdy(vFace);
+#endif
+#ifdef FACADE
+  vec3 ownX = dFdx(vOwn), ownY = dFdy(vOwn);
+#endif
+${TRANSFER_CLIP}${FELL_CLIP}${FELL_FACE}#ifdef LOOK_FADE
   float look = lookShare(vRel);
   farLook = look >= 1.0;
 #else
@@ -167,8 +176,9 @@ ${FELL_LIT}#if defined(FACADE) && defined(LOOK_FADE)
 #endif
 #ifdef WORLD_WEATHER
   albedo *= 1.0 - ${SPALL_RIM} * rim;
-#endif
+#else
   float over = overGround(vRel);
+#endif
 #ifdef PROBE_NO_OPEN
   float open = 1.0;
 #else
@@ -185,7 +195,7 @@ ${FELL_LIT}#if defined(FACADE) && defined(LOOK_FADE)
 #endif
   ) {
     vec3 a0 = albedo, o0 = orm;
-    weathered(albedo, orm, surface, over, open, vRel, worldPiece > 0 ? ownFace(geometric) : geometric, dx, dy);
+    weathered(albedo, orm, surface, over, overStep, open, vRel, worldPiece > 0 ? ownFace(geometric) : geometric, dx, dy);
     albedo = mix(a0, albedo, risen);
     orm = mix(o0, orm, risen);
     n = normalize(mix(n, geometric, worldLost * worldCoat * risen));
@@ -198,7 +208,7 @@ ${FELL_LIT}#if defined(FACADE) && defined(LOOK_FADE)
 #endif
   ) {
     vec3 a0 = albedo, o0 = orm, n0 = n;
-    edged(albedo, orm, n, surface, vFace, vEdges, painted, vRel, dx, dy);
+    edged(albedo, orm, n, surface, vFace, faceX, faceY, vEdges, painted, vRel, dx, dy);
     albedo = mix(a0, albedo, risen);
     orm = mix(o0, orm, risen);
     if (risen < 1.0) n = normalize(mix(n0, n, risen));
@@ -210,7 +220,7 @@ ${FELL_LIT}#if defined(FACADE) && defined(LOOK_FADE)
   float roomOpen = 0.0;
   int front = 0;
 #if defined(FACADE) && !defined(PROBE_NO_FACADE)
-  if (!farLook && uSolid < 1.5 && uSkin < 0.5 && fFacade.y > 0.5 && (front = facade(albedo, orm, n, room, far, roomAt, vFacade, vFace, dFdx(vFace), dFdy(vFace), vOwn, dFdx(vOwn), dFdy(vOwn), vPlace, vEdges, vRel, dx, dy, geometric, vRel.y + uWorldEye.y, over, wear)) == 2) worldSharp = true;
+  if (!farLook && uSolid < 1.5 && uSkin < 0.5 && fFacade.y > 0.5 && (front = facade(albedo, orm, n, room, far, roomAt, vFacade, vFace, faceX, faceY, vOwn, ownX, ownY, vPlace, vEdges, vRel, dx, dy, geometric, vRel.y + uWorldEye.y, over, wear)) == 2) worldSharp = true;
   // A room is lit by the sky's share over the street at the top of its opening (facade.ts ROOM_OUT).
   if (!farLook) roomOpen = max(skyOpen(roomAt.xyz, geometric, roomAt.w, 0.0), ${ROOM_OPEN_LEAST.toFixed(2)});
 #endif
@@ -602,7 +612,7 @@ void main() {
 }`;
 
 /**
- * Every see-through program of a lit tier includes this and calls dropNearer() first. A see-through draw across the
+ * The see-through programs call dropNearer() after taking derivatives. A see-through draw across the
  * split is drawn in both depth ranges; in the far one `uFrom` is the split, and a fragment wholly nearer than that,
  * which the near range drew, is dropped. Everywhere else `uFrom` is 0. The near range is cut at the split sample by
  * sample but a fragment is dropped whole, so a pixel whose samples reach past the split (half its depth across bounds
@@ -616,17 +626,23 @@ void dropNearer() {
 }
 `;
 
+// The whole quad must still be present for the gradients before the transfer cut.
+function cutFragment(text: string, helpers: string, call: string): string {
+  const main = "void main() {";
+  return swap(swap(text, main, helpers + main), TRANSFER_CLIP, `  ${call}();\n${TRANSFER_CLIP}`);
+}
+
 /** FLAT's fragment text with SEE_THROUGH_SPLIT, for a tier with a split that is not lit. */
-export const FLAT_SPLIT_FRAGMENT = FLAT_FRAGMENT.replace("out vec4 o;\nvoid main() {\n", `out vec4 o;\n${SEE_THROUGH_SPLIT}void main() {\n  dropNearer();\n`);
+export const FLAT_SPLIT_FRAGMENT = cutFragment(FLAT_FRAGMENT, SEE_THROUGH_SPLIT, "dropNearer");
 
 /** LIT's fragment text with SEE_THROUGH_SPLIT, which the lit tiers draw see-through flat draws with. */
-export const LIT_SPLIT_FRAGMENT = LIT_MESH_FRAGMENT.replace("void main() {\n", `${SEE_THROUGH_SPLIT}void main() {\n  dropNearer();\n`);
+export const LIT_SPLIT_FRAGMENT = cutFragment(LIT_MESH_FRAGMENT, SEE_THROUGH_SPLIT, "dropNearer");
 
 /**
  * The far fade, whose twin is far.ts `fadeKeeps`: a far draw is gone at `vGone` metres, and over the last share of that,
  * fView.w, a fragment is dropped where its pixel's place in a 4 by 4 ordered pattern says, so its coverage falls evenly
  * to none. A draw at -`vGone` fades in over the same distances, keeping what the other drops (farcity.ts). A node's draw
- * also drops what the hand-over between the stores says (hand.ts). A program calls fadeOut() first, before anything is lit.
+ * also drops what the hand-over between the stores says (hand.ts). A program calls fadeOut() after taking derivatives.
  */
 export const FAR_FADE = `${HAND_GLSL}flat in float vGone;
 uniform float uCityFade;
@@ -705,19 +721,23 @@ void main() {
 }`;
 
 /** A floor band on a tall, simplified wall fades to its mean before it becomes a single pixel. */
-export const CITY_FRAGMENT = swap(swap(LIT_FRAGMENT, "flat in int vSurface;", "flat in int vSurface;\nflat in float vSimplified;"),
-  "  float over = overGround(vRel);", `  float over = overGround(vRel);
-  float storey = (vRel.y + uWorldEye.y) / 3.6;
+export const CITY_FRAGMENT = swap(swap(swap(LIT_FRAGMENT, "flat in int vSurface;", "flat in int vSurface;\nflat in float vSimplified;"),
+  TRANSFER_CLIP, `  float storey = (vRel.y + uWorldEye.y) / 3.6;
   float footprint = max(0.01, fwidth(storey));
-  if (vSimplified > 0.0 && over < 1e5 && over > 6.0 && abs(geometric.y) < 0.1) {
+${TRANSFER_CLIP}`), "#ifdef PROBE_NO_OPEN", `  if (vSimplified > 0.0 && over < 1e5 && over > 6.0 && abs(geometric.y) < 0.1) {
     float strength = smoothstep(6.0, 14.0, over) * smoothstep(fView.z, fView.z + 42.0, 1.0 / gl_FragCoord.w);
     strength *= (1.0 - smoothstep(0.28, 0.52, footprint)) * (1.0 - smoothstep(1150.0, 1700.0, length(vRel) * fFarLook.w));
     float pane = smoothstep(0.18 - 0.5 * footprint, 0.18 + 0.5 * footprint, abs(fract(storey) - 0.5));
     albedo *= 1.0 + strength * (pane - 0.64) * 0.66;
-  }`);
+  }
+#ifdef PROBE_NO_OPEN`);
+
+export function fadeFragment(text: string, frame = ""): string {
+  return cutFragment(text, frame + FAR_FADE, "fadeOut");
+}
 
 /** FLAT's fragment text with the far fade, which low poly draws far blocks with. */
-export const FLAT_FAR_FRAGMENT = FLAT_FRAGMENT.replace("out vec4 o;\nvoid main() {\n", `out vec4 o;\n${FRAME_BLOCK}${FAR_FADE}void main() {\n  fadeOut();\n`);
+export const FLAT_FAR_FRAGMENT = fadeFragment(FLAT_FRAGMENT, FRAME_BLOCK);
 
 /** LIT's fragment text with the far fade, which the lit tiers draw far blocks with. */
-export const LIT_FAR_FRAGMENT = LIT_MESH_FRAGMENT.replace("void main() {\n", `${FAR_FADE}void main() {\n  fadeOut();\n`);
+export const LIT_FAR_FRAGMENT = fadeFragment(LIT_MESH_FRAGMENT);

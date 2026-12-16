@@ -508,6 +508,11 @@ ${WATER_TRAILS_GLSL}
 ${WATER_HITS_GLSL}
 #endif
 void main() {
+  float fine;
+  float depth = seaDepth(vRel, fine);
+  // A pixel's footprint on the surface and in depth, read while every pixel of its quad still runs.
+  float deep = fwidth(depth), wide = length(fwidth(vRel.xz));
+  vec2 dx=dFdx(vRel.xz), dz=dFdy(vRel.xz), dd=vec2(dFdx(depth),dFdy(depth));
   dropNearer();
   bool holed = false;
   if (fDry[0].y > 0.5) {
@@ -520,11 +525,6 @@ void main() {
     }
     holed = dryHolds(vRel);
   }
-  float fine;
-  float depth = seaDepth(vRel, fine);
-  // A pixel's footprint on the surface and in depth, read while every pixel of its quad still runs.
-  float deep = fwidth(depth), wide = length(fwidth(vRel.xz));
-  vec2 dx=dFdx(vRel.xz), dz=dFdy(vRel.xz), dd=vec2(dFdx(depth),dFdy(depth));
   if (depth <= 0.0 || holed) discard;
   float dist = length(vRel), film=0., lace=1., grade=0.;
   vec2 localSlope=vec2(0.);
