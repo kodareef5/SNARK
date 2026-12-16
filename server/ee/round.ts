@@ -134,12 +134,19 @@ export class Rounds {
     return !loop.skip.has(pid) && this.hauls.available(c, this.ctx.world.tick, me.pid, pid, 0);
   }
 
+  /** Count the same catches the transfer can legally pick up. A player's other balls
+   * must neither satisfy the bill nor make the wrong box look like a source. */
+  private available(me: EntityRecord, holder: EntityRecord, item: number): number {
+    const inv = this.ctx.items.inv(holder);
+    return this.ctx.world.reg.ballEmpty[item] ? this.shop.collector.balls(me, inv).length : inv.total(item);
+  }
+
   /** How much more of each thing the stations ahead of him want than his pack holds. One he gave up on wants nothing. */
   private wanted(c: Client, me: EntityRecord, loop: Loop): Counts {
-    const want: Counts = new Map(), bag = this.ctx.items.inv(me);
+    const want: Counts = new Map();
     for (const stop of loop.stops) if (this.reachable(c, me, loop, stop.pid)) for (const [item, n] of stop.bring) add(want, item, n);
     for (const [item, n] of want) {
-      const left = n - Math.max(0, bag.total(item) - (loop.stow.get(item) ?? 0));
+      const left = n - Math.max(0, this.available(me, me, item) - (loop.stow.get(item) ?? 0));
       if (left > 0) want.set(item, left);
       else want.delete(item);
     }
@@ -196,15 +203,15 @@ export class Rounds {
     let best: EntityRecord | undefined, most = 0, least = Infinity;
     if (want.size) for (const box of stores.forHome(c, stores.list(c, task.anchor))) {
       if (!this.reachable(c, me, loop, box.pid)) continue;
-      const inv = items.inv(box), d = here(box);
+      const d = here(box);
       let kinds = 0;
-      for (const item of want.keys()) if (inv.total(item) && this.fit(me, item) > 0) kinds++;
+      for (const item of want.keys()) if (this.available(me, box, item) && this.fit(me, item) > 0) kinds++;
       if (box.pid === task.opened && kinds) kinds = 100;
       if (kinds > most || kinds && kinds === most && d < least) (best = box), (most = kinds), (least = d);
     }
     if (best) {
       for (const [item, n] of want) {
-        const count = Math.min(n, this.fit(me, item), items.inv(best).total(item));
+        const count = Math.min(n, this.fit(me, item), this.available(me, best, item));
         if (count <= 0) continue;
         const had = bag.total(item), step = this.shift(c, me, task, best, item, count, true);
         if (!step) continue;
@@ -217,7 +224,7 @@ export class Rounds {
 
     // Then the stations, the nearest first of those he has all the goods for. Where what one lacks is to be had nowhere, he
     // serves it with what he has.
-    const ready = (stop: Stop) => [...stop.bring].every(([item, n]) => bag.total(item) >= n);
+    const ready = (stop: Stop) => [...stop.bring].every(([item, n]) => this.available(me, me, item) >= n);
     const open = loop.stops.flatMap(stop => {
       const station = this.reachable(c, me, loop, stop.pid) ? records.byPid.get(stop.pid) : undefined;
       return station && this.shop.owns(c, me, station) ? [{ stop, station, d: stop.pid === task.opened ? -1 : here(station) }] : [];
@@ -243,7 +250,7 @@ export class Rounds {
         return did(done);
       }
       for (const [item, n] of stop.bring) {
-        const had = bag.total(item), count = Math.min(n, had);
+        const had = bag.total(item), count = Math.min(n, this.available(me, me, item));
         const step = count > 0 ? this.shift(c, me, task, station, item, count, false) : null;
         if (!step) {
           stop.bring.delete(item);
