@@ -22,6 +22,7 @@ const distance = (a: Foot, x: number, z: number) => Math.hypot(a.x - x, a.z - z)
 
 export class FloorSearch {
   missed: readonly Foot[] = [];
+  wide = false;
   private readonly queue: Cell[][] = [];
   private first = Infinity;
   private readonly toward: Foot;
@@ -108,7 +109,10 @@ export class FloorSearch {
     if (!level || capsuleFree(w, x, y - 0.045, z, r, h)) {
       const low = y - 0.8;
       // On a low fixture under a ceiling, stepping *down* fits even when a full step up would hit the roof.
-      let top = y + (level ? 0.035 : stepUp);
+      // A ramp can press a standing survivor right up to a ceiling. At his actual
+      // height he still fits and can go down the slope, without room for extra lift.
+      const tight = !level && capsuleFree(w, x, y, z, r, h);
+      let top = tight ? y : y + (level ? 0.035 : stepUp);
       while (!capsuleFree(w, x, top, z, r, h)) {
         if (top >= y + this.lift) return null;
         top = Math.min(y + this.lift, top + 0.25);
@@ -150,25 +154,35 @@ export class FloorSearch {
       }
     }
     const high = Math.max(a.y, y) + 0.03;
-    if (!capsuleFree(w, (x + a.x) / 2, high, (z + a.z) / 2, r, h) ||
-        (y > a.y + stepUp && !capsuleFree(w, a.x, high, a.z, r, h))) return null;
+    const mx = (x + a.x) / 2, mz = (z + a.z) / 2;
+    if (!capsuleFree(w, mx, high, mz, r, h) && (y > a.y || !capsuleFree(w, mx, a.y, mz, r, h))) return null;
+    if (y > a.y + stepUp && !capsuleFree(w, a.x, high, a.z, r, h)) return null;
     return { x, y, z, parent: a, cost: a.cost + distance(a, x, z) + (y > a.y + stepUp ? 1 : 0), drop };
   }
 
   /** null while looking, [] if no exit. Prefer a nearby exit in the direction of the job. */
   slice(): Foot[] | null {
-    const until = Math.min(OUT_LIMIT, this.searched + PER_TICK);
+    const until = Math.min(OUT_LIMIT, this.searched + (this.wide ? PER_TICK / 2 : PER_TICK));
     while (this.searched < this.added && this.searched < until) {
       while (!this.queue[this.first]?.length) this.first++;
       const a = this.queue[this.first]!.pop()!;
       this.searched++;
       if (this.best && a.cost > this.best.cost + 3) continue;
       for (const [i, j] of this.directions) {
-        const x = a.x + i * CELL, z = a.z + j * CELL, key = this.key(x, a.y, z);
+        // An enormous floor can use up the search budget before the first opening. On
+        // another attempt pair straight half-metre steps. Both are checked and walked.
+        const stride = this.wide ? 2 : 1;
+        let x = a.x + i * CELL * stride, z = a.z + j * CELL * stride;
+        const key = this.key(x, a.y, z);
         if (this.seen.has(key)) continue;
         this.seen.add(key);
-        const b = this.next(a, x, z);
+        let b = this.next(a, a.x + i * CELL, a.z + j * CELL);
         if (!b) continue;
+        if (this.wide && !b.drop) {
+          b = this.next(b, x, z);
+          if (!b) continue;
+        }
+        x = b.x; z = b.z;
         this.seen.add(this.key(x, b.y, z));
         const left = distance(b, this.gx, this.gz);
         const at = left <= 0.8 && (this.ground && Number.isNaN(this.gy) || Math.abs(this.gy - b.y) < 1);
@@ -225,6 +239,7 @@ export function isolated(world: ServerWorld, me: number, x: number, z: number): 
 }
 
 // Only cache actual ways out, never a blocked door or a guess. Physics and permissions still apply on every step.
+const exhausted = new WeakMap<Lead["c"], Foot & { until: number }>();
 const missed = new WeakMap<Lead["c"], (Foot & { until: number })[]>();
 const exits = new WeakMap<Lead["c"], { path: Foot[]; until: number; stamp: number; suit: boolean; descent: number }>();
 function stamp(world: ServerWorld, a: Foot): number {
@@ -287,7 +302,7 @@ export class LedOut implements KeySource {
   }
 
   get sealed(): boolean {
-    return !this.exact && !!this.search && !this.ground && !this.search.unsafe && this.search.searched < OUT_LIMIT && !this.path.length;
+    return !this.exact && !!this.search && !this.search.wide && !this.ground && !this.search.unsafe && this.search.searched < OUT_LIMIT && !this.path.length;
   }
 
   advance(l: Lead, tick: number): boolean | null {
@@ -304,11 +319,17 @@ export class LedOut implements KeySource {
         const up = constrained ? p.stepUp : this.suit ? 2 : 0.93 * p.jumpSpeed ** 2 / (2 * p.gravity);
         this.search = new FloorSearch(this.world, this.ways.room(l), { x, y, z }, p, up,
           l.tx, l.tz, l.gy, this.ground, this.suit && l.tryFlight && !l.flew, this.descent, this.exact);
+        const last = exhausted.get(l.c);
+        this.search.wide = !this.exact && !!last && !this.ground && tick < last.until && distance(last, x, z) < 2 && Math.abs(last.y - y) < 1;
       }
       if (!this.ground) this.search.missed = missed.get(l.c)?.filter(p => p.until > tick) ?? [];
       const answer = this.search.slice();
       if (!answer) return null;
-      if (!answer.length) return false;
+      if (!answer.length) {
+        if (!this.exact && !this.ground && this.search.searched >= OUT_LIMIT)
+          exhausted.set(l.c, { x, y, z, until: tick + 60 * TICK_RATE });
+        return false;
+      }
       if (!this.exact && !this.ground && !l.closed.size && answer.every(a => distance(a, x, z) < 60 && this.ways.roomDoor(a, p) < 0)) {
         exits.set(l.c, { path: answer, stamp: stamp(this.world, answer[0]!), until: tick + 60 * TICK_RATE,
           suit: this.suit, descent: this.descent });

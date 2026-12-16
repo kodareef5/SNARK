@@ -1,5 +1,6 @@
 // SNARK_CORE_PACK=... bun tests/demo/ee-floors.ts miami 40
 // Append "window" to repeat the 13:50 Miami sill, varying angle and sub-cell position.
+// Append "hall" for the 15:35 Miami floor, with the opening 46 metres across the hall.
 // Paired, seeded ruin starts. Run on the named map in memory, with no live database or network.
 import { V_HEALTH, V_FOOD, V_WATER } from "../../shared/sim/vitals.ts";
 import { survivor, record } from "../kit/kit.ts";
@@ -37,13 +38,15 @@ for (const t of w.structs.chunks) {
 }
 console.log("eligible", map, n);
 if (places.length < count) throw Error("too few indoor floors");
-const windowStart = process.argv[4] === "window";
+const hall = process.argv[4] === "hall";
+const windowStart = process.argv[4] === "window" || hall;
 if (windowStart) {
-  if (map !== "miami") throw Error("The recorded window is in Miami");
+  if (map !== "miami") throw Error("The recorded floor is in Miami");
   seed = 20261216;
   for (let i = 0; i < count; i++) {
-    const x = 7155.5 + (random() - .5) * .1, z = 4753.7 + (random() - .5) * .1;
-    places[i] = { x, y: w.hf.heightAt(x, z) + 8, z };
+    const x = (hall ? 7169.7959 : 7155.5) + (random() - .5) * .1;
+    const z = (hall ? 4543.5337 : 4753.7) + (random() - .5) * .1;
+    places[i] = { x, y: w.hf.heightAt(x, z) + (hall ? 28 : 8), z };
   }
 }
 for (const suit of windowStart ? [true] : [false, true]) {
