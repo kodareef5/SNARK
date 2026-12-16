@@ -810,7 +810,9 @@ export class Industry {
         if (to) {
           const pickup: Step = { kind: "move", item, count: n, from: holder, to };
           // A finished foundation in a smithy is still a project step. Collect it before any tidying.
-          if (item === look.house?.item || goals.some(g => g.parts.some(p => p.item === item))) {
+          // The completed forge leaves the recipe queue before it reaches his hands.
+          if (item === look.house?.item || item === upgrade && look.workshop === "saving" ||
+              goals.some(g => g.parts.some(p => p.item === item))) {
             look.steps.splice(look.chores + look.goalSteps++, 0, pickup);
           } else look.steps.push(pickup);
         }

@@ -21,6 +21,7 @@ interface Cell extends Foot { parent: Cell | null; cost: number; drop: boolean }
 const distance = (a: Foot, x: number, z: number) => Math.hypot(a.x - x, a.z - z);
 
 export class FloorSearch {
+  missed: readonly Foot[] = [];
   private readonly queue: Cell[][] = [];
   private first = Infinity;
   private readonly toward: Foot;
@@ -176,6 +177,13 @@ export class FloorSearch {
             (this.launch && openSky(this.world, this.p.radius + 0.55, x, b.y + 0.1, z));
         if (this.exact && b.drop) continue;
         if (this.exact ? left <= .45 && Math.abs(this.gy - b.y) < .5 : b.drop || out || at) {
+          // A capsule can balance on the lip of a window even when a moving survivor cannot.
+          // Treat a failed landing as an unsuitable exit, never as proof of a sealed room.
+          if (!this.exact && this.missed.some(p => Math.abs(p.y - b.y) < 1 && distance(p, b.x, b.z) < 1)) {
+            this.unsafe = true;
+            if (!b.drop && this.added < OUT_LIMIT) this.enqueue(b);
+            continue;
+          }
           const price = b.cost + left * 0.55;
           if (price < this.price) {
             this.price = price;
@@ -217,6 +225,7 @@ export function isolated(world: ServerWorld, me: number, x: number, z: number): 
 }
 
 // Only cache actual ways out, never a blocked door or a guess. Physics and permissions still apply on every step.
+const missed = new WeakMap<Lead["c"], (Foot & { until: number })[]>();
 const exits = new WeakMap<Lead["c"], { path: Foot[]; until: number; stamp: number; suit: boolean; descent: number }>();
 function stamp(world: ServerWorld, a: Foot): number {
   return shapeStamp(world, a.x - 64, a.z - 64, a.x + 64, a.z + 64);
@@ -263,6 +272,20 @@ export class LedOut implements KeySource {
     this.yaw = ents.yaw[e]!;
   }
 
+  private landed(l: Lead, tick: number, x: number, y: number, z: number): boolean {
+    const end = this.path.at(-1)!;
+    if (!this.exact && !this.ground && y < end.y - this.p.stepUp && Math.abs(this.start.y - y) < this.p.stepUp &&
+        distance(this.start, x, z) < 1.25) {
+      // We jumped, reached the waypoint in the air and fell straight back into the same room.
+      // The next order must search past this ledge instead of starting from the saved approach.
+      const avoid = (missed.get(l.c) ?? []).filter(p => p.until > tick);
+      avoid.unshift({ ...end, until: tick + 180 * TICK_RATE });
+      missed.set(l.c, avoid.slice(0, 8));
+      exits.delete(l.c);
+    }
+    return true;
+  }
+
   get sealed(): boolean {
     return !this.exact && !!this.search && !this.ground && !this.search.unsafe && this.search.searched < OUT_LIMIT && !this.path.length;
   }
@@ -282,6 +305,7 @@ export class LedOut implements KeySource {
         this.search = new FloorSearch(this.world, this.ways.room(l), { x, y, z }, p, up,
           l.tx, l.tz, l.gy, this.ground, this.suit && l.tryFlight && !l.flew, this.descent, this.exact);
       }
+      if (!this.ground) this.search.missed = missed.get(l.c)?.filter(p => p.until > tick) ?? [];
       const answer = this.search.slice();
       if (!answer) return null;
       if (!answer.length) return false;
@@ -293,7 +317,7 @@ export class LedOut implements KeySource {
       this.last = tick;
     }
     if (!grounded && y < this.path[this.index - 1]!.y - 0.75) this.landing = true;
-    if (this.landing) return grounded ? true : null;
+    if (this.landing) return grounded ? this.landed(l, tick, x, y, z) : null;
     while (this.index < this.path.length) {
       const b = this.path[this.index]!;
       if (distance(b, x, z) > (this.index === this.path.length - 1 ? 0.12 : 0.29) || y < b.y - p.stepUp) break;
