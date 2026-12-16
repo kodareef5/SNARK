@@ -112,3 +112,16 @@ test("A low roof with just a centimetre of spare height still permits a level st
     h.host.shutdown();
   }
 });
+
+test("A metre-high platform has a walkable landing under its lip", () => {
+  const { h, ada, me, at } = camp({ host: { wild: false } });
+  try {
+    const w = h.world, e = h.ent(ada), p = w.reg.tamedMove[w.ents.kind[e]!]!;
+    const { x, z } = at, y = w.hf.heightAt(x, z);
+    floor(h, me.team, x, z, 1, 1);
+    const search = new FloorSearch(w, w, { x, y: y + 1, z }, p, p.stepUp, x + 6, z, y, false, false, 2);
+    let path = search.slice();
+    while (path === null) path = search.slice();
+    expect(path.at(-1)?.y).toBeCloseTo(y, 1);
+  } finally { h.host.shutdown(); }
+});
