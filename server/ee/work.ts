@@ -83,6 +83,9 @@ export interface Assignment {
   failed?: boolean;
 }
 
+/** So many walks in a row among so few places, with nothing done between them, are no work. */
+const PACES_MOST = 30, PACED_PLACES = 3;
+
 interface Run {
   st: EeState;
   outing?: Outing;
@@ -101,6 +104,8 @@ interface Run {
   /** His pack is too full to gather. "stored" once a stack has gone into a box. */
   packed?: boolean | "stored";
   training?: { xp: number; batches: number };
+  /** The walks he was sent on one after the other, with nothing done between them, and the few places they went to. */
+  pacing?: { places: string[]; walks: number };
 }
 
 export class Work {
@@ -734,6 +739,23 @@ export class Work {
     st.note = words;
     if (!failed) st.ending = EE_END_ARRIVED;
     led.release(c, words, failed);
+  }
+
+  /**
+   * Whether he is only walking to and fro: many walks in a row, with nothing done at the end of any, among the same few
+   * places. Every one of them gets somewhere, so the clock that stops a walk without headway never runs out.
+   */
+  private paces(r: Run, x: number, z: number): boolean {
+    const place = Math.round(x) + "," + Math.round(z), last = r.pacing;
+    if (!last || !last.places.includes(place) && last.places.length >= PACED_PLACES) r.pacing = { places: [place], walks: 1 };
+    else {
+      if (!last.places.includes(place)) last.places.push(place);
+      if (++last.walks > PACES_MOST) {
+        delete r.pacing;
+        return true;
+      }
+    }
+    return false;
   }
 
   private outing(c: Client, r: Run, trip: Outing): void {
@@ -1703,7 +1725,9 @@ export class Work {
       return step.words;
     }
     if (step.kind === "done") this.complete(c, r, step.words);
+    if (step.kind !== "go") delete r.pacing;
     if (step.kind === "go") {
+      if (this.paces(r, step.x, step.z)) return "No progress, only back and forth";
       if (!ee.safeTrip(c, step.x, step.z)) return this.unsafe(c, r);
       r.phase = "walk";
       const { stores } = this.ctx.jobs;

@@ -49,7 +49,7 @@ const NAMES = { wood: "Wood 3×3", stone: "Stone 5×5", metal: "Metal 6×6", vau
  * hours while his paste and every wall waited on it.
  */
 const ORDER = {
-  stations: 83, station: 82, pieces: 81, arm: 80,
+  stations: 83, stationsAgain: 57, station: 82, pieces: 81, arm: 80,
   gather: 78, hunt: 77, wrecks: 76, clams: 75, prey: 74,
   build: 79, buildLater: 64, unload: 78.8, deliver: 82.5, tame: 78.5, tameLater: 63.5,
   huntLater: 63, wrecksLater: 62, preyLater: 61, clamsLater: 60, stow: 59, relay: 58,
@@ -58,6 +58,8 @@ const ORDER = {
 const TRIP_LOAD = 0.5;
 /** Free slots of his pack under which he unloads before anything else: an animal's body or a rock fills that many. */
 const SLOTS_LEAST = 6;
+/** Rounds of the stations in a row, after which whatever else there is to do has a turn first. */
+const ROUNDS_MOST = 5;
 /** The trips after which a building has its turn. */
 const TRIPS = new Set(["trap", "tame", "salvage", "clams", "away", "relay", "scout"]);
 
@@ -108,6 +110,8 @@ function stageName(key: keyof typeof NAMES, site: EeState["site"]): string {
 
 export class Autopilot {
   private readonly nextRound = new WeakMap<EeState, number>();
+  /** The rounds of the stations he has gone one after the other, with no other work between them. */
+  private readonly rounds = new WeakMap<EeState, number>();
   private readonly history = new WeakMap<EeState, Progress>();
   private readonly ctx: Context;
   private readonly initial = new WeakMap<Assignment, number>();
@@ -308,6 +312,8 @@ export class Autopilot {
       if (reason && !spent(s)) return;
     }
     if (!reason && key === "works") this.nextRound.set(st, this.time() + 60_000);
+    if (key === "works") this.rounds.set(st, (this.rounds.get(st) ?? 0) + 1);
+    else this.rounds.delete(st);
     if (TRIPS.has(key)) this.fetched.add(st);
     else if (key === "project") this.fetched.delete(st);
     // A building that is finished is a gain, and what is then left to build is the next one's: counted together, every
@@ -661,7 +667,10 @@ export class Autopilot {
         // Its count is the steps of the round, so that his progress reads as theirs. One that only puts goods away waits,
         // unless they are the pieces he is to set down.
         const makes = works.chores > 0 || works.steps.some(s => s.kind !== "move" || s.item === works.house?.item);
-        add("works", makes ? ORDER.stations : ORDER.stow, "Keep the stations working", {
+        // With enough forges one of them is always low, and a round was always the first thing to do: one home went
+        // seventy-six of them in a row and smelted nineteen thousand ingots, while the pearls it lacked lay in the sea.
+        const again = (this.rounds.get(st) ?? 0) >= ROUNDS_MOST;
+        add("works", again ? ORDER.stationsAgain : makes ? ORDER.stations : ORDER.stow, "Keep the stations working", {
           ...pos, mode: "make", task: task(reg.index.get("core:ingot")!, works.steps.length), amount: works.steps.length,
           item: "core:ingot", label: "Working the stations",
         });

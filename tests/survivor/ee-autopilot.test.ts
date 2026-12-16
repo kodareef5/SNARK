@@ -149,6 +149,26 @@ test("A hunt that went on after the server stopped is judged by what it brought 
   }
 });
 
+test("Walks between the same few places with nothing done at the end of them are no work, and the job ends", () => {
+  const { h, c, st } = woods({ off: 8, items: { pick: 1, hatchet: 1 } });
+  try {
+    const work = h.host.ee.work!, { x: ents, z: entz } = h.world.ents, x = ents[c.ent]!, z = entz[c.ent]!;
+    const run = { st, phase: "ready", wake: 0, last: h.world.tick, attempts: 0 }, trip = { mode: "make", auto: "trap", x, z, label: "Trapping for keratin" };
+    const act = (step: object): string => (work as unknown as { act(...a: unknown[]): string }).act(c, run, trip, step);
+    const go = (dx: number) => act({ kind: "go", x: x + dx, y: NaN, z, reach: 1, words: "Going to a box" });
+    const walks = (n: number, at: (i: number) => number) => Array.from({ length: n }, (_, i) => go(at(i))).findIndex(why => why.startsWith("No progress"));
+    expect(walks(40, i => 2 + 4 * (i % 2))).toBe(30);
+    // A pen's pieces stand in more places than that, and a window he opens on the way is work.
+    expect(walks(60, i => i % 9)).toBe(-1);
+    for (let i = 0; i < 4; i++) {
+      expect(walks(20, i => 2 + 4 * (i % 2))).toBe(-1);
+      act({ kind: "wait", words: "Opening a box" });
+    }
+  } finally {
+    h.host.shutdown();
+  }
+});
+
 test("An early retry shares a cooldown and keeps the ordinary bar until a gain", () => {
   const log = new Progress();
   log.strike("wood", 0, "blocked");

@@ -3,6 +3,7 @@ import type { ProductionTask } from "../../server/ee/production.ts";
 import { stackOf } from "../../shared/sim/items.ts";
 import type { Works } from "../../server/ee/projects.ts";
 import { woods } from "../fixtures/wood-run.ts";
+import { rowOf } from "../../server/settings/catalog.ts";
 import { id, put, until } from "../kit/kit.ts";
 
 function compound() {
@@ -38,12 +39,33 @@ test("Automatic deliveries keep working stock near home and only put new excess 
   expect(items.inv(box).total(wood)).toBe(2050);
   expect(items.inv(warehouse).total(wood)).toBe(0);
   expect(production.lighten(c, task, [{ item: wood, count: 20 }])).toMatchObject({ kind: "go", x: warehouse.x, z: warehouse.z });
+  // He was on his way there, and is now sent elsewhere: what he sets out for next is chosen afresh.
+  production["ctx"].stores.walking(c, box.x, box.z - 9);
   works[0]!.done = false;
   expect(choose()).toBe(box.pid);
   works[0]!.done = true;
   items.mint(warehouse, wood, items.inv(warehouse).room(wood, 0, items.table) - 3);
   expect(choose()).toBe(box.pid);
   expect(items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+test("The box he is on his way to stays the nearest, so two that stand back to back do not send him to and fro", () => {
+  const { h, ada, c, me, box, items, warehouse, task, production } = compound(), stores = production["ctx"].stores, wood = id("wood");
+  h.host.rules.put(rowOf("SirEEStorageReach")!, 0 as never, "file");
+  items.mint(me, wood, 4);
+  const nearest = () => [stores.list(c, box)[0]!.pid, production.inventory(c, task, wood, true).pid];
+  put(h, ada, { x: box.x + 4, z: box.z - 4 });
+  expect(nearest()).toEqual([warehouse.pid, warehouse.pid]);
+  // He sets out for the other one, and passes the first on his way there.
+  put(h, ada, { x: box.x + 2, z: box.z - 4 });
+  expect(nearest()).toEqual([box.pid, box.pid]);
+  expect(stores.open(c, {}, box)).toMatchObject({ kind: "go" });
+  put(h, ada, { x: box.x + 4, z: box.z - 4 });
+  expect(nearest()).toEqual([box.pid, box.pid]);
+  // Sent somewhere else, he has it off his mind.
+  stores.walking(c, box.x + 40, box.z);
+  expect(nearest()).toEqual([warehouse.pid, warehouse.pid]);
   h.host.shutdown();
 });
 

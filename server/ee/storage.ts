@@ -124,8 +124,19 @@ export class Stores {
       }
       return best;
     };
-    return (open.length ? open : [...boxes.values()]).map(box => ({ box, rank: rank(box), d: Math.hypot(box.x - x, box.z - z) }))
+    return (open.length ? open : [...boxes.values()]).map(box => ({ box, rank: rank(box), d: this.away(c, box) }))
       .sort((a, b) => b.rank - a.rank || a.d - b.d || a.box.pid - b.box.pid).map(r => r.box);
+  }
+
+  /**
+   * How far off a box is when he looks for the nearest. The one he is on his way to, or has open, is the nearest until he
+   * is done with it: he goes to the front of a box, and of two that stand back to back each was nearer from the front of
+   * the other. He turned round at every step, for two hours.
+   */
+  private away(c: Client, box: EntityRecord): number {
+    if (c.open === box.pid || this.walks.get(c)?.pid === box.pid) return 0;
+    const { ents } = this.ctx.own.world;
+    return Math.hypot(box.x - ents.x[c.ent]!, box.z - ents.z[c.ent]!);
   }
 
   /** Remote caches have their own resupply orders. Leave their goods and free slots out of automatic work at home. */
@@ -178,7 +189,7 @@ export class Stores {
     const warehouse = site.works.find(w => w.done && w.key === "warehouse")?.fr;
     const foundry = site.works.find(w => w.done && w.key === "foundry")?.fr;
     if (!warehouse && !foundry) return boxes;
-    const { world: { structs, reg, ents }, items } = this.ctx.own;
+    const { world: { structs, reg }, items } = this.ctx.own;
     const name = reg.ids[item]!, workshop = name === "core:ore" || name === "core:gasoline";
     // Match the industrial stock targets. Gasoline is for the machines even in small batches.
     const keep = this.workingStock(name);
@@ -189,7 +200,7 @@ export class Stores {
       const inv = items.inv(box), room = inv.room(item, 0, items.table);
       const bulk = !!warehouse && frame === warehouse;
       if (!bulk) local += inv.total(item);
-      const distance = small ? Math.hypot(box.x - ents.x[c.ent]!, box.z - ents.z[c.ent]!) : 0;
+      const distance = small ? this.away(c, box) : 0;
       return { box, bulk, shop: !!foundry && frame === foundry, fit: Math.min(amount, room), distance };
     });
     const excess = keep > 0 && local >= keep;

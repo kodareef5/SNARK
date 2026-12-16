@@ -242,6 +242,32 @@ test("The house's pieces are made by his stations, and he sets to it when there 
   h.host.shutdown();
 });
 
+test("With a forge that is always low he goes a few rounds in a row, and then other work has a turn", () => {
+  const { h, c, me, st, at, box, place, stock, look } = grown(), { pilot } = h.host.ee.work!;
+  Object.assign(st.site!, { progressive: true, boxes: [box.pid] });
+  Object.assign(st, { home: box.pid, homeX: box.x, homeZ: box.z, boxes: [box.pid] });
+  st.policy = { ...EE_DEFAULTS, hunt: false, drops: false, water: "off", food: "off" };
+  for (const tool of ["pick_metal", "hatchet_metal"]) h.host.items.mint(me, id(tool), 1);
+  h.host.tune.read("[Numbers]\nForges=2\nTurrets=0\n");
+  for (const x of [-8, -5]) place("forge", x, 10);
+  stock(box, { stone: 2000, wood: 4000, thatch: 2000, fiber: 1000, ore: 2000 });
+  expect(look().chores).toBeGreaterThan(0);
+  const job = () => { const a = pilot.next(c, st); return a && a !== "thinking" ? a.auto : a; };
+  // Each round brings something home, and the next would be the first thing to do for ever.
+  const round = () => pilot.finish(c, st, { mode: "make", auto: "works", item: "core:ingot", amount: 1, x: at.x, z: at.z, label: "", task: { mode: "works", item: id("ingot"), amount: 1, made: 1, plan: 0, anchor: { x: at.x, z: at.z } } });
+  const seen = Array.from({ length: 5 }, () => {
+    const now = job();
+    round();
+    return now;
+  });
+  expect(seen).toEqual(["works", "works", "works", "works", "works"]);
+  const other = job();
+  expect([typeof other, other]).not.toEqual(["string", "works"]);
+  pilot.finish(c, st, { mode: "pack", auto: "away", item: "core:stone", x: at.x, z: at.z, label: "", done: 5 });
+  expect(job()).toBe("works");
+  h.host.shutdown();
+});
+
 test("He keeps the ammunition box by his turrets full and their generator lit, and counts a turret that stands", () => {
   const { h, box, items, place, stock, held, look, round } = factory();
   h.host.tune.read("[Numbers]\nForges=0\nTurrets=2\nAmmoBoxRounds=600\n");
