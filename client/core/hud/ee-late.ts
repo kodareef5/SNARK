@@ -151,6 +151,10 @@ export const EE_CHIP: NonNullable<(typeof LED)["chip"]> = {
     const h = (b.task ? 46 : 38) + 16 * notes.length, inset = 41, padding = inset + 18 + action;
     const width = Math.min(room, padding + Math.ceil(Math.max(textWidth(b.title, TITLE), textWidth(b.task, TASK), guide ? 290 : active ? 122 : 0)));
     const x = f.snap(centre - width / 2), w = width - padding, red = b.trouble && (!active || b.red > 0);
+    // The expanded corner chart can be much larger than the minimap, especially on a phone.
+    const map = m.mapBox;
+    if (active && m.mapSeen >= m.frames - 1 && map.size <= 296 && map.x + map.size > f.width * .75 &&
+        x + width > map.x && y < map.y + map.size) y = map.y + map.size + 8;
     controlChip(f, KEY_EE, x, y, width, h, red, action);
     const title = f.text(KEY_EE + 1, x + inset, y + (b.task ? 5 : (h - lineHeight(TITLE)) / 2), w, red ? ALERT : TITLE, guide ? fitText("Sir. EE · " + guide.project, w, TITLE) : b.title);
     title.label = m.ee;

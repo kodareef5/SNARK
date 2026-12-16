@@ -514,6 +514,11 @@ test("The owner's project opens a reason independently of Stop on desktop and a 
     const f = view.build(), why = f.find(KEY_EE + 23)!, stop = f.find(KEY_EE_STOP)!;
     expect(why.x + why.w).toBeLessThanOrEqual(stop.x + .5);
     expect(why.interactive && stop.interactive).toBeTrue();
+    if (phone) {
+      view.hud.mapSeen = view.hud.frames;
+      Object.assign(view.hud.mapBox, { x: 188, y: 12, size: 191 });
+      expect(view.build().find(KEY_EE_STOP)!.y).toBeGreaterThan(203);
+    }
     expect(EE_CHIP.press(why.key, view.hud as never, {} as never)).toBeTrue();
     expect(view.build().find(KEY_EE + 26)?.text).toContain("Finish");
   }
