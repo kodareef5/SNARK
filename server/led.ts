@@ -483,6 +483,11 @@ export class Led implements CourseOwner {
     if (l) this.end(l, why, tell);
   }
 
+  suitReady(c: Client, takeOffHere = false): boolean {
+    return c.ent >= 0 && (this.ctx.rides?.policy(c).suit ?? true) &&
+      !!(takeOffHere ? this.suits?.lifts(c.ent) : this.suits?.ready(c.ent));
+  }
+
   /** Sends the survivor to a place, using allowed transport. NaN accepts any height. */
   go(c: Client, x: number, y: number, z: number, o: TripOptions = {}): string {
     const l = this.byClient.get(c);
