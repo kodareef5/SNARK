@@ -55,6 +55,8 @@ interface Trip {
   /** On his way home with the haul, and there. */
   home?: boolean;
   back?: boolean;
+  /** The last load is no longer in his bag after he stores it. */
+  hauled?: boolean;
 }
 
 const wait = (words: string, wake?: number): ProductionStep => ({ kind: "wait", words, wake });
@@ -197,8 +199,10 @@ export class Scrap {
   private bring(c: Client, me: EntityRecord, task: ProductionTask, trip: Trip): ProductionStep {
     const { items, stores, world: { ents } } = this.ctx, bag = items.inv(me), home = task.anchor!;
     const haul = [...new Set(bag.item.subarray(0, bag.bag))].filter(item => item && bag.total(item) > (trip.had.get(item) ?? 0));
-    const words = trip.done ? `Salvaged ${trip.done} ${trip.done > 1 ? "wrecks" : "wreck"}` : "No wreck I could work";
-    if (!haul.length) return trip.done ? { kind: "done", words } : { kind: "blocked", words };
+    if (haul.length) trip.hauled = true;
+    const words = trip.done ? `Salvaged ${trip.done} ${trip.done > 1 ? "wrecks" : "wreck"}`
+      : trip.hauled ? "Brought the salvage home" : "No wreck I could work";
+    if (!haul.length) return trip.done || trip.hauled ? { kind: "done", words } : { kind: "blocked", words };
     // Home once: after that he goes from box to box, and some stand further from its middle than this.
     if (!trip.back && Math.hypot(ents.x[c.ent]! - home.x, ents.z[c.ent]! - home.z) > 6) {
       return { kind: "go", x: home.x, y: NaN, z: home.z, reach: 4, words: "Bringing the salvage home" };

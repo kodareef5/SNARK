@@ -21,6 +21,7 @@ import { MOVES_A_TICK } from "./jobs.ts";
 import type { Production, ProductionContext, ProductionStep, ProductionTask } from "./production.ts";
 import { Hauls } from "./haul.ts";
 import { Rounds } from "./round.ts";
+import { geography } from "./geography.ts";
 import { Scrap } from "./scrap.ts";
 import { siteFor, stageOf, unfinished } from "./stage.ts";
 
@@ -690,8 +691,11 @@ export class Industry {
       back(was);
       look.build = build;
     }
-    // Prefer the existing supply routes. A heavy wreck is a fallback on dry maps.
-    const pearl = id("core:silica_pearls"), missingPearls = look.wild.get(pearl);
+    // The first fabricator delays the bill for electronics. On a dry map bring back a small
+    // reserve while salvaging its fittings, then let actual demand determine later trips.
+    const pearl = id("core:silica_pearls");
+    const reserve = industrial && geography(this.ctx.world).dry ? 12 - (have.get(pearl) ?? 0) : 0;
+    const missingPearls = Math.max(reserve, look.wild.get(pearl) ?? 0);
     if (missingPearls && this.scrap.any(c, anchor, new Set([pearl]))) look.scrap.set(pearl, missingPearls);
     for (const item of short.keys()) look.fetch.push(RAW.get(reg.ids[item]!)!);
 
@@ -898,6 +902,14 @@ export class Industry {
       && !stores.list(c, anchor).some(b => items.inv(b).total(first)) && !items.inv(me).total(first);
   }
 
+  private salvage(c: Client, me: EntityRecord, task: ProductionTask): ProductionStep {
+    const wanted = this.plan(c, task.anchor!, true).scrap;
+    const pearls = this.ctx.world.reg.ids[task.item] === "core:silica_pearls";
+    // A pearl trip must reach the fittings of a heavy vehicle. Nearer compacts give other
+    // supplies but filling the pack on those can prevent ever reaching the first bus.
+    return this.scrap.step(c, me, task, new Set(pearls ? (wanted.has(task.item) ? [task.item] : []) : wanted.keys()));
+  }
+
   /** The next step of an order of his: of a station to build when its item is a station's piece, of a trip to the wrecks when it is a thing they give, else of a round. */
   step(c: Client, me: EntityRecord, task: ProductionTask): ProductionStep {
     const { reg } = this.ctx.world;
@@ -906,7 +918,7 @@ export class Industry {
       : reg.ids[task.item] === "core:clam" ? this.shop.clams.step(c, me, task)
       : reg.ids[task.item] === "core:keratin" ? this.shop.trap.step(c, me, task)
       : reg.ids[task.item] === TAME_ITEM ? this.shop.collector.step(c, me, task)
-      : SCRAP.has(reg.ids[task.item]!) || reg.ids[task.item] === "core:silica_pearls" ? this.scrap.step(c, me, task, new Set(this.plan(c, task.anchor!, true).scrap.keys()))
+      : SCRAP.has(reg.ids[task.item]!) || reg.ids[task.item] === "core:silica_pearls" ? this.salvage(c, me, task)
       : this.ctx.stores.remotely(c) ? this.round(c, me, task) : this.byHand(c, me, task);
     // What it did is not in the last look.
     this.looks.delete(c);

@@ -4,9 +4,9 @@ import { workshopBill } from "./round.ts";
 import { rankTrips, type Candidate } from "./itinerary.ts";
 import { settlements, place } from "./settlement.ts";
 import { goals } from "./goals.ts";
-import { preferences } from "./guide.ts";
+import { preference, preferences } from "./guide.ts";
 import type { Outing } from "./outings.ts";
-import { preference } from "./guide.ts";
+import { geography } from "./geography.ts";
 // A survivor keeps one commitment until it succeeds, becomes impossible or needs care.
 import { PAR, chooseGoal, goalMoment, priority, Progress, resolveGoal } from "../../shared/autopilot/index.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
@@ -796,15 +796,21 @@ export class Autopilot {
         });
       }
       // What no rock gives him the street's wrecks do: he takes them apart while one with it stands in reach.
-      const pearl = reg.index.get("core:silica_pearls")!, pearls = works.wild.get(pearl) ?? 0;
-      const clam = reg.index.get("core:clam");
-      if (clam && p.gather && pearls && eligible("clams") && this.ctx.ee.work!.production.clams.any(c, pos)) {
+      const pearl = reg.index.get("core:silica_pearls")!, bill = works.wild.get(pearl) ?? 0;
+      const clam = reg.index.get("core:clam"), { clams } = this.ctx.ee.work!.production;
+      // Keep the first hour for the house and tools. Once the first workshop has run for
+      // an hour, use a spare voyage to save for electronics even while another bill waits.
+      const mature = site?.finished && site.finished !== "wood" &&
+        goals.list(me).some(g => g.map === day.world.mapHash && day.world.tick - g.started >= 3600 * TICK_RATE);
+      const pearls = Math.max(bill, mature ? clams.reserve(c, pearl) - supply(pearl) : 0);
+      if (clam && p.gather && pearls && eligible("clams") && clams.any(c, pos)) {
         const waiting = goals.list(me).some(g => g.map === this.ctx.world.mapHash && g.priority !== "paused" &&
           !g.completed && g.missing.some(([item]) => item === "core:silica_pearls") &&
           this.ctx.world.tick - g.started >= 10 * 60 * TICK_RATE);
-        add("clams", waiting ? 87 : wanted?.has(pearl) ? ORDER.clams : ORDER.clamsLater, "Gather pearls on a coastal route", {
+        add("clams", waiting ? 87 : !bill || wanted?.has(pearl) ? ORDER.clams : ORDER.clamsLater,
+          bill ? "Gather pearls on a coastal route" : "Save pearls for the next electronics order", {
           ...pos, mode: "make", task: task(clam, pearls), amount: pearls, item: "core:clam", label: "Gathering pearls",
-          destination: this.ctx.ee.work!.production.clams.destination(c), packing: 60, risk: .1,
+          destination: clams.destination(c), packing: 60, risk: .1,
         });
       }
       // Keratin does for chitin, and what gives it stands in every district: he pens one and shoots it (trap.ts). It
@@ -830,10 +836,12 @@ export class Autopilot {
       if (tame && collector.bringing(me)) {
         add("deliver", ORDER.deliver, "Bring the animal in his pack home", { ...pos, mode: "make", task: task(tame, 1), amount: 1, item: TAME_ITEM, label: "Bringing an animal home" });
       }
-      const scrap = works.scrap.keys().next().value;
+      const dry = works.scrap.has(pearl) && geography(day.world).dry;
+      const scrap = dry ? pearl : works.scrap.keys().next().value;
       if (scrap !== undefined && p.gather && industry.scrap.any(c, pos, new Set(works.scrap.keys()))) {
-        add("salvage", [...works.scrap.keys()].some(item => wanted?.has(item)) ? ORDER.wrecks : ORDER.wrecksLater, "Take the street's wrecks apart for what the stations lack", {
-          ...pos, mode: "make", task: task(scrap, 1), amount: 1, item: reg.ids[scrap]!, label: "Salvaging wrecks",
+        const priority = dry ? 82 : [...works.scrap.keys()].some(item => wanted?.has(item)) ? ORDER.wrecks : ORDER.wrecksLater;
+        add("salvage", priority, dry ? "Heavy wrecks supply pearls here" : "Take the street's wrecks apart for what the stations lack", {
+          ...pos, mode: "make", task: task(scrap, 1), amount: 1, item: reg.ids[scrap]!, label: dry ? "Salvaging heavy wrecks" : "Salvaging wrecks",
         });
       }
     }
@@ -914,7 +922,7 @@ export class Autopilot {
     const { c, st, last, drops, p, here, pos, options, retries, add, load, pref, loaded, fits, works } = day;
     if (!loaded && drops?.street && p.gather && p.inventory && p.stock && p.stores) {
       const need = works?.wild.has(day.reg.index.get("core:silica_pearls")!);
-      add("street", need ? 76 : 54, "Check public street finds on foot", {
+      add("street", need || geography(day.world).dry ? 76 : 54, "Check public street finds on foot", {
         ...pos, mode: "trip", label: drops.label, destination: drops.destination, packing: 15,
       }, 1);
     } else if (!loaded && drops && p.drops && p.inventory && p.stock && p.stores)

@@ -52,6 +52,14 @@ export class Clams {
     if (this.ctx.harvest) geography(this.ctx.world).advance(this.ctx.harvest);
   }
 
+  /** Up to six ordinary harvests toward later electronics. Only a diver stocks ahead. */
+  reserve(c: Client, pearl: number): number {
+    const { harvest, world } = this.ctx;
+    if (!harvest || !this.helmet(c) || !geography(world).clams.length) return 0;
+    return Math.min(900, Math.round(18 * (harvest.rules?.num("HarvestAmountMultiplier") ?? 1)
+      * (harvest.lists?.multipliers("HarvestResourceItemAmountClassMultipliers")?.get(pearl) ?? 1)));
+  }
+
   private helmet(c: Client): boolean {
     const me = this.ctx.records.byPid.get(c.pid);
     return c.ent >= 0 && me?.part(EE)?.policy?.suit !== false && !!(this.ctx.world.ents.jetGear[c.ent]! & JET_HELMET);
