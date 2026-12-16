@@ -966,20 +966,24 @@ export class Autopilot {
     }
     // This is the last pass, after even the station supply list has found no work.
     // Keep long journeys out of the starter hour and never send a loaded pack exploring.
-    if (last && !options.length && !retries.length && !survey && !loaded && load < .3 && p.gather && p.expand &&
+    if (last && !options.length && !retries.length && !survey && !loaded && (load < .3 || fits) && p.gather && p.expand &&
         p.suit && day.world.ents.jetGear[c.ent]! & JET_CUIRASS && works && st.site?.finished && st.site.finished !== "wood" &&
         !st.cooking && !st.aside?.length && !st.proposal && Math.hypot(here.x - pos.x, here.z - pos.z) <= STORAGE_NEAR &&
         day.world.tick - (this.surveyed.get(st) ?? -Infinity) > 600 * TICK_RATE &&
         goals.list(day.me).some(g => g.map === day.world.mapHash && !g.completed && g.priority !== "paused" &&
           g.missing.length && day.world.tick - g.started >= 3600 * TICK_RATE)) {
+      if (load >= .3) {
+        add("empty", 100, "Store supplies before scouting", { ...pos, mode: "empty", label: "Unloading supplies" });
+        return;
+      }
       const spot = surveyNearby(day.world, day.me, pos, (x, z) => this.ctx.ee.safeTrip(c, x, z, false));
       if (spot) add("recon", 2, "A project is waiting for supplies. Scout new ground while the workshop waits", {
         ...spot, mode: "trip", fly: true, reach: 6, label: "Scouting a new district",
       });
       else this.surveyed.set(st, day.world.tick);
     }
-    // A third of a pack is already too heavy for a survey. Unload before waiting at home.
-    if (!options.length && !retries.length && load >= .3 && fits) {
+    // With nothing else to do he stores a pack half full or more, and the next gather starts light.
+    if (!options.length && !retries.length && load >= .5 && fits) {
       add("empty", 100, "Store supplies while nothing else is to do", { ...pos, mode: "empty", label: "Unloading supplies" });
     }
   }
