@@ -94,3 +94,21 @@ test("He steps down off a mortar under a low ceiling between the forge and a wal
     h.host.shutdown();
   }
 });
+
+test("A low roof with just a centimetre of spare height still permits a level step out", () => {
+  const { h, ada, at, me } = camp({ host: { wild: false } });
+  try {
+    const w = h.world, c = h.client(ada)!, p = w.reg.tamedMove[w.ents.kind[c.ent]!]!;
+    const { x, z } = at, y = w.hf.heightAt(x, z) + 1;
+    floor(h, me.team, x, z, 3, 1);
+    const roof = id("ceiling_wood");
+    w.structs.add(roof, x, y + p.height + .01 + w.reg.halfY[roof]!, z, 0, me.team, 2000);
+    const search = new FloorSearch(w, w, { x, y, z }, p, p.stepUp, x + 3, z, y, true, false, 3);
+    let path = search.slice();
+    while (!path) path = search.slice();
+    expect(path.at(-1)?.x).toBeGreaterThan(x + 2);
+    expect(path.every(a => Math.abs(a.y - y) < .01)).toBeTrue();
+  } finally {
+    h.host.shutdown();
+  }
+});
