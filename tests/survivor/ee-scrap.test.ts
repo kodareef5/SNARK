@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { geography } from "../../server/ee/geography.ts";
 import { EE } from "../../server/ee/ee.ts";
 import type { ProductionStep, ProductionTask } from "../../server/ee/production.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
@@ -6,8 +7,9 @@ import { city } from "../fixtures/city.ts";
 import { count, id, pos, put, record, survivor } from "../kit/kit.ts";
 
 /** A street with a car that still has all of it, and one on its roof that has only its body left. Home is up the street. */
-function street() {
-  const c = city([{ kind: "core:compact_abandoned_beige", x: 120, z: 120 }, { kind: "core:compact_abandoned_roof_black", x: 104, z: 112 }]);
+function street(bus = false) {
+  const c = city([{ kind: "core:compact_abandoned_beige", x: 120, z: 120 }, { kind: "core:compact_abandoned_roof_black", x: 104, z: 112 },
+    ...bus ? [{ kind: "core:zzzzroad_bus_abandoned", x: 133, z: 120 }] : []]);
   const h = c.h, ada = survivor(h, "ada"), me = record(h, ada), cl = h.client(ada)!, home = { x: 100, z: 120 };
   const { items, fixtures, led } = h.host, { scrap } = h.host.ee.work!.production.industry;
   put(h, ada, home);
@@ -59,6 +61,26 @@ test("He takes a wreck apart with his pick and brings what it gave home to a box
   // With nothing asked for he takes no wreck apart.
   expect(trip(new Set())).toMatchObject({ kind: "done" });
   expect(c.id(c.refs[1]!)).not.toBe("");
+  expect(items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+test("A dry home gets pearls from a bus past the compact, and stops stocking them at twelve", () => {
+  const { c, cl, home, h, box, items, trip } = street(true);
+  const pearl = id("silica_pearls"), industry = h.host.ee.work!.production.industry;
+  const map = geography(h.world);
+  expect(industry.plan(cl, home, true).scrap.has(pearl)).toBe(false);
+  map.complete = true;
+  map.wrecks.push(c.refs[2]!);
+  const need = () => industry.plan(cl, home, true).scrap.get(pearl);
+  expect(need()).toBe(12);
+  items.mint(box, pearl, 9);
+  expect(need()).toBe(3);
+  expect(industry.scrap.find(cl, home, 10, new Set([pearl]))).toBe(c.refs[2]!);
+  expect(trip(new Set([pearl])).kind).toBe("done");
+  expect(c.id(c.refs[0]!)).toBe("core:compact_abandoned_beige");
+  expect(items.inv(box).total(pearl)).toBe(12);
+  expect(need()).toBeUndefined();
   expect(items.audit()).toEqual([]);
   h.host.shutdown();
 });
