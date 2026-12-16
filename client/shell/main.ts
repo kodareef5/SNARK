@@ -1,5 +1,5 @@
 import { logTo } from "./early-log.ts";
-import { afterDraw, streetReady } from "../core/after-draw.ts";
+import { afterDraw, firstView, presentable, streetReady } from "../core/after-draw.ts";
 import type { ReportBuild } from "../../shared/report.ts";
 import { launchKey, nearGuess, placeKey, readLaunch, readPlace } from "../core/entry-state.ts";
 import { SETTLED_MS, backAddress, readComeback, readReady, waitKey, waitOut, type Comeback } from "../core/waiting.ts";
@@ -15,6 +15,7 @@ import { WorkerCityMaker } from "../city/maker.ts";
 import { DEFAULT_TIER, canvasRatio, tierOf } from "../core/assets/tiers.ts";
 import { nodeLayers } from "../../shared/world/mapfile.ts";
 import { GameApp } from "../core/game-app.ts";
+import { KEY_CLOCK, KEY_MINIMAP_FRAME } from "../core/hud/minimap.ts";
 import { playUi } from "../core/ui/bag-load.ts";
 import { fetchBytes, fetchContent, fetchJson, fetchSounds, fetchText, nextTask, withLandmarks } from "../core/fetched.ts";
 import { MapLoader } from "../core/mapload.ts";
@@ -56,10 +57,10 @@ const splash = document.querySelector<HTMLElement>("#boot-splash")!;
 const loadingLine = document.querySelector<HTMLElement>("#boot-line")!;
 const loadingBar = document.querySelector<HTMLProgressElement>("#boot-progress")!;
 const entryBack = document.querySelector<HTMLAnchorElement>("#entry-back")!;
-const loadingStages = ["Loading world data…", "Preparing the scene…", "Joining the server…", "Loading the starting area…", "Drawing the first frame…"];
-function showStage(stage: number, detail = ""): void {
-  loadingBar.value = stage;
-  loadingLine.textContent = detail || loadingStages[stage]!;
+const loadingStages = ["Loading world data…", "Preparing the scene…", "Joining the server…", "Loading the starting area…", "Drawing the first frame…", "Streaming the world…"];
+function showStage(stage: number, share = 0, detail = loadingStages[stage]!): void {
+  loadingBar.value = Math.max(loadingBar.value, stage + share);
+  if (loadingLine.textContent !== detail) loadingLine.textContent = detail;
 }
 function bootError(message: string): void {
   splash.hidden = false;
@@ -98,7 +99,7 @@ async function boot(): Promise<void> {
   // Until the first frame the page's one line says what it waits for when a part has failed (client/core/mapload.ts).
   const named = fetchJson(fetch, "map.json") as Promise<{ head: string; spawn?: { x: number; z: number } }>;
   const loading = named.then(({ head, spawn }) => MapLoader.start(fetch, head, {
-    say: (line) => showStage(loadingBar.value, line),
+    say: (line) => { loadingLine.textContent = line || loadingStages[Math.floor(loadingBar.value)]!; },
     wait: (ms) => new Promise((go) => setTimeout(go, ms)),
     every: (ms) => new Promise((go) => setTimeout(go, ms)),
     pause: nextTask(new MessageChannel()),
@@ -114,11 +115,13 @@ async function boot(): Promise<void> {
   // The manifest names every mesh and says where the pages are. The boot pack is fetched whole, and the rest as it is
   // wanted. The sound library starts once the sounds' rows have come.
   const core = parseManifest(await manifestText);
+  showStage(0, 0.5);
   const bootBytes = fetchBytes(fetch, `assets/${core.files[core.boot]!.name}`);
   // Each part is checked against the hash its head names as it is read.
   const loader = await loading, { head, hf, nodes, content: land } = loader.staged;
   showStage(1);
   const { reg, manifest, pack } = await withLandmarks(fetch, land, await content, core, parsePack(new Uint8Array(await bootBytes)));
+  showStage(1, 0.5);
   const port = new WorkerPort(manifest, "assets", tierOf(DEFAULT_TIER).diskBytes, params.get("assetnet"), matchMedia("(pointer: coarse)").matches);
   giveSky(new Uint8Array(await skyBytes));
   const canvas = document.querySelector<HTMLCanvasElement>("#view")!;
@@ -133,6 +136,7 @@ async function boot(): Promise<void> {
   showStage(2);
   const socket = await early;
   await reactionCurves;
+  showStage(2, 0.5);
   // The first frame clears launch before a later restart can ask for the same login.
   const password = launch?.password ?? params.get("password") ?? "";
   const session = new ClientSession(socket?.open ? socket : connect(socketAddress(location, "ws")), {
@@ -215,7 +219,10 @@ async function boot(): Promise<void> {
   // A development world keeps the page's record of play from its first frame and is sent it off the game's socket (server/playlog.ts).
   if (!device) void fetch("__play").then((r) => r.status === 204 && session.prediction.start((report) => void fetch("__play", { method: "POST", body: report, keepalive: true }).catch(() => {})), () => {});
   const skin = installSkin(app.ui.frame);
-  void Object.assign(new Image(), { src: SKIN_URL }).decode().catch(() => Object.assign(skin, { ...skinPixels(), url: "" }));
+  let skinReady = !SKIN_URL;
+  if (!skinReady) void Object.assign(new Image(), { src: SKIN_URL }).decode()
+    .catch(() => Object.assign(skin, { ...skinPixels(), url: "" }))
+    .then(() => { skinReady = true; });
   // A tool's look at a place takes its orders from the server the tool started for it, which alone answers /__look; on
   // any other server the address does nothing.
   const orders = params.has("look") ? await fetch(`/__look?view=${encodeURIComponent(params.get("look")!)}`).then((r) => (r.ok ? r.json() : null)).catch(() => null) : null;
@@ -417,6 +424,27 @@ async function boot(): Promise<void> {
     }, () => {});
   };
   const release = afterDraw(askLate, askExtras, askAudio, () => streetReady(app, head.counts));
+  let presented = tooled, nextReadout = 0, peak = 0;
+  const remaining = () => loader.nearBytes() + app.scene!.assets.residency.pendingBytes();
+  const readout = (bytes: number) => {
+    if (loadingLine.parentNode !== splash) {
+      const f = app.ui.frame, edge = f.find(KEY_CLOCK) ?? f.find(KEY_MINIMAP_FRAME);
+      loadingLine.style.top = edge ? `calc(${100 * (edge.y + edge.h) / f.height}% + 8px)` : "";
+    }
+    peak = Math.max(peak, bytes);
+    const mb = Math.round(bytes / 1e6);
+    const detail = bytes ? `Streaming the world, ${mb ? `~${mb}` : "<1"} MB left` : undefined;
+    showStage(5, peak ? 0.9 * (1 - bytes / peak) : 0, detail);
+  };
+  const reveal = firstView(() => performance.mark("snark-first-world-frame"), (timedOut) => {
+    const bytesLeft = remaining();
+    performance.mark("snark-world-shown", { detail: { bare: app.scene!.assets.residency.bare(), bytesLeft, timedOut } });
+    if (timedOut) {
+      splash.after(loadingLine);
+      readout(bytesLeft);
+    } else loadingBar.value = loadingBar.max;
+    splash.classList.add("leaving");
+  }, setTimeout);
   // A stat sheet's figure, drawn on its own stage and read back into the sheet (figure-target.ts), fetched the first time one is shown.
   let figure: { land(): void } | null = null, figureAsked = false;
   // When the first frame began and ended, which a bench reads beside the warm draws (tools/bench/people-arrive.ts).
@@ -495,7 +523,7 @@ async function boot(): Promise<void> {
     figure?.land();
     view.apply(app.ui.frame, cssHeight);
     if (!packet) {
-      if (session.state === "closed") splash.hidden = true;
+      if (session.state === "closed") splash.hidden = loadingLine.hidden = true;
       return;
     }
     // A printed crowd's tees are editions only the page knows: their prints are its own.
@@ -530,9 +558,15 @@ async function boot(): Promise<void> {
       const sent = light.frame(now, packet, app, copy.getImageData(0, 0, sampleW, sampleH).data, { userAgent: navigator.userAgent, dpr: devicePixelRatio, renderer: renderer.rendererName, format: renderer.format });
       if (sent) void Promise.all(sent.map((part) => fetch("__play", { method: "POST", body: part }).then((r) => r.ok, () => false))).then((ok) => say(ok.every(Boolean) ? `Light capture saved in the record of play, ${sent.length} parts` : `Light capture: ${ok.filter((o) => !o).length} of ${sent.length} parts not saved`));
     }
-    if (!splash.hidden && !(launch?.intent === "create" && session.sessionState === SESSION_CREATING)) {
-      splash.hidden = true;
-      performance.mark("snark-first-world-frame");
+    if (!presented && !(launch?.intent === "create" && session.sessionState === SESSION_CREATING)) {
+      presented = presentable(app, head.counts, skinReady);
+      reveal(presented);
+      if (presented) {
+        if (loadingLine.parentNode !== splash) loadingLine.remove();
+      } else if (now >= nextReadout) {
+        readout(remaining());
+        nextReadout = now + 250;
+      }
     }
     if (renderer.failed.length + renderer.failedTextures.length > 0) {
       for (const slot of renderer.failed) app.scene?.refused(slot);
@@ -574,10 +608,14 @@ async function boot(): Promise<void> {
   await session.welcomed;
   if(launch && session.state==="closed"){showEntryProblem();return;}
   showStage(3);
-  await loader.follow(() => session.mapFocus, { say: (line) => app.ui.console.print(line), arriving: () => session.staticsSteps(), want: () => pageWant(app), held: () => session.behind, lateAsked: late });
+  await loader.follow(() => session.mapFocus, {
+    say: (line) => app.ui.console.print(line), arriving: () => session.staticsSteps(),
+    want: () => pageWant(app), held: () => session.behind, lateAsked: late, progress: (share) => showStage(3, share),
+  });
   showStage(4);
   // The first frame waits for the warm draws, so the driver's first draws with each program come before play.
   await Promise.race([warm, new Promise((go) => setTimeout(go, WARM_MOST_MS))]);
+  showStage(4, 0.5);
   // The interface takes the page's line from here.
   const view = new UiView(root, { dismissPanel: id => app.ui.dismissPanel(id), text: (key, value) => app.textInput(key, value), pointer: (kind, key, x, y, button, finger, mods) => app.pointer(kind, key, x, y, button, finger, mods), typing: () => app.ui.typing });
   requestAnimationFrame(frame);

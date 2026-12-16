@@ -950,6 +950,18 @@ export class Residency {
     return this.wants.length;
   }
 
+  /** Stored bytes in flight or queued this frame, before optional climbs to finer textures. */
+  pendingBytes(): number {
+    let bytes = 0;
+    for (const slot of this.under) if (this.state[slot] === LOADING) bytes += this.asked(slot, this.wireSize);
+    for (const slot of this.wants) {
+      if (this.state[slot] !== ABSENT) continue;
+      if (!this.isTexture(slot)) bytes += this.wireSize[slot]!;
+      else if (this.has[slot - this.texBase]! < 0) bytes += this.wireThrough[(slot - this.texBase) * STEPS]!;
+    }
+    return bytes;
+  }
+
   /** The last step of texture `t` (its index in the manifest) the card holds, or -1 for none. */
   holds(t: number): number {
     return this.has[t]!;

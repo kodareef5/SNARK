@@ -35,13 +35,29 @@
     #boot-splash { background-image: linear-gradient(0deg,#061322 1%,#07192be8 20%,transparent 76%),url("/cluster/loader-poster.webp?portrait"); }
   }
   .probe #boot-splash, #boot-splash[hidden], #boot-splash [hidden] { display: none; }
+  #boot-splash.leaving {
+    grid-template-rows: auto auto auto 1lh;
+    opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .4s, visibility 0s .4s;
+  }
   #boot-splash img { width: clamp(130px,min(35vw,29vh),260px); height: auto; }
   #boot-splash h1 { margin: clamp(12px,3vh,32px) 0 .25em; font: 600 clamp(2rem,5vw,4rem)/1 system-ui,sans-serif; letter-spacing: -.055em; }
-  #boot-splash progress { display: block; appearance: none; border: 0; border-radius: 0; margin: 16px 0 10px; width: min(100%,26rem); height: 3px; background: #7693a85c; color: #80caff; }
+  #boot-meter { position: relative; overflow: hidden; width: min(100%,26rem); margin: 16px 0 10px; }
+  #boot-meter i {
+    position: absolute; inset: 0; background: linear-gradient(90deg,transparent 24%,#caecff 50%,transparent 76%);
+    animation: sheen 1.6s infinite linear; will-change: transform;
+  }
+  @keyframes sheen { from { transform: translateX(-76%); } to { transform: translateX(76%); } }
+  @media (prefers-reduced-motion: reduce) { #boot-meter i { display: none; } }
+  #boot-progress[hidden] + i, #boot-splash.leaving #boot-meter i { display: none; }
+  #boot-splash progress { display: block; appearance: none; border: 0; border-radius: 0; width: 100%; height: 4px; background: #7693a85c; color: #80caff; }
   #boot-splash progress::-webkit-progress-bar { background: #7693a85c; }
   #boot-splash progress::-webkit-progress-value { background: #80caff; }
   #boot-splash progress::-moz-progress-bar { background: #80caff; }
   #boot-line { max-width: 40rem; color: #d6e8f5; overflow-wrap: anywhere; }
+  body > #boot-line {
+    position: fixed; z-index: 2; top: max(10px,env(safe-area-inset-top)); right: max(10px,env(safe-area-inset-right));
+    padding: 7px 12px; background: #061322db; font: 500 13px/1.3 Hud,system-ui,sans-serif; pointer-events: none;
+  }
   #entry-back { width: fit-content; margin-top: 1rem; padding: .75rem 1rem; border: 1px solid #93b6d2; color: white; text-decoration: none; }
   #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
   /* Every child is one interface node; client/shell/ui.ts sets where it goes and how it looks. */
@@ -192,7 +208,7 @@
 <section id="boot-splash" aria-labelledby="boot-heading">
   <img src="title/snark-emblem.webp" loading="lazy" width="480" height="480" alt="SNARK · Miami Devolved">
   <h1 id="boot-heading">Entering world</h1>
-  <progress id="boot-progress" max="4" value="0" aria-label="World loading"></progress>
+  <div id="boot-meter"><progress id="boot-progress" max="6" value="0" aria-label="World loading"></progress><i aria-hidden="true"></i></div>
   <span id="boot-line" role="status">Loading world data…</span>
   <a id="entry-back" href="./?screen=roster" hidden>Return to survivors</a>
 </section>

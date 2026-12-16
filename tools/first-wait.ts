@@ -13,6 +13,7 @@
 //   landmarks     the map's landmark manifests and boot files, which the join waits for
 //   map waited    map.json, the head and the parts firstFrameParts names at the spawn
 //   not waited    the rest: late files fetched early, posters, sounds' rows, map parts past the rule
+// The title reports its longest frame and blocking time. The reveal mark reports missing textures and bytes left.
 // --profile adds the page's CPU profile from Enter to the frame. Each run also prints the GL renderer, the long
 // animation frames between the files in hand and the frame, and the frames and late files in the ten seconds after it.
 // --nowarm has the page skip the shader warm-up (client/shell/main.ts), which on a slow card can hold the frame 30 s
@@ -77,6 +78,15 @@ export const STEP_PROBE = `export const TripProbe = {
 
 /** The GL renderer the page's own canvas gets, so a run in software is never read as one on a card. */
 const RENDERER = `(() => { const g = document.createElement("canvas").getContext("webgl2"); if (!g) return "no WebGL2"; const d = g.getExtension("WEBGL_debug_renderer_info"); return String(d ? g.getParameter(d.UNMASKED_RENDERER_WEBGL) : g.getParameter(g.RENDERER)); })()`;
+
+// Chrome omits a mark's detail from toJSON().
+export const READ_REVEAL = `(() => {
+  const mark = performance.getEntriesByName("snark-world-shown")[0];
+  return mark ? { startTime: mark.startTime, detail: mark.detail } : null;
+})()`;
+
+interface TitleTiming { scene: string; longestFrame: number; longestBlock: number }
+interface Reveal { startTime: number; detail: { bare: number; bytesLeft: number; timedOut: boolean } }
 
 interface Recorded { audio: { start: number; duration: number }[]; frames: [number, number][]; long: { start: number; duration: number; blocking: number; scripts: { at: string; duration: number }[] }[] }
 
@@ -274,16 +284,20 @@ async function run(opts: { name: "cold" | "known" | "title" | "root"; map: strin
     if (opts.cpu > 1) await page.send("Emulation.setCPUThrottlingRate", { rate: opts.cpu });
     await page.send("Page.addScriptToEvaluateOnNewDocument", { source: RECORDER });
     if (opts.name === "known") await page.send("Page.addScriptToEvaluateOnNewDocument", { source: `localStorage.setItem(${JSON.stringify(placeKey("/", "wait"))}, ${JSON.stringify(JSON.stringify({ x: from.x, z: from.z }))})` });
-    let titleBytes = 0;
-    if (opts.name === "title") {
+    let titleBytes = 0, titleTiming: TitleTiming | null = null;
+    if (opts.name === "title" || root) {
       await page.send("Page.navigate", { url: `${link.base}/` });
       await Bun.sleep(opts.title * 1000);
+      titleTiming = await page.value<TitleTiming>(`(() => {
+        const { frames, long } = globalThis.snarkWaitRecord;
+        return { scene: document.body?.dataset.titleScene ?? "still",
+          longestFrame: Math.max(0, ...frames.map(([, duration]) => duration)),
+          longestBlock: Math.max(0, ...long.map(frame => frame.blocking ?? 0)) };
+      })()`);
       titleBytes = [...asked.values()].reduce((n, a) => n + a.wire, 0);
     }
     if (root) {
       // The cluster serves both maps, but the bytes below are counted for /miami/.
-      await page.send("Page.navigate", { url: `${link.base}/` });
-      await Bun.sleep(opts.title * 1000);
       await click(page, '[data-action="begin"]');
       await click(page, "#name");
       await page.send("Input.insertText", { text: "wait" });
@@ -355,6 +369,16 @@ async function run(opts: { name: "cold" | "known" | "title" | "root"; map: strin
     if (mark === null) {
       throw new Error(`${opts.name} over ${opts.mbit} Mbit/s: no first world frame in ${PATIENCE} s`);
     }
+    // A short --after run can end before the loader has lifted.
+    let shown: Reveal | null = null;
+    if (!step) {
+      const deadline = performance.now() + Math.max(0, 12000 - AFTER * 1000);
+      do {
+        shown = await page.value<Reveal | null>(READ_REVEAL);
+        if (shown || performance.now() >= deadline) break;
+        await Bun.sleep(100);
+      } while (true);
+    }
     const protocol = await page.value<string>("performance.getEntriesByType('navigation')[0].nextHopProtocol");
     if (protocol !== (h2 ? "h2" : "http/1.1")) throw new Error("Unexpected transport " + protocol);
     const record = await page.value<Recorded | null>("globalThis.snarkWaitRecord ?? null").catch(() => null);
@@ -364,11 +388,18 @@ async function run(opts: { name: "cold" | "known" | "title" | "root"; map: strin
     const title = [...asked.values()].filter((a) => a.stage === 0 || a.start < zero).map((a) => ({ file: fileIn(a.url), protocol: a.protocol, wire: a.wire, how: a.failed ?? (a.cached ? "cache" : String(a.status ?? "?")) }));
     const after = [...asked.values()].filter((a) => a.stage === 1 && zero > 0 && (a.start - zero) * 1000 > mark! && (a.start - zero) * 1000 <= mark! + AFTER * 1000).sort((a, b) => a.start - b.start)
       .map((a) => ({ file: fileIn(a.url), protocol: a.protocol, start: (a.start - zero) * 1000, end: a.end === undefined ? null : (a.end - zero) * 1000, wire: a.wire }));
-    writeFileSync(join(opts.out, `${opts.name}-${opts.mbit}mbit.json`), JSON.stringify({ mark, movement, protocol, renderer, titleBytes, title, rows, after, record, profile: profiled?.profile ? selfTimes(profiled.profile, 60, opts.dist) : null }, null, 1));
+    writeFileSync(join(opts.out, `${opts.name}-${opts.mbit}mbit.json`), JSON.stringify({ mark, shown, titleTiming, movement, protocol, renderer, titleBytes, title, rows, after, record, profile: profiled?.profile ? selfTimes(profiled.profile, 60, opts.dist) : null }, null, 1));
     const kib = (n: number): string => (n / 1024).toFixed(1).padStart(8);
     const sec = (ms: number | null): string => (ms === null ? "   after" : (ms / 1000).toFixed(2).padStart(8));
     say(`${opts.name === "root" ? `a first visit to the cluster's title for ${opts.title} s, then Play, a name and the first place` : opts.name === "title" ? `the title for ${opts.title} s, then the game` : opts.name === "known" ? "the game page cold, its place known" : "the game page cold"} over ${opts.mbit} Mbit/s, ${opts.latency} ms there and back${opts.cpu > 1 ? `, CPU / ${opts.cpu}` : ""}, on ${head.id}: first world frame at ${(mark / 1000).toFixed(2)} s`);
     say("  transport " + protocol);
+    if (titleTiming) {
+      say(`  title ${titleTiming.scene}, longest frame ${Math.round(titleTiming.longestFrame)} ms, longest block ${Math.round(titleTiming.longestBlock)} ms`);
+    }
+    if (shown) {
+      const { bare, bytesLeft, timedOut } = shown.detail;
+      say(`  world shown at ${(shown.startTime / 1000).toFixed(2)} s, ${((shown.startTime - mark) / 1000).toFixed(2)} s after the first frame (${timedOut ? "time limit" : "ready"}), ${bare} textures without a first step, ${bytesLeft} bytes pending`);
+    } else if (!step) say("  no snark-world-shown mark recorded");
     if (movement) {
       say("  W pressed at " + sec(movement.pressed) + " s, first step at " + sec(movement.moved) + " s");
       if (movement.playable) say("  first decoded cue on device " + sec(movement.playable - movement.pressed) + " s after unmute");

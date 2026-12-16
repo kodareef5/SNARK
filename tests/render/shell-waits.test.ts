@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { firstView } from "../../client/core/after-draw.ts";
 import { CHECK_MS_GROWING, NEW_HIGH, memoryCheckDue } from "../../client/core/memory-check.ts";
 
 // A GPU query blocks until the GPU has finished its queue: 30 to 60 ms on a busy GPU. Tests cannot import client/shell,
@@ -48,6 +49,32 @@ test("only rock setup waits for a fence between frames", () => {
   const renderer = readFileSync(join(import.meta.dir, "../../client/shell/gl.ts"), "utf8");
   expect(renderer.indexOf("this.rocks?.afterDraw()")).toBeGreaterThan(renderer.indexOf("this.toCanvas(p)"));
   expect(frame).not.toMatch(/gl\.(?:clientWaitSync|finish)\(/);
+});
+
+test("the splash can lift on the first draw without starting a timer", () => {
+  const events: string[] = [];
+  const draw = firstView(() => events.push("draw"), () => events.push("lift"), () => events.push("timer"));
+  draw(true);
+  draw(true);
+  expect(events).toEqual(["draw", "lift"]);
+});
+
+test("the splash lifts once at readiness or ten seconds after the first draw", () => {
+  for (const ready of [true, false]) {
+    const events: string[] = [], timers: { run: () => void; ms: number }[] = [];
+    const draw = firstView(() => events.push("draw"), (late) => events.push(late ? "timeout" : "ready"),
+      (run, ms) => timers.push({ run, ms }));
+    expect(timers).toHaveLength(0);
+    draw(false);
+    draw(false);
+    expect(timers.map((timer) => timer.ms)).toEqual([10_000]);
+    expect(events).toEqual(["draw"]);
+    draw(ready);
+    timers[0]!.run();
+    expect(events).toEqual(["draw", ready ? "ready" : "timeout"]);
+    draw(true);
+    expect(events).toHaveLength(2);
+  }
 });
 
 const MB = 1 << 20;

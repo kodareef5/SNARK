@@ -8,7 +8,9 @@ import { runInNewContext } from "node:vm";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { SERVER_CHECKED } from "../../tools/page-script.ts";
-import { afterDraw, streetReady } from "../../client/core/after-draw.ts";
+import { SESSION_ALIVE, SESSION_SPECTATING } from "../../shared/net/protocol.ts";
+import { DRAW_TEXTURED } from "../../client/core/render/packet.ts";
+import { afterDraw, presentable, streetReady } from "../../client/core/after-draw.ts";
 import type { GameApp } from "../../client/core/game-app.ts";
 
 const CLIENT = join(import.meta.dir, "../../client");
@@ -291,7 +293,7 @@ test("the far map follows the city and interactive code", () => {
   const release = shell.indexOf("release(now, loader.near");
   expect(release).toBeGreaterThan(shell.indexOf('import("../core/render/city-late.ts")'));
   expect(shell.indexOf("toldLate();")).toBeGreaterThan(shell.indexOf("app.askLate();"));
-  expect(shell).toMatch(/loader\.follow\([^\n]*lateAsked: late/);
+  expect(shell).toMatch(/loader\.follow\([^;]*lateAsked: late/);
 });
 
 test("nearby ground comes before extra art unless the stream stalls", () => {
@@ -350,6 +352,45 @@ test("street readiness checks nearby buildings and outstanding material work", (
   expect(streetReady(app, counts)).toBe(true);
   own.x = 65;
   expect(streetReady(app, counts)).toBe(false);
+});
+
+test("the first view waits for visible surfaces, nearby buildings, the body and HUD", () => {
+  const counts = Uint16Array.of(0, 1, 1, 0, 0, 0);
+  const world = { dims: { chunksX: 3, chunksZ: 2 }, far: { complete: (c: number) => c === 1 } };
+  const session = { own: { x: 0, z: 0, mflags: 0 }, world, sessionState: SESSION_ALIVE, predicting: true, airCamera: { id: 0 } };
+  const packet = { lit: true, drawCount: 1, drawFlags: Uint32Array.of(0, DRAW_TEXTURED) };
+  let missing = 0;
+  const residency = { bare: () => missing, flying: 2 };
+  const scene = { packet, finishNear: { through: true }, assets: { residency } };
+  const mapLoader = { near: true };
+  const app = { scene, session, mapLoader } as unknown as GameApp;
+  const ready = () => presentable(app, counts, true);
+  expect(ready()).toBe(false);
+  packet.drawCount++;
+  expect(ready()).toBe(true);
+  expect(streetReady(app, counts)).toBe(false);
+  expect(presentable(app, counts, false)).toBe(false);
+  session.own.x = 65;
+  expect(ready()).toBe(false);
+  session.own.x = 0;
+  session.predicting = false;
+  expect(ready()).toBe(false);
+  session.predicting = true;
+  mapLoader.near = false;
+  expect(ready()).toBe(false);
+  mapLoader.near = true;
+  missing = 1;
+  expect(ready()).toBe(false);
+  missing = 0;
+  scene.finishNear.through = false;
+  expect(ready()).toBe(false);
+  packet.drawCount--;
+  packet.lit = false;
+  expect(ready()).toBe(true);
+  session.predicting = false;
+  expect(ready()).toBe(false);
+  session.sessionState = SESSION_SPECTATING;
+  expect(ready()).toBe(true);
 });
 
 test("the shell releases each group once after drawing the first frame", () => {
