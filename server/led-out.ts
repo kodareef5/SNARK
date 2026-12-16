@@ -24,6 +24,7 @@ export class FloorSearch {
   private readonly queue: Cell[][] = [];
   private first = Infinity;
   private readonly toward: Foot;
+  private readonly low: boolean;
   private added = 0;
   unsafe = false;
   private readonly seen = new Set<number>();
@@ -59,6 +60,7 @@ export class FloorSearch {
     this.gy = gy;
     this.ground = ground;
     this.launch = launch;
+    this.low = start.y - world.hf.heightAt(start.x, start.z) <= 2.5;
     this.toward = this.edge();
     this.enqueue({ ...start, parent: null, cost: 0, drop: false });
     this.seen.add(this.key(start.x, start.y, start.z));
@@ -168,7 +170,7 @@ export class FloorSearch {
         const left = distance(b, this.gx, this.gz);
         const at = left <= 0.8 && (this.ground && Number.isNaN(this.gy) || Math.abs(this.gy - b.y) < 1);
         const out = this.ground ? distance(b, this.start.x, this.start.z) >= 5 && left + 2 < distance(this.start, this.gx, this.gz)
-          : b.y <= groundUnder(this.world.hf, x, z, this.p.radius) + (distance(this.start, x, z) >= 2 ? 2.5 : 0.5) ||
+          : b.y <= groundUnder(this.world.hf, x, z, this.p.radius) + (this.low && distance(this.start, x, z) >= 2 ? 2.5 : 0.5) ||
             (this.launch && openSky(this.world, this.p.radius + 0.55, x, b.y + 0.1, z));
         if (b.drop || out || at) {
           const price = b.cost + left * 0.55;
