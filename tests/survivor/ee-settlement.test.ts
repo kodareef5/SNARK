@@ -96,3 +96,25 @@ test("Projects, sightings and regional yields persist separately and follow a ch
     h.host.shutdown();
   }
 });
+
+import { shoreDelivery } from "../../server/ee/settlement.ts";
+import { EE_DEFAULTS } from "../../shared/net/ee.ts";
+
+test("Only repeat deliveries via the same distant coast earn a landing camp", () => {
+  const { h, at, me, ada } = camp({ host: { wild: false } });
+  try {
+    const w = h.world, st = me.own(EE), records = h.host.records, c = h.client(ada)!;
+    const home = st.site = { x: at.x + 3000, z: at.z, tier: "metal" as const, boxes: [] };
+    const offer = () => h.host.ee.work!.production.colonies.offer(c, me);
+    shoreDelivery(w, records, me, at, at, 1200);
+    shoreDelivery(w, records, me, home, at, 0);
+    expect(localPlaces(me, w)).toHaveLength(0);
+    shoreDelivery(w, records, me, home, at, 1000);
+    shoreDelivery(w, records, me, home, { x: at.x, z: at.z + 900 }, 400);
+    expect(offer()).toBeUndefined();
+    shoreDelivery(w, records, me, home, at, 1200);
+    expect(offer()).toMatchObject({ id: "shore", units: 2200, deliveries: 2, stage: "delivered" });
+    st.policy = { ...EE_DEFAULTS, teleport: false };
+    expect(offer()).toBeUndefined();
+  } finally { h.host.shutdown(); }
+});

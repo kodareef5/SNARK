@@ -978,8 +978,8 @@ export class Autopilot {
       });
       else this.surveyed.set(st, day.world.tick);
     }
-    // With nothing else to do he stores a pack half full or more, and the next gather starts light.
-    if (!options.length && !retries.length && load >= .5 && fits) {
+    // A third of a pack is already too heavy for a survey. Unload before waiting at home.
+    if (!options.length && !retries.length && load >= .3 && fits) {
       add("empty", 100, "Store supplies while nothing else is to do", { ...pos, mode: "empty", label: "Unloading supplies" });
     }
   }

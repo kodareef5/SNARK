@@ -109,3 +109,22 @@ export function bookDelivery(w: ServerWorld, records: Records, pid: number, depo
   });
   if (found && settlements.replace(me, places)) records.dirty.add(me.pid);
 }
+
+/** One remote landing per map. A whole circuit counts once, only after its proceeds are
+ * put away at home. Two paying voyages through the same stretch justify extending our reach. */
+export function shoreDelivery(w: ServerWorld, records: Records, me: EntityRecord,
+  home: { x: number; z: number }, bank: { x: number; z: number }, units: number): void {
+  if (!(units > 0) || Math.hypot(bank.x - home.x, bank.z - home.z) < 2000) return;
+  const sites = localPlaces(me, w), old = sites.find(s => s.id === "shore");
+  if (old && Math.hypot(old.ground.x - bank.x, old.ground.z - bank.z) > 800) return;
+  if (!old && sites.some(s => s.purpose !== "home" && (s.camp || s.units || s.purpose === "reach"))) return;
+  const site = old ? { ...old } : place(w, "shore", "resource", bank.x, bank.z);
+  if (w.hf.waterTop(site.ground.x, site.ground.y, site.ground.z) > site.ground.y) return;
+  site.deliveries++;
+  site.units += units;
+  site.seen = w.tick;
+  site.resource = "core:silica_pearls";
+  if (!site.camp) site.stage = "delivered";
+  const all = settlements.list(me);
+  if (settlements.replace(me, old ? all.map(row => row === old ? site : row) : [...all, site])) records.dirty.add(me.pid);
+}

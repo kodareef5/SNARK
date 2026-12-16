@@ -1,3 +1,4 @@
+import { shoreDelivery } from "./settlement.ts";
 import { preference } from "./guide.ts";
 // Swim from a dry bank, pick with the normal use ray and take a route of nearby shells.
 import { JET_HELMET, MODE_SWIM } from "../../shared/sim/character.ts";
@@ -23,6 +24,8 @@ interface Bed extends Spot {
 interface Trip {
   bed: Bed;
   before: number;
+  landing?: Spot;
+  stored?: number;
   phase: "bank" | "pick" | "back" | "home" | "store";
   walks: number;
   looks: number;
@@ -284,6 +287,7 @@ export class Clams {
     }
     if (t.phase === "back") {
       if (here(bank) > 2 && t.walks++ < 2) return go(bank, "Returning to shore", true);
+      if (here(bank) <= 3 && task.made && !t.landing) t.landing = bank;
       // Walk or fly between patches only after surfacing on a safe shore. An isolated shell
       // need not cost a second round trip from home. Keep a hard cap on total detour and misses.
       if (bed.dive && here(bank) <= 3 && Math.hypot(home.x - bed.x, home.z - bed.z) > 600 &&
@@ -308,10 +312,18 @@ export class Clams {
     }
     if (preference(me, world.mapHash).keep.includes(reg.ids[item]!)) return { kind: "done", words: "Kept the pearls in your pack" };
     const n = bag.total(item) - t.before;
-    if (n <= 0) return { kind: "done", words: "Stored silica pearls" };
+    if (n <= 0) {
+      if (t.landing && t.stored && task.autopilot) {
+        shoreDelivery(world, this.ctx.records, me, home, t.landing, t.stored);
+        delete t.landing;
+      }
+      return { kind: "done", words: "Stored silica pearls" };
+    }
     const box = stores.delivery(c, stores.list(c, home, item), item, n).find(b => items.inv(b).room(item, 0, items.table) > 0);
     if (!box) return { kind: "blocked", words: "No room to store the pearls" };
+    const before = items.inv(box).total(item);
     const step = this.shop.store(c, task, box.pid, item, Math.min(n, items.inv(box).room(item, 0, items.table)));
+    t.stored = (t.stored ?? 0) + Math.max(0, items.inv(box).total(item) - before);
     return step.kind === "done" ? { kind: "wait", words: "Storing silica pearls" } : step;
   }
 }
