@@ -316,3 +316,15 @@ export class Rounds {
     return wait(`Making ${runs * (craft.count ?? 1)} ${progression.made(item)}`);
   }
 }
+
+/** What could make another automatic visit useful. Ignore unrelated stock, lower priority
+ * tidying, the current time and the order in which the stations were enumerated. */
+export function workshopBill(look: Pick<Look, "steps" | "chores" | "goalSteps">): string {
+  return look.steps.slice(0, look.chores + look.goalSteps).map(step => {
+    if (step.kind === "light") return "light/" + step.station.pid;
+    if (step.kind === "craft") return ["make", step.station.pid, step.item, step.runs,
+      step.station.jobs.length, step.station.inv?.used(), !!step.station.fire].join("/");
+    return ["load", step.from.pid, step.to.pid, step.item, step.count, step.from.inv?.total(step.item),
+      step.to.inv?.total(step.item), step.to.inv?.used()].join("/");
+  }).sort().join("|");
+}
