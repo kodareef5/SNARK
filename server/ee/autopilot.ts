@@ -767,7 +767,10 @@ export class Autopilot {
       const pearl = reg.index.get("core:silica_pearls")!, pearls = works.wild.get(pearl) ?? 0;
       const clam = reg.index.get("core:clam");
       if (clam && p.gather && pearls && eligible("clams") && this.ctx.ee.work!.production.clams.any(c, pos)) {
-        add("clams", wanted?.has(pearl) ? ORDER.clams : ORDER.clamsLater, "Gather pearls on a coastal route", {
+        const waiting = goals.list(me).some(g => g.map === this.ctx.world.mapHash && g.priority !== "paused" &&
+          !g.completed && g.missing.some(([item]) => item === "core:silica_pearls") &&
+          this.ctx.world.tick - g.started >= 10 * 60 * TICK_RATE);
+        add("clams", waiting ? 87 : wanted?.has(pearl) ? ORDER.clams : ORDER.clamsLater, "Gather pearls on a coastal route", {
           ...pos, mode: "make", task: task(clam, pearls), amount: pearls, item: "core:clam", label: "Gathering pearls",
           destination: this.ctx.ee.work!.production.clams.destination(c), packing: 60, risk: .1,
         });

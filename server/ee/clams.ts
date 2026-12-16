@@ -27,6 +27,7 @@ interface Trip {
   walks: number;
   looks: number;
   reached: number;
+  coast: number;
   misses: number;
   tried: Set<number>;
   until: number;
@@ -81,14 +82,14 @@ export class Clams {
     }
   }
 
-  private route(c: Client, me: EntityRecord, home: Spot, trip?: Trip): Bed | undefined {
+  private route(c: Client, me: EntityRecord, home: Spot, trip?: Trip, changeBank = false): Bed | undefined {
     const { world: w, ee } = this.ctx;
     if (!this.helmet(c) || trip && trip.tried.size >= 10) return;
     if (!geography(w).complete) return;
     const skip = this.missed.get(c);
     const use = (b: Shell) => b.depth <= 24 && !trip?.tried.has(b.key) && (skip?.get(b.key) ?? 0) <= w.tick && this.stands(b.key);
     const map = geography(w);
-    const shells = trip ? map.nearest(trip.bed, use, 16, 130) : map.route(home, use);
+    const shells = trip ? map.nearest(trip.bed, use, 16, changeBank ? Math.min(1100, 3600 - trip.coast) : 130) : map.route(home, use);
     for (const shell of shells) {
       if (w.claims.enemyNear(me.team, shell.x, shell.z, ENEMY_FOUNDATION, ENEMY_PILLAR) ||
           !ee.safeTrip(c, shell.x, shell.z, false) || !this.clear(c, shell)) continue;
@@ -192,7 +193,7 @@ export class Clams {
       if (!this.ready(c, me, item, home) || !ee.safeTrip(c, home.x, home.z, false)) return blocked;
       const bed = this.find(c, me, home);
       if (!bed) return blocked;
-      this.trips.set(task, t = { bed, before: bag.total(item), phase: "bank", walks: 0, looks: 0, reached: 0, misses: 0, tried: new Set(), until: 0 });
+      this.trips.set(task, t = { bed, before: bag.total(item), phase: "bank", walks: 0, looks: 0, reached: 0, coast: 0, misses: 0, tried: new Set(), until: 0 });
     }
     const bed = t.bed, bank = bed.bank;
     if (t.phase === "bank") {
@@ -227,7 +228,13 @@ export class Clams {
         const missed = this.missed.get(c) ?? new Map<number, number>();
         t.misses++;
         if (missed.size >= 128) missed.delete(missed.keys().next().value!);
-        missed.set(bed.key, tick + 180 * TICK_RATE);
+        // A failed ocean crossing should not send every new job to this same inlet.
+        const radius = safe ? 0 : 180;
+        for (const shell of geography(world).nearest(bed, () => true, 32, radius)) {
+          if (missed.size >= 128) missed.delete(missed.keys().next().value!);
+          missed.set(shell.key, tick + (safe ? 180 : 3600) * TICK_RATE);
+        }
+        missed.set(bed.key, tick + (safe ? 180 : 3600) * TICK_RATE);
         this.missed.set(c, missed);
       }
       // Finish a paying trip with a useful load, bounded even when the requirement is enormous.
@@ -269,6 +276,20 @@ export class Clams {
     }
     if (t.phase === "back") {
       if (here(bank) > 2 && t.walks++ < 2) return go(bank, "Returning to shore", true);
+      // Walk or fly between patches only after surfacing on a safe shore. An isolated shell
+      // need not cost a second round trip from home. Keep a hard cap on total detour and misses.
+      if (bed.dive && here(bank) <= 3 && Math.hypot(home.x - bed.x, home.z - bed.z) > 600 &&
+          t.misses < 2 && t.coast < 3600 && this.clear(c, bank) && this.ready(c, me, item, home) &&
+          ee.safeTrip(c, bank.x, bank.z, false)) {
+        const next = this.route(c, me, home, t, true);
+        if (next) {
+          t.coast += Math.hypot(next.x - bed.x, next.z - bed.z);
+          t.bed = next;
+          t.phase = "bank";
+          t.until = t.looks = t.walks = 0;
+          return { kind: "wait", words: "Continuing along the coast", wake: tick + 1 };
+        }
+      }
       t.phase = "home";
       t.walks = 0;
     }
