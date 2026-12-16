@@ -802,7 +802,7 @@ export class Led implements CourseOwner {
           }
         } else if (out !== null) {
           l.source = null;
-          const known = out && this.known(l);
+          const known = out && this.clear(l);
           if (trip.suit && trip.path.length) this.onBurst.emit(c, known, trip.start.x, trip.start.z);
           const h = this.headway.get(c);
           const assist = !out && h?.failed(T, trip.start, l.gx, l.gz, trip.sealed);
@@ -951,6 +951,11 @@ export class Led implements CourseOwner {
     const { ents } = this.ctx.world, e = l.e;
     if ((ents.flags[e]! & F_GROUNDED) === 0 && ents.mode[e] !== MODE_SWIM) return false;
     return this.ways.knows(l.c, e, l.tx, l.walkMode === WALK_END ? l.gy : NaN, l.tz);
+  }
+
+  /** Landing on a fixture that has a floor height but no walk off it is not an escape. */
+  private clear(l: Lead): boolean {
+    return this.known(l) && !this.ways.shut(l.c, l.e, SHUT_FAR);
   }
 
   /** Metres left of the leg `l` walks: along its way, then to the leg's end. */
@@ -1105,7 +1110,7 @@ export class Led implements CourseOwner {
     h.sample(tick, { x, y, z }, walk && !l.wayBlind && l.wayN > 0);
     const radius = world.reg.tamedMove[ents.kind[e]!]!.radius;
     const high = y - world.hf.heightAt(x, z);
-    const indoors = high > ROOF_OVER && !openSky(world, radius, x, y, z);
+    const indoors = !!(ents.flags[e]! & F_GROUNDED) && high > ROOF_OVER && !openSky(world, radius, x, y, z);
     if (indoors && !h.indoors) {
       this.onRoom.emit(c, "indoors", `how=${h.travel} x=${x.toFixed(1)} z=${z.toFixed(1)} height=${high.toFixed(1)}`);
     }
@@ -1163,7 +1168,7 @@ export class Led implements CourseOwner {
   private pushed(l: Lead, out: boolean, made: number): void {
     const from = l.bursts[l.bursts.length - made];
     l.source = null;
-    out = out && this.known(l);
+    out = out && this.clear(l);
     if (from) this.onBurst.emit(l.c, out, from.x, from.z);
     if (!out) return this.stopped(l, true);
     if (l.flew === "") l.tryFlight = l.mayFly;
@@ -1403,6 +1408,12 @@ export class Led implements CourseOwner {
       if (found === WAY_UNSAFE) {
         l.fault = ways.fault;
         return LED_UNSAFE;
+      }
+      // Some refusals happen before the walker ever starts, so its stall ladder gets no ticks.
+      if (found !== WAY_FOUND && found !== WAY_BARRED && !l.urgent && !l.door && !l.detours &&
+          (ents.flags[e]! & F_GROUNDED) && this.headway.get(l.c)?.force(world.tick)) {
+        this.legOf(l, x, z, reach, mode);
+        if (this.findExit(l, true)) return "";
       }
       if (found !== WAY_FOUND && (mode === WALK_END || known)) {
         // A leg on the way that fails leaves the fault to say where he stood.

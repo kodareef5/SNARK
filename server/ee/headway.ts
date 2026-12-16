@@ -38,7 +38,7 @@ export class Headway {
   }
 
   force(tick: number): boolean {
-    if (tick - this.since < SEARCH_AFTER || tick - this.checked < SEARCH_AFTER) return false;
+    if (!this.origin || tick - this.since < SEARCH_AFTER || tick - this.checked < SEARCH_AFTER) return false;
     this.checked = tick;
     return true;
   }

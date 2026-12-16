@@ -99,9 +99,11 @@ export class FloorSearch {
   private next(a: Cell, x: number, z: number): Cell | null {
     const w = this.space, { radius: r, height: h, stepUp, slopeCos } = this.p;
     let y = a.y, drop = false;
-    if (!capsuleFree(w, x, y + 0.035, z, r, h) || capsuleFree(w, x, y - 0.045, z, r, h)) {
+    const level = capsuleFree(w, x, y + 0.035, z, r, h);
+    if (!level || capsuleFree(w, x, y - 0.045, z, r, h)) {
       const low = y - 0.8;
-      let top = y + stepUp;
+      // On a low fixture under a ceiling, stepping *down* fits even when a full step up would hit the roof.
+      let top = y + (level ? 0.035 : stepUp);
       while (!capsuleFree(w, x, top, z, r, h)) {
         if (top >= y + this.lift) return null;
         top = Math.min(y + this.lift, top + 0.25);
@@ -166,7 +168,7 @@ export class FloorSearch {
         const left = distance(b, this.gx, this.gz);
         const at = left <= 0.8 && (this.ground && Number.isNaN(this.gy) || Math.abs(this.gy - b.y) < 1);
         const out = this.ground ? distance(b, this.start.x, this.start.z) >= 5 && left + 2 < distance(this.start, this.gx, this.gz)
-          : b.y <= groundUnder(this.world.hf, x, z, this.p.radius) + 0.5 ||
+          : b.y <= groundUnder(this.world.hf, x, z, this.p.radius) + (distance(this.start, x, z) >= 2 ? 2.5 : 0.5) ||
             (this.launch && openSky(this.world, this.p.radius + 0.55, x, b.y + 0.1, z));
         if (b.drop || out || at) {
           const price = b.cost + left * 0.55;

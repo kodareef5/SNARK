@@ -274,7 +274,9 @@ export class Activity {
     const { ents } = this.ctx.world, bag = this.ctx.records.byPid.get(c.pid)?.inv, version = bag?.version ?? 0;
     const hash = version === s.version ? s.hash : stackHash(bag);
     const x = ents.x[c.ent]!, y = ents.y[c.ent]!, z = ents.z[c.ent]!;
-    if (hash !== s.hash) this.ctx.led?.headway.get(c)?.gain(tick);
+    const headway = this.ctx.led?.headway.get(c);
+    headway?.sample(tick, { x, y, z }, false);
+    if (hash !== s.hash) headway?.gain(tick);
     s.version = version;
     const moved = (x - s.x) ** 2 + (y - s.y) ** 2 + (z - s.z) ** 2 >= 1;
     // These samples overlap the assignment budgets. A stationary craft isn't a route wait.

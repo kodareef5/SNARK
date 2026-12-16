@@ -2,9 +2,9 @@ import { test, expect } from "bun:test";
 import { BAR_AFTER, Headway, SEARCH_AFTER } from "../../server/ee/headway.ts";
 import { isolated, FloorSearch, OUT_LIMIT } from "../../server/led-out.ts";
 import { LedWays } from "../../server/led-route.ts";
-import { floor, slope } from "../fixtures/led-ways.ts";
+import { floor, slope, walk } from "../fixtures/led-ways.ts";
 import { hut } from "../fixtures/wood-run.ts";
-import { camp, record, survivor } from "../kit/kit.ts";
+import { camp, id, record, survivor } from "../kit/kit.ts";
 
 test("Walking in a circle and restarting work cannot buy another three minutes", () => {
   const h = new Headway(), here = { x: 3, y: 20, z: 4 };
@@ -66,6 +66,30 @@ test("The fallback searches a ramp in slices and honours a locked door", () => {
     slope(h, me.team, x, z - 4.5, 1, 1.5);
     const up = route(open, z - 9.5, x, y + 1.5, z - 4.5);
     expect(up.some(v => v.y > y && v.y < y + 1.5)).toBeTrue();
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("He steps down off a mortar under a low ceiling between the forge and a wall", () => {
+  const { h, ada, me, at } = camp({ host: { wild: false } });
+  try {
+    const { ents, structs, hf } = h.world, { x, z } = at, y = hf.heightAt(x, z) + 1;
+    const add = (piece: string, dx: number, dy: number, dz: number, yaw = 0) =>
+      structs.add(id(piece), x + dx, y + dy, z + dz, yaw, me.team, 2000);
+    floor(h, me.team, x, z - 2, 5, 1);
+    add("mortar", -0.14, 0.25, 0.42);
+    add("forge", 1.21, 0.85, 0.27);
+    add("wall_wood", -0.94, 1.5, -0.43, 16384);
+    add("wall_wood", 0.56, 1.5, 1.07);
+    add("ceiling_wood", 0, 2.75, 0);
+    const e = h.ent(ada);
+    ents.setPosition(e, x, y + 0.5, z);
+    h.run(200);
+    expect(ents.y[e]!).toBeGreaterThan(y + 0.4);
+    const went = walk(h, ada, { x, y, z: z - 6 }, { fly: false, limit: 10 });
+    expect(went.arrived).toBeTrue();
+    expect(ents.y[e]!).toBeCloseTo(y, 1);
   } finally {
     h.host.shutdown();
   }
