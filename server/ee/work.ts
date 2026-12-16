@@ -18,6 +18,7 @@ import type { EntityRecord } from "../records.ts";
 import { Recovery } from "./recovery.ts";
 import { Outings, type Outing } from "./outings.ts";
 import { Expeditions, type ExpeditionContext } from "./expeditions.ts";
+import { crowdedPen, restingPen } from "./mind/pen-detour.ts";
 import { Mind, type MindContext } from "./mind/mind.ts";
 import type { Progression } from "../progression.ts";
 import { EE, EE_SENT, EE_TOLD, type EeState } from "./ee.ts";
@@ -889,6 +890,10 @@ export class Work {
         this.ctx.ee.touch(c);
       }
       if (r.st.active) {
+        if (restingPen(r.st, a.auto, tick)) {
+          this.fail(c, r, "Waiting for animals around the pen to move on");
+          continue;
+        }
         const distance = this.ctx.led.progress(c);
         if (distance !== null && distance < (r.distance ?? Infinity) - 1) {
           r.distance = distance;
@@ -991,6 +996,10 @@ export class Work {
         r.st.cooking = a;
       }
       if (a.auto === "recover") this.recovery.abandon(r.st);
+      if (r.st.site?.pen && c.ent >= 0 && /unsafe/.test(why)) {
+        const { world, records } = this.ctx, { ents } = world;
+        if (crowdedPen(r.st, a.auto, world.tick, { x: ents.x[c.ent]!, z: ents.z[c.ent]! })) records.dirty.add(c.pid);
+      }
       this.activity.end(c, why);
       this.pilot.finish(c, r.st, a, why);
       // Danger on his work: he gathers clear of it and does not stand to wait it out.

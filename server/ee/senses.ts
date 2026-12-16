@@ -102,8 +102,12 @@ export class Watch {
     if (this.known.length > MAX_THREATS) this.known.shift();
   }
 
+  sighting(pid: number, tick: number): Readonly<Threat> | undefined {
+    return this.known.find(p => p.pid === pid && tick - p.last < MEMORY_TICKS);
+  }
+
   /** Give a moving hunter room to turn before it spots prey. Only active attacks count for other players. */
-  scan(ctx: Pick<CareContext, "world" | "mind" | "visible" | "pvp"> & { spared?(c: Client, e: number): boolean }, c: Client): Spot | null {
+  scan(ctx: Pick<CareContext, "world" | "mind" | "visible" | "pvp"> & { spared?(c: Client, e: number): boolean }, c: Client): (Spot & { wild?: number }) | null {
     const { world, mind } = ctx, { ents, dims, trust, reg, tick } = world, me = c.ent;
     const x = ents.x[me]!, z = ents.z[me]!, ride = carrier(world, c);
     const lo = (v: number): number => Math.max(0, Math.floor((v - SIGHT) / CHUNK_SIZE));
@@ -136,7 +140,8 @@ export class Watch {
       if (since < CLEAR_TICKS) continue;
       if (since >= MEMORY_TICKS || !p.pid || (Math.hypot(p.x - x, p.z - z) <= SIGHT && sees(world, me, p.x, p.y, p.z))) this.known.splice(i, 1);
     }
-    return found < 0 ? null : { x: ents.x[found]!, z: ents.z[found]! };
+    return found < 0 ? null : { x: ents.x[found]!, z: ents.z[found]!,
+      ...(!ents.team[found] && !(ents.flags[found]! & F_PLAYER) && { wild: ents.pid[found]! }) };
   }
 }
 
