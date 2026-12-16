@@ -51,7 +51,7 @@ test("The fallback searches a ramp in slices and honours a locked door", () => {
     const { x, z } = at, y = w.hf.heightAt(x, z);
     const route = (ways: LedWays, from: number, gx: number, gy: number, gz: number) => {
       const search = new FloorSearch(w, ways.room({ c, closed: new Set() }),
-        { x, y, z: from }, p, p.stepUp, gx, gz, gy, true, false, 0);
+        { x, y, z: from }, p, p.stepUp, gx, gz, gy, true, false, h.host.survival.walkOff(me, p.gravity));
       let path = search.slice();
       while (!path) path = search.slice();
       expect(search.searched).toBeLessThanOrEqual(OUT_LIMIT);
