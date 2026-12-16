@@ -37,7 +37,7 @@ test("A proven pocket of pearls that helps two projects beats an equal chance to
   } finally { h.host.shutdown(); }
 });
 
-import { workshopBill } from "../../server/ee/round.ts";
+import { workshopBill, roomForDelivery } from "../../server/ee/round.ts";
 
 test("a station bill responds to new work but not to the same stops in another order or speculative tidying", () => {
   const { h, me } = camp({ host: { wild: false } });
@@ -51,4 +51,12 @@ test("a station bill responds to new work but not to the same stops in another o
     expect(key).not.toBe(workshopBill(look));
     expect(workshopBill({ ...look, goalSteps: 0, chores: 0 })).toBe("");
   } finally { h.host.shutdown(); }
+});
+
+test("Equipment outside the pack never crowds out a station delivery", () => {
+  const bag = { bag: 40, item: new Uint16Array(54).fill(1) };
+  bag.item.fill(0, 35, 40);
+  expect(roomForDelivery(bag)).toBeTrue();
+  bag.item[35] = 1;
+  expect(roomForDelivery(bag)).toBeFalse();
 });
