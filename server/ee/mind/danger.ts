@@ -53,8 +53,13 @@ export class Danger {
     return w;
   }
 
+  /** The last visible position, never a lookup in the world. */
+  sighting(c: Client, pid: number) {
+    return this.watches.get(c)?.sighting(pid, this.ctx.world.tick);
+  }
+
   /** What threatens him now, by sight: a hunter within its own range of him, or anything that has him as its prey. */
-  scan(c: Client): Spot | null {
+  scan(c: Client): (Spot & { wild?: number }) | null {
     return c.ent < 0 ? null : this.watch(c).scan({ world: this.ctx.world, mind: this.ctx.behavior, visible: this.ctx.visible, pvp: this.ctx.pvp, spared: this.ctx.spared }, c);
   }
 

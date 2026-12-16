@@ -300,6 +300,7 @@ saved({
     const st = rec.part(EE);
     if (!st) return;
     st.jobAt = moved(st.jobAt, delta);
+    if (st.site?.pen?.restUntil) st.site.pen.restUntil = moved(st.site.pen.restUntil, delta);
     for (const a of st.paused ? [...st.queue, st.paused] : st.queue) {
       for (const task of [a.task, a.house, ...a.tools ?? []]) {
         if (task?.pending) task.pending.until = moved(task.pending.until, delta);
