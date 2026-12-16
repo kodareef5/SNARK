@@ -199,7 +199,10 @@ test("A catch that a broken-off trip left in his pack he brings home first, to t
   expect(items.move(vault, slot, boxes[0]!, items.inv(boxes[0]!).item.indexOf(0), 1)).toBe(1);
   h.run(100);
   expect(moves()).toBe(1);
-  st.site!.tames![0]!.pid = 0;
+  // Age the catch out of the recent sixty, then hand the animal to another tribe.
+  st.site!.tames = [];
+  expect([moves(), col.balls(me, items.inv(boxes[0]!)).length]).toEqual([1, 1]);
+  beast.rec.team = me.team + 1;
   expect([moves(), col.balls(me, items.inv(boxes[0]!))]).toEqual([0, []]);
   expect(items.audit()).toEqual([]);
   h.host.shutdown();

@@ -6,6 +6,7 @@
 // his player sees it as holograms, and a tribe mate with pieces in hand may fill it too. So he keeps no second model of
 // the building: only where it is, and how far he has come with it (HomeSite.works).
 
+import { bookDelivery } from "./settlement.ts";
 import { COLLECTION, FOUNDRY, PROJECTS, projectOf, type Fitting } from "../../shared/autopilot/projects.ts";
 import { STRUCT_UNITS as U, TICK_RATE } from "../../shared/coords.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
@@ -216,7 +217,11 @@ export class Projects {
     this.loads.delete(c);
     if (load.depot) {
       const w = load.depot;
-      if (site.works?.includes(w)) w.delivered = (w.delivered ?? 0) + Math.min(moved, held - load.before);
+      if (site.works?.includes(w)) {
+        const units = Math.min(moved, held - load.before);
+        w.delivered = (w.delivered ?? 0) + units;
+        if (w.depot) bookDelivery(this.ctx.world, this.ctx.records, c.pid, w.depot, units);
+      }
       return;
     }
     const { x, z } = load.route;

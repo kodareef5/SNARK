@@ -3,6 +3,7 @@
 // page draws him from those. All of it happens on a change; a tick costs one compare, which hears the setting change,
 // and the jobs and care of active leads.
 
+import "./contacts.ts";
 import { CUE_EE_LEADS, CUE_EE_OUT } from "../../shared/anim/pose.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { fitBytes, type BitWriter } from "../../shared/net/codec.ts";

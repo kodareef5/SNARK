@@ -4,6 +4,8 @@
 //
 // One walk of the recipes (plan) over what the boxes and stations hold says what can be done now. The planner asks it
 // whether there is work and the round does what it says, so he starts nothing he cannot finish and waits at no station.
+import { observeGoals } from "./goals.ts";
+import { surveyHome } from "./settlement.ts";
 import { resourceSource } from "../../shared/resource-hints.ts";
 import type { ItemDef } from "../../shared/content/defs.ts";
 import { EE_DEFAULTS } from "../../shared/net/ee.ts";
@@ -359,6 +361,8 @@ export class Industry {
       tally(station, (item, n) => item === fuel ? 0 : n - (reserved.get(item) ?? 0));
     }
 
+    if (st) surveyHome(this.ctx.world, records, me, st, anchor, boxes, stations, loose);
+
     /**
      * Who holds some of an item loose, nearest a station. His pack is nearest of all. One that holds what stands for
      * it holds it: `loose` keeps the materials apart, as a move takes one of them, and the counts of the walk do not.
@@ -617,6 +621,7 @@ export class Industry {
     }
     trying = false;
     goals.sort((a, b) => a.away! - b.away!);
+    if (st?.active) observeGoals(this.ctx.world, records, me, goals);
     const next = goals.find(w => w.lacks!.size && Number.isFinite(w.away));
     if (next) look.next = { key: next.key, item: next.item, lacks: next.lacks! };
     look.halted = goals.some(w => w.key === "project" && (w.away === Infinity || [...w.lacks!.keys()].some(item => !RAW.has(reg.ids[item]!))));

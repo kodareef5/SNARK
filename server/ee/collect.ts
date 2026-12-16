@@ -5,6 +5,7 @@
 //
 // What makes it go: at a taming speed of 50 a trike of level 150 takes seven berries, one in eighteen seconds, and its
 // torpor is some seventeen arrows. An animal is tamed for the one who last looked into it, and wakes where it lies.
+import { caughtBy, migrateCatches, rememberCatch } from "./ownership.ts";
 import { draw } from "./blueprints.ts";
 import { pen, type PenWall } from "../../shared/autopilot/projects.ts";
 import { CHUNK_SIZE, TICK_RATE } from "../../shared/coords.ts";
@@ -199,8 +200,15 @@ export class Collector {
    * where they are: he once carried a pteranodon of theirs off to his vault.
    */
   balls(me: EntityRecord, inv: Inventory): number[] {
-    const { reg } = this.ctx.world, his = new Set(me.part(EE)?.site?.tames?.flatMap(t => t.pid || []) ?? []), out: number[] = [];
-    for (let s = 0; s < inv.cap; s++) if (inv.item[s] && reg.ballEmpty[inv.item[s]!] && his.has(inv.refOf(s))) out.push(s);
+    const { records, world: { reg } } = this.ctx, recent = me.part(EE)?.site?.tames, out: number[] = [];
+    for (let s = 0; s < inv.cap; s++) {
+      if (!inv.item[s] || !reg.ballEmpty[inv.item[s]!]) continue;
+      const pid = inv.refOf(s);
+      if (!pid) continue;
+      const animal = records.byPid.get(pid), owner = animal?.part(caughtBy)?.pid;
+      if (animal && animal.team !== me.team) continue;
+      if (owner ? owner === me.pid : recent?.some(t => t.pid === pid)) out.push(s);
+    }
     return out;
   }
 
@@ -209,20 +217,13 @@ export class Collector {
     return this.balls(me, this.ctx.items.inv(me)).length > 0;
   }
 
-  /** The catches of an older save are told by no record: he finds each by its kind and level among the balls he can get to. */
-  private recall(c: Client, me: EntityRecord, site: HomeSite, home: Spot): void {
-    const { items, records, stores, world: { reg } } = this.ctx, lost = site.tames?.filter(t => t.pid === undefined) ?? [];
-    if (!lost.length) return;
-    const known = new Set(site.tames!.map(t => t.pid)), vaults = this.shop.industry.plan(c, home).stations.get(this.id("soul_vault")) ?? [];
-    for (const r of [me, ...stores.list(c, home), ...vaults]) {
-      const inv = items.inv(r);
-      for (let s = 0; s < inv.cap; s++) {
-        const pid = inv.item[s] && reg.ballEmpty[inv.item[s]!] ? inv.refOf(s) : 0, rec = pid && !known.has(pid) ? records.byPid.get(pid) : undefined;
-        const t = rec && lost.find(t => t.pid === undefined && reg.ids[rec.kind] === t.species && rec.genome?.level === t.level);
-        if (t) known.add(t.pid = pid);
-      }
-    }
-    for (const t of lost) t.pid ??= 0;
+  /** A ball can outlive the recent list. Match it only by the durable record, never by species and level. */
+  private caught(site: HomeSite, pid: number): Tamed | undefined {
+    const recent = site.tames?.find(t => t.pid === pid);
+    if (recent) return recent;
+    const animal = this.ctx.records.byPid.get(pid);
+    if (!animal) return;
+    return { pid, species: this.ctx.world.reg.ids[animal.kind]!, name: animal.name, level: animal.genome?.level ?? 1, tick: 0 };
   }
 
   private id(name: string): number {
@@ -407,7 +408,6 @@ export class Collector {
   any(c: Client, home: Spot): boolean {
     const { records, progression, world: { tick } } = this.ctx, me = records.byPid.get(c.pid), site = me?.part(EE)?.site, v = me?.vitals;
     if (!me || !site || !v || c.ent < 0 || !this.id("soul_ball") || progression.level(me) < BALL_LEVEL) return false;
-    this.recall(c, me, site, home);
     if (v.at(V_HEALTH, tick) < 0.8 * v.max[V_HEALTH]!) return false;
     if (site.pen?.tame) return true;
     // Thirst on the way takes him off to the nearest shore with the pen half set out.
@@ -465,7 +465,7 @@ export class Collector {
     let t = this.trips.get(task);
     if (!t) {
       // A catch still in his pack is brought home before anything else.
-      const slot = this.balls(me, bag)[0], caught = slot === undefined ? undefined : site.tames?.find(t => t.pid === bag.refOf(slot));
+      const slot = this.balls(me, bag)[0], caught = slot === undefined ? undefined : this.caught(site, bag.refOf(slot));
       if (caught) {
         const game = TAMEABLE.get(caught.species) ?? [...TAMEABLE.values()][0]!;
         t = { find: { pid: 0, species: caught.species, level: caught.level, x: home.x, z: home.z, seen: tick }, game, phase: "home", since: tick, arrows: 0, berries: 0, left: new Set(), tries: TRIES, won: caught.level };
@@ -678,8 +678,12 @@ export class Collector {
         t.won = rec?.genome?.level ?? find.level;
         const used = new Set(site.tames?.map(t => t.name)), given = Array.from(NAMES, (_, k) => NAMES[(find.pid + k) % NAMES.length]!).find(n => !used.has(n));
         if (given && rec && !rec.name) this.ctx.name?.(c, rec, given);
+        if (rec) rememberCatch(records, me, rec);
         (site.tames ??= []).push({ species: find.species, level: t.won, tick, pid: find.pid, ...(rec?.name && { name: rec.name.slice(0, MAX_NAME_BYTES) }) });
-        if (site.tames.length > TAMES_MOST) site.tames.shift();
+        if (site.tames.length > TAMES_MOST) {
+          migrateCatches(records, me, site, reg.ids);
+          site.tames.shift();
+        }
         this.unpin(me, find);
         site.finds = site.finds?.filter(f => f.pid !== find.pid);
         task.made = (task.made ?? 0) + 1;

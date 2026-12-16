@@ -2,6 +2,7 @@
 import { TICK_RATE } from "../../shared/coords.ts";
 import type { Inventory } from "../../shared/sim/items.ts";
 import type { Client } from "../game.ts";
+import { visited } from "./atlas.ts";
 import { Headway } from "./headway.ts";
 import type { Led } from "../led.ts";
 import type { Records } from "../records.ts";
@@ -274,6 +275,8 @@ export class Activity {
     const { ents } = this.ctx.world, bag = this.ctx.records.byPid.get(c.pid)?.inv, version = bag?.version ?? 0;
     const hash = version === s.version ? s.hash : stackHash(bag);
     const x = ents.x[c.ent]!, y = ents.y[c.ent]!, z = ents.z[c.ent]!;
+    const me = this.ctx.records.byPid.get(c.pid);
+    if (me) visited(this.ctx.world, this.ctx.records, me, x, z);
     const headway = this.ctx.led?.headway.get(c);
     headway?.sample(tick, { x, y, z }, false);
     if (hash !== s.hash) headway?.gain(tick);
