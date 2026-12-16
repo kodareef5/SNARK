@@ -4,6 +4,7 @@ import { chatHelp } from "./chat.ts";
 
 export const HELP: readonly string[] = [
   "Enter opens chat. Tab changes the channel (Global, Local, Tribe, Alliance).",
+  "Face the rungs of a ladder. Move forward to climb or backward to descend. Release to hang, turn away to let go.",
   "A line that begins with / is a command: /who, /pos, /time, /help give. The ` key opens the console.",
   "I opens the inventory, Shift+I Craft, P Survivor, Shift+P Engrams, \\ Tribe, M the corner map (Shift+M the whole map), O Settings, Shift+O the shop where the server has one (or /shop).",
   "In the inventory, over a stack or on the chosen one: E use or wear (a saddle fits the open tame), T across (Shift+T half, Ctrl+T one), Q or O drop, 1-0 or Shift+1-0 hotbar; Ctrl+1-0 empties that hotbar slot. Drag a stack, or double-click to send it across. E or a drag off a worn slot takes it off.",

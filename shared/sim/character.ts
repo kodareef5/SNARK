@@ -1,3 +1,4 @@
+import { onLadder } from "./ladder.ts";
 import { copySkate, sameSkate, type SkateState } from "./skate-state.ts";
 // One fixed step for one upright capsule. Server and client run this same code, and the same state and input give the same bits.
 // A position is committed only if capsuleFree accepts it, and a substep moves at most a radius sideways, so no input crosses a wall.
@@ -1453,8 +1454,17 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
     vy -= p.gravity * dt;
     if (vy < -TERMINAL_SPEED) vy = -TERMINAL_SPEED;
   }
+  // The standing survivor uses a ladder with the same controls in prediction and on the server.
+  const ladder = p.lowStance && standing && !b.seat && !b.reactTicks && !b.jetThrust && !glide && !gliding &&
+    !(buttons & BTN_JUMP) && !(flags & (MF_ROOTED | MF_LADEN | MF_OUT | MF_NO_JUMP)) &&
+    Math.abs(mx) < .3 && Math.abs(b.vy) < 6 && onLadder(w.structs, b.x, b.y, b.z, r, s, c, mz, wasGrounded);
+  if (ladder) {
+    vx = ladder.x;
+    vz = ladder.z;
+    vy = ladder.y;
+  }
   /** On the ground for the whole tick, so it may step up and follow the ground down. */
-  const walking = wasGrounded && !jumped;
+  const walking = wasGrounded && !jumped && !ladder;
 
   // Split the move so no substep exceeds half a radius.
   const dist = Math.sqrt(vx * vx + vy * vy + vz * vz) * dt;
