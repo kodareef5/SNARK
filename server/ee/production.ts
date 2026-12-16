@@ -25,6 +25,9 @@ import type { ServerWorld } from "../world.ts";
 import { repairPrice, repairSlot } from "../own.ts";
 import { EE, type Ee } from "./ee.ts";
 import { permission } from "./settings.ts";
+import { preference } from "./guide.ts";
+import { JOB_KINDS } from "./jobs.ts";
+import { stowable } from "./foraging.ts";
 import { Learning } from "./learning.ts";
 import { fits, kilograms } from "./loads.ts";
 import type { Stores } from "./storage.ts";
@@ -749,17 +752,23 @@ export class Production {
     const st = me.part(EE);
     if (st && !permission(st, "stock")) return;
     const bag = items.inv(me), { table } = items;
-    const spare = new Map<number, number>();
+    // A light pack can be full of small stacks. Free a slot from the largest
+    // surplus pile first, rather than putting back the ingredient just fetched.
+    const full = task.autopilot && !bag.item.subarray(0, bag.bag).includes(0);
+    const goods = full ? stowable(world.reg, JOB_KINDS) : undefined;
+    const held = task.autopilot ? preference(me, world.mapHash).keep : [];
+    const spare = new Map<number, number>(), slots = new Map<number, number>();
     for (let s = 0; s < bag.bag; s++) {
       const item = bag.item[s]!;
       const name = world.reg.ids[item]!;
-      if (!item || bag.flags[s] || !gather.has(name) && name !== "core:narcoberry" && name !== "core:stimberry" &&
-        !(task.autopilot && bulk.has(name))) continue;
+      if (!item || bag.flags[s] || held.includes(name) || !gather.has(name) && name !== "core:narcoberry" && name !== "core:stimberry" &&
+        !(task.autopilot && bulk.has(name)) && !goods?.includes(item)) continue;
+      if (full) slots.set(item, 1 + (slots.get(item) ?? 0));
       spare.set(item, (spare.get(item) ?? 0) + bag.count[s]!);
     }
     for (const n of keep) spare.set(n.item, (spare.get(n.item) ?? 0) - n.count);
     const weight = (item: number) => table.weight[item]! * spare.get(item)!;
-    for (const item of [...spare.keys()].sort((a, b) => weight(b) - weight(a))) {
+    for (const item of [...spare.keys()].sort((a, b) => (slots.get(b) ?? 0) - (slots.get(a) ?? 0) || weight(b) - weight(a))) {
       const amount = spare.get(item)!;
       if (amount <= 0) continue;
       let boxes = stores.list(c, task.anchor, item, [task.home, ...task.stores ?? []]);
