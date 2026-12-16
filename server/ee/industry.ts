@@ -796,7 +796,13 @@ export class Industry {
           const d = Math.hypot(box.x - holder.x, box.z - holder.z);
           if (d < least && items.inv(box).room(item, 0, items.table) > 0 && this.hauls.available(c, tick, holder.pid, box.pid, item)) (to = box), (least = d);
         }
-        if (to) look.steps.push({ kind: "move", item, count: n, from: holder, to });
+        if (to) {
+          const pickup: Step = { kind: "move", item, count: n, from: holder, to };
+          // A finished foundation in a smithy is still a project step. Collect it before any tidying.
+          if (item === look.house?.item || goals.some(g => g.parts.some(p => p.item === item))) {
+            look.steps.splice(look.chores + look.goalSteps++, 0, pickup);
+          } else look.steps.push(pickup);
+        }
       }
     }
     // No special trip when there is already station work. The next round can clear more if needed.
