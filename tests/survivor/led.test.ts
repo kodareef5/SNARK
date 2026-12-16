@@ -1077,3 +1077,26 @@ test("A flown leg ends on the bank, not in the middle of a river it could not la
     h.host.shutdown();
   }
 });
+
+test("A destination around a corner on the upper floor uses the whole staircase", () => {
+  const { h, ada, me, at } = camp({ host: { wild: false } });
+  try {
+    const house = upstairs(h, me.team, { x: at.x, z: at.z + 10 }), e = h.ent(ada), ents = h.world.ents;
+    const went = walk(h, ada, { ...house.on, y: house.top }, { fly: false, reach: .6, limit: 30 });
+    expect(went.arrived).toBe(true);
+    expect(ents.y[e]!).toBeCloseTo(house.top, 1);
+    expect(Math.hypot(ents.x[e]! - house.on.x, ents.z[e]! - house.on.z)).toBeLessThan(.75);
+  } finally { h.host.shutdown(); }
+});
+
+test("A nearby explicit roof is a short flight in the suit and a launch point for the next trip", () => {
+  const { h, ada, me, at } = suitedCamp();
+  try {
+    const mid = { x: at.x, z: at.z + 20 }, built = house(h, me.team, mid.x, mid.z);
+    const up = walk(h, ada, { ...mid, y: built.roof }, { fly: true, run: true, reach: 2, limit: 35 });
+    expect([up.refused, up.arrived, up.flew]).toEqual(["", true, true]);
+    expect(h.world.ents.y[h.ent(ada)]!).toBeCloseTo(built.roof, 1);
+    const away = walk(h, ada, { x: mid.x, z: mid.z + 70 }, { fly: true, run: true, reach: 2, limit: 45 });
+    expect(away.arrived && away.flew).toBeTrue();
+  } finally { h.host.shutdown(); }
+});

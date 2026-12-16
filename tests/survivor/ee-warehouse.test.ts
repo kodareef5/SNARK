@@ -167,3 +167,27 @@ test("The gather job delivers the entire excess fiber harvest to the warehouse i
   expect(items.audit()).toEqual([]);
   h.host.shutdown();
 });
+
+import { camp } from "../kit/kit.ts";
+import { upstairs, walk } from "../fixtures/led-ways.ts";
+
+test("with hand transfers enabled a ground-floor box does not hide an upstairs box", () => {
+  const { h, ada, me, at } = camp({ host: { wild: false }, rules: { SirEEStorageReach: 0 } });
+  try {
+    const house = upstairs(h, me.team, { x: at.x, z: at.z + 10 }), c = h.client(ada)!;
+    const { fixtures, ee, items } = h.host, stores = ee.work!.production["ctx"].stores;
+    const kind = id("storage_box");
+    const box = (x: number, y: number, z: number) =>
+      fixtures.ensure(h.world.structs.add(kind, x, y + h.reg.halfY[kind]!, z, 0, me.team, 1000));
+    const below = box(at.x - 3, 0, at.z - 2), above = box(house.on.x, house.top, house.on.z);
+    expect(stores.list(c).map(r => r.pid)).toEqual(expect.arrayContaining([below.pid, above.pid]));
+    const owner = {}, go = stores.open(c, owner, above);
+    if (go?.kind !== "go") throw Error("No approach to the upper floor");
+    const went = walk(h, ada, go, { fly: false, reach: go.reach, limit: 30 });
+    expect(went.arrived).toBeTrue();
+    expect(h.world.ents.y[c.ent]!).toBeCloseTo(house.top, 1);
+    expect(stores.open(c, owner, above)).toBeNull();
+    expect(c.open).toBe(above.pid);
+    expect(items.audit()).toEqual([]);
+  } finally { h.host.shutdown(); }
+});

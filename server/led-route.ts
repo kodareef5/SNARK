@@ -725,14 +725,17 @@ export class LedWays {
    * For a body on a floor over the ones the search walks, as the upper floor of its house: the nearest flight of stairs
    * down that it has a way to on that floor, with the way to the flight's head left as the way found. Null: none.
    */
-  downstairs(c: Client, e: number): Stair | null {
+  stairFor(c: Client, e: number, above?: { x: number; y: number; z: number }): Stair | null {
     const { ents } = this.world, x = ents.x[e]!, y = ents.y[e]!, z = ents.z[e]!;
     this.aim(c, e, x, NaN, z, undefined);
-    if (!this.lost(e)) return null;
-    const s = this.mine, far = (t: Stair): number => Math.hypot(t.entry.x - x, t.entry.z - z);
-    for (const stair of landings(this.world, e, STAIRS_ROUND, false, false).sort((a, b) => far(a) - far(b))) {
+    const raised = this.lost(e);
+    if (!above && !raised) return null;
+    const s = this.mine, far = (t: Stair): number => Math.hypot(t.entry.x - x, t.entry.z - z) +
+      (above ? 2 * Math.hypot(above.x - t.x, above.z - t.z) : 0);
+    for (const stair of landings(this.world, e, STAIRS_ROUND, !!above, false).sort((a, b) => far(a) - far(b))) {
+      if (above && (Math.hypot(above.x - stair.x, above.z - stair.z) > 18 || stair.y > above.y + .6)) continue;
       s.finder.forget();
-      s.floors.storey = y;
+      s.floors.storey = raised ? y : NaN;
       this.doors.length = this.doorAt.length = 0;
       const found = this.run(s, x, z, stair.entry.x, stair.entry.z, STAIR_HEAD, NaN, STOREY_CELLS) === PATH_FOUND;
       if (found) this.take(s, e, false);

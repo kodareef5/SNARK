@@ -194,6 +194,7 @@ export class Lead {
   rung = 0;
   /** The flight of stairs down it walks to the head of, or is on: its way off an upper floor. */
   stair: Stair | null = null;
+  floorsTried = 0;
   /** Ticks stood against things on this leg since a stop last came nearer its end than `stoodNear` metres. */
   stoodLeg = 0;
   stoodNear = Infinity;
@@ -490,7 +491,7 @@ export class Led implements CourseOwner {
     this.halt(c);
     if (!o.urgent && this.headway.get(c)?.avoids(this.ctx.world.tick, x, z)) return NO_WAY;
     l.fault = null;
-    l.walks = 0;
+    l.walks = l.floorsTried = 0;
     this.faults.delete(c);
     l.closed.clear();
     l.avoid.length = 0;
@@ -838,6 +839,12 @@ export class Led implements CourseOwner {
           }
         } else if (out !== null) {
           l.source = null;
+          if (trip.exact) {
+            if (out && l.atHeight(ents.y[e]!) && Math.hypot(l.gx - ents.x[e]!, l.gz - ents.z[e]!) <= l.reach + .15)
+              this.tripEnd(l, true, "");
+            else this.follow(l);
+            continue;
+          }
           const known = out && this.clear(l);
           if (trip.suit && trip.path.length) this.onBurst.emit(c, known, trip.start.x, trip.start.z);
           const h = this.headway.get(c);
@@ -1390,8 +1397,9 @@ export class Led implements CourseOwner {
     }
     l.suit = null;
     const hop = l.route?.hop, { world } = this.ctx, feet = world.ents.y[l.e]!;
-    // On the upper floor of his house, for a place not on it: to the head of the stairs by a way on that floor, and down.
-    l.stair = (world.ents.flags[l.e]! & F_GROUNDED) !== 0 && (Number.isNaN(l.gy) || !l.atHeight(feet)) ? this.ways.downstairs(l.c, l.e) : null;
+    const onFloor = (world.ents.flags[l.e]! & F_GROUNDED) !== 0;
+    const above = l.gy > feet + 1 && !hop ? { x: l.gx, y: l.gy, z: l.gz } : undefined;
+    l.stair = onFloor && (Number.isNaN(l.gy) || !l.atHeight(feet)) ? this.ways.stairFor(l.c, l.e, above) : null;
     if (l.stair) {
       const ways = this.ways, via: number[] = [];
       for (let i = 1; i < ways.count; i++) via.push(ways.x[i]!, ways.z[i]!);
@@ -1399,6 +1407,35 @@ export class Led implements CourseOwner {
       const why = this.walkTo(l, l.stair.entry.x, l.stair.entry.z, DOOR_REACH, WALK_STRAIGHT, via);
       if (why === "") return "";
       l.stair = null;
+    }
+    // A nearby landing deck is too close for a normal flight. For a named, exposed upper
+    // surface, use a short suit hop after checking both the launch and the actual landing.
+    if (above && onFloor && l.tryFlight && !l.flew && this.suits?.ready(l.e) &&
+        l.gy > feet + 2.5 && openSky(world, world.reg.tamedMove[world.ents.kind[l.e]!]!.radius, l.gx, l.gy, l.gz)) {
+      const up = this.suits.plan(l, true);
+      if (up && up.part !== SUIT_OUT && Math.abs(up.y - l.gy) < .4) {
+        l.suit = up;
+        if (this.suits.takeOff(l)) {
+          l.tryFlight = false;
+          l.source = this.suits.source;
+          return "";
+        }
+        l.suit = null;
+      }
+    }
+    // Route to an explicit upper floor in three dimensions. An open roof or a drop is not
+    // arrival. Start near the building, after any longer trip, and keep ordinary door checks.
+    const dx = world.ents.x[l.e]! - l.gx, dz = world.ents.z[l.e]! - l.gz;
+    const near = Math.hypot(dx, dz);
+    if (!hop && !l.urgent && l.floorsTried < 2 && near < 27 && Number.isFinite(l.gy) &&
+        l.gy - world.hf.heightAt(l.gx, l.gz) > 2.5 && (!l.atHeight(feet) || near > l.reach) &&
+        (world.ents.flags[l.e]! & F_GROUNDED)) {
+      l.floorsTried++;
+      l.tx = l.gx;
+      l.tz = l.gz;
+      const suit = !!this.suits?.equipped(l.e) && (this.ctx.rides?.policy(l.c).suit ?? true);
+      l.source = new LedOut(world, this.ways, l, suit, false, this.ctx.descent?.(l.c) ?? 3, true);
+      return "";
     }
     // On a roof with no stairs down he does not walk it: off it in the suit, where one is ready and the trip may fly.
     if (!hop && l.tryFlight && !l.flew && (world.ents.flags[l.e]! & F_GROUNDED) !== 0 && this.suits?.ready(l.e) && this.ways.roofed(l.c, l.e, ROOF_OVER)) {

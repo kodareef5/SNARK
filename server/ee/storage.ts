@@ -6,7 +6,7 @@ import { MOVE_AUTO, RESULT_DENIED, RESULT_FAR, RESULT_OK, SESSION_ALIVE } from "
 import { TICK_RATE } from "../../shared/coords.ts";
 import { stanceEye } from "../../shared/sim/character.ts";
 import { FLAG_BLUEPRINT, stackOf } from "../../shared/sim/items.ts";
-import { capsuleFree } from "../../shared/world/collide.ts";
+import { capsuleBox, capsuleFree, SKIN } from "../../shared/world/collide.ts";
 import { HIT_STRUCTURE, castWorld, rayHit } from "../../shared/world/ray.ts";
 import { Found } from "../../shared/world/structures.ts";
 import { NO_PIN, STRUCT_USE } from "../../shared/world/upkeep.ts";
@@ -47,8 +47,6 @@ const SHUT_TICKS = 1800 * TICK_RATE;
  * he slid in, could not walk out again, and stood there for eighty minutes.
  */
 const ELBOW = 0.12;
-/** Metres from which a floor is another one: a wall is three high, and a house stands up to one over its ground. */
-const STOREY = 2;
 
 export class Stores {
   private readonly ctx: StoreContext;
@@ -112,7 +110,7 @@ export class Stores {
     if (boxes.size < 2) return [...boxes.values()];
     // One he found no way to, as a shed with a rock in its door, is left out while there are others: every job that
     // wanted wood set out for it again, with twenty boxes of wood beside it.
-    const open = [...boxes.values()].filter(box => !this.isShut(c, box) && !this.upstairs(c, box));
+    const open = [...boxes.values()].filter(box => !this.isShut(c, box) && this.supported(c, box));
     const rank = (box: EntityRecord) => {
       if (!item) return 0;
       const inv = items.inv(box);
@@ -271,8 +269,8 @@ export class Stores {
       return null;
     }
     const words = `Going to ${box.name || "storage"}`;
-    if (Math.hypot(dx, dz) > 2.8) {
-      const reach = Math.min(this.reach(c, box), Math.hypot(dx, dz) - .6);
+    if (Math.hypot(dx, dz) > 2.8 || Math.abs(ents.y[c.ent]! - y) > 2 && !this.reached(c, box)) {
+      const reach = Math.max(.6, Math.min(this.reach(c, box), Math.hypot(dx, dz) - .6));
       // By hand he goes to a place before it, not to the box: the nearest place beside one that stands against a wall is
       // out in the street, and he was led out of the door and round the house, or found no way at all. Of sixty-three
       // boxes on the ground floors of two homes he gets to the front of every one.
@@ -369,17 +367,21 @@ export class Stores {
     return false;
   }
 
-  /**
-   * Whether a box stands on a floor he does not get to: over the ground, and over the floor his home box stands on. He is
-   * led by a place on the map and takes no stairs, so he ends up in the room below it. With a pack of stone for such a
-   * box he once stood under it until he gave up, and could gather nothing more. What he reaches through walls is no matter.
-   */
-  upstairs(c: Client, box: EntityRecord): boolean {
-    const { records, rules, world: { hf, reg } } = this.ctx.own, floor = box.y - reg.halfY[box.kind]!;
-    if (rules.num("SirEEStorageReach") > 0) return false;
-    if (floor - hf.heightAt(box.x, box.z) < STOREY) return false;
+  /** Count a high shelf if its floor is still there. An abandoned floating box has no approach by hand. */
+  private supported(c: Client, box: EntityRecord): boolean {
+    const { records, rules, world: { hf, reg, structs } } = this.ctx.own, { x, z } = box;
+    if (rules.num("SirEEStorageReach") > 0) return true;
+    const floor = box.y - reg.halfY[box.kind]!;
+    if (floor - hf.heightAt(x, z) < 2) return true;
     const home = records.byPid.get(this.ctx.ee.state(c)?.home ?? 0);
-    return !home || home.at < 0 || floor - (home.y - reg.halfY[home.kind]!) >= STOREY;
+    if (home && home.at >= 0 && floor - (home.y - reg.halfY[home.kind]!) < 2) return true;
+    const n = structs.query(x - .25, z - .25, x + .25, z + .25, this.found, floor - .25, floor);
+    for (let i = 0; i < n; i++) {
+      const ref = this.found.refs[i]!, kind = structs.chunks[ref >>> 16]!.kind[ref & 0xffff]!;
+      if (ref !== box.at && reg.halfX[kind]! >= 1 && reg.halfZ[kind]! >= 1 &&
+        capsuleBox(structs, ref, x, floor - .25, z, .22, .5, SKIN)) return true;
+    }
+    return false;
   }
 
   /** The boxes he leaves out for now that hold some of an item. Where no other box has it he tries them after all. */

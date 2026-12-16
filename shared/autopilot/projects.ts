@@ -120,15 +120,17 @@ export const PROJECTS: readonly Project[] = [
   // From here on they are to spare: stone, wood and thatch, of which a home that smelts has tens of thousands.
   ...waystations(1, 4, [60, 66, 72, 80], 55),
   {
-    key: "keep", title: "Keep", tier: "stone", spare: true, rings: [22, 26, 30, 34, 38, 42, 46, 52],
+    key: "keep", title: "Keep", rev: 2, tier: "stone", spare: true, rings: [22, 26, 30, 34, 38, 42, 46, 52],
     layout: {
-      about: "A keep, 4 by 4: three storeys round a middle pillar, stairs in two corners, a store on the first floor and a flat roof for turrets.",
+      about: "A keep, 4 by 4: five storeys round a middle pillar, stairs in alternating corners, storage and a flat landing deck.",
       rooms: [{
-        at: [0, 0], size: [4, 4], height: 3, doors: ["s1"],
+        at: [0, 0], size: [4, 4], height: 5, doors: ["s1"],
         windows: ["1:n1", "1:e2", "1:s2", "1:w1", "2:n1", "2:n2", "2:e1", "2:e2", "2:s1", "2:s2", "2:w1", "2:w2"],
       }],
-      stairs: [{ at: [3, 0], level: 0, up: "w" }, { at: [0, 3], level: 1, up: "e" }],
-      pillars: [{ at: [2, 2], level: 0 }, { at: [2, 2], level: 1 }, { at: [2, 2], level: 2 }],
+      stairs: [{ at: [3, 0], level: 0, up: "w" }, { at: [0, 3], level: 1, up: "e" },
+        { at: [3, 0], level: 2, up: "w" }, { at: [0, 3], level: 3, up: "e" }],
+      pillars: [{ at: [2, 2], level: 0 }, { at: [2, 2], level: 1 }, { at: [2, 2], level: 2 },
+        { at: [2, 2], level: 3 }, { at: [2, 2], level: 4 }],
     },
     // On the first floor, along the walls and clear of where the stairs come up and where the next go on.
     fittings: shelves(1, [[0, 0, "n"], [0, 1, "w"], [1, 0, "n"], [3, 1, "e"], [3, 2, "e"], [3, 3, "s", -CORNER], [2, 3, "s"]]),

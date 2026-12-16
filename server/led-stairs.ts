@@ -39,7 +39,8 @@ export function landings(world: ServerWorld, e: number, radius: number, up = tru
   const { ents, structs, reg } = world, x = ents.x[e]!, y = ents.y[e]!, z = ents.z[e]!;
   if (ents.mflags[e]! & MF_LADEN) return [];
   const out: Stair[] = [], dir = up ? 1 : -1;
-  const n = structs.query(x - radius, z - radius, x + radius, z + radius, found, y - 0.25, y + 0.25);
+  const dy = up && !seen ? 1.25 : .25;
+  const n = structs.query(x - radius, z - radius, x + radius, z + radius, found, y - dy, y + dy);
   for (let i = 0; i < n; i++) {
     const ref = found.refs[i]!, t = structs.chunks[ref >>> 16]!, slot = ref & 0xffff;
     const kind = t.kind[slot]!, d = reg.defs[kind]!;
@@ -48,7 +49,7 @@ export function landings(world: ServerWorld, e: number, radius: number, up = tru
     if (shape?.type !== "shape" || shape.role !== "stairs") continue;
     const rise = dir * reg.halfY[kind]!, run = dir * reg.halfZ[kind]!;
     const sx = t.x[slot]!, sy = t.y[slot]!, sz = t.z[slot]!;
-    if (Math.abs(sy - rise - y) > 0.25 || Math.abs(rise) < 1) continue;
+    if (Math.abs(sy - rise - y) > dy || Math.abs(rise) < 1) continue;
     const a = t.yaw[slot]! / 65536 * Math.PI * 2, dx = Math.sin(a), dz = Math.cos(a);
     const entry = { x: sx - dx * (run + dir * APRON), y: sy - rise, z: sz - dz * (run + dir * APRON) };
     const landing = { x: sx + dx * (run + dir * APRON), y: sy + rise, z: sz + dz * (run + dir * APRON), entry };

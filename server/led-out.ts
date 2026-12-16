@@ -43,12 +43,14 @@ export class FloorSearch {
   private readonly gy: number;
   private readonly ground: boolean;
   private readonly launch: boolean;
+  private readonly exact: boolean;
   private readonly descent: number;
 
   constructor(world: ServerWorld, space: CollisionWorld,
     start: Foot, p: MoveParams, lift: number,
     gx: number, gz: number, gy: number,
-    ground: boolean, launch: boolean, descent: number) {
+    ground: boolean, launch: boolean, descent: number, exact = false) {
+    this.exact = exact;
     this.descent = descent;
     this.world = world;
     this.space = space;
@@ -61,7 +63,7 @@ export class FloorSearch {
     this.ground = ground;
     this.launch = launch;
     this.low = start.y - world.hf.heightAt(start.x, start.z) <= 2.5;
-    this.toward = this.edge();
+    this.toward = exact ? { x: gx, z: gz, y: gy } : this.edge();
     this.enqueue({ ...start, parent: null, cost: 0, drop: false });
     this.seen.add(this.key(start.x, start.y, start.z));
     const dot = ([x, z]: readonly [number, number]) => x * (gx - start.x) + z * (gz - start.z);
@@ -172,7 +174,8 @@ export class FloorSearch {
         const out = this.ground ? distance(b, this.start.x, this.start.z) >= 5 && left + 2 < distance(this.start, this.gx, this.gz)
           : b.y <= groundUnder(this.world.hf, x, z, this.p.radius) + (this.low && distance(this.start, x, z) >= 2 ? 2.5 : 0.5) ||
             (this.launch && openSky(this.world, this.p.radius + 0.55, x, b.y + 0.1, z));
-        if (b.drop || out || at) {
+        if (this.exact && b.drop) continue;
+        if (this.exact ? left <= .45 && Math.abs(this.gy - b.y) < .5 : b.drop || out || at) {
           const price = b.cost + left * 0.55;
           if (price < this.price) {
             this.price = price;
@@ -237,10 +240,12 @@ export class LedOut implements KeySource {
   private readonly ways: LedWays;
   readonly suit: boolean;
   readonly ground: boolean;
+  readonly exact: boolean;
   private readonly descent: number;
 
   constructor(world: ServerWorld, ways: LedWays, l: Lead,
-    suit: boolean, ground: boolean, descent: number) {
+    suit: boolean, ground: boolean, descent: number, exact = false) {
+    this.exact = exact;
     this.descent = descent;
     this.world = world;
     this.ways = ways;
@@ -251,7 +256,7 @@ export class LedOut implements KeySource {
     this.start = { x: ents.x[e]!, y: ents.y[e]!, z: ents.z[e]! };
     this.last = world.tick;
     const saved = exits.get(l.c);
-    if (saved && !ground && !l.closed.size && saved.until > world.tick && saved.suit === suit && descent >= saved.descent) {
+    if (saved && !exact && !ground && !l.closed.size && saved.until > world.tick && saved.suit === suit && descent >= saved.descent) {
       const i = saved.path.findIndex(b => distance(b, this.start.x, this.start.z) < 0.32 && Math.abs(b.y - this.start.y) < 0.2);
       if (i >= 0 && i + 1 < saved.path.length && stamp(world, saved.path[0]!) === saved.stamp) this.path = saved.path.slice(i);
     }
@@ -259,7 +264,7 @@ export class LedOut implements KeySource {
   }
 
   get sealed(): boolean {
-    return !!this.search && !this.ground && !this.search.unsafe && this.search.searched < OUT_LIMIT && !this.path.length;
+    return !this.exact && !!this.search && !this.ground && !this.search.unsafe && this.search.searched < OUT_LIMIT && !this.path.length;
   }
 
   advance(l: Lead, tick: number): boolean | null {
@@ -271,16 +276,16 @@ export class LedOut implements KeySource {
     if (!this.path.length) {
       if (!grounded) return null;
       if (!this.search) {
-        if (!this.ground && this.ways.knows(l.c, e, l.tx, l.gy, l.tz)) return true;
+        if (!this.exact && !this.ground && this.ways.knows(l.c, e, l.tx, l.gy, l.tz)) return true;
         const constrained = !!(ents.mflags[e]! & (MF_LADEN | MF_NO_JUMP));
         const up = constrained ? p.stepUp : this.suit ? 2 : 0.93 * p.jumpSpeed ** 2 / (2 * p.gravity);
         this.search = new FloorSearch(this.world, this.ways.room(l), { x, y, z }, p, up,
-          l.tx, l.tz, l.gy, this.ground, this.suit && l.tryFlight && !l.flew, this.descent);
+          l.tx, l.tz, l.gy, this.ground, this.suit && l.tryFlight && !l.flew, this.descent, this.exact);
       }
       const answer = this.search.slice();
       if (!answer) return null;
       if (!answer.length) return false;
-      if (!this.ground && !l.closed.size && answer.every(a => distance(a, x, z) < 60 && this.ways.roomDoor(a, p) < 0)) {
+      if (!this.exact && !this.ground && !l.closed.size && answer.every(a => distance(a, x, z) < 60 && this.ways.roomDoor(a, p) < 0)) {
         exits.set(l.c, { path: answer, stamp: stamp(this.world, answer[0]!), until: tick + 60 * TICK_RATE,
           suit: this.suit, descent: this.descent });
       }
