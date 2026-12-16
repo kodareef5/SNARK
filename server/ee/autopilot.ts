@@ -746,7 +746,7 @@ export class Autopilot {
       const pair = p.teleport && p.expand && p.build && site?.finished && eligible("link") && !paused("link") && links.pair(c, me);
       if (pair) {
         const due = links.bill(pair);
-        if (due.length && due.every(row => supply(row.item) >= row.count)) {
+        if (links.needsVisit(pair) && due.every(row => supply(row.item) >= row.count)) {
           const item = reg.index.get("core:piece_teleporter_large")!;
           add("link", 86, "Both sites and the complete teleporter kit are ready", {
             ...pos, mode: "make", task: { ...task(item, 6), mode: "project", link: pair[1]!.id },
