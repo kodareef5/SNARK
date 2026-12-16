@@ -430,7 +430,7 @@ test("A delivered route earns a camp with its own bed, roof, stores and workshop
 });
 
 test("A powered link uses two real pads, two generators and a charge to travel", () => {
-  const { h, me, c, st, boxes, items, production, build, task } = home(true);
+  const { h, ada, me, c, st, boxes, items, production, build, task } = home(true);
   try {
     const w = h.world, links = production.links;
     me.xp = h.host.progression.most(me);
@@ -453,6 +453,17 @@ test("A powered link uses two real pads, two generators and a charge to travel",
     const pads = ends!.map(e => h.host.build.devices!.pad(me, e.link!.pad!)!);
     expect(pads.map(p => p.ready)).toEqual([true,true]);
     expect(links.bill(ends!)).toEqual([]);
+    expect(links.needsVisit(ends!)).toBeFalse();
+    const gen = h.host.records.byPid.get(ends![0]!.link!.generator!)!;
+    put(h, ada, { x: gen.x, z: gen.z - 3 });
+    expect(h.host.build.light(c, gen.at, 5)).toBe(0);
+    expect(gen.fire).toBeFalsy();
+    items.mint(gen, id("element"), 1);
+    expect(links.bill(ends!)).toEqual([]);
+    expect(links.needsVisit(ends!)).toBeTrue();
+    build(() => !!gen.fire, 200);
+    expect(gen.fire).toBeTruthy();
+    expect(st.pads?.length).toBe(2);
     expect(items.audit()).toEqual([]);
   } catch (error) { h.host.shutdown(); throw error; }
   // Travel after a genuine stop, save, load and rejoin. No marks, locations or charge are injected.
@@ -469,5 +480,19 @@ test("A powered link uses two real pads, two generators and a charge to travel",
     expect(next.say(who, "ee go " + to!.x + " " + to!.z)[0]).toContain("teleporting");
     expect(until(next, () => Math.hypot(pos(next,who).x-to!.x,pos(next,who).z-to!.z) < 10, 18)).toBeTrue();
     expect(next.host.items.audit()).toEqual([]);
+    const after = next.host.ee.work!.production.links, end = places[0]!.link!;
+    // A lost fixture must be costed before a job can be selected. A different tribe's is left alone.
+    const previous = end.generator!;
+    const actor = next.client(who)!;
+    end.generator = 777777777;
+    expect(after.pair(actor, owner)).toHaveLength(2);
+    expect(end.generator).toBeUndefined();
+    expect(after.bill(places)).toContainEqual({ item: id("piece_tek_generator"), count: 1 });
+    end.generator = previous;
+    const generator = next.host.records.byPid.get(previous)!, savedTeam = generator.team;
+    generator.team = 0;
+    expect(after.pair(actor, owner)).toBeUndefined();
+    expect(end.generator).toBe(previous);
+    generator.team = savedTeam;
   } finally { next.host.shutdown(); }
 });

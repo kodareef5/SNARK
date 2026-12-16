@@ -57,7 +57,24 @@ export class Links {
       .sort((a,b) => Number(!!b.link)-Number(!!a.link) || b.deliveries-a.deliveries)[0];
     if (!far) return;
     for (const end of [home,far]) {
-      if (end.link) continue;
+      if (end.link) {
+        // Resolve both fixtures before costing a repair, including after a save and reload.
+        for (const part of ["pad", "generator"] as const) {
+          const pid = end.link[part];
+          if (!pid) continue;
+          const rec = records.byPid.get(pid);
+          if (rec && rec.at >= 0 && !rec.dead) {
+            const kind = world.reg.ids[rec.kind];
+            if (!world.trust.sameTribe(me.team, rec.team) || (part === "pad" ? kind !== "core:teleporter_large" && kind !== "core:teleporter_large_on" :
+                kind !== "core:tek_generator" && kind !== "core:tek_generator_lit")) return;
+            continue;
+          }
+          delete end.link[part];
+          if (part === "pad") delete end.link.reviewed;
+          records.dirty.add(me.pid);
+        }
+        continue;
+      }
       let look = this.searches.get(me);
       if (!look || look.id !== end.id) this.searches.set(me, look = { id: end.id, tick: -1, next: 0 });
       if (world.tick < look.tick) return;
@@ -73,6 +90,12 @@ export class Links {
       return;
     }
     return [home,far];
+  }
+
+  /** Lighting a stocked generator needs a visit even though its bill is empty. */
+  needsVisit(ends: readonly Settlement[]): boolean {
+    return ends.some(({ link }) => !link?.pad || !link.generator || !link.reviewed ||
+      !this.ctx.records.byPid.get(link.generator)?.fire);
   }
 
   bill(ends: readonly Settlement[]): Supplies {
@@ -122,14 +145,6 @@ export class Links {
     for (const end of ends) {
       const site = end.link!;
       if (!this.ctx.ee.safeTrip(c, site.x, site.z, false)) return blocked("Waiting for safe access to the pad");
-      for (const part of ["pad", "generator"] as const) {
-        const pid = site[part], rec = pid && records.byPid.get(pid);
-        if (pid && (!rec || rec.at < 0 || !world.trust.sameTribe(me.team, rec.team))) {
-          delete site[part];
-          records.dirty.add(me.pid);
-          return blocked("Lost the " + part + " at the pad");
-        }
-      }
       const missing = this.bill([end]).map(n => ({ item:n.item, count:n.count-bag.total(n.item) })).filter(n => n.count > 0);
       if (missing.length) return this.shop.prepare(c, task, missing);
       if (!site.pad || !site.generator) {
@@ -148,8 +163,11 @@ export class Links {
       }
       const pad = build.devices?.pad(me, site.pad);
       if (!pad) return blocked("Pad unavailable to this survivor");
-      if (!st.pads?.some(p => p.pid === pad.pid) && (st.pads?.length ?? 0) < EE_PAD_MARKS) {
-        (st.pads ??= []).push({ pid: pad.pid, team: pad.team, safe: true });
+      if (!site.reviewed) {
+        if (!st.pads?.some(p => p.pid === pad.pid) && (st.pads?.length ?? 0) < EE_PAD_MARKS)
+          (st.pads ??= []).push({ pid: pad.pid, team: pad.team, safe: true });
+        // A survivor who explicitly clears a mark must not have it set again on every refuel.
+        site.reviewed = true;
         records.dirty.add(me.pid);
       }
     }
