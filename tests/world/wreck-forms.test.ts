@@ -32,13 +32,14 @@ test("a wreck with fewer looks than rungs gives the rungs over with its last, fo
     const gives = reg.salvageYield[k]!.map((rung) => Object.fromEntries(rung.map((y) => [reg.ids[y.item]!.slice("core:".length), y.count])));
     return { rungs: gives.length, work: reg.salvageWork[k]! * gives.length, gives };
   };
+  // The pearls are in the fittings a heavy wreck still has on, so they come with whatever rung strips it.
   // A crashed tanker has no lesser look: one rung of a heavy wreck's 360, which gives all three lists.
   const crashed = of("core:tanker_impact");
   expect([crashed.rungs, crashed.work]).toEqual([1, 360]);
-  expect(crashed.gives[0]).toEqual({ polymer: 30, crystal: 12, electronics: 18, gasoline: 12, ingot: 30, oil: 12, fiber: 24, ore: 105 });
+  expect(crashed.gives[0]).toEqual({ polymer: 30, crystal: 12, electronics: 18, gasoline: 12, ingot: 30, oil: 12, fiber: 24, ore: 105, silica_pearls: 3 });
   // The abandoned one is stripped and then gone: its gutting and its cutting up are one rung.
   const stopped = of("core:tanker_abandoned");
-  expect([stopped.rungs, stopped.work, stopped.gives[0]]).toEqual([2, 360, { polymer: 30, crystal: 12, electronics: 6, gasoline: 12 }]);
+  expect([stopped.rungs, stopped.work, stopped.gives[0]]).toEqual([2, 360, { polymer: 30, crystal: 12, electronics: 6, gasoline: 12, silica_pearls: 3 }]);
   expect(stopped.gives[1]).toEqual({ ingot: 30, electronics: 12, oil: 12, fiber: 24, ore: 105 });
   // A bus has both lesser looks, and keeps three rungs of 120.
   expect([of("core:zzzzroad_bus_abandoned").rungs, of("core:zzzzroad_bus_abandoned").work]).toEqual([3, 360]);
