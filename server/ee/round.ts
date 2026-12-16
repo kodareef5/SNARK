@@ -58,14 +58,16 @@ export class Rounds {
   }
 
   /** What the look says of each station, told by the station. */
-  private stops(me: EntityRecord, look: Look): Stop[] {
+  private stops(me: EntityRecord, look: Look, focused = false): Stop[] {
     const { world: { reg }, items, stores } = this.ctx, stops = new Map<number, Stop>();
     const at = (rec: EntityRecord): Stop => {
       let stop = stops.get(rec.pid);
       if (!stop) stops.set(rec.pid, stop = { pid: rec.pid, bring: new Map(), out: new Map() });
       return stop;
     };
-    for (const step of look.steps) {
+    // A player can ask for a full round. An automatic visit has a bill to fill.
+    const steps = focused ? look.steps.slice(0, look.chores + look.goalSteps) : look.steps;
+    for (const step of steps) {
       if (step.kind === "light") at(step.station).light = true;
       else if (step.kind === "craft") {
         const stop = at(step.station), inv = items.inv(step.station), craft = (reg.defs[step.item] as ItemDef).craft!;
@@ -94,12 +96,24 @@ export class Rounds {
         if (step.from !== me && !stores.isBox(step.from.kind)) add(at(step.from).out, step.item, step.count);
       }
     }
-    // What a craft takes from another station's output is taken when he stands there.
-    for (const stop of [...stops.values()]) for (const item of stop.bring.keys()) for (const [holder, held] of look.loose) {
-      const n = held.get(item) ?? 0;
-      if (!n || holder === me || stores.isBox(holder.kind) || holder.pid === stop.pid) continue;
-      const out = at(holder).out;
-      if (!out.has(item)) out.set(item, n);
+    // Use the bag and boxes first. Only fetch the actual shortfall from other stations.
+    const due = new Map<number, number>();
+    for (const stop of stops.values()) for (const [item, n] of stop.bring) add(due, item, n);
+    for (const [item, count] of due) {
+      let left = count;
+      const providers: [EntityRecord, number][] = [];
+      for (const [holder, held] of look.loose) {
+        const n = held.get(item) ?? 0;
+        if (!n) continue;
+        if (holder === me || stores.isBox(holder.kind)) left -= n;
+        else if (!stops.get(holder.pid)?.bring.has(item)) providers.push([holder, n]);
+      }
+      for (const [holder, n] of providers) {
+        if (left <= 0) break;
+        const out = at(holder).out;
+        out.set(item, Math.max(out.get(item) ?? 0, Math.min(n, left)));
+        left -= n;
+      }
     }
     // What lies in a station and goes into its own next craft stays there: he brings only what it lacks beside it. He
     // once took forty ingots out of a smithy, and then brought the other forty of a shotgun's eighty.
@@ -154,7 +168,7 @@ export class Rounds {
     let loop = this.loops.get(task);
     if (!loop) {
       const look = fresh();
-      this.loops.set(task, loop = { stops: this.stops(me, look), skip: new Set(), load: new Map(), stow: new Map(), turns: 1 });
+      this.loops.set(task, loop = { stops: this.stops(me, look, task.autopilot), skip: new Set(), load: new Map(), stow: new Map(), turns: 1 });
     }
     const bag = items.inv(me), here = (r: EntityRecord) => Math.hypot(r.x - ents.x[c.ent]!, r.z - ents.z[c.ent]!);
     /** A turn at a container: what it gives is told as his progress, and one that refuses him is left out of this round. */
@@ -280,7 +294,7 @@ export class Rounds {
     // What this loop started may call for more at once, as a fabricator just lit does for its queue.
     const look = fresh();
     if (loop.turns < LOOPS && (look.goalSteps || look.chores)) {
-      const stops = this.stops(me, look);
+      const stops = this.stops(me, look, task.autopilot);
       if (stops.some(stop => this.reachable(c, me, loop!, stop.pid))) {
         loop.stops = stops;
         loop.turns++;
