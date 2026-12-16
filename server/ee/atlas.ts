@@ -51,3 +51,24 @@ export function surveyOnReturn(w: ServerWorld, me: EntityRecord, here: { x: numb
     if (w.hf.waterTop(x,height,z) <= height && safe(x,z)) return { x,z };
   }
 }
+
+/** Scout one new district during a genuine gap in work. No visits are recorded here.
+ * A flight can be interrupted, so only the survivor's position counts in the atlas. */
+export function surveyNearby(w: ServerWorld, me: EntityRecord, home: { x: number; z: number },
+  safe: (x: number, z: number) => boolean): { x: number; z: number } | undefined {
+  const seen = atlas.list(me).filter(r => r.map === w.mapHash);
+  const x0 = Math.floor(home.x / REGION), z0 = Math.floor(home.z / REGION);
+  let best: { x: number; z: number } | undefined, least = REGION * 3;
+  for (let i = x0 - 3; i <= x0 + 3; i++) for (let j = z0 - 3; j <= z0 + 3; j++) {
+    if (i === x0 && j === z0 || seen.some(r => r.x === i && r.z === j)) continue;
+    const x = (i + .5) * REGION, z = (j + .5) * REGION;
+    if (x < 0 || z < 0 || x > w.hf.sizeX - 12 || z > w.hf.sizeZ - 12) continue;
+    const distance = Math.hypot(home.x - x, home.z - z);
+    if (distance >= least) continue;
+    const y = w.hf.heightAt(x, z);
+    if (w.hf.waterTop(x, y, z) > y || !safe(x, z)) continue;
+    least = distance;
+    best = { x, z };
+  }
+  return best;
+}

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { camp, id } from "../kit/kit.ts";
-import { visited } from "../../server/ee/atlas.ts";
+import { surveyNearby, visited, atlas, REGION } from "../../server/ee/atlas.ts";
 import { goals, observeGoals, reserveFor } from "../../server/ee/goals.ts";
 import { order } from "../../server/ee/guide.ts";
 import { estimate, rankTrips, type Candidate } from "../../server/ee/itinerary.ts";
@@ -59,4 +59,21 @@ test("Equipment outside the pack never crowds out a station delivery", () => {
   expect(roomForDelivery(bag)).toBeTrue();
   bag.item[35] = 1;
   expect(roomForDelivery(bag)).toBeFalse();
+});
+
+test("Spare scouting picks dry unvisited land, respects exclusions and records no visit by planning", () => {
+  const { h, me } = camp({ host: { wild: false } });
+  try {
+    const w = { ...h.world, hf: { sizeX: REGION * 6, sizeZ: REGION * 6, heightAt: () => 1,
+      waterTop: (x: number) => x > REGION * 3 ? 2 : 0 } } as unknown as typeof h.world;
+    const home = { x: 2.5 * REGION, z: 2.5 * REGION };
+    const ok = (x: number, z: number) => x > home.x || z > home.z;
+    const first = surveyNearby(w, me, home, ok)!;
+    expect(first).toEqual({ x: home.x, z: home.z + REGION });
+    expect(atlas.list(me)).toHaveLength(0);
+    visited(w, h.host.records, me, first.x, first.z);
+    expect(surveyNearby(w, me, home, ok)).not.toEqual(first);
+    expect(surveyNearby(w, me, home, () => false)).toBeUndefined();
+    expect(atlas.list(me)).toHaveLength(1);
+  } finally { h.host.shutdown(); }
 });

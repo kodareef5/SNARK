@@ -28,3 +28,21 @@ test("Project choices and protected goods stay with their owner and world", () =
     expect(preference(me, map).avoid).toHaveLength(0);
   } finally { h.host.shutdown(); }
 });
+
+test("The card names the project a pearl trip serves and shows the next missing ingredient", () => {
+  const { h, me, at, ada } = camp({ host: { wild: false } });
+  try {
+    const w = h.world, c = h.client(ada)!, st = me.own(EE);
+    const lacks = new Map([[id("silica_pearls"), 75], [id("crystal"), 42]]);
+    observeGoals(w, h.host.records, me, [
+      { key: "home", item: id("wood"), away: 0 },
+      { key: "upgrade", item: id("piece_forge_industrial"), away: 15, lacks },
+    ]);
+    st.queue.push({ ...at, mode: "make", auto: "clams", item: "core:clam", label: "Gathering pearls" });
+    const card = () => guide(w, h.host.led, me, c, st);
+    expect(card().project).toBe("industrial forge");
+    expect(card().next).toBe("Find 42 crystal");
+    expect(order(me, w.mapHash, "pause upgrade", at)).toBeTrue();
+    expect(card().project).toBe("wood");
+  } finally { h.host.shutdown(); }
+});

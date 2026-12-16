@@ -59,14 +59,20 @@ export function order(me: EntityRecord, map: number, name: string, at: { x: numb
 }
 
 const short = (s: string) => fitBytes(s, EE_LABEL_BYTES);
-const title = (id: string) => short(id.split(":").at(-1)!.replaceAll("_", " "));
 const previous = new WeakMap<EeState, { key: unknown; since: number; history: string[] }>();
 
 export function guide(w: ServerWorld, led: Led, me: EntityRecord, c: Client, st: EeState): EeGuide {
+  const title = (id: string) => {
+    const def = w.reg.defs[w.reg.index.get(id) ?? 0];
+    return short(def && "label" in def && def.label || id.split(":").at(-1)!.replace(/^piece_/, "").replaceAll("_", " "));
+  };
   const a = st.queue[0], { view } = preference(me, w.mapHash);
   const list = goals.list(me).filter(g => g.map === w.mapHash && (!g.completed || g.priority));
-  const project = list.find(g => g.key === a?.auto || g.item === a?.item && g.priority !== "paused")
-    ?? list.find(g => g.priority === "first") ?? list.find(g => g.priority !== "paused" && g.horizon === "now");
+  const open = list.filter(g => !g.completed && g.priority !== "paused");
+  const item = a?.auto === "clams" ? "core:silica_pearls" : a?.item;
+  const project = open.find(g => g.key === a?.auto || g.item === item)
+    ?? open.find(g => g.missing.some(([k]) => k === item))
+    ?? open.find(g => g.priority === "first") ?? open.find(g => g.horizon === "now");
   const prev = previous.get(st), key = a ?? (st.leading ? st.job : null);
   const route = view === "off" ? undefined : led.route(c);
   const now = a?.label || st.doing || st.stage || "Waiting for an order";
@@ -81,7 +87,9 @@ export function guide(w: ServerWorld, led: Led, me: EntityRecord, c: Client, st:
   const missing = project?.missing.slice(0, 2).map(([k, n]) => n + " " + title(k)).join(", ");
   const why = a?.auto && st.decision || (a && !a.auto ? "You requested this order" : missing ? "The workshop needs " + missing : st.note || st.stage || now);
   const progress = a?.amount ? Math.min(a.amount, a.task?.made ?? a.done ?? 0) + " / " + a.amount : missing ? "Need " + missing : st.stage || "";
-  const next = st.queue[1]?.label || (missing ? "Supply " + title(project!.item) : st.active ? "Check supplies at home" : "");
+  const nextNeed = project?.missing.find(([k]) => k !== item);
+  const next = st.queue[1]?.label || (nextNeed ? "Find " + nextNeed[1] + " " + title(nextNeed[0])
+    : missing ? "Bring supplies home" : st.active ? "Check supplies at home" : "");
   return { view, route, collection: collection(w, me, st.site, [...TAMEABLE.keys()]), ...(site && view !== "off" && { site: { x: site.x, z: site.z } }),
     atlas: view === "off" ? undefined : atlas.list(me).filter(v => v.map === w.mapHash && v.x < 256 && v.z < 256)
       .slice(0,32).map(v => ({ x:v.x, z:v.z, productive: !!v.yields.length })),
