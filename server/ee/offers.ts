@@ -26,7 +26,7 @@ export function productionOffers(day: Day, plan: HomeNeeds, ctx: Context, state:
 }) {
   const { c, st, pack, jobs, items, reg, me, p, now, boxes, pos, options, eligible, add, bag, load, limit, paused, loaded, site, works, supply } = day;
   const { shortage } = plan;
-  if (!loaded && !options.length && !works?.workshop && !works?.pad && site?.progressive && site.finished === "metal" && site.vault && site.compound &&
+  if (!loaded && !options.length && !works && site?.progressive && site.finished === "metal" && site.vault && site.compound &&
       p.stock && p.build && p.expand && p.process && p.inventory && p.stores && jobs.stores.free(c, pos, 8)) {
     const shop = ctx.ee.work!.production;
     for (const [name, target] of WORKSHOP) {
@@ -81,7 +81,7 @@ export function productionOffers(day: Day, plan: HomeNeeds, ctx: Context, state:
     const colonies = ctx.ee.work!.production.colonies;
     const field = p.expand && p.build && p.gather && site?.fr && site.finished && !paused("camp") &&
       eligible("camp") && colonies.offer(c, me);
-    if (field) {
+    if (field && !works.stuck.has(reg.index.get("core:piece_bed")!)) {
       const amount = colonies.bill(field).reduce((n, row) => n + row.count, 0);
       add("camp", field.purpose === "reach" ? "prerequisite" : "finish",
         field.purpose === "reach" ? "Settle the site you chose" : "Build a workshop on a productive delivery route", {
@@ -119,10 +119,12 @@ export function productionOffers(day: Day, plan: HomeNeeds, ctx: Context, state:
       const again = (state.rounds.get(st) ?? 0) >= ROUNDS_MOST;
       const order: Assignment = {
         ...pos, mode: "make", task: task(reg.index.get("core:ingot")!, stops), amount: stops,
-        item: "core:ingot", label: "Working the stations",
+        item: "core:ingot", label: works.organize ? "Organizing the warehouse" : "Working the stations",
       };
       state.bills.set(order, bill);
-      add("works", works.production?.minimum ? "prerequisite" : again ? "optional" : "finish", "Keep the stations working", order);
+      add("works", works.production?.minimum ? "prerequisite" : again ? "optional" : "finish",
+        works.organize ? "Free working space by moving surplus to the warehouse" :
+          works.production?.minimum ? "Prepare supplies for the next expedition" : "Collect, fuel and queue the next batch", order);
     }
     // What the goal nearest to done is short of. Stone, wood and the like come first: they lie near, and all waits on them.
     const wanted = works.next?.lacks, industry = ctx.ee.work!.production.industry;
@@ -132,8 +134,8 @@ export function productionOffers(day: Day, plan: HomeNeeds, ctx: Context, state:
     // What the home builds next, from a plan. A turret for an empty place goes up at once. The rest has its turn when
     // he comes home from a trip, and else after every trip for what the next goal is short of.
     const project = ctx.ee.work!.production.projects.offer(c, st), hammer = reg.index.get("core:template_hammer");
-    if (project && !paused("project") && hammer && (p.gather || project.key === "foundry") && (project.arm || !works.halted)) {
-      const turn = project.arm || !project.spare || state.fetched.has(st) ? "finish" : "reserve";
+    if (project && !paused("project") && !paused(project.key) && !(project.key === "foundry" && paused("upgrade")) && hammer && (p.gather || project.key === "foundry") && (project.arm || !works.halted)) {
+      const turn = project.arm || project.key === "keep" || !project.spare || state.fetched.has(st) ? "finish" : "reserve";
       add("project", project.key === "foundry" ? "prerequisite" : turn, "Build what the home has room and goods for", {
         ...pos, mode: "make", task: { ...task(hammer, project.left), mode: "project" }, amount: project.left,
         item: "core:template_hammer", label: project.title,
@@ -146,14 +148,15 @@ export function productionOffers(day: Day, plan: HomeNeeds, ctx: Context, state:
     // an hour, use a spare voyage to save for electronics even while another bill waits.
     const mature = site?.finished && site.finished !== "wood" &&
       goals.list(me).some(g => g.map === day.world.mapHash && day.world.tick - g.started >= 3600 * TICK_RATE);
-    const pearls = Math.max(pearlBill, mature ? clams.reserve(c, pearl) - supply(pearl) : 0);
+    const saveForLink = !paused("link") && !paused("camp") ? works.travelStock ?? 0 : 0;
+    const pearls = Math.max(pearlBill, mature ? Math.max(saveForLink, clams.reserve(c, pearl)) - supply(pearl) : 0);
     if (clam && p.gather && pearls && eligible("clams") && clams.any(c, pos)) {
       const waiting = goals.list(me).some(g => g.map === ctx.world.mapHash && g.priority !== "paused" &&
         !g.completed && g.missing.some(([item]) => item === "core:silica_pearls") &&
         ctx.world.tick - g.started >= 10 * 60 * TICK_RATE);
       const where = clams.destination(c);
       add("clams", waiting || pearlBill ? "supply" : "reserve",
-        pearlBill ? "Gather pearls on a coastal route" : "Save pearls for the next electronics order", {
+        pearlBill ? "Gather pearls on a coastal route" : saveForLink ? "Save pearls for the first pad and power" : "Save pearls for the next electronics order", {
         ...pos, mode: "make", task: task(clam, pearls), amount: pearls, item: "core:clam", label: "Gathering pearls",
         destination: where, packing: 60, risk: .1,
         voyage: where && { where, want: [["core:silica_pearls", pearls]], work: 110, unload: 15,

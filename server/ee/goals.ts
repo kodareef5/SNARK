@@ -21,6 +21,8 @@ export interface Goal {
   why?: string;
   milestone?: string;
   completed?: number;
+  /** Confirmed against possessions or the actual building. */
+  verified?: boolean;
   priority?: "first" | "paused";
 }
 
@@ -29,7 +31,7 @@ const counts = (a: Goal["missing"]) => Array.isArray(a) && a.length <= 16 &&
 export const goals = memory<Goal>("goals", 16384, 24, g => !!g && identifier(g.key) && whole(g.map) && identifier(g.item) &&
   horizons.includes(g.horizon) && counts(g.missing) && counts(g.reserved) && whole(g.started) && whole(g.updated) &&
   whole(g.progress) && whole(g.review) && typeof g.blocked === "boolean" &&
-  (g.completed === undefined || whole(g.completed)) && (!g.why || identifier(g.why)) && (!g.milestone || identifier(g.milestone)) &&
+  (g.verified === undefined || typeof g.verified === "boolean") && (g.completed === undefined || whole(g.completed)) && (!g.why || identifier(g.why)) && (!g.milestone || identifier(g.milestone)) &&
   (g.priority === undefined || g.priority === "first" || g.priority === "paused"),
   (g, delta) => {
     if (g.completed) g.completed = moved(g.completed, delta);
@@ -41,9 +43,9 @@ export const goals = memory<Goal>("goals", 16384, 24, g => !!g && identifier(g.k
 
 interface Want { reserve?: [number, number][]; key: string; item: number; lacks?: ReadonlyMap<number, number>; away?: number }
 
-export function observeGoals(w: ServerWorld, records: Records, me: EntityRecord, wants: readonly Want[]): void {
+export function observeGoals(w: ServerWorld, records: Records, me: EntityRecord, wants: readonly Want[], finished: ReadonlySet<string> = new Set()): void {
   const before = goals.list(me);
-  if (!wants.length || before[0]?.map === w.mapHash && w.tick - before[0].updated < 15 * TICK_RATE &&
+  if ((!wants.length && !finished.size) || before[0]?.map === w.mapHash && w.tick - before[0].updated < 15 * TICK_RATE &&
     before[0].key === wants[0]?.key && before[0].item === w.reg.ids[wants[0]!.item]) return;
   const next: Goal[] = [];
   for (const want of wants) {
@@ -61,13 +63,19 @@ export function observeGoals(w: ServerWorld, records: Records, me: EntityRecord,
     next.push({ key, item, map: w.mapHash, missing, reserved: want.reserve?.map(([k,n]) => [w.reg.ids[k]!, n]) ?? [],
       why: key === "upgrade" ? "capacity" : key === "pad" ? "expansion" : "production",
       milestone: blocked ? "prerequisite" : missing.length ? "supply" : "assemble",
-      horizon: key === "pad" ? "later" : !next.length ? "now" : "session",
-      started: old?.started ?? w.tick, progress: progress ? w.tick : old?.progress ?? 0, updated: w.tick,
+      horizon: ["upgrade", "pad", "link"].includes(key) ? "later" : !next.length ? "now" : "session",
+      started: old?.completed ? w.tick : old?.started ?? w.tick, progress: progress ? w.tick : old?.completed ? 0 : old?.progress ?? 0, updated: w.tick,
       blocked, review: blocked ? old?.review || w.tick + 300 * TICK_RATE : 0, priority: old?.priority });
   }
   // Keep a paused or out-of-scope job for when its prerequisites return.
   const kept = before.filter(old => old.map !== w.mapHash || !next.some(g => g.key === old.key))
-    .map(old => old.map !== w.mapHash || old.completed ? old : { ...old, completed: w.tick, reserved: [], missing: [] });
+    .flatMap(old => {
+      if (old.map !== w.mapHash || old.completed && old.verified) return [old];
+      if (finished.has(old.key)) return [{ ...old, completed: w.tick, verified: true, reserved: [], missing: [], blocked: false }];
+      // Leaving the scope of a bill (access, policy, or a missing site) is
+      // not a completion. Keep explicit orders until the player clears them.
+      return old.priority ? [{ ...old, completed: undefined, blocked: true, reserved: [] }] : [];
+    });
   const rows = [...next, ...kept];
   while (!goals.replace(me, rows)) {
     const i = rows.findLastIndex(g => !g.priority && !g.reserved.length && !next.includes(g));

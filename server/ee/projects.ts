@@ -6,7 +6,8 @@
 // his player sees it as holograms, and a tribe mate with pieces in hand may fill it too. So he keeps no second model of
 // the building: only where it is, and how far he has come with it (HomeSite.works).
 
-import { bookDelivery } from "./settlement.ts";
+import { nextBuilding } from "./programme.ts";
+import { bookDelivery, localPlaces } from "./settlement.ts";
 import { COLLECTION, FOUNDRY, PROJECTS, projectOf, type Fitting } from "../../shared/autopilot/projects.ts";
 import { STRUCT_UNITS as U, TICK_RATE } from "../../shared/coords.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
@@ -277,7 +278,11 @@ export class Projects {
     const route = this.routes.get(site);
     if (route && industry.pad === "ready") return { key: COLLECTION.key, route };
     const none = this.nowhere.get(site.fr ?? 0);
-    const next = PROJECTS.find(p => !site.works?.some(w => w.key === p.key) && (none?.get(p.key) ?? 0) <= tick);
+    const options = PROJECTS.filter(p => !site.works?.some(w => w.key === p.key) && (none?.get(p.key) ?? 0) <= tick);
+    const me = this.ctx.records.byPid.get(c.pid);
+    const deliveries = me ? localPlaces(me, this.ctx.world).reduce((n, s) => n + s.deliveries, 0) : 0;
+    const next = nextBuilding(options, st?.policy?.suit !== false || !!st.policy.fly, deliveries,
+      !!site.works?.some(w => w.key === "foundry" && w.done && !w.left));
     return next && { key: next.key };
   }
 

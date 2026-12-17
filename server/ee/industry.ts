@@ -4,6 +4,8 @@
 //
 // One walk of the recipes (plan) over what the boxes and stations hold says what can be done now. The planner asks it
 // whether there is work and the round does what it says, so he starts nothing he cannot finish and waits at no station.
+import { publish, type Detail } from "./programme.ts";
+import { localPlaces } from "./settlement.ts";
 import { observeGoals, goals as recordsOfGoals, reserveFor } from "./goals.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { surveyHome } from "./settlement.ts";
@@ -146,6 +148,9 @@ export interface Look {
   production?: { key: string; item: string; amount: number; minimum?: boolean };
   readyAt?: number;
   surplus?: boolean;
+  /** A short, funded job while the principal order is queued. */
+  organize?: boolean;
+  travelStock?: number;
   /** First reason a real production request could not start this round. */
   deferred?: { item: number; input?: number; reason: "materials" | "reserved" | "busy" | "batch" | "recipe" };
   /** What a round would do now, in order. The first `chores` of them keep the forges burning, and are worth coming home for. */
@@ -199,6 +204,7 @@ interface Visit {
 /** A thing the walk is asked for: a goal, or what is kept in stock. */
 interface Want {
   minimum?: boolean;
+  blocker?: number;
   reserve?: [number, number][];
   key: string;
   item: number;
@@ -703,8 +709,9 @@ export class Industry {
       look.scrap = new Map();
       short = new Map();
       sought = new Map();
-      smelt = 0;
+      smelt = lacks = 0;
       const ok = walk(w);
+      if (!ok) w.blocker = lacks;
       w.lacks = new Map([...look.wild, ...look.scrap, ...short]);
       let away = smelt / (SMELTED * Math.max(1, forges.length) + SMELTED_BULK * large.length);
       for (const [item, n] of w.lacks) away += n / (PACE[reg.ids[item]!] ?? PACE_RAW);
@@ -723,7 +730,65 @@ export class Industry {
       long.reserve = reserveFor(long, have, borrow, new Set(["silica_pearls", "crystal", "polymer", "chitin", "paste"]
         .map(k => id("core:" + k))));
     }
-    if (st?.active) observeGoals(this.ctx.world, records, me, goals);
+    if (st?.active) {
+      const finished = new Set<string>();
+      for (const b of site?.works ?? []) if (b.done && !b.left) {
+        if (b.key === "foundry") finished.add("upgrade");
+        if (b.key === "collection") finished.add("pad");
+      }
+      if (standing(bulk)) finished.add("upgrade");
+      const places = localPlaces(me, this.ctx.world);
+      if (places.some(s => s.camp?.done && !s.camp.left)) finished.add("camp");
+      if (places.filter(s => s.link?.reviewed && s.link.pad && s.link.generator && records.byPid.get(s.link.generator)?.fire).length > 1) finished.add("link");
+      if (["core:pick_metal", "core:hatchet_metal"].every(key => boxes.some(b => items.inv(b).total(id(key))))) finished.add("spares");
+      const current = goals.filter(g => {
+        if (!g.key.startsWith("core:")) return true;
+        const done = g.parts.every(n => (reg.defs[n.item]?.type === "structure" ? standing(n.item) : have.get(n.item) ?? 0) >= n.count);
+        if (done) finished.add(g.key);
+        return !done;
+      });
+      observeGoals(this.ctx.world, records, me, current, finished);
+      const stage = site?.works?.find(w => !w.done);
+      const rows: Detail[] = current.map(g => {
+        const key = g.key, field = key === "camp" ? places.find(s => s.purpose !== "home" && !s.camp?.done) :
+          key === "link" ? places.find(s => s.purpose !== "home" && s.link) : undefined;
+        const at = field?.camp ?? field?.ground ?? (key === "project" && stage || anchor);
+        // A supply line refers to the current batch. The amount coming
+        // through a queue is disjoint from both available and held goods.
+        const amounts = new Map<number, number>();
+        for (const [k, shortage] of g.lacks ?? []) amounts.set(k, shortage + held(k));
+        for (const part of g.parts) {
+          const k = canon(reg, part.item);
+          if (!amounts.has(k)) amounts.set(k, part.count);
+        }
+        const supplies = [...amounts].slice(0, 4).map(([k, n]) => ({
+          item: reg.ids[k]!, required: Math.ceil(n), reserved: g.reserve?.find(([id]) => k === id)?.[1] ?? 0,
+          available: reg.defs[k]?.type === "structure" ? standing(k) : have.get(k) ?? 0, incoming: coming.get(k) ?? 0,
+        }));
+        return { key, where: { x: at.x, z: at.z }, supplies, blocker: g.blocker ? reg.ids[g.blocker] : undefined,
+          stage: key === "project" && stage ? stage.key : key };
+      });
+      publish(me, map, rows);
+
+      // A shore camp requires two productive deliveries. While the foundry
+      // smelts, fund the first landing pad and both generators.
+      if (site?.finished && site.finished !== "wood" && policy.teleport && policy.expand &&
+          this.ctx.progression.level(me) >= 90 && priority.get("link") !== "paused" &&
+          !finished.has("link") && !current.some(g => g.key === "link") && !geography(this.ctx.world).dry &&
+          (look.workshop || standing(bulk) || places.some(s => s.deliveries))) {
+        const gen = id("core:piece_tek_generator");
+        const def = reg.defs[gen] as ItemDef | undefined;
+        const hardware = def?.craft?.needs.find(n => n.item === "core:electronics")?.count ?? 0;
+        const per = (reg.defs[id("core:electronics")] as ItemDef | undefined)?.craft?.needs.find(n => n.item === "core:silica_pearls")?.count ?? 0;
+        const direct = def?.craft?.needs.find(n => n.item === "core:silica_pearls")?.count ?? 0;
+        const ends = Math.max(0, 2 - held(gen) - places.filter(s => s.link?.generator).length);
+        const pad = id("core:piece_teleporter_large");
+        const firstPad = held(pad) || places.some(s => s.link?.pad) ? [] : (reg.defs[pad] as ItemDef | undefined)?.craft?.needs ?? [];
+        const extra = (name: string) => firstPad.find(n => n.item === name)?.count ?? 0;
+        look.travelStock = ends * direct + extra("core:silica_pearls") +
+          Math.max(0, ends * hardware + extra("core:electronics") - held(id("core:electronics"))) * per;
+      }
+    }
     for (let i = goals.length - 1; i >= 0; i--) if (priority.get(goals[i]!.key) === "paused") goals.splice(i, 1);
     const next = goals.find(w => w.lacks!.size && Number.isFinite(w.away));
     if (next) look.next = { key: next.key, item: next.item, lacks: next.lacks! };
@@ -731,6 +796,7 @@ export class Industry {
     look.projectChitin = goals.find(w => w.key === "upgrade" || w.key === "pad")?.lacks!.get(id("core:chitin"));
     for (const [k,n] of long?.reserve ?? []) take(left, k, n);
     for (const w of [...goals, ...stock]) {
+      if (priority.get(w.key) === "paused") continue;
       if (w === long) for (const [k,n] of w.reserve ?? []) add(left, k, n);
       const was = mark();
       lacks = 0;
@@ -921,9 +987,16 @@ export class Industry {
       }
     }
     // No special trip when there is already station work. The next round can clear more if needed.
-    if (industrial && !look.steps.length && !look.build) {
+    if (industrial && !look.chores && !look.goalSteps && !look.build && priority.get("warehouse") !== "paused") {
       const move = stores.overflow(c, boxes, loose, (from, to, item) => this.hauls.available(c, tick, from, to, item));
-      if (move) look.steps.push({ kind: "move", ...move });
+      if (move) {
+        if (st?.active) {
+          look.steps = [{ kind: "move", ...move }];
+          look.organize = true;
+          look.goalSteps = 1;
+          look.production = { key: "warehouse", item: reg.ids[move.item]!, amount: move.count };
+        } else if (!look.steps.length) look.steps.push({ kind: "move", ...move });
+      }
     }
     return look;
   }

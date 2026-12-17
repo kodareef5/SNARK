@@ -101,6 +101,7 @@ interface Session {
   /** Since the last ledger line: the tick it was written, the ticks each kind of job took, and the pieces he set down. */
   ledger: number;
   spent: Record<Kind, number>;
+  permanent: number;
   pieces: number;
   /** Of a pen, which he takes up again (trap.ts). */
   passing: number;
@@ -132,7 +133,14 @@ export class Activity {
   placed(pid: number, passing = false): void {
     const c = this.byPid.get(pid), s = c && this.pilots.get(c);
     if (s && c && !passing) this.ctx.led?.headway.get(c)?.gain(this.ctx.world.tick);
-    if (s) passing ? s.passing++ : s.pieces++;
+    if (s) {
+      if (passing) s.passing++;
+      else { s.pieces++; s.permanent++; }
+    }
+  }
+
+  built(c: Client): number {
+    return this.pilots.get(c)?.permanent ?? 0;
   }
 
   /** Books the time of the job under way up to `tick`. */
@@ -150,6 +158,10 @@ export class Activity {
     s.ledger = tick;
     s.pieces = s.passing = s.travel = s.waiting = s.standing = 0;
     for (const k of KINDS) s.spent[k] = 0;
+  }
+
+  milestone(c: Client, key: string): void {
+    if (/^[a-z0-9:_-]{1,80}$/.test(key)) this.line(c, "milestone", "project=" + key);
   }
 
   voyage(c: Client, source: string, project: string, item: string, got: number, wanted: number, seconds: number, state: string): void {
@@ -172,7 +184,7 @@ export class Activity {
     if (!current) this.ctx.led?.headway.set(c, new Headway());
     const s = current ?? { began: tick, start: tick, job: "", starts: 0, done: 0, failed: 0,
       total: 0, longest: 0, muted: 0, sent: new Map<string, number>(),
-      ledger: tick, searchWindow: tick, searchSeconds: 0, trail: [], stuck: 0, escapes: 0, pieces: 0, passing: 0, travel: 0, waiting: 0, standing: 0, spent: { build: 0, works: 0, supply: 0, search: 0, upkeep: 0 } };
+      ledger: tick, searchWindow: tick, searchSeconds: 0, trail: [], stuck: 0, escapes: 0, permanent: 0, pieces: 0, passing: 0, travel: 0, waiting: 0, standing: 0, spent: { build: 0, works: 0, supply: 0, search: 0, upkeep: 0 } };
     this.pilots.set(c, { ...s, x: ents.x[c.ent]!, y: ents.y[c.ent]!, z: ents.z[c.ent]!,
       version: bag?.version ?? 0, hash: stackHash(bag), since: tick, next: tick + TICK_RATE, quiet: 0, report: STILL });
     this.byPid.set(c.pid, c);

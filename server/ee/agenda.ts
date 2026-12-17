@@ -36,10 +36,11 @@ export function intent(bid: Candidate, open: readonly Goal[], works?: Pick<Look,
   const { key, action: a, estimate: e } = bid;
   const item = e?.item ?? a.item;
   const input = key === "works" ? works?.production : undefined;
-  const cause = input?.minimum && open.find(g => g.missing.some(([k]) => k === "core:chitin"));
+  const cause = input?.minimum && open.filter(g => g.missing.some(([k]) => k === "core:chitin"))
+    .sort((a, b) => Number(b.key === "upgrade" || b.priority === "first") - Number(a.key === "upgrade" || a.priority === "first"))[0];
   const matching = open.filter(g => g.key === key || g.key === input?.key ||
     item && (g.item === item || g.missing.some(([k]) => k === item)));
-  const goal = cause || matching.find(g => g.priority === "first") || matching[0];
+  const goal = cause || matching.find(g => g.priority === "first") || matching.find(g => g.key === input?.key) || matching[0];
   const result = key === "works" ? "produce" : a.mode === "settle" || a.mode === "storage" ||
     a.task?.mode === "project" || key === "station" ? "build" :
     a.mode === "empty" || e && item ? "deliver" : a.mode === "trip" ? "reach" : "restore";

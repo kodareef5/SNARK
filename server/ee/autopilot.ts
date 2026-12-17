@@ -13,6 +13,7 @@ import { geography } from "./geography.ts";
 // A survivor keeps one commitment until it succeeds, becomes impossible or needs care.
 import { PAR, goalMoment, priority, Progress } from "../../shared/autopilot/index.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
+import { improvements } from "./programme.ts";
 import { recordVisit, type Voyage } from "./voyage.ts";
 import { holds } from "../../shared/sim/alike.ts";
 import { FLAG_BLUEPRINT } from "../../shared/sim/items.ts";
@@ -107,6 +108,8 @@ export class Autopilot {
   private readonly rounds = new WeakMap<EeState, number>();
   private readonly history = new WeakMap<EeState, Progress>();
   private readonly ctx: Context;
+  private readonly beforeBuild = new WeakMap<Assignment, number>();
+  private readonly milestones = new WeakMap<EeState, Set<string>>();
   private readonly departed = new WeakMap<Assignment, { tick: number; counts: number[] }>();
   private readonly initial = new WeakMap<Assignment, number>();
   /** Those whose last harvest found no room in the pack. */
@@ -383,7 +386,9 @@ export class Autopilot {
     if (receipts) for (const [item, amount] of receipts)
       this.ctx.ee.work!.activity.advance(c, intent?.project ?? "works", "input", this.ctx.world.reg.ids[item], amount);
     if (intent && !a.voyage && !reason && after < before && key !== "works" && a.mode !== "trip" && a.mode !== "empty") {
-      const count = Math.max(0, Math.floor(Number.isFinite(before) ? before - after : a.task?.made ?? 0));
+      const built = this.ctx.ee.work!.activity.built(c);
+      const count = intent.result === "build" ? built - (this.beforeBuild.get(a) ?? built)
+        : Math.max(0, Math.floor(Number.isFinite(before) ? before - after : a.task?.made ?? 0));
       if (count) this.ctx.ee.work!.activity.advance(c, intent.project, intent.result, intent.item, count);
     }
     // A harvest his pack had no room for: he unloads before he gathers again, whatever the pack weighs.
@@ -493,6 +498,11 @@ export class Autopilot {
     const projects = this.ctx.ee.work!.production.projects, field = projects.fieldItem(c);
     // With no room for anything he carries a trip to the boxes is wasted: the new box goes up first.
     const pref = preference(me, world.mapHash), keep = pref.keep;
+    if (st.active && st.site?.finished) {
+      const before = this.milestones.get(st), built = improvements(world, me, st);
+      if (before) for (const key of built) if (!before.has(key)) this.ctx.ee.work!.activity.milestone(c, key);
+      this.milestones.set(st, built);
+    }
     const paused = (key: string) => goals.list(me).some(g => g.map === world.mapHash && g.key === key && g.priority === "paused");
     const carried = boxes.length ? stowable(reg, JOB_KINDS).filter(id => bag.total(id) && !keep.includes(reg.ids[id]!)) : [];
     // A pack is full by its slots as well as by its weight. Meat and hide of a few hunts once took all but three of
@@ -830,7 +840,7 @@ export class Autopilot {
         !st.cooking && !st.aside?.length && !st.proposal && Math.hypot(here.x - pos.x, here.z - pos.z) <= STORAGE_NEAR &&
         day.world.tick - (this.surveyed.get(st) ?? -Infinity) > 300 * TICK_RATE &&
         goals.list(day.me).some(g => g.map === day.world.mapHash && !g.completed && g.priority !== "paused" &&
-          g.missing.length && day.world.tick - g.started >= 3600 * TICK_RATE)) {
+          (g.missing.length || g.blocked || g.key === "upgrade") && day.world.tick - g.started >= 3600 * TICK_RATE)) {
       if (load >= .3) {
         add("empty", "recover", "Store supplies before scouting", { ...pos, mode: "empty", label: "Unloading supplies" });
         return;
@@ -902,6 +912,7 @@ export class Autopilot {
     if (!memory.start(selected.key, now, selected.remaining, retry)) return;
     this.initial.set(selected.action, selected.remaining);
     selected.action.auto = selected.key;
+    if (selected.action.intent?.result === "build") this.beforeBuild.set(selected.action, this.ctx.ee.work!.activity.built(c));
     if (selected.action.voyage) this.departed.set(selected.action, {
       tick: world.tick, counts: this.cargo(c, me, selected.action, selected.action.voyage),
     });
