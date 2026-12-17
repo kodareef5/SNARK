@@ -446,7 +446,9 @@ export class Industry {
       // With all its goods there it is built now. Built now or saved for, what it takes is spoken for: a second forge
       // must not have the hide of a smithy that only waits for five ingots.
       for (const n of craft.needs) take(left, id(n.item), n.count);
-      if (ready) building();
+      // A finished piece can be placed immediately. To craft one, reserve its
+      // materials but leave the trip off the list until a bench is available.
+      if (ready && (!at || stations.get(at)?.some(s => !s.jobs.length && !taken.has(s.pid)))) building();
       return ok;
     };
     /**

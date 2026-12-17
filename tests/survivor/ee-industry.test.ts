@@ -488,6 +488,23 @@ test("The lit industrial forge processes spare wood alongside ore and leaves the
   h.host.shutdown();
 });
 
+test("A queued fabricator defers the soul vault until free, unless the vault is already made", () => {
+  const { h, st, box, stock, look, items, fabricator } = grown();
+  try {
+    stock(box, { ingot: 900, crystal: 100, polymer: 200, silica_pearls: 90, gasoline: 60 });
+    items.mintRef(box, id("soul_ball_full"), 4242);
+    st.site!.tames = [{ species: "core:trike", level: 90, tick: 1, pid: 4242 }];
+    const busy = { item: id("electronics"), left: 50, doneAt: h.world.tick + 90 * TICK_RATE, by: 0 };
+    fabricator.jobs.push(busy);
+    expect(look().build?.kind).not.toBe(id("soul_vault"));
+    fabricator.jobs.pop();
+    expect(look().build?.kind).toBe(id("soul_vault"));
+    fabricator.jobs.push(busy);
+    stock(box, { piece_soul_vault: 1 });
+    expect(look().build?.kind).toBe(id("soul_vault"));
+  } finally { h.host.shutdown(); }
+});
+
 test("A home that holds a tamed animal in its ball gets a soul vault, and the ball lies in it charged", () => {
   const { h, st, box, place, stock, look, round, held, items } = grown(), full = id("soul_ball_full");
   stock(box, { ingot: 900, crystal: 100, polymer: 200, silica_pearls: 90, gasoline: 60, stone: 2000, wood: 2000, thatch: 2000 });
