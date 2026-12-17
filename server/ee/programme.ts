@@ -16,6 +16,7 @@ export const programme: Record<string, readonly [string, string]> = Object.assig
   keep: ["Roof and landing deck", "Provide a clear place to land"],
   camp: ["Field settlement", "Store goods where they are gathered"],
   pad: ["Collection outpost", "Shorten the next supply run"],
+  funding: ["Teleporter pair", "Save for a pad and power at both ends"],
   link: ["Teleporter pair", "Move loads between powered bases"],
   collection: ["Transport collection", "Bring home a new animal or car"],
   tame: ["Animal supplies", "Prepare for the next tame"],
@@ -55,11 +56,11 @@ export function detail(me: EntityRecord, map: number, key: string) {
   return book?.map === map ? book.rows.get(key) : undefined;
 }
 
-export function improvements(w: ServerWorld, me: EntityRecord, st: EeState): Set<string> {
+export function improvements(w: ServerWorld, me: EntityRecord, st: EeState, powered: (pid: number) => boolean): Set<string> {
   const built = new Set((st.site?.works ?? []).filter(b => b.done && !b.left).map(b => b.key));
   const fields = localPlaces(me, w);
   if (fields.some(s => s.camp?.done && !s.camp.left)) built.add("camp");
-  if (fields.filter(s => s.link?.reviewed && s.link.generator && s.link.pad).length >= 2) built.add("link");
+  if (fields.filter(s => s.link?.reviewed && s.link.generator && s.link.pad && powered(s.link.generator)).length >= 2) built.add("link");
   for (const entry of firsts.list(me)) built.add("collection-" + entry.kind);
   return built;
 }

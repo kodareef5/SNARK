@@ -6,7 +6,7 @@ import { goalMoment } from "../../shared/autopilot/index.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { flatMap } from "../fixtures/map.ts";
-import { validOrder } from "../../server/ee/saved-work.ts";
+import { readHints, validOrder } from "../../server/ee/saved-work.ts";
 import { RecordCodec, idMap } from "../../server/persist/codec.ts";
 import { savedAs, savedId } from "../../server/saved.ts";
 import { EE_DEFAULTS, EE_OP_ORDER, EE_QUEUE_MAX, writePolicy } from "../../shared/net/ee.ts";
@@ -299,6 +299,17 @@ test("Sir. EE waits for a craft the player already started", () => {
   h.run(500);
   expect(h.host.ee.state(h.client(ada)!)!.queue).toHaveLength(0);
   expect(h.host.items.audit()).toEqual([]);
+});
+
+test("bad expedition hints leave a valid order intact when a job resumes", () => {
+  const job = { mode: "gather", label: "Wood", x: 4, z: 2, material: "wood", amount: 20 } as const;
+  for (const junk of [null, [], 4, {}, { where: job, want: [null] }, { where: job, want: [] }]) {
+    const a = readHints({ ...job, destination: junk, voyage: junk, intent: junk } as unknown as Parameters<typeof readHints>[0]);
+    expect(a).toEqual(job);
+    expect(validOrder(a)).toBeTrue();
+  }
+  const v = { ...job, voyage: { where: job, want: [["core:wood", 20] as [string, number]], expected: [], work: 20, unload: 5 } };
+  expect(readHints({ ...v })).toEqual(v);
 });
 
 test("a saved order needs a destination, a valid count and complete tasks", () => {

@@ -499,7 +499,7 @@ export class Autopilot {
     // With no room for anything he carries a trip to the boxes is wasted: the new box goes up first.
     const pref = preference(me, world.mapHash), keep = pref.keep;
     if (st.active && st.site?.finished) {
-      const before = this.milestones.get(st), built = improvements(world, me, st);
+      const before = this.milestones.get(st), built = improvements(world, me, st, pid => !!records.byPid.get(pid)?.fire);
       if (before) for (const key of built) if (!before.has(key)) this.ctx.ee.work!.activity.milestone(c, key);
       this.milestones.set(st, built);
     }

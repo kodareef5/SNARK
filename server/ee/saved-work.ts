@@ -1,4 +1,6 @@
 // The server may read a queue from an older release. Reject incomplete jobs before they can take control.
+import { order } from "./agenda.ts";
+import { identifier } from "./memory.ts";
 import type { EeState } from "./ee.ts";
 import { validSweep } from "./foraging.ts";
 import type { ProductionTask } from "./production.ts";
@@ -54,6 +56,24 @@ function task(t: ProductionTask): boolean {
     && p.count > 0 && amount(p.total) && p.count <= p.total && amount(p.before) && amount(p.until)
     && typeof p.fired === "boolean" && typeof p.lit === "boolean" && !!p.prior && typeof p.prior === "object"
     && !Array.isArray(p.prior) && Object.values(p.prior).every(amount);
+}
+
+/** Analytics and itinerary hints are optional. Preserve an otherwise valid
+ * saved job, without using malformed destinations or untrusted receipt rows. */
+export function readHints(a: Assignment): Assignment {
+  const { intent, voyage, destination } = a;
+  const positive = (n: number) => Number.isFinite(n) && n > 0;
+  const rows = (list: [string, number][]) => Array.isArray(list) && list.length <= 32 &&
+    list.every(p => Array.isArray(p) && p.length === 2 && identifier(p[0]) && positive(p[1]));
+  if (intent !== undefined && (!intent || !identifier(intent.project) || !order.includes(intent.purpose) ||
+      !["deliver", "build", "produce", "reach", "restore"].includes(intent.result) || !amount(intent.amount) ||
+      intent.item !== undefined && !identifier(intent.item) || intent.via !== undefined && !identifier(intent.via) ||
+      intent.minutes !== undefined && (!Number.isFinite(intent.minutes) || intent.minutes < 0))) delete a.intent;
+  if (voyage !== undefined && (!voyage || !point(voyage.where) || !rows(voyage.want) || !voyage.want.length ||
+      !rows(voyage.expected) || !amount(voyage.work) || !amount(voyage.unload) ||
+      voyage.ref !== undefined && !amount(voyage.ref))) delete a.voyage;
+  if (destination !== undefined && !point(destination)) delete a.destination;
+  return a;
 }
 
 export function validOrder(value: unknown): value is Assignment {

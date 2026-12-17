@@ -18,7 +18,7 @@ import { LED_TOOK, type Led } from "../led.ts";
 import { part, type EntityRecord, type Records } from "../records.ts";
 import { moved, saved } from "../saved.ts";
 import type { ServerWorld } from "../world.ts";
-import { playerOrders, resumable, savedInterruption, validOrder } from "./saved-work.ts";
+import { playerOrders, readHints, resumable, savedInterruption, validOrder } from "./saved-work.ts";
 import { pending } from "./loads.ts";
 import { validSite, type HomeSite } from "./homestead.ts";
 import type { ProductionTask } from "./production.ts";
@@ -125,7 +125,7 @@ function remap(a: Assignment, table: Uint16Array): Assignment {
   const stack = ([item, n]: [number, number]): [number, number] => [table[item] ?? 0, n];
   const cargo = a.cargo?.map(stack).filter(([item]) => item !== 0);
   const relay = a.relay && { ...a.relay, stacks: a.relay.stacks.map(stack) };
-  return { ...a, approved: undefined, y: a.y ?? undefined, task: a.task && convert(a.task), house: a.house && convert(a.house), tools: a.tools?.map(convert), cargo, relay };
+  return readHints({ ...a, approved: undefined, y: a.y ?? undefined, task: a.task && convert(a.task), house: a.house && convert(a.house), tools: a.tools?.map(convert), cargo, relay });
 }
 
 function inProgress(st: EeState, a: Assignment): Assignment {

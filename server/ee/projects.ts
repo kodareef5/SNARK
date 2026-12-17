@@ -9,7 +9,7 @@
 import { nextBuilding } from "./programme.ts";
 import { bookDelivery, localPlaces } from "./settlement.ts";
 import { COLLECTION, FOUNDRY, PROJECTS, projectOf, type Fitting } from "../../shared/autopilot/projects.ts";
-import { STRUCT_UNITS as U, TICK_RATE } from "../../shared/coords.ts";
+import { STRUCT_UNITS as U, TICK_RATE, CHUNK_SIZE, chunkAt } from "../../shared/coords.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { writeRest } from "../../shared/net/place.ts";
 import { PLAN_BUSY, PLAN_COOLDOWN, PLAN_NOTHING, PLAN_OK, makePlanCommit, writePlanCommit, type PlanCommit } from "../../shared/net/plan.ts";
@@ -79,8 +79,8 @@ const RINGS = [14, 18, 22, 26, 30], HEADINGS = 12;
 /** Where a drawing's middle is tried when it need not lie just so, in parts of what it may give: the middle first, then nearest first. */
 const ASIDE: readonly (readonly number[])[] = [-1, -0.5, 0, 0.5, 1].flatMap(i => [-1, -0.5, 0, 0.5, 1].map(j => [i, j]))
   .sort((a, b) => Math.hypot(a[0]!, a[1]!) - Math.hypot(b[0]!, b[1]!));
-/** How long a project with no ground is left before he looks again, and how often the game may stop him at one to spare. */
-const NOWHERE_TICKS = 3600 * TICK_RATE, STOPS = 4;
+/** How often the game may stop him at a building to spare. */
+const STOPS = 4;
 /** How long a building he gave up unfinished is left: what stood in its way, a wreck or an animal, may be gone by then. */
 const LEFT_TICKS = 6 * 3600 * TICK_RATE;
 /** Places he judges in one turn of looking. */
@@ -236,7 +236,7 @@ export class Projects {
     const pending = site.works?.find(w => !w.done && projectOf(w.key));
     if (pending) return pending.key === COLLECTION.key && !pending.plan && !pending.shell;
     const route = this.routes.get(site);
-    return !!route && (site.works?.length ?? 0) < 32 &&
+    return !!route && this.nowhere.get(site.fr ?? 0)?.get(COLLECTION.key) !== this.terrain(route) && (site.works?.length ?? 0) < 32 &&
       !site.works?.some(w => w.key === COLLECTION.key && !w.delivered) &&
       this.ctx.ee.safeTrip(c, route.x, route.z, false);
   }
@@ -274,11 +274,13 @@ export class Projects {
     const anchor = st && (st.home || st.anchored) ? { x: st.homeX, z: st.homeZ } : site;
     const industry = this.shop.industry.plan(c, anchor);
     if (works) return industry.pad === "ready" ? { works, key: works.key } : undefined;
-    if (!site.works?.some(w => w.key === FOUNDRY.key) && industry.workshop === "ready") return { key: FOUNDRY.key };
-    const route = this.routes.get(site);
-    if (route && industry.pad === "ready") return { key: COLLECTION.key, route };
     const none = this.nowhere.get(site.fr ?? 0);
-    const options = PROJECTS.filter(p => !site.works?.some(w => w.key === p.key) && (none?.get(p.key) ?? 0) <= tick);
+    const home = none && this.terrain(site);
+    if (!site.works?.some(w => w.key === FOUNDRY.key) && industry.workshop === "ready" &&
+        (!none || none.get(FOUNDRY.key) !== this.terrain(anchor))) return { key: FOUNDRY.key };
+    const route = this.routes.get(site);
+    if (route && industry.pad === "ready" && (!none || none.get(COLLECTION.key) !== this.terrain(route))) return { key: COLLECTION.key, route };
+    const options = PROJECTS.filter(p => !site.works?.some(w => w.key === p.key) && (!none || none.get(p.key) !== home));
     const me = this.ctx.records.byPid.get(c.pid);
     const deliveries = me ? localPlaces(me, this.ctx.world).reduce((n, s) => n + s.deliveries, 0) : 0;
     const next = nextBuilding(options, st?.policy?.suit !== false || !!st.policy.fly, deliveries,
@@ -286,11 +288,19 @@ export class Projects {
     return next && { key: next.key };
   }
 
-  /**
-   * Projects he found no ground for, by the frame of the house, and the tick each is looked for again. Not by the
-   * HomeSite: work on the house puts another in its place, and all it had learned was gone within the minute.
-   */
-  private readonly nowhere = new Map<number, Map<string, number>>();
+  // The whole site was searched. Reconsider it after nearby building or
+  // harvesting, or when a different delivery route is proposed. Opening doors
+  // and the passage of time alone do not free any ground.
+  private readonly nowhere = new Map<number, Map<string, string>>();
+  private terrain(at: { x: number; z: number }): string {
+    const { structs, nodeField } = this.ctx.world;
+    let stamp = Math.round(at.x) + "," + Math.round(at.z);
+    for (const dx of [-CHUNK_SIZE, 0, CHUNK_SIZE]) for (const dz of [-CHUNK_SIZE, 0, CHUNK_SIZE]) {
+      const k = chunkAt(structs.dims, at.x + dx, at.z + dz);
+      stamp += "/" + (structs.chunks[k]?.placed ?? 0) + "." + (nodeField?.store.chunks[k]?.placed ?? 0);
+    }
+    return stamp;
+  }
   /** How often the game stopped him at a building he could do without. */
   private readonly stopped = new WeakMap<Works, number>();
 
@@ -511,7 +521,8 @@ export class Projects {
         // The next on the list has its turn meanwhile: a city has no room for a keep by every house.
         let none = this.nowhere.get(site.fr ?? 0);
         if (!none) this.nowhere.set(site.fr ?? 0, none = new Map());
-        none.set(d.project.key, world.tick + NOWHERE_TICKS);
+        const center = now.route ?? (d.project === FOUNDRY && (st.home || st.anchored) ? { x: st.homeX, z: st.homeZ } : site);
+        none.set(d.project.key, this.terrain(center));
         return d.project.spare ? { kind: "done", words: `No clear ground for the ${d.project.title.toLowerCase()}` } : blocked(`No clear ground for the ${d.project.title.toLowerCase()}`);
       }
       const rev = d.project.rev ?? 1;

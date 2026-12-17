@@ -333,12 +333,19 @@ export class Mind {
   private hunger(f: Facts, h: Head): Assignment | undefined {
     const { world, items, jobs, ee } = this.ctx, mode = f.policy.food, { st, c } = f;
     const t = this.ctx.tune;
-    if (mode === "off" || !f.policy.inventory || f.food > (f.auto && mode === "auto" ? t.SeekFoodBelow : t.Critical)) return;
+    if (mode === "off" || !f.policy.inventory) return;
+    const order = st.queue[0], threshold = f.auto && mode === "auto" ? t.SeekFoodBelow : t.Critical;
+    // An empty pack can turn a long expedition into a return trip just for
+    // lunch. Take food on departure while we can still reach a nearby box.
+    const packing = f.food > threshold;
+    if (packing && !(f.auto && mode === "auto" && f.policy.stores && order?.auto && order.voyage &&
+        (order.intent?.minutes ?? 0) >= 3 && f.food <= Math.max(t.EatTo, threshold) &&
+        (st.home || st.anchored) && Math.hypot(f.x - st.homeX, f.z - st.homeZ) <= 18)) return;
     if (meals(world, items.inv(f.me)) > 0) return;
     const home = st.home || st.anchored ? { x: st.homeX, z: st.homeZ } : { x: f.x, z: f.z };
     const range = f.auto ? STORAGE_NEAR : t.OrderRangeMetres;
     if (f.policy.stores) for (const box of jobs.stores.list(c, home)) {
-      if (!box.inv || Math.hypot(box.x - f.x, box.z - f.z) > Math.max(range, Math.hypot(home.x - f.x, home.z - f.z) + STORAGE_NEAR)) continue;
+      if (!box.inv || packing && Math.hypot(box.x - f.x, box.z - f.z) > 18 || Math.hypot(box.x - f.x, box.z - f.z) > Math.max(range, Math.hypot(home.x - f.x, home.z - f.z) + STORAGE_NEAR)) continue;
       if (this.barred(h, "box@" + box.pid, f.tick) || Math.hypot(box.x - f.x, box.z - f.z) > 2.5 && !ee.safeTrip(c, box.x, box.z)) continue;
       for (const { slot, item, def } of carried(world, box.inv)) {
         if (!safeFood(def)) continue;
@@ -347,6 +354,7 @@ export class Mind {
           amount: Math.min(want, box.inv.count[slot]!), label: "Taking food from the box" };
       }
     }
+    if (packing) return;
     if (f.food <= t.Critical && !this.barred(h, "cook", f.tick)) {
       const meal = emergencyMeal(this.ctx, f);
       if (meal) return meal;

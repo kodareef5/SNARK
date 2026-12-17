@@ -96,6 +96,7 @@ export function guide(w: ServerWorld, led: Led, me: EntityRecord, c: Client, st:
   const next = st.queue[1]?.label || (prep ? "Gather chitin or keratin for paste" : nextNeed ? "Find " + nextNeed[1] + " " + title(nextNeed[0])
     : missing ? "Bring supplies home" : st.active ? "Check supplies at home" : "");
   const label = (g: typeof list[number]) => {
+    if (g.key === "upgrade") return title(g.item);
     const stage = detail(me, w.mapHash, g.key)?.stage ?? g.key;
     return short(programme[stage]?.[0] ?? projectOf(stage)?.title ?? title(g.item));
   };
@@ -103,10 +104,10 @@ export function guide(w: ServerWorld, led: Led, me: EntityRecord, c: Client, st:
   const details = visible.map((g, index) => {
     const row = detail(me, w.mapHash, g.key), need = g.missing[0];
     const blocker = g.priority === "paused" ? "Paused by you" : row?.blocker ? "Unlock or supply " + title(row.blocker) :
-      need ? need[1] + " " + needName(need[0]) : g.blocked ? "Waiting for access or supplies" : "";
+      need ? need[1] + " " + needName(need[0]) : row?.stage === "funding" ? "A productive second site" : g.blocked ? "Waiting for access or supplies" : "";
     const supplies = row?.supplies.slice(0, 3).map(({ item, ...s }) => ({ ...s, name: needName(item) })) ?? [];
     const milestone = need ? "Gather " + needName(need[0]) : supplies.some(s => s.incoming > 0) ? "Collect the next batch" :
-      g.key === "camp" ? "Finish the field workshop" : g.key === "link" ? "Power both ends" :
+      row?.stage === "funding" ? "Confirm a profitable route" : g.key === "camp" ? "Finish the field workshop" : g.key === "link" ? "Power both ends" :
       row?.stage === "keep" ? "Finish stairs and landing deck" : "Make or place " + title(g.item);
     return { index, blocker: short(blocker), milestone: short(milestone), supplies,
       benefit: programme[row?.stage ?? g.key]?.[1] ?? "Complete the next production order",

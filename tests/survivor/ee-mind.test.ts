@@ -95,6 +95,26 @@ test("On autopilot he leaves for water at two fifths and fills his skins there",
   }
 });
 
+test("Only long automatic supply trips pack a meal in advance from a nearby box", () => {
+  const { h, ada, me, at } = camp({ host: { wild: false } });
+  try {
+    const { box } = homeBox(h, ada, { x: at.x + 3, z: at.z });
+    h.host.items.mint(box, id("meat_cooked"), 10);
+    const st = me.own(EE);
+    h.say(ada, `ee go ${at.x} ${at.z + 70}`);
+    st.active = true;
+    setShare(h, ada, V_FOOD, 0.62);
+    const order = st.queue[0]!;
+    order.auto = "salvage";
+    order.voyage = { where: { x: at.x, z: at.z + 1200 }, want: [["core:oil", 90]], expected: [], work: 60, unload: 10 };
+    order.intent = { purpose: "supply", project: "upgrade", result: "deliver", amount: 90, minutes: 2 };
+    expect(until(h, () => st.queue[0]?.auto === "pantry", 1)).toBeFalse();
+    order.intent.minutes = 6;
+    expect(until(h, () => st.queue[0]?.auto === "pantry", 2)).toBeTrue();
+    expect(st.queue[1]).toBe(order);
+  } finally { h.host.shutdown(); }
+});
+
 test("With no food carried he takes a meal from his box", () => {
   const made = camp({ host: { wild: false } }), { h, ada, me, at } = made;
   try {

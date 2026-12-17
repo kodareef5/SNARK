@@ -749,7 +749,6 @@ export class Industry {
         if (done) finished.add(g.key);
         return !done;
       });
-      observeGoals(this.ctx.world, records, me, current, finished);
       const stage = site?.works?.find(w => !w.done);
       const rows: Detail[] = current.map(g => {
         const key = g.key, field = key === "camp" ? places.find(s => s.purpose !== "home" && !s.camp?.done) :
@@ -770,8 +769,6 @@ export class Industry {
         return { key, where: { x: at.x, z: at.z }, supplies, blocker: g.blocker ? reg.ids[g.blocker] : undefined,
           stage: key === "project" && stage ? stage.key : key };
       });
-      publish(me, map, rows);
-
       // A shore camp requires two productive deliveries. While the foundry
       // smelts, fund the first landing pad and both generators.
       if (site?.finished && site.finished !== "wood" && policy.teleport && policy.expand &&
@@ -789,7 +786,19 @@ export class Industry {
         const extra = (name: string) => firstPad.find(n => n.item === name)?.count ?? 0;
         look.travelStock = ends * direct + extra("core:silica_pearls") +
           Math.max(0, ends * hardware + extra("core:electronics") - held(id("core:electronics"))) * per;
+        // Publish this saving stage without adding an unfunded station order.
+        // It continues as the same project once both sites have been surveyed.
+        const pearls = id("core:silica_pearls"), need = look.travelStock - held(pearls);
+        if (look.travelStock > 0 && policy.gather && policy.build && priority.get("camp") !== "paused") {
+          current.push({ key: "link", item: pad, parts: [], away: need > 0 ? need / PACE_RAW : Infinity,
+            lacks: need > 0 ? new Map([[pearls, need]]) : new Map() });
+          rows.push({ key: "link", stage: "funding", where: { x: anchor.x, z: anchor.z },
+            supplies: [{ item: reg.ids[pearls]!, required: look.travelStock, available: have.get(pearls) ?? 0,
+              reserved: 0, incoming: coming.get(pearls) ?? 0 }] });
+        }
       }
+      observeGoals(this.ctx.world, records, me, current, finished);
+      publish(me, map, rows);
     }
     for (let i = goals.length - 1; i >= 0; i--) if (priority.get(goals[i]!.key) === "paused") goals.splice(i, 1);
     const next = goals.find(w => w.lacks!.size && Number.isFinite(w.away));

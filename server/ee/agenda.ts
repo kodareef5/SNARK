@@ -5,7 +5,7 @@ import type { Assignment } from "./work.ts";
 import type { Look } from "./industry.ts";
 import { resolveGoal } from "../../shared/autopilot/index.ts";
 
-const order = ["survive", "recover", "prerequisite", "finish", "supply", "reserve", "optional"] as const;
+export const order = ["survive", "recover", "prerequisite", "finish", "supply", "reserve", "optional"] as const;
 export type Purpose = typeof order[number];
 export type Intent = {
   project: string;
