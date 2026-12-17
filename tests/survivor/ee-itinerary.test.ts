@@ -23,12 +23,12 @@ test("A proven pocket of pearls that helps two projects beats an equal chance to
     observeGoals(w, records, me, [{ key: "camp", item: id("electronics"), lacks, away: 20 }, { key: "pad", item: id("stone"), lacks, away: 90 }]);
     order(me, w.mapHash, "first pad", at);
     for (const amount of [100, 200]) visited(w, records, me, at.x, at.z, { item: "core:silica_pearls", amount });
-    const bid = (key: string): Candidate => ({ key, when: "test", score: 62, remaining: 1, action: { mode: "trip", label: key, x: at.x, z: at.z } });
-    const a = bid("clams"), b = bid("scout"), fire = { ...bid("works"), score: 98 };
-    rankTrips(w, me, at, at, [a, b, fire], true);
+    const bid = (key: string): Candidate => ({ key, when: "test", purpose: "supply", remaining: 1, action: { mode: "trip", label: key, x: at.x, z: at.z } });
+    const a = bid("clams"), b = bid("scout"), fire = { ...bid("works"), purpose: "prerequisite" as const };
+    const choices = [b, a, fire];
+    rankTrips(w, me, at, at, choices, true);
     expect(a.estimate).toMatchObject({ first: true, amount: 150, projects: 2, chance: 1 });
-    expect(a.score).toBeGreaterThan(b.score);
-    expect(fire.score).toBe(98);
+    expect(choices).toEqual([fire, a, b]);
     a.action.destination = { x: 5000, z: 1000 };
     const far = estimate(me, w, at, at, a, goals.list(me), true);
     expect(far.minutes).toBeGreaterThan(12);
@@ -107,5 +107,29 @@ test("A failed supply approach rests across jobs, leaving home and an alternate 
     expect(retracing(w, me, { x: at.x + 1850, z: at.z }, at.x + 2400, at.z)).toBe(false);
     w.tick += 3600 * TICK_RATE;
     expect(skipped(2000)).toBe(false);
+  } finally { h.host.shutdown(); }
+});
+
+import { compare, intent, prerequisite, type Purpose } from "../../server/ee/agenda.ts";
+
+test("A fast optional trip cannot outrank recovery or the last achievable milestone", () => {
+  const bid = (key: string, purpose: Purpose): Candidate => ({
+    key, purpose, remaining: 1, action: { label: key, mode: "trip", x: 0, z: 0 }, when: key,
+  });
+  const bonus = { ...bid("street", "optional"), first: true, override: 999 };
+  const build = bid("project", "finish"), store = bid("empty", "recover");
+  expect([bonus, build, store].sort(compare)).toEqual([store, build, bonus]);
+  build.action.mode = "settle";
+  expect(prerequisite([build, store], build)).toBe(store);
+});
+
+test("Expedition supplies carry the waiting forge and actual intermediate through selection", () => {
+  const { h, me } = camp({ host: { wild: false } });
+  try {
+    observeGoals(h.world, h.host.records, me, [{ key: "upgrade", item: id("piece_forge_industrial"), lacks: new Map([[id("chitin"), 2373]]), away: 30 }]);
+    const goal = intent({ key: "works", purpose: "prerequisite", remaining: 1, when: "supplies",
+      action: { label: "Stock", mode: "make", x: 0, z: 0 } }, goals.list(me),
+      { production: { key: "core:round_shotgun", minimum: true, item: "core:round_pistol", amount: 12 } });
+    expect(goal).toMatchObject({ project: "upgrade", via: "core:round_shotgun", result: "produce", item: "core:round_pistol", amount: 12 });
   } finally { h.host.shutdown(); }
 });

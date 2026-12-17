@@ -15,6 +15,8 @@ import { MOVES_A_TICK } from "./jobs.ts";
 import type { Production, ProductionContext, ProductionStep, ProductionTask } from "./production.ts";
 
 type Counts = Map<number, number>;
+/** Confirmed pack-to-station inputs only. Picks, stows and window visits do not count. */
+export const workshopReceipts = new WeakMap<ProductionTask, Counts>();
 
 /** What one station is to have done at it. */
 interface Stop {
@@ -263,6 +265,11 @@ export class Rounds {
           stop.bring.delete(item);
         }
         if (gave <= 0) return done;
+        if (task.autopilot) {
+          let input = workshopReceipts.get(task);
+          if (!input) workshopReceipts.set(task, input = new Map());
+          add(input, item, gave);
+        }
         loop.load.set(item, Math.max(0, (loop.load.get(item) ?? 0) - gave));
         if (n - gave > 0) stop.bring.set(item, n - gave);
         else stop.bring.delete(item);

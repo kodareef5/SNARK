@@ -1,5 +1,7 @@
 // A station round, an errand and a supply drop compete for the same minutes.
 // Survival, player permissions and recovery have already been decided when a bid gets here.
+import type { Purpose } from "./agenda.ts";
+import { connect } from "./agenda.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { REGION, atlas } from "./atlas.ts";
 import type { Goal } from "./goals.ts";
@@ -12,7 +14,13 @@ type Spot = { x: number; z: number };
 export interface Candidate {
   key: string;
   when: string;
-  score: number;
+  purpose: Purpose;
+  override?: number;
+  retry?: number;
+  first?: boolean;
+  shortage?: number;
+  shared?: number;
+  distance?: number;
   action: Assignment;
   remaining: number;
   estimate?: Estimate;
@@ -47,13 +55,10 @@ export function estimate(me: EntityRecord, world: ServerWorld, here: Spot, home:
   return { item, amount, minutes, risk, chance, projects: chances.length, first: chances.some(g => g.priority === "first") };
 }
 
-export function rankTrips(world: ServerWorld, me: EntityRecord, here: Spot, home: Spot, bids: Candidate[], flying: boolean): void {
-  const open = goals.list(me).filter(g => g.map === world.mapHash && g.priority !== "paused" && world.tick - g.updated <= 60 * TICK_RATE);
+export function rankTrips(world: ServerWorld, me: EntityRecord, here: Spot, home: Spot, bids: Candidate[], flying: boolean, works?: import("./industry.ts").Look): void {
+  const open = goals.list(me).filter(g => g.map === world.mapHash && !g.completed && g.priority !== "paused" && world.tick - g.updated <= 60 * TICK_RATE);
   for (const bid of bids) {
-    if (!trip(bid.key) || bid.score >= 90 || bid.score <= 2) continue;
-    const e = bid.estimate = estimate(me, world, here, home, bid, open, flying);
-    // Leave the starter's pack and any urgent chores alone. A long, proven trip for a shared shortage can win.
-    const bonus = Math.min(4, e.projects) + (e.first ? 9 : 0) + 2 * e.chance + Math.min(2, Math.log2(1 + e.amount / e.minutes) / 5);
-    bid.score = Math.min(89, bid.score + bonus - 4 * e.risk - Math.min(5, e.minutes / 3));
+    if (trip(bid.key)) bid.estimate = estimate(me, world, here, home, bid, open, flying);
   }
+  connect(bids, open, works);
 }

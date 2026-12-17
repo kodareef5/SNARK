@@ -49,6 +49,7 @@ interface Context extends ExpeditionContext, Pick<JobsContext, "allowed"> {
 }
 
 export interface Assignment {
+  intent?: import("./agenda.ts").Intent;
   /** Optional cost inputs for a candidate. A selected job still replans a safe route before leaving. */
   destination?: { x: number; z: number };
   packing?: number;

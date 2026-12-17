@@ -152,6 +152,11 @@ export class Activity {
     for (const k of KINDS) s.spent[k] = 0;
   }
 
+  advance(c: Client, project: string, result: string, item: string | undefined, amount: number): void {
+    const job = this.pilots.get(c)?.job;
+    if (job) this.line(c, "advance", `job=${job} project=${project} result=${result} item=${item ?? "-"} amount=${amount}`);
+  }
+
   private line(c: Client, event: string, fields: string): void {
     this.ctx.say?.(`Sir. EE pilot=${c.pid} event=${event} ${fields}`);
   }

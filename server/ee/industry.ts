@@ -77,7 +77,7 @@ export const STOCK: readonly (readonly [id: string, count: number])[] = [
   ["core:gunpowder", 1000], ["core:ingot", Infinity],
 ];
 /** The pieces of a house or a project that are made ahead of him: about what one good hunt pays for. */
-const PIECES_AHEAD = 10;
+const PIECES_AHEAD = 10, METAL_RESERVE = 5000;
 /**
  * What he brings home of a thing in a minute, the way there with it, from his replays. Only the order of the goals
  * hangs on them, so they need not be better than about right.
@@ -143,6 +143,9 @@ type Step =
 
 export interface Look {
   installed?: number;
+  production?: { key: string; item: string; amount: number; minimum?: boolean };
+  readyAt?: number;
+  surplus?: boolean;
   /** First reason a real production request could not start this round. */
   deferred?: { item: number; input?: number; reason: "materials" | "reserved" | "busy" | "batch" | "recipe" };
   /** What a round would do now, in order. The first `chores` of them keep the forges burning, and are worth coming home for. */
@@ -387,6 +390,7 @@ export class Industry {
         const n = job.left * ((reg.defs[job.item] as ItemDef | undefined)?.craft?.count ?? 1);
         add(coming, canon(reg, job.item), n);
         add(brewing, canon(reg, job.item), n);
+        if (job.doneAt > tick) look.readyAt = Math.min(look.readyAt ?? Infinity, job.doneAt);
       }
       // What its queue still takes stays in it, and so does the fuel it runs on.
       tally(station, (item, n) => item === fuel ? 0 : n - (reserved.get(item) ?? 0));
@@ -469,8 +473,9 @@ export class Industry {
       if (count <= 0) return true;
       const name = reg.ids[item]!, def = reg.defs[item] as ItemDef | undefined;
       if (item === ingot) {
-        // All the ore there is goes through the forges. He goes out for more only where a count is asked for.
-        const got = take(left, ore, 2 * count);
+        const target = !Number.isFinite(count) && st?.active && site?.finished
+          ? Math.max(0, METAL_RESERVE - (have.get(item) ?? 0) - (coming.get(item) ?? 0)) : count;
+        const got = take(left, ore, 2 * target);
         smelt += got;
         if (got < 2 * count && Number.isFinite(count)) add(short, ore, 2 * count - got);
         return true;
@@ -554,6 +559,9 @@ export class Industry {
     // ones burn: one home sat on thirty-one thousand ore for hours with four of them.
     const heap = (hand.get(ore) ?? 0) + forges.reduce((n, f) => n + items.inv(f).total(ore), 0);
     const kilns = standing(bulk) || (have.get(id("core:piece_forge_industrial")) ?? 0) > 0 ? tune.Forges : Math.max(tune.Forges, Math.min(FORGES_MOST, Math.floor(heap / HEAP)));
+    // Keep two forge kits of uncommitted metal. Named bills still draw from
+    // the entire backlog, even with the reserve full.
+    look.surplus = !!st?.active && !!site?.finished && (have.get(ingot) ?? 0) + (coming.get(ingot) ?? 0) >= METAL_RESERVE;
     const goals: Want[] = [], stock: Want[] = [], policy = st?.policy ?? EE_DEFAULTS;
     // The house comes first of two that are as near: its next pieces, made by the stations while he is out.
     const stage = industrial && site.fr && (policy.expand || unfinished(site)) ? stageOf(site, policy) : undefined;
@@ -618,6 +626,11 @@ export class Industry {
       // What a survivor of his level cannot make yet is no want of his: it is not something the list waits on.
       if (LATER.has(name) && !this.makes(me, st, item)) continue;
       if (Number.isFinite(count)) add(asked, item, Math.max(0, count - (have.get(item) ?? 0) - (coming.get(item) ?? 0)));
+      if (item === ingot && st?.active && site?.finished) {
+        // Limit the unrequested smelting run to ore already here. Do not
+        // manufacture a new shortage to fill a discretionary reserve.
+        if (look.surplus) continue;
+      }
       (first ? goals : list).push({ key: name, item, minimum, parts: [{ item, count }] });
     }
     if (industrial && policy.build && policy.expand && site.fr && site.finished) {
@@ -734,7 +747,15 @@ export class Industry {
           left.set(k, Math.min(left.get(k) ?? 0, Math.max(0, (have.get(k) ?? 0) - n.count)));
         }
       }
-      if (!stocking) look.goalSteps = look.steps.length;
+      if (!stocking) {
+        look.goalSteps = look.steps.length;
+        const step = look.steps[was.steps];
+        if (step && !look.production) {
+          const item = step.kind === "light" ? w.item : step.item;
+          const amount = step.kind === "craft" ? step.runs * ((reg.defs[item] as ItemDef).craft?.count ?? 1) : 1;
+          look.production = { key: w.key, item: reg.ids[item]!, amount, minimum: w.minimum };
+        }
+      }
     }
     // Goods that lie ready for a goal while the one station for them has long work before it call for another, where what
     // that takes is at home too. He goes out for nothing on its account.
@@ -943,7 +964,7 @@ export class Industry {
     const look = this.plan(c, anchor);
     // A relay can carry finished goods and rare resources that have no gathering job.
     const special = field ? [...look.wild.keys(), ...look.scrap.keys(), ...look.next?.lacks.keys() ?? []].map(i => reg.ids[i]!) : [];
-    return [...new Set([...low, ...special, ...look.fetch, ...(held("ore") < tune.OreKeep ? ["metal"] : [])])];
+    return [...new Set([...low, ...special, ...look.fetch, ...(!look.surplus && held("ore") < tune.OreKeep ? ["metal"] : [])])];
   }
 
   /**
