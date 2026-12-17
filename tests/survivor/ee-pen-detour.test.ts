@@ -86,6 +86,20 @@ test("an animal that stays at the pen ends the diversion and bars the return", (
   } finally { h.host.shutdown(); }
 });
 
+for (const building of [false, true]) test(`the pursuit stays on foot ${building ? "only to the safe takeoff before a building" : "long enough to draw the animal clear"}`, () => {
+  const { h, st, e, ents } = encounter("raptor");
+  try {
+    if (building) h.world.structs.add(id("wall"), 136, 1.5, 43, 0, ents.team[e]!, 1000);
+    h.run(600);
+    const leg = st.queue[0]!;
+    expect(leg.auto).toBe("flee");
+    expect(leg.fly).toBe(false);
+    // He may have taken a few steps toward the pen before seeing the animal.
+    expect(leg.z).toBeGreaterThanOrEqual(building ? 68 : 43);
+    expect(leg.z).toBeLessThan(building ? 76 : 51);
+  } finally { h.host.shutdown(); }
+});
+
 for (const suited of [false, true]) test(`no pen diversion ${suited ? "near another player" : "without a suit"}`, () => {
   const { h, st } = encounter("raptor", suited, suited);
   try {
@@ -105,6 +119,31 @@ test("a second animal left at the pen prevents a return even after the first fol
     expect(distance(other)).toBeLessThan(20);
     expect(st.queue).not.toContain(job);
     expect(restingPen(st, "tame", h.world.tick)).toBe(true);
+  } finally { h.host.shutdown(); }
+});
+
+test("finishing another wall on return does not allow another diversion at the same pen", () => {
+  const { h, ada, st, job, e, ents, distance } = encounter("raptor");
+  try {
+    h.run(800);
+    expect(st.queue[0]?.auto).toBe("flee");
+    for (let i = 0; i < 340 && (st.queue[0] !== job || distance(e) > 10); i++) h.run(100);
+    expect(st.queue[0]).toBe(job);
+    expect(st.site!.pen!.restUntil).toBeUndefined();
+    for (let i = 0; i < 25 && st.queue[0] === job; i++) h.run(100);
+    expect(distance(e)).toBeLessThan(7);
+    // The collector writes a new record for the same plan when the next wall goes up.
+    st.site!.pen = { ...st.site!.pen! };
+    h.say(ada, "ee stop");
+    h.run(3000);
+    h.say(ada, "ee go 128 150");
+    st.active = true;
+    st.queue[0]!.auto = "tame";
+    const other = h.host.spawnCreature("core:raptor", ents.x[e]!, ents.z[e]! + 12, 1, "wild");
+    expect(other).toBeGreaterThanOrEqual(0);
+    h.run(1000);
+    expect(restingPen(st, "tame", h.world.tick)).toBe(true);
+    expect(st.queue[0]?.label).not.toContain("Drawing");
   } finally { h.host.shutdown(); }
 });
 

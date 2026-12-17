@@ -39,7 +39,8 @@ export function crowdedPen(st: EeState, job: string | undefined, tick: number, h
 
 export class PenDetour {
   private readonly turns = new WeakMap<Assignment, Turn>();
-  private readonly returned = new WeakMap<Pen, number>();
+  // Finishing the next wall replaces the pen record but keeps its build plan.
+  private readonly returned = new WeakMap<Pen["w"], number>();
 
   stop(a: Assignment, tick: number, danger: Danger, f: Pick<Facts, "c" | "x" | "z">): boolean {
     const t = this.turns.get(a);
@@ -77,7 +78,7 @@ export class PenDetour {
         f.st.queue[0]?.auto !== (pen.tame ? "tame" : "trap") || !this.fit(w, f) ||
         gap(pen.w, f) > 65 || gap(pen.w, from) > 55 || w.ents.jetSpent[f.c.ent]! > JET_CAPACITY * .4) return;
     // A second encounter on the return leg is a failed clearance. Yield the pen.
-    if ((this.returned.get(pen) ?? 0) > w.tick) {
+    if ((this.returned.get(pen.w) ?? 0) > w.tick) {
       rest(pen, w.tick);
       return;
     }
@@ -105,8 +106,11 @@ export class PenDetour {
     for (const angle of [0, .65, -.65, 1.15, -1.15]) {
       const x = Math.sin(heading + angle), z = Math.cos(heading + angle);
       const offset = (ahead: number, side = 0) => ({ x: f.x + ahead * x + side * z, z: f.z + ahead * z - side * x });
-      const mid = offset(30), run = offset(60), far = offset(117);
-      if (!isolated(w, f.c.ent, mid.x, mid.z) || !out(run) || !out(far) || gap(far, pen.w) < 73 || danger.unsafe(f.c, f.x, f.z, far.x, far.z, true)) continue;
+      const mid = offset(30), short = offset(60), far = offset(117);
+      if (!isolated(w, f.c.ent, mid.x, mid.z) || !out(short) || !out(far) || gap(far, pen.w) < 73 || danger.unsafe(f.c, f.x, f.z, far.x, far.z, true)) continue;
+      // A pursuer can lose interest as soon as we lift. On clear ground give it
+      // another 25 metres to follow before flying around the side of the pen.
+      const longer = offset(85), run = out(longer) ? longer : short;
       for (const side of [1, -1]) {
         const wing = offset(117, 96 * side), flank = offset(0, 96 * side);
         if (!out(wing) || !out(flank) || !out(offset(117, 48 * side)) || gap(wing, pen.w) < 48) continue;
@@ -156,7 +160,7 @@ export class PenDetour {
       return "go";
     }
     if (!danger.unsafe(f.c, f.x, f.z, t.pen.w.x, t.pen.w.z)) {
-      this.returned.set(t.pen, w.tick + 5 * 60 * TICK_RATE);
+      this.returned.set(t.pen.w, w.tick + 5 * 60 * TICK_RATE);
       delete t.pen.restUntil;
       delete t.pen.returns;
     }
