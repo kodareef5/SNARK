@@ -211,3 +211,29 @@ test("With no bag slots left he stows surplus stacks before giving back a lone i
     expect(stored).toEqual([meat, stone]);
   } finally { h.host.shutdown(); }
 });
+
+test("a blocked warehouse entrance sends overflow to another building without hiding the remaining stock", () => {
+  const { h, c, ada, me, items, warehouse, box, production, task, works } = compound();
+  try {
+    const { structs } = h.world, frame = structs.frames.get(works[0]!.fr!)!;
+    const ref = structs.add(warehouse.kind, warehouse.x + 3, warehouse.y, warehouse.z, 0, me.team, 2000);
+    structs.putOnDeck(ref, frame);
+    const other = h.host.fixtures.ensure(ref), wood = id("wood");
+    items.mint(other, wood, 19);
+    items.mint(box, wood, 2050);
+    items.mint(me, wood, 120);
+    const stores = h.host.jobs.stores;
+    put(h, ada, { x: box.x, z: box.z - 8 });
+    expect(h.host.led.take(c)).toBe("");
+    expect(production.inventory(c, task, wood).pid).not.toBe(box.pid);
+    for (let i = 0; i < 2; i++) {
+      expect(stores.open(c, task, warehouse)?.kind).toBe("go");
+      stores.walkFailed(c);
+    }
+    expect(production.inventory(c, task, wood)).toMatchObject({ pid: box.pid, count: 2069 });
+    expect(stores.delivery(c, [other], wood, 120)).toEqual([other]);
+    put(h, ada, { x: other.x, z: other.z - 1.5 });
+    expect(production.inventory(c, task, wood).pid).toBe(other.pid);
+    expect(items.audit()).toEqual([]);
+  } finally { h.host.shutdown(); }
+});

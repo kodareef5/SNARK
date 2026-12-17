@@ -144,6 +144,20 @@ export class Stores {
     return works?.some(w => w.depot) ? boxes.filter(box => !works.some(w => w.depot === box.pid)) : boxes;
   }
 
+  /** A second failed walk to one warehouse box is evidence about the approach to that building.
+   * Keep its inventory visible, but prefer another building when making a delivery. */
+  private hardToEnter(c: Client, frame: number): boolean {
+    const shut = this.shut.get(c);
+    if (!shut?.size) return false;
+    const { world: { structs, tick }, records } = this.ctx.own;
+    for (const [pid, until] of shut) {
+      if (until <= tick) { shut.delete(pid); continue; }
+      const box = records.byPid.get(pid);
+      if (box && box.at >= 0 && structs.deck.at(box.at)?.fr === frame) return true;
+    }
+    return false;
+  }
+
   private workingStock(name: string): number {
     return name === "core:ore" ? 6000 : name === "core:stone" ? 4000 : 2 * (PAR[name.replace(/^core:/, "")] ?? 0);
   }
@@ -154,7 +168,7 @@ export class Stores {
       allowed: (from: number, to: number, item: number) => boolean) {
     const st = this.ctx.ee.state(c), site = st?.site;
     const warehouse = site?.works?.find(w => w.done && w.key === "warehouse")?.fr;
-    if (!warehouse || !site) return;
+    if (!warehouse || !site || this.hardToEnter(c, warehouse)) return;
     const foundry = site.works?.find(w => w.done && w.key === "foundry")?.fr;
     const { world: { structs, reg }, items } = this.ctx.own;
     const managed = this.forHome(c, boxes).filter(b => b.pid !== st.home && site.boxes.includes(b.pid));
@@ -194,6 +208,7 @@ export class Stores {
     const name = reg.ids[item]!, workshop = name === "core:ore" || name === "core:gasoline";
     // Match the industrial stock targets. Gasoline is for the machines even in small batches.
     const keep = this.workingStock(name);
+    const blocked = !!warehouse && this.hardToEnter(c, warehouse);
     const small = amount < 100 && name !== "core:gasoline";
     let local = 0;
     const rows = boxes.map(box => {
@@ -202,11 +217,12 @@ export class Stores {
       const bulk = !!warehouse && frame === warehouse;
       if (!bulk) local += inv.total(item);
       const distance = small ? this.away(c, box) : 0;
-      return { box, bulk, shop: !!foundry && frame === foundry, fit: Math.min(amount, room), distance };
+      const detour = blocked && bulk && c.open !== box.pid && !this.reached(c, box);
+      return { box, bulk, detour, shop: !!foundry && frame === foundry, fit: Math.min(amount, room), distance };
     });
     const excess = keep > 0 && local >= keep;
     const rank = (r: typeof rows[number]) => r.bulk ? (excess ? 3 : 0) : r.shop ? (workshop ? 2 : 0) : 1;
-    return rows.sort((a, b) => b.fit - a.fit || a.distance - b.distance || rank(b) - rank(a)).map(r => r.box);
+    return rows.sort((a, b) => Number(a.detour) - Number(b.detour) || b.fit - a.fit || a.distance - b.distance || rank(b) - rank(a)).map(r => r.box);
   }
 
   remember(c: Client, box: EntityRecord): void {
