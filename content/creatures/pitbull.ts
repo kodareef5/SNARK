@@ -1,8 +1,23 @@
 import type { Def } from "../../shared/content/defs.ts";
+import { defaultPalette, nearestColour } from "../../shared/pack/palette.ts";
 
+const palette = defaultPalette();
+function region(name: string, ...swatches: number[]) {
+  const colors = swatches.map((rgb, i) => [
+    nearestColour(palette, rgb >> 16, (rgb >> 8) & 255, rgb & 255), i === 0 ? 4 : 1,
+  ] as const);
+  return { name, colors };
+}
+
+export const PITBULL_REGIONS = [
+  region("Coat", 0x677483, 0xc49c73, 0x9c583c, 0x202023, 0x56372c, 0x786347, 0xecede9),
+  region("Chest and socks", 0xe8e8e5, 0xe7d4ae),
+  region("Nose and lips", 0x48454c, 0x804941, 0x141418),
+  region("Eyes", 0xae773f, 0x6f492d, 0x807848),
+];
 export const PITBULL: readonly Def[] = [{
   type: "species", class: "creature", id: "core:pitbull", tag: "pitbull",
-  mesh: "core:pitbull", skeleton: "canine", color: 5,
+  mesh: "core:pitbull", skeleton: "canine", color: PITBULL_REGIONS[0]!.colors[0]![0], regions: [...PITBULL_REGIONS, null, null],
   radius: 0.26, height: 0.7, eyeHeight: 0.57, mass: 34, drag: 35,
   footprint: { back: -0.39, front: 0.26, radius: 0.19, head: { ahead: 0.52, up: 0.54, radius: 0.14 } },
   walkSpeed: 3.1, sprintMul: 2.68, swimSpeed: 1.4, jumpSpeed: 4, turn: 360,

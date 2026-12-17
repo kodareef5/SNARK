@@ -66,9 +66,9 @@ JS
 
 ## NewDLC
 
-The Miami pit bull uses the mesh and canine armature in NewDLC’s CC0
-[3d wolf](https://opengameart.org/content/3d-wolf). The small original Blender
-archive stays in Git under `newdlc/wolf/` so both dog bodies rebuild offline.
+The original Miami pit bull used NewDLC’s CC0
+[3d wolf](https://opengameart.org/content/3d-wolf).
+The donor archive remains under `newdlc/wolf/`.
 Its SHA-256 is `6bd5e25ce8d9f9661f74199a755e7827927545973fa4081eecb4598a9d5e49dc`.
 
 ## Quaternius
