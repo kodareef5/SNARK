@@ -219,6 +219,8 @@ export interface MoveParams {
   readonly eyeHeight: number;
   /** Creatures keep their full standing capsule when a rider presses crouch/prone. Unconsciousness is separate. */
   readonly lowStance: boolean;
+  /** A survivor's body takes hold of a ladder. Civilians and animals walk past it. */
+  readonly climbs: boolean;
   /** crouchMul and proneMul are shares of the walk speed. */
   readonly crouchHeight: number;
   readonly crouchEye: number;
@@ -1455,7 +1457,7 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
     if (vy < -TERMINAL_SPEED) vy = -TERMINAL_SPEED;
   }
   // The standing survivor uses a ladder with the same controls in prediction and on the server.
-  const ladder = p.lowStance && standing && !b.seat && !b.reactTicks && !b.jetThrust && !glide && !gliding &&
+  const ladder = p.climbs && standing && !b.seat && !b.reactTicks && !b.jetThrust && !glide && !gliding &&
     !(buttons & BTN_JUMP) && !(flags & (MF_ROOTED | MF_LADEN | MF_OUT | MF_NO_JUMP)) &&
     Math.abs(mx) < .3 && Math.abs(b.vy) < 6 && onLadder(w.structs, b.x, b.y, b.z, r, s, c, mz, wasGrounded);
   if (ladder) {

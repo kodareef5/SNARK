@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { TICK_DT } from "../../shared/coords.ts";
+import { Body, stepBody, type MoveParams } from "../../shared/sim/character.ts";
 import { type MapStatic } from "../../shared/world/mapfile.ts";
 import { ground } from "../fixtures/led-suit.ts";
 import { camp, pilot, pos, until } from "../kit/kit.ts";
@@ -47,6 +49,26 @@ for (const material of ["wood", "metal"]) test("A survivor climbs stacked " + ma
     p.moveZ = -1;
     expect(until(h, () => pos(h, ada).y < .1, 4)).toBe(true);
     expect(ada.stats.corrections - before).toBe(0);
+  } finally { h.host.shutdown(); }
+});
+
+test("A civilian pressed against a ladder stays on the ground", () => {
+  const { h, ada } = climb(1);
+  try {
+    h.run(500);
+    const w = h.world, at = pos(h, ada), kind = (id: string) => w.reg.index.get(id)!;
+    // Both start a metre short of the rungs and press forward for three seconds.
+    const press = (p: MoveParams) => {
+      const b = new Body();
+      b.x = at.x; b.y = at.y; b.z = 44.5; b.grounded = true;
+      let top = b.y;
+      for (let i = 0; i < 90; i++) { stepBody(w, b, 0, 127, 0, 0, 0, p, TICK_DT); top = Math.max(top, b.y); }
+      return { rise: top - at.y, z: b.z };
+    };
+    expect(press(w.reg.move[kind("core:survivor")]!).rise).toBeGreaterThan(1.4);
+    const civilian = press(w.reg.move[kind("core:civilian")]!);
+    expect(civilian.z).toBeGreaterThan(45);
+    expect(civilian.rise).toBeLessThan(.3);
   } finally { h.host.shutdown(); }
 });
 

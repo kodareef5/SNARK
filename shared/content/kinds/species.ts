@@ -750,6 +750,7 @@ function moveParams(d: SpeciesDef): MoveParams {
     height: d.height,
     eyeHeight: d.eyeHeight,
     lowStance: d.class !== "creature",
+    climbs: d.class === "survivor",
     crouchHeight,
     crouchEye: d.crouch?.eye ?? crouchHeight * (d.eyeHeight / d.height),
     crouchMul: d.crouch?.speed ?? 0.5,

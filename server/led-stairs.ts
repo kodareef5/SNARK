@@ -42,8 +42,8 @@ const stack = new Found(16);
 function ladder(world: ServerWorld, e: number, ref: number, up: boolean): Stair | undefined {
   const { structs, reg, ents } = world, t = structs.chunks[ref >>> 16]!, slot = ref & 65535;
   const kind = t.kind[slot]!, form = structs.forms!.def[kind]!;
-  const { radius, height, lowStance } = reg.tamedMove[ents.kind[e]!]!;
-  if (!lowStance) return;
+  const { radius, height, climbs } = reg.tamedMove[ents.kind[e]!]!;
+  if (!climbs) return;
   const x = t.x[slot]!, z = t.z[slot]!, yaw = t.yaw[slot]!, half = structs.halfY[kind]!;
   let bottom = t.y[slot]! - half, top = bottom + 2 * half;
   if (Math.abs((up ? bottom : top) - ents.y[e]!) > .28) return;
