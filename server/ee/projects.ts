@@ -611,7 +611,8 @@ export class Projects {
         high = Math.max(high, y);
         if (hf.waterTop(p.x, y, p.z) >= y || !placeFree(world, p.x, y, p.z, CLEAR_R, CLEAR_H)) clear = false;
         // Where the house has yet to grow is no free ground.
-        if (spoken.some(q => Math.hypot(q.x - p.x, q.z - p.z) < HOUSE_GAP)) clear = false;
+        if (spoken.some(q => Math.hypot(q.x - p.x, q.z - p.z) < HOUSE_GAP) ||
+            clear && this.shop.homestead.nearEntrance(p.x, p.z, HOUSE_GAP)) clear = false;
       }
       if (!clear || high - low > SLOPE_MOST || plans.fits(me.team, d.placed, frame) !== d.placed.n) continue;
       s.at++;

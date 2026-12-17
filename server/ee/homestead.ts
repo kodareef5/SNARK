@@ -1016,6 +1016,18 @@ export class Homestead {
     });
   }
 
+  /** Space in front of an existing entrance is part of its access route.
+   * Include doors on the outbuildings as well as those on the main house. */
+  nearEntrance(x: number, z: number, gap: number): boolean {
+    const { structs } = this.ctx.world;
+    const n = structs.query(x - gap, z - gap, x + gap, z + gap, this.near);
+    for (let i = 0; i < n; i++) {
+      const ref = this.near.refs[i]!, name = this.book.name[structs.chunks[ref >>> 16]!.kind[ref & 65535]!];
+      if (name === "door" || name === "doorframe" || name === "gate" || name === "gateway") return true;
+    }
+    return false;
+  }
+
   /** Open ground beside a finished house for one more box, with room to stand at it and no door near. */
   private yardSpot(c: Client, site: HomeSite, kind: number) {
     const { world, records, build } = this.ctx, { reg, hf, structs, claims } = world;
@@ -1039,13 +1051,7 @@ export class Homestead {
       if (!placeFree(world, x, groundUnder(hf, x, z, .9), z, .9, 2)) continue;
       const ax = x + (q.x / U - x) / 2, az = z + (q.z / U - z) / 2, ay = groundUnder(hf, ax, az, .45);
       if (Math.abs(ay - y) > .5 || hf.waterTop(ax, ay, az) >= ay || !placeFree(world, ax, ay, az, .45, 2)) continue;
-      const n = structs.query(x - 2.5, z - 2.5, x + 2.5, z + 2.5, this.near);
-      let door = false;
-      for (let i = 0; i < n && !door; i++) {
-        const ref = this.near.refs[i]!, name = this.book.name[structs.chunks[ref >>> 16]!.kind[ref & 65535]!];
-        door = name === "door" || name === "doorframe" || name === "gate" || name === "gateway";
-      }
-      if (!door) return { index, pos, x, y, z, ax, ay, az };
+      if (!this.nearEntrance(x, z, 2.5)) return { index, pos, x, y, z, ax, ay, az };
     }
   }
 

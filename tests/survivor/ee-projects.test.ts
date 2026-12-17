@@ -534,3 +534,19 @@ test("A powered link uses two real pads, two generators and a charge to travel",
     generator.team = savedTeam;
   } finally { next.host.shutdown(); }
 });
+
+test("A new outbuilding must leave room to step out of the existing warehouse", () => {
+  const { h, me, at } = camp({ host: { wild: false } });
+  try {
+    const { homestead } = h.host.ee.work!.production;
+    const { x, z } = at, y = h.world.hf.heightAt(x, z);
+    // In the LA replay the keep's new foundation was 2.50 m from the
+    // warehouse door, leaving only a metre between the two stone faces.
+    const step = () => homestead.nearEntrance(x + .49, z - 2.5, 4.3);
+    expect(step()).toBeFalse();
+    const door = h.world.structs.add(id("doorframe_stone"), x, y + 1.5, z, 0, me.team, 2000);
+    expect(door).toBeGreaterThanOrEqual(0);
+    expect(step()).toBeTrue();
+    expect(homestead.nearEntrance(x, z - 9, 4.3)).toBeFalse();
+  } finally { h.host.shutdown(); }
+});
