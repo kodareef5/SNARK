@@ -941,7 +941,10 @@ export class Autopilot {
         if (p.car) add("collection", asked ? 89 : 56, asked ? "You requested this car" : "A new type of street car is nearby", { ...leg, packing: 25 }, 1);
       } else if (trip.street) {
         const need = works?.wild.has(day.reg.index.get("core:silica_pearls")!);
-        if (p.gather) add("street", need || geography(day.world).dry ? 76 : 54, "Check public street finds on foot", { ...leg, packing: 15 }, 1);
+        const landed = day.world.tick - (this.surveyed.get(st) ?? -Infinity) < 20 * TICK_RATE &&
+          Math.hypot(here.x - pos.x, here.z - pos.z) > 150;
+        if (p.gather) add("street", landed ? 89 : need || geography(day.world).dry ? 76 : 54,
+          landed ? "Check this street before leaving the district" : "Check public street finds on foot", { ...leg, packing: 15 }, 1);
       } else if (p.drops) add("drops", 74, "A supply drop will still be there when I arrive", { ...leg, packing: 12, fly: true }, 1);
     }
     const survey = pref.explore ?? pref.settle;

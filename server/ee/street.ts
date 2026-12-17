@@ -52,7 +52,9 @@ export class Street {
     const me = records.byPid.get(c.pid);
     if (!me) return;
     this.check.set(c, tick + 10 * TICK_RATE);
-    const radius = dry ? 150 : 9;
+    // A suit can touch down a few metres wide of the end of the walk.
+    const far = Math.hypot(home.x - ents.x[c.ent]!, home.z - ents.z[c.ent]!) > 150;
+    const radius = dry ? 150 : far ? 16 : 9;
     let stop = this.nearest(c, radius);
     if (!stop) return;
     const bag = items.inv(me), until = tick + 180 * TICK_RATE;
@@ -81,7 +83,10 @@ export class Street {
       const x = ents.x[c.ent]!, z = ents.z[c.ent]!;
       if (now >= until || count >= (dry ? 6 : 1) || bag.used() >= bag.bag - 3 ||
           !(stop ??= this.nearest(c, radius))) {
-        if (took && Math.hypot(home.x - x, home.z - z) > 5 && walks++ < 2)
+        // Far from home, let the normal packing and flight rules bring the finds back.
+        const distance = Math.hypot(home.x - x, home.z - z);
+        if (took && distance > 150) return { kind: "done", words: "Packed the street finds" };
+        if (took && distance > 5 && walks++ < 2)
           return { kind: "go", ...home, y: NaN, reach: 3, words: "Bringing street finds home" };
         return { kind: "done", words: took ? "Brought back street finds" : "Checked the street" };
       }

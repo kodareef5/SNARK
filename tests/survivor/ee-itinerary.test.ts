@@ -73,6 +73,10 @@ test("Spare scouting picks dry unvisited land, respects exclusions and records n
     const post = { x: home.x + 50, z: home.z + REGION + 40 };
     const street = [home, { x: home.x + REGION, z: home.z }, { x: home.x - REGION, z: home.z }, post];
     expect(surveyNearby(w, me, home, ok, street)).toEqual(post);
+    const farther = { x: home.x, z: home.z + 3.25 * REGION };
+    expect(surveyNearby(w, me, home, ok, [farther])).toEqual(first);
+    expect(surveyNearby(w, me, home, (_, z) => z > home.z + 3 * REGION, [farther])).toEqual(farther);
+    expect(surveyNearby(w, me, home, (_, z) => z > home.z + 3 * REGION)).toBeUndefined();
     expect(atlas.list(me)).toHaveLength(0);
     visited(w, h.host.records, me, first.x, first.z);
     expect(surveyNearby(w, me, home, ok)).not.toEqual(first);

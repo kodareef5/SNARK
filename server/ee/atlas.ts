@@ -58,7 +58,7 @@ export function surveyNearby(w: ServerWorld, me: EntityRecord, home: { x: number
   safe: (x: number, z: number) => boolean, mailboxes: readonly { x: number; z: number }[] = []) {
   const seen = atlas.list(me).filter(r => r.map === w.mapHash);
   const x0 = Math.floor(home.x / REGION), z0 = Math.floor(home.z / REGION);
-  let best: { x: number; z: number } | undefined, least = REGION * 3;
+  let best: { x: number; z: number } | undefined, least = REGION * 6;
   const consider = (x: number, z: number) => {
     if (x < 3 || z < 3 || x > w.hf.sizeX - 12 || z > w.hf.sizeZ - 12) return;
     const distance = Math.hypot(home.x - x, home.z - z);
@@ -70,10 +70,11 @@ export function surveyNearby(w: ServerWorld, me: EntityRecord, home: { x: number
     best = { x, z };
     least = distance;
   };
-  // Start an unfamiliar district on a public street where he can also look for supplies.
+  // Only make a longer trip for a mapped supply stop. A bare survey stays close to home.
   // Street.plan still checks access on arrival and searches the post by hand.
   for (const { x, z } of mailboxes) consider(x, z);
-  if (best) return best;
+  if (best && least < REGION * 3) return best;
+  least = REGION * 3;
   for (let i = x0 - 3; i <= x0 + 3; i++) for (let j = z0 - 3; j <= z0 + 3; j++)
     consider((i + .5) * REGION, (j + .5) * REGION);
   return best;
