@@ -7,6 +7,7 @@ import { bodyMass } from "../shared/sim/body-mass.ts";
 import { MF_DOWN, MF_OUT, MODE_FLYER } from "../shared/sim/character.ts";
 import { F_ALIVE, F_AWAKE, F_GROUNDED, F_HELD, F_PLAYER, F_PROP } from "../shared/sim/entities.ts";
 import { ACT_NONE, ACT_SWING } from "../shared/sim/weapon.ts";
+import { capsuleFree, groundUnder, nothingBuilt, restingAt, settleOnto, stepOnto } from "../shared/world/collide.ts";
 import { GROUND_FREE, groundAt } from "../shared/world/path.ts";
 import { ROLE_DOOR } from "../shared/world/snap.ts";
 import { Found } from "../shared/world/structures.ts";
@@ -82,6 +83,23 @@ export class PitbullTrail {
   private canStand(e: number, x: number, z: number, doors = false): boolean {
     const body = this.mind.walkerOf(e);
     return !!body && Number.isFinite(x + z) && groundAt(this.world, body, x, z) === GROUND_FREE && !this.hotOrDoor(x, z, doors);
+  }
+
+  trickFloor(e: number, x: number, z: number): number {
+    if (!this.canStand(e, x, z, true)) return NaN;
+    const w = this.world, p = this.mind.walkerOf(e)!, y = w.ents.y[e]!;
+    const distance = Math.hypot(x - w.ents.x[e]!, z - w.ents.z[e]!);
+    const rise = distance * Math.sqrt(1 / (p.slopeCos * p.slopeCos) - 1);
+    const low = y - Math.max(rise, p.stepDown), high = y + Math.max(rise, p.stepUp), r = p.radius, h = p.height;
+    if (nothingBuilt(w, x, z, r, low, high + h)) {
+      const floor = groundUnder(w.hf, x, z, r);
+      return floor >= low && floor <= high ? floor : NaN;
+    }
+    if (capsuleFree(w, x, y, z, r, h)) {
+      const on = restingAt(w, x, y, z, r, h, .02, p.slopeCos);
+      return Number.isFinite(on) ? on : settleOnto(w, x, z, low, low, y, r, h, p.slopeCos);
+    }
+    return capsuleFree(w, x, high, z, r, h) ? stepOnto(w, x, z, y, high, r, h, p.slopeCos) : NaN;
   }
 
   /** A rescue can send the same dog along a dry route. */

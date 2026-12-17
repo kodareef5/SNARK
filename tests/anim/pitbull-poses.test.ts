@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { Assets } from "../../client/core/assets/assets.ts";
 import { Characters } from "../../client/core/render/characters.ts";
 import { FramePacket, InstanceWriter } from "../../client/core/render/packet.ts";
-import { CreatureAnim, creatureFootfallDomain, creaturePose, FADE, FOOTFALL_NONE, rayCreature } from "../../shared/anim/creature.ts";
+import { CreatureAnim, creatureFootfallDomain, creaturePose, FADE, FOOTFALL_NONE, rayCreature, trickTravel } from "../../shared/anim/creature.ts";
 import { sampleClip } from "../../shared/anim/clip.ts";
 import { AnimState, LAYER_EAT, bodySeed } from "../../shared/anim/pose.ts";
 import { boneToModel, solve, zoneHit } from "../../shared/anim/skeleton.ts";
@@ -11,7 +11,7 @@ import { buildRig } from "../../shared/anim/rigs.ts";
 import { STRIDER, STRIDER_RIG, striderClips } from "../fixtures/strider.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
 import { defaultPalette } from "../../shared/pack/palette.ts";
-import { CUE_DOG_SIT, DOG_TRICK_ACT, DOG_TRICK_CLIPS, PITBULL_BODY, PITBULL_PUP } from "../../shared/pitbull.ts";
+import { CUE_DOG_SIT, DOG_TRICK_ACT, DOG_TRICK_CLIPS, DOG_TRICK_MIRROR, PITBULL_BODY, PITBULL_PUP } from "../../shared/pitbull.ts";
 import { youngScale } from "../../shared/sim/breeding.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { readPacks } from "../../tools/art/source.ts";
@@ -74,7 +74,11 @@ function trickPack(id: string) {
   const motion = clips.find(c => c.id === id + "/death")!;
   for (const [i, name] of DOG_TRICK_CLIPS.entries()) {
     const root = motion.root.slice();
-    for (let f = 0; f < motion.frames; f++) root[f * 3] = (i + 1) * (f + 1) / 100;
+    for (let f = 0; f < motion.frames; f++) {
+      const progress = (f / (motion.frames - 1)) ** 2;
+      root[f * 3] = .025 - .1 * (i + 1) * progress;
+      root[f * 3 + 2] = .01 + (i === 3 ? 0 : .04 * progress);
+    }
     clips.push({ ...motion, id: id + "/" + name, root });
   }
   const triangle = { positions: Float32Array.of(0, 0, 0, 1, 0, 0, 0, 1, 0), indices: Uint32Array.of(0, 1, 2), colors: new Uint8Array(3), bones: new Uint8Array(3) };
@@ -94,12 +98,33 @@ test("an adult and a pup play each trick from its tick through both fades", () =
       for (const [age, weight] of [[0, 0], [3, .5], [9.5, 1], [end + 3, .5], [end + FADE, 0]] as const) {
         sampleClip(clip, Math.min(age, end), rig.b);
         creaturePose(a, wire, start + age, rig.a);
-        expect(rig.a.root[0]).toBeCloseTo(rig.b.root[0]! * weight, 5);
+        expect(rig.a.root[0]).toBeCloseTo(clip.root[0]! * weight, 5);
+        expect(rig.a.root[1]).toBeCloseTo(rig.b.root[1]! * weight, 5);
+        expect(rig.a.root[2]).toBeCloseTo(clip.root[2]! * weight, 5);
+        expect(trickTravel(clip, age, 0)).toBeCloseTo(rig.b.root[0]! - clip.root[0]!, 6);
+        expect(trickTravel(clip, age, 2)).toBeCloseTo(rig.b.root[2]! - clip.root[2]!, 6);
         if (weight === 1) expect(rig.a.rot).toEqual(rig.b.rot);
         expect(creatureFootfallDomain(a, wire, start + age) === FOOTFALL_NONE).toBe(age < end + FADE);
       }
     }
   }
+});
+
+test("the mirror bit reverses the roll and its travel on the wire", () => {
+  const pack = trickPack(PITBULL_BODY), rig = buildRig(pack.header.rigs[0]!, pack.clips)!;
+  const anim = new CreatureAnim(rig, 4, 0), state = new AnimState(), remote = new AnimState();
+  const roll = rig.clips.get("trick_roll_over")!, mirrored = anim.trickClip(3 | DOG_TRICK_MIRROR)!;
+  state.grounded = true;
+  state.setAction(DOG_TRICK_ACT, 3 | DOG_TRICK_MIRROR, 250);
+  remote.unpack(state.pack(), state.packCue());
+  const frame = 12.5;
+  sampleClip(roll, frame, rig.b);
+  creaturePose(anim, remote, 250 + frame, rig.a);
+  expect(rig.a.root[0]).toBeCloseTo(-roll.root[0]!, 6);
+  expect(rig.a.rot[2]).toBeCloseTo(-rig.b.rot[2]!, 6);
+  expect(rig.a.rot[3]).toBeCloseTo(rig.b.rot[3]!, 6);
+  expect(trickTravel(mirrored, frame, 0)).toBeCloseTo(-trickTravel(roll, frame, 0), 6);
+  expect(trickTravel(mirrored, roll.frames, 0)).toBeCloseTo(.4, 3);
 });
 
 test("a different species ignores the trick even with the same clip names", () => {
@@ -125,6 +150,8 @@ test("viewers keep the exact trick frame when the budget asks for a stand-in", (
       renderer.begin();
       expect(renderer.add(packet, kind, 0, 0, 90, 0, state, tick, null, 0, new Uint8Array(6), 0, null, 0, 12, false, false, 1, rigid)).toBe(true);
       sampleClip(clip, age, rig.a);
+      rig.a.root[0] = clip.root[0]!;
+      rig.a.root[2] = clip.root[2]!;
       solve(rig, rig.a, rig.solved);
       expect(renderer.drawnPose(12, kind, tick)!.pos).toEqual(rig.solved.pos);
     }
@@ -324,6 +351,10 @@ test("idle variants and reactions meet their standing and airborne poses", () =>
     const sample = (name: string, end = false) => {
       const clip = rig.clips.get(name)!;
       sampleClip(clip, end ? clip.frames - 1 : 0, rig.a);
+      if (end && name.startsWith("trick_")) {
+        rig.a.root[0] = clip.root[0]!;
+        rig.a.root[2] = clip.root[2]!;
+      }
       solve(rig, rig.a, rig.solved);
       return [rig.solved.pos.slice(), rig.solved.rot.slice(), rig.a.joint?.slice()] as const;
     };

@@ -16,7 +16,7 @@
 import { LAYER_SHELL, SHELL_ACTION, SHELL_SPECIES, SHELL_TICKS, shellFrame } from "./shell.ts";
 import type { CreatureGroundActions, SpeciesDef } from "../content/defs.ts";
 import type { Registry } from "../content/registry.ts";
-import { DOG_TRICK_ACT, DOG_TRICK_CLIPS, PITBULL_BODY, PITBULL_PUP, pitbullForm } from "../pitbull.ts";
+import { DOG_TRICK_ACT, DOG_TRICK_CLIPS, DOG_TRICK_MIRROR, PITBULL_BODY, PITBULL_PUP, pitbullForm } from "../pitbull.ts";
 import { grayzerLock, lockGrayzer } from "./grayzer.ts";
 import { TICK_RATE } from "../coords.ts";
 import { PI, TAU, detAtan2, detCos, detSin } from "../math/scalar.ts";
@@ -82,6 +82,11 @@ export class CreatureAnim<C extends CreatureGroundActions = CreatureGroundAction
 
   atSize(size: number): CreatureAnim {
     return pitbullForm<CreatureAnim>(this, this.puppy, size);
+  }
+
+  trickClip(hold: number): Clip | null {
+    const clip = this.tricks[hold & ~DOG_TRICK_MIRROR];
+    return clip && (hold & DOG_TRICK_MIRROR) ? mirrored(clip, this.rig) : clip ?? null;
   }
 
   /** Metres a second from which it runs. */
@@ -507,14 +512,17 @@ export function idleOf(a: CreatureAnim, seed: number, t: number): number {
  * Plays `clip` `s` ticks in over what `out` holds, which is what plays after it. It comes in over `fade` ticks from
  * `from`, what played before it (`out` itself where null), and after its last frame goes out into `out` over FADE ticks.
  */
-export function oneShot(rig: Rig, clip: Clip, s: number, out: Pose, from: Pose | null, fade = FADE): void {
+export function oneShot(rig: Rig, clip: Clip, s: number, out: Pose, from: Pose | null, fade = FADE, inPlace = false): void {
   const end = clip.frames - 1;
   if (s >= end + FADE) return;
-  if (s >= fade && s <= end) {
-    sampleClip(clip, s, out);
-    return;
+  const full = s >= fade && s <= end;
+  const pose = full ? out : rig.f;
+  sampleClip(clip, Math.min(s, end), pose);
+  if (inPlace) {
+    pose.root[0] = clip.root[0]!;
+    pose.root[2] = clip.root[2]!;
   }
-  sampleClip(clip, s < end ? s : end, rig.f);
+  if (full) return;
   if (s <= end) blendPose(out, from ?? out, rig.f, smooth(s / fade));
   else blendPose(out, rig.f, out, smooth((s - end) / FADE));
 }
@@ -606,9 +614,17 @@ function movesFeet(a: CreatureAnim, clip: Clip | null | undefined, bones: Uint8A
   return false;
 }
 
+/** Local metres the entity travels from frame zero, held through the exit fade. */
+export function trickTravel(clip: Clip, age: number, axis: 0 | 2): number {
+  const end = clip.frames - 1;
+  const frame = Math.max(0, Math.min(age, end)), first = Math.floor(frame);
+  const start = clip.root[first * 3 + axis]!, next = clip.root[Math.min(first + 1, end) * 3 + axis]!;
+  return start + (next - start) * (frame - first) - clip.root[axis]!;
+}
+
 export function dogTrick(a: CreatureAnim | null, st: AnimState, tick: number): Clip | null {
   if ((st.action & 7) !== DOG_TRICK_ACT || !st.grounded || st.mode !== MODE_WALK || st.held || st.out || st.dead) return null;
-  const clip = a?.tricks[st.action >>> 3];
+  const clip = a?.trickClip(st.action >>> 3);
   return clip && since(tick, st.actionStart) < clip.frames - 1 + FADE ? clip : null;
 }
 
@@ -1126,7 +1142,7 @@ export function creaturePose(a: CreatureAnim, st: AnimState, tick: number, out: 
   const trick = dogTrick(a, st, tick);
   if (trick) {
     steady(a, st, tick, out, null, false, distanceScale, yaw);
-    oneShot(rig, trick, since(tick, st.actionStart), out, null);
+    oneShot(rig, trick, since(tick, st.actionStart), out, null, FADE, true);
     return;
   }
   // Held, nothing that plays on its feet plays, unless it is knocked out.

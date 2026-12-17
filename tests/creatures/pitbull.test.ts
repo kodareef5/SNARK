@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import { RemoteSample } from "../../client/core/session.ts";
+import { FLOOR_THICK } from "../../content/building.ts";
 import { Past } from "../../server/history.ts";
+import { creatureSize } from "../../server/young-move.ts";
 import { sampleClip } from "../../shared/anim/clip.ts";
 import { creaturePose } from "../../shared/anim/creature.ts";
 import { AnimState } from "../../shared/anim/pose.ts";
@@ -9,11 +11,11 @@ import { F_AWAKE, F_GROUNDED } from "../../shared/sim/entities.ts";
 import { ACT_NONE, ACT_SWING } from "../../shared/sim/weapon.ts";
 import { STRIDER_RIG, striderClips } from "../fixtures/strider.ts";
 import { DOG_BOND } from "../../server/pitbull-bond.ts";
-import { CMD_COMPANION, CMD_NAME, CMD_ORDER, ORDER_ATTACK, ORDER_STAY, RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OK } from "../../shared/net/protocol.ts";
-import { CUE_DOG_SIT, DOG_RECALL, DOG_STATUS, DOG_TRICK_ACT, DOG_TRICK_PAW, DOG_TRICK_ROLL_OVER, DOG_TRICK_STAND, PITBULL_BODY, PITBULL_PUP } from "../../shared/pitbull.ts";
+import { CMD_COMPANION, CMD_NAME, CMD_ORDER, ORDER_ATTACK, ORDER_STAY, RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OBSTRUCTED, RESULT_OK } from "../../shared/net/protocol.ts";
+import { CUE_DOG_SIT, DOG_RECALL, DOG_STATUS, DOG_TRICK_ACT, DOG_TRICK_MIRROR, DOG_TRICK_PAW, DOG_TRICK_PLAY_DEAD, DOG_TRICK_ROLL_OVER, DOG_TRICK_STAND, PITBULL_BODY, PITBULL_PUP } from "../../shared/pitbull.ts";
 import { actionsOf } from "../../client/core/ui/structure.ts";
 import { STRUCT_DOG_HOME } from "../../shared/world/upkeep.ts";
-import { camp, clearing, count, creature, id, pos, put, restart, send, survivor, use } from "../kit/kit.ts";
+import { camp, clearing, count, creature, id, pos, put, restart, send, survivor, until, use } from "../kit/kit.ts";
 
 test("a stray bonds over a meal and a pet, then answers its owner's whistle", () => {
   const { h, ada, me, at } = camp({ place: clearing(), items: { meat: 2 }, tribe: "Gables", god: true });
@@ -89,11 +91,16 @@ test("a puppy at heel points its owner to a hunter without starting a fight", ()
 
 function trickCamp() {
   const [idle, , , roll] = striderClips();
+  const root = roll!.root.slice();
+  for (let f = 0; f < roll!.frames; f++) root[f * 3] = -.4 * Math.min(1, Math.max(0, (f - 5) / 20));
+  const forward = roll!.root.slice();
+  for (let f = 0; f < roll!.frames; f++) forward[f * 3 + 2] = .1 + .2 * Math.max(0, 1 - Math.abs(f - 15) / 8);
   const rigs = [PITBULL_BODY, PITBULL_PUP].map(id => ({ ...STRIDER_RIG, id }));
   const clips = rigs.flatMap(rig => [
     { ...idle!, id: rig.id + "/idle" },
-    { ...roll!, id: rig.id + "/trick_roll_over" },
+    { ...roll!, root, id: rig.id + "/trick_roll_over" },
     { ...roll!, id: rig.id + "/trick_paw" },
+    { ...roll!, root: forward, id: rig.id + "/trick_play_dead" },
   ]);
   const set = { clips, index: new Map(clips.map((c, i) => [c.id, i])), hash: 0 };
   const camped = camp({ place: clearing(), tribe: "Gables", host: { rigs, clips: set } });
@@ -141,18 +148,47 @@ test("only the owner can start a nearby, awake and grounded dog's trick", () => 
   h.host.shutdown();
 });
 
-test("a pup holds its trick facing its owner, shows the same frame, then heels", () => {
+test("a pup offers its paw in place facing its owner and then heels", () => {
   const { h, ada, me, e, rec, whistle } = trickCamp();
   const { ents } = h.world;
   expect(rec.grown).toBeGreaterThan(h.world.tick);
   const spot = pos(h, e), owner = pos(h, ada);
-  const sent = h.world.tick;
   const facing = Math.round(Math.atan2(owner.x - spot.x, owner.z - spot.z) * 32768 / Math.PI) & 65535;
-  expect(whistle(DOG_TRICK_ROLL_OVER)).toBe(RESULT_OK);
-  expect(ents.yaw[e]).toBe(facing);
+  expect(whistle(DOG_TRICK_PAW)).toBe(RESULT_OK);
   put(h, ada, { x: owner.x - 4, z: owner.z + 4 });
   h.run(350);
   expect([pos(h, e), ents.yaw[e]]).toEqual([spot, facing]);
+  h.run(1800);
+  expect([rec.follow, ents.act[e]]).toEqual([me.pid, ACT_NONE]);
+  expect(Math.hypot(ents.x[e]! - spot.x, ents.z[e]! - spot.z)).toBeGreaterThan(1);
+  h.host.shutdown();
+});
+
+test.each(["right", "left"])("a pup rolls %s and keeps its landing spot after the fade", side => {
+  const { h, ada, e, rec, whistle } = trickCamp();
+  const { ents, structs } = h.world;
+  expect(send(h, ada, CMD_ORDER, w => { w.u32(e); w.u8(ORDER_STAY); })).toBe(RESULT_OK);
+  h.run(250);
+  const spot = pos(h, e), owner = pos(h, ada), size = creatureSize(h.world, e);
+  const facing = Math.round(Math.atan2(owner.x - spot.x, owner.z - spot.z) * 32768 / Math.PI) & 65535;
+  const yaw = facing * Math.PI / 32768, rightX = -Math.cos(yaw), rightZ = Math.sin(yaw);
+  const mirror = side === "left";
+  if (mirror) {
+    const wall = (distance: number) => structs.add(id("wall"), spot.x + distance * rightX, spot.y + 1.5,
+      spot.z + distance * rightZ, (facing + 16384) & 65535, 0, 100);
+    wall(.4 * size + .12);
+    const left = wall(-.4 * size - .12);
+    expect(whistle(DOG_TRICK_ROLL_OVER)).toBe(RESULT_OBSTRUCTED);
+    expect([pos(h, e), ents.act[e]]).toEqual([spot, ACT_NONE]);
+    structs.remove(left);
+  }
+  const sent = h.world.tick;
+  expect(whistle(DOG_TRICK_ROLL_OVER)).toBe(RESULT_OK);
+  expect(ents.yaw[e]).toBe(facing);
+  expect(until(h, () => ents.actTicks[e]! >= 18, 1)).toBe(true);
+  const start = h.world.tick - ents.actTicks[e]!;
+  expect(start).toBeGreaterThanOrEqual(sent);
+
   const view = new RemoteSample(), past = new Past(), remote = new AnimState(), server = new AnimState();
   ada.sampleRemote(view);
   const i = view.id.subarray(0, view.count).indexOf(e);
@@ -160,21 +196,73 @@ test("a pup holds its trick facing its owner, shows the same frame, then heels",
   view.pose(remote, i);
   expect(h.world.history.sample(view.tick, e, past)).toBe(true);
   server.unpack(past.anim, past.cue);
-  expect([remote.action, remote.actionStart]).toEqual([server.action, server.actionStart]);
-  expect(remote.action).toBe(DOG_TRICK_ACT | ((DOG_TRICK_ROLL_OVER - DOG_TRICK_PAW) << 3));
-  const start = h.world.tick - ents.actTicks[e]!;
-  expect(start).toBeGreaterThanOrEqual(sent);
-  expect(remote.actionStart).toBe(start & 255);
+  const hold = (DOG_TRICK_ROLL_OVER - DOG_TRICK_PAW) | (mirror ? DOG_TRICK_MIRROR : 0);
+  expect([remote.action, remote.actionStart]).toEqual([DOG_TRICK_ACT | (hold << 3), start & 255]);
+  expect([server.action, server.actionStart]).toEqual([remote.action, remote.actionStart]);
+  const age = view.tick - start, direction = mirror ? -1 : 1;
+  expect(age).toBeGreaterThan(6);
+  expect(age).toBeLessThan(25);
   const anim = h.world.anims[rec.kind]!.puppy!, rig = anim.rig;
-  expect(view.tick - start).toBeGreaterThanOrEqual(6);
-  expect(view.tick - start).toBeLessThan(rig.clips.get("trick_roll_over")!.frames);
+  sampleClip(rig.clips.get("trick_roll_over")!, age, rig.c);
+  const travel = -rig.c.root[0]! * size * direction;
+  const tilt = direction * rig.c.rot[2]!, height = rig.c.root[1]!;
+  expect(past.x).toBeCloseTo(spot.x + rightX * travel, 3);
+  expect(past.z).toBeCloseTo(spot.z + rightZ * travel, 3);
+  expect(view.x[i]!).toBeCloseTo(past.x, 2);
+  expect(view.z[i]!).toBeCloseTo(past.z, 2);
   creaturePose(anim, remote, view.tick, rig.a);
   creaturePose(anim, server, view.tick, rig.b);
-  sampleClip(rig.clips.get("trick_roll_over")!, view.tick - start, rig.c);
-  expect([rig.a.rot, rig.a.root]).toEqual([rig.c.rot, rig.c.root]);
-  expect([rig.b.rot, rig.b.root]).toEqual([rig.c.rot, rig.c.root]);
-  h.run(1800);
-  expect([rec.follow, ents.act[e]]).toEqual([me.pid, ACT_NONE]);
-  expect(Math.hypot(ents.x[e]! - spot.x, ents.z[e]! - spot.z)).toBeGreaterThan(1);
+  expect([rig.a.rot, rig.a.root]).toEqual([rig.b.rot, rig.b.root]);
+  expect(rig.a.rot[2]).toBeCloseTo(tilt, 5);
+  expect(rig.a.root[0]).toBeCloseTo(0, 6);
+  expect(rig.a.root[1]).toBeCloseTo(height, 5);
+
+  expect(until(h, () => ents.actTicks[e]! >= 32, 1)).toBe(true);
+  const landed = pos(h, e);
+  expect(landed.x).toBeCloseTo(spot.x + rightX * .4 * size * direction, 3);
+  expect(landed.z).toBeCloseTo(spot.z + rightZ * .4 * size * direction, 3);
+  expect(ents.yaw[e]).toBe(facing);
+  h.run(500);
+  expect(ents.act[e]).toBe(ACT_NONE);
+  expect(pos(h, e)).toEqual(landed);
+  h.host.shutdown();
+});
+
+test("a trick can step forward and return to its starting mark", () => {
+  const { h, ada, e, rec, whistle } = trickCamp();
+  const { ents } = h.world;
+  expect(h.host.breeding.growNow(rec)).toBe(true);
+  expect(send(h, ada, CMD_ORDER, w => { w.u32(e); w.u8(ORDER_STAY); })).toBe(RESULT_OK);
+  h.run(250);
+  const spot = pos(h, e);
+  expect(whistle(DOG_TRICK_PLAY_DEAD)).toBe(RESULT_OK);
+  expect(until(h, () => ents.actTicks[e]! >= 15, 1)).toBe(true);
+  const forward = .2 * (1 - Math.abs(ents.actTicks[e]! - 15) / 8);
+  const yaw = ents.yaw[e]! * Math.PI / 32768;
+  expect(ents.x[e]).toBeCloseTo(spot.x + Math.sin(yaw) * forward, 3);
+  expect(ents.z[e]).toBeCloseTo(spot.z + Math.cos(yaw) * forward, 3);
+  h.run(1000);
+  expect(ents.act[e]).toBe(ACT_NONE);
+  expect(ents.x[e]).toBeCloseTo(spot.x, 3);
+  expect(ents.z[e]).toBeCloseTo(spot.z, 3);
+  h.host.shutdown();
+});
+
+test("a pup rolls across a raised stone floor and lands on it", () => {
+  const { h, ada, e, whistle } = trickCamp();
+  const { ents, structs } = h.world;
+  expect(send(h, ada, CMD_ORDER, w => { w.u32(e); w.u8(ORDER_STAY); })).toBe(RESULT_OK);
+  const spot = pos(h, e), floor = spot.y + 3;
+  structs.add(id("ceiling_stone"), spot.x, floor - FLOOR_THICK / 2, spot.z, 0, 0, 1000);
+  ents.setPosition(e, spot.x, floor + .02, spot.z);
+  h.run(300);
+  expect(ents.y[e]).toBeCloseTo(floor, 2);
+  expect(whistle(DOG_TRICK_ROLL_OVER)).toBe(RESULT_OK);
+  expect(until(h, () => ents.actTicks[e]! >= 18, 1)).toBe(true);
+  expect(Math.abs(ents.z[e]! - spot.z)).toBeGreaterThan(.1);
+  expect(ents.y[e]).toBeCloseTo(floor, 2);
+  h.run(1200);
+  expect(ents.act[e]).toBe(ACT_NONE);
+  expect(ents.y[e]).toBeCloseTo(floor, 2);
   h.host.shutdown();
 });

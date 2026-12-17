@@ -1,16 +1,18 @@
 import { latLonText, latOf, lonOf } from "../shared/world/coords.ts";
-import { TICK_RATE } from "../shared/coords.ts";
-import { FADE } from "../shared/anim/creature.ts";
+import { TICK_RATE, YAW_UNITS } from "../shared/coords.ts";
+import type { Clip } from "../shared/anim/clip.ts";
+import { FADE, trickTravel } from "../shared/anim/creature.ts";
 import { CUE_ROAR, CUE_STARTLE, LAYER_EAT } from "../shared/anim/pose.ts";
-import { DOG_HELP, DOG_RECALL, DOG_STATUS, DOG_TRICK_ACT, DOG_TRICK_PAW, DOG_TRICK_ROLL_OVER, PITBULL_BODY } from "../shared/pitbull.ts";
+import { TAU, detCos, detSin } from "../shared/math/scalar.ts";
+import { DOG_HELP, DOG_RECALL, DOG_STATUS, DOG_TRICK_ACT, DOG_TRICK_MIRROR, DOG_TRICK_PAW, DOG_TRICK_ROLL_OVER, PITBULL_BODY } from "../shared/pitbull.ts";
 import { MF_DOWN, MF_OUT, MODE_WALK } from "../shared/sim/character.ts";
 import { F_ALIVE, F_AWAKE, F_GROUNDED, F_HELD } from "../shared/sim/entities.ts";
 import { ACT_NONE } from "../shared/sim/weapon.ts";
-import { ORDER_ATTACK, ORDER_FOLLOW, ORDER_LEVEL, ORDER_MATE, ORDER_STAY, ORDER_UNMATE, RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OK, WHISTLE_RANGE } from "../shared/net/protocol.ts";
+import { ORDER_ATTACK, ORDER_FOLLOW, ORDER_LEVEL, ORDER_MATE, ORDER_STAY, ORDER_UNMATE, RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OBSTRUCTED, RESULT_OK, WHISTLE_RANGE } from "../shared/net/protocol.ts";
 import { STANCE_PASSIVE } from "./behavior.ts";
 import { castBeast } from "./cast/mark.ts";
 import type { Client } from "./game.ts";
-import type { Creatures } from "./creatures.ts";
+import type { Creatures, TrickStart } from "./creatures.ts";
 import type { Items } from "./items.ts";
 import type { Beds } from "./beds.ts";
 import { part, type EntityRecord, type Records } from "./records.ts";
@@ -49,6 +51,7 @@ export class PitbullBond {
   private byOwner = new Map<number, number>();
   private offers = new Map<number, { by: number; at: number }>();
   private readonly meat: number[];
+  private readonly spot = { x: 0, z: 0 };
   readonly rescue: PitbullRescue;
   private readonly ctx: BondContext;
 
@@ -157,9 +160,11 @@ export class PitbullBond {
       ents.mode[e] === MODE_WALK && !(ents.mflags[e]! & (MF_OUT | MF_DOWN)) && !ents.driven[e] && !ents.seat[e];
   }
 
-  private trickClip(e: number, hold: number) {
-    const world = this.ctx.world;
-    return world.anims[this.kind]?.atSize(creatureSize(world, e)).tricks[hold];
+  private trickSpot(start: TrickStart, clip: Clip, age: number) {
+    const x = trickTravel(clip, age, 0), z = trickTravel(clip, age, 2);
+    this.spot.x = Math.fround(start.x + start.cos * x + start.sin * z);
+    this.spot.z = Math.fround(start.z + start.cos * z - start.sin * x);
+    return this.spot;
   }
 
   private trick(c: Client, e: number, dog: EntityRecord, hold: number): number {
@@ -167,30 +172,48 @@ export class PitbullBond {
     if (dog.part(DOG_BOND)?.owner !== c.pid) return RESULT_NOT_YOURS;
     if (ents.act[e] !== ACT_NONE || !this.readyForTrick(e, dog) || trail.attacking(e)) return RESULT_BUSY;
     if (Math.hypot(ents.x[e]! - c.body.x, ents.y[e]! - c.body.y, ents.z[e]! - c.body.z) > 20) return RESULT_FAR;
-    if (!this.trickClip(e, hold)) return RESULT_INVALID;
+    const size = creatureSize(world, e), anim = world.anims[this.kind]?.atSize(size);
+    const clip = anim?.trickClip(hold);
+    if (!anim || !clip) return RESULT_INVALID;
+    const x = ents.x[e]!, z = ents.z[e]!;
+    const facing = Math.round(Math.atan2(c.body.x - x, c.body.z - z) * YAW_UNITS / TAU) & 65535;
+    const yaw = facing * TAU / YAW_UNITS;
+    const start = { tick: world.tick, x, z, cos: size * detCos(yaw), sin: size * detSin(yaw) };
+    const end = this.trickSpot(start, clip, clip.frames - 1);
+    if ((end.x !== x || end.z !== z) && !Number.isFinite(trail.trickFloor(e, end.x, end.z))) {
+      hold |= DOG_TRICK_MIRROR;
+      const mirror = anim.trickClip(hold)!;
+      const other = this.trickSpot(start, mirror, mirror.frames - 1);
+      if (!Number.isFinite(trail.trickFloor(e, other.x, other.z))) return RESULT_OBSTRUCTED;
+    }
     trail.stop(e);
-    creatures.mind.face(e, c.body.x, c.body.z);
-    ents.yaw[e] = creatures.mind.look[e]!;
+    ents.yaw[e] = creatures.mind.look[e] = facing;
     ents.vx[e] = ents.vy[e] = ents.vz[e] = 0;
     ents.act[e] = DOG_TRICK_ACT;
     ents.hold[e] = hold;
     ents.actTicks[e] = 0;
-    creatures.trickStarts.set(e, world.tick);
+    creatures.trickStarts.set(e, start);
     ents.pose(e, world.tick);
     return RESULT_OK;
   }
 
-  private playingTrick(e: number, dog: EntityRecord, start: number): boolean {
-    const { world, creatures } = this.ctx, ents = world.ents;
+  private playingTrick(e: number, dog: EntityRecord, start: TrickStart): boolean {
+    const { world, creatures, trail } = this.ctx, ents = world.ents;
     if (ents.act[e] !== DOG_TRICK_ACT) {
       creatures.trickStarts.delete(e);
       return false;
     }
-    const clip = this.trickClip(e, ents.hold[e]!);
-    const age = world.tick - start;
+    const clip = world.anims[this.kind]?.atSize(creatureSize(world, e)).trickClip(ents.hold[e]!);
+    const age = world.tick - start.tick;
     if (clip && age < clip.frames - 1 + FADE && this.readyForTrick(e, dog)) {
-      ents.actTicks[e] = age;
-      return true;
+      const { x, z } = this.trickSpot(start, clip, age);
+      const moved = x !== ents.x[e] || z !== ents.z[e];
+      const y = moved ? trail.trickFloor(e, x, z) : ents.y[e]!;
+      if (Number.isFinite(y)) {
+        if (moved && ents.setPosition(e, x, y, z)) creatures.relocated(e);
+        ents.actTicks[e] = age;
+        return true;
+      }
     }
     creatures.trickStarts.delete(e);
     ents.act[e] = ACT_NONE;

@@ -22,4 +22,6 @@ export const DOG_TRICK_ROLL_OVER = 6;
 
 // A dog has no secondary attack, so its secondary act can name a trick by its hold.
 export const DOG_TRICK_ACT = ACT_RELOAD;
+// The high hold bit reflects the clip across the dog's middle.
+export const DOG_TRICK_MIRROR = 4;
 export const DOG_TRICK_CLIPS = ["trick_paw", "trick_stand", "trick_play_dead", "trick_roll_over"] as const;

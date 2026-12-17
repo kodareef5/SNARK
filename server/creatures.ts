@@ -53,6 +53,7 @@ const POUNCE_AHEAD = 2731;
 const SWIPE_TICKS = 45;
 function angleDelta(a: number, b: number): number { return ((a - b + 32768) & 65535) - 32768; }
 interface Tactic { gen: number; target: number; targetGen: number; retreat: boolean; check: number; safe: boolean }
+export interface TrickStart { tick: number; x: number; z: number; cos: number; sin: number }
 
 /**
  * What a flyer nobody rides moves by: its numbers with flight costing no stamina, since ARK's wild creatures spend none and
@@ -105,8 +106,7 @@ export class Creatures {
   /** By entity index, its place in `awake`, or -1. It grows with the entity store. */
   private awakeSlot: Int32Array;
   private readonly travelling = new Set<number>();
-  /** The tick a dog stopped moving to perform its current trick. */
-  readonly trickStarts = new Map<number, number>();
+  readonly trickStarts = new Map<number, TrickStart>();
   /** The slot being stepped, or -1 outside a step. Those above it have been stepped this tick and those below have not. */
   private cursor = -1;
   /** Players keeping each chunk awake. */
@@ -450,7 +450,7 @@ export class Creatures {
         continue;
       }
       const kind = ents.kind[e]!;
-      // The bond steps a dog's stationary trick through its last fade tick.
+      // The bond moves the dog through the trick's last fade tick.
       if (ents.act[e] !== ACT_NONE && this.trickStarts.has(e)) continue;
       const flown = this.flight !== null ? this.flight.keysFor(e) : null;
       const combat = flown ? undefined : actionsOf(world.reg, kind, ents.hold[e]!);
