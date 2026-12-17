@@ -7,7 +7,7 @@ import { CreatureAnim, advanceCreature, creatureStride, creaturePose } from "../
 import { FlightJoints, Gait, gaitShares } from "../../shared/anim/gait.ts";
 import { B_FOOT_L, B_FOOT_R, B_TOE_L, B_TOE_R, HUMAN, HUMAN_BONES } from "../../shared/anim/human.ts";
 import { AnimState, SPEED_STEP, advanceHuman, bodySeed } from "../../shared/anim/pose.ts";
-import { buildRigs, type Rig } from "../../shared/anim/rigs.ts";
+import { buildRig, buildRigs, type Rig } from "../../shared/anim/rigs.ts";
 import { Solved, solve } from "../../shared/anim/skeleton.ts";
 import { MODE_SWIM } from "../../shared/sim/character.ts";
 import { Camera } from "../../client/core/render/camera.ts";
@@ -18,7 +18,7 @@ import { coreRegistry } from "../fixtures/world.ts";
 import { RIG_OWNERS } from "../fixtures/assets.ts";
 import { artTest } from "../fixtures/needs-art.ts";
 import { coreAnim, corePack } from "../fixtures/pack.ts";
-import { FOOT_L, FOOT_R, HIP_L, strider } from "../fixtures/strider.ts";
+import { FOOT_L, FOOT_R, HIP_L, STRIDER, STRIDER_RIG, strider, striderClips } from "../fixtures/strider.ts";
 
 const FPS = 60;
 const rigs = buildRigs(corePack().header.rigs, corePack().clips);
@@ -180,6 +180,19 @@ test("speeding up from a walk to a run blends the two in step: the feet hold and
   expect(jump).toBeLessThan(8);
   // In the blend the two strides mix and a planted foot gives a little.
   expect(slip(feet).most).toBeLessThan(0.01);
+});
+
+test("a trot with a stride plays alone between the walk and the run", () => {
+  const clips = striderClips(), walk = clips.find(c => c.id === `${STRIDER}/walk`)!;
+  clips.push({ ...walk, id: `${STRIDER}/trot` });
+  const rig = buildRig({ ...STRIDER_RIG, strides: { ...STRIDER_RIG.strides, trot: 1.6 }, gaitSpeeds: { walk: 1, trot: 2, run: 4 } },
+    { clips, index: new Map(clips.map((c, i) => [c.id, i])), hash: 0 })!;
+  const a = species(rig, 99);
+  expect(a.gaits.map(g => g.stride)).toEqual([1.2, 1.6, 2]);
+  const st = new AnimState();
+  expect(creatureStride(a, st, 2)).toBeCloseTo(1.6, 6);
+  expect(Array.from(rig.w.slice(0, 3))).toEqual([0, 1, 0]);
+  expect(creatureStride(a, st, 3)).toBeGreaterThan(1.6);
 });
 
 test("turning on the spot steps by the arc the feet turn through, and standing still stands", () => {

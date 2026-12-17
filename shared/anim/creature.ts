@@ -256,7 +256,8 @@ export class CreatureAnim<C extends CreatureGroundActions = CreatureGroundAction
     this.backupGaits = backup ? [backup] : null;
     this.runGait = gait(this.run, "run");
     this.chargeGait = gait(named("charge"), "charge");
-    const moving = [this.walk ? this.walkGait : undefined, this.run ? this.runGait : undefined].filter((g) => g !== undefined);
+    const trot = named("trot");
+    const moving = [this.walk ? this.walkGait : undefined, trot ? gait(trot, "trot") : undefined, this.run ? this.runGait : undefined].filter((g) => g !== undefined);
     this.gaits = moving.length > 0 && moving.every((g) => g !== null) ? (moving as GaitClip[]).sort((p, r) => p.speed - r.speed) : [];
     const corners = this.gaits.map(g => rig.clips.get(g === this.walkGait ? "walk_turn" : "run_turn"));
     this.cornerGaits = turns && corners.length > 0 && corners.every((c, i) => c?.loop && c.frames === this.gaits[i]!.clip.frames)
@@ -561,6 +562,7 @@ function motionPace(a: CreatureAnim, st: AnimState): number {
     const half = SPEED_STEP * .5 + 1e-6;
     if (nominal.walk !== undefined && Math.abs(speed - nominal.walk) <= half) return nominal.walk;
     if (nominal.run !== undefined && Math.abs(speed - nominal.run) <= half) return nominal.run;
+    if (nominal.trot !== undefined && Math.abs(speed - nominal.trot) <= half) return nominal.trot;
   }
   return speed;
 }
