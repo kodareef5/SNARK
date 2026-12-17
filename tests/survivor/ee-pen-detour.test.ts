@@ -3,32 +3,42 @@ import { EE } from "../../server/ee/ee.ts";
 import { crowdedPen, restingPen } from "../../server/ee/mind/pen-detour.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { ground, suitedCamp } from "../fixtures/led-suit.ts";
-import { camp, restart, survivor } from "../kit/kit.ts";
+import { camp, id, restart, survivor } from "../kit/kit.ts";
 
 // Use the real movement, interrupts and wild AI. Give the queued job a simple destination
 // just behind the pen so we can tell whether he actually goes back to that job.
-function encounter(kind: "raptor" | "rex", suited = true, company = false, offset = 12, save = false) {
+function encounter(kind: "raptor" | "rex", suited = true, company = false, offset = 12, save = false, side = 0) {
   const { h, ada, me, at } = (suited ? suitedCamp : camp)({ save, place: ground([], 128), host: { startingCreatures: 0 } });
   const { x, z } = at, c = h.client(ada)!, st = me.own(EE);
   if (company) survivor(h, "guest", { at: { x: x + 60, z } });
-  h.say(ada, `ee go ${x} ${z + 13}`);
+  const px = x + side * 8, pz = z + (side ? 10 : 9), { ents, structs, hf } = h.world;
+  let trike = -1;
+  if (side) {
+    const y = hf.heightAt(px, pz);
+    trike = h.host.spawnCreature("core:trike", px, pz, 1, "wild");
+    expect(trike).toBeGreaterThanOrEqual(0);
+    for (const edge of [-4.5, 4.5]) for (const along of [-3, 0, 3]) {
+      structs.add(id("wall"), px + edge, y + 1.5, pz + along, 16384, me.team, 1000);
+      structs.add(id("wall"), px + along, y + 1.5, pz + edge, 0, me.team, 1000);
+    }
+  }
+  h.say(ada, `ee go ${x + side * 2} ${side ? pz : z + 13}`);
   const job = st.queue[0]!;
   st.active = true;
   job.auto = "tame";
   st.site = { x: x + 100, z: z + 100, boxes: [], tier: "wood", pen: {
-    pid: 991, species: "core:trike", tame: true,
-    w: { key: "pen", x, z: z + 9, ox: 0, oy: 0, oz: 0, yaw: 0, fit: 0, fr: 20 },
+    pid: side ? ents.pid[trike]! : 991, species: "core:trike", tame: true,
+    w: { key: "pen", x: px, z: pz, ox: 0, oy: 0, oz: 0, yaw: 0, fit: 0, fr: 20 },
   } };
   const wild = h.host.spawnCreature("core:" + kind, x, z + offset, 1, "wild");
   expect(wild).toBeGreaterThanOrEqual(0);
-  const { ents } = h.world;
-  const distance = (e: number) => Math.hypot(ents.x[e]! - x, ents.z[e]! - z - 9);
-  return { h, st, job, wild, distance, e: c.ent, ents, pid: c.pid };
+  const distance = (e: number) => Math.hypot(ents.x[e]! - px, ents.z[e]! - pz);
+  return { h, ada, st, job, wild, trike, distance, e: c.ent, ents, pid: c.pid };
 }
 
-for (const [kind, offset] of [["raptor", 12], ["rex", 12], ["raptor", 28], ["rex", 28]] as const)
-test(`draw a wild ${kind} from ${offset} m, fly clear and return to the same errand`, () => {
-  const { h, st, job, wild, e, ents, distance } = encounter(kind, true, false, offset);
+for (const side of [0, -1, 1]) for (const [kind, offset] of [["raptor", 12], ["rex", 12], ["raptor", 28], ["rex", 28]] as const)
+test(`draw a wild ${kind} from ${offset} m, fly clear and return to the same errand (${side ? side < 0 ? "left pen" : "right pen" : "open"})`, () => {
+  const { h, ada, st, job, wild, trike, e, ents, distance } = encounter(kind, true, false, offset, false, side);
   try {
     let fled = false, approached = false, followed = false, flew = false, back = false;
     for (let i = 0; i < 350; i++) {
@@ -42,7 +52,7 @@ test(`draw a wild ${kind} from ${offset} m, fly clear and return to the same err
       } else if (fled) {
         expect(st.queue[0]).toBe(job);
         expect(st.site?.pen?.restUntil).toBeUndefined();
-        if (distance(e) < 7) {
+        if (distance(e) < (side ? 8 : 7)) {
           expect(distance(wild)).toBeGreaterThan(50);
           back = true;
           break;
@@ -51,6 +61,17 @@ test(`draw a wild ${kind} from ${offset} m, fly clear and return to the same err
     }
     if (offset > 18) expect(approached).toBe(true);
     expect({ followed, flew, back }).toEqual({ followed: true, flew: true, back: true });
+    if (side) {
+      // Stay beside the walls. A diagonal return used to pull the Raptor right back.
+      h.say(ada, "ee stop");
+      for (let i = 0; i < 120; i++) {
+        h.run(100);
+        expect(h.host.creatures.mind.targetOf(wild)).not.toBe(e);
+        expect(Math.hypot(ents.x[wild]! - ents.x[e]!, ents.z[wild]! - ents.z[e]!)).toBeGreaterThan(25);
+      }
+      expect(distance(trike)).toBeLessThan(6);
+      expect(h.host.items.audit()).toEqual([]);
+    }
   } finally { h.host.shutdown(); }
 });
 

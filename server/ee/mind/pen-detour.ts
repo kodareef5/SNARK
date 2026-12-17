@@ -109,7 +109,7 @@ export class PenDetour {
       if (!isolated(w, f.c.ent, mid.x, mid.z) || !out(run) || !out(far) || gap(far, pen.w) < 73 || danger.unsafe(f.c, f.x, f.z, far.x, far.z, true)) continue;
       for (const side of [1, -1]) {
         const wing = offset(117, 96 * side), flank = offset(0, 96 * side);
-        if (!out(wing) || !dry(flank) || !out(offset(117, 48 * side)) || gap(wing, pen.w) < 48) continue;
+        if (!out(wing) || !out(flank) || !out(offset(117, 48 * side)) || gap(wing, pen.w) < 48) continue;
         const lift = distance < 5;
         const a: Assignment = { auto: "flee", mode: "trip", ...(show ?? (lift ? far : run)), reach: 2, fly: lift,
           label: show ? "Getting the animal’s attention" : "Drawing a wild animal away from the pen" };
@@ -147,15 +147,18 @@ export class PenDetour {
       Object.assign(a, t.wing, { fly: true, label: "Circling back to the pen" });
       return "go";
     }
+    // Never cut back diagonally. The landing approach can cross the animal's
+    // sight again even when the line to the pen clears its last known position.
+    if (t.part === "circle") {
+      if (!isolated(w, f.c.ent, t.flank.x, t.flank.z) || danger.unsafe(f.c, f.x, f.z, t.flank.x, t.flank.z)) return "done";
+      t.part = "flank";
+      Object.assign(a, t.flank);
+      return "go";
+    }
     if (!danger.unsafe(f.c, f.x, f.z, t.pen.w.x, t.pen.w.z)) {
       this.returned.set(t.pen, w.tick + 5 * 60 * TICK_RATE);
       delete t.pen.restUntil;
       delete t.pen.returns;
-    } else if (t.part === "circle" && isolated(w, f.c.ent, t.flank.x, t.flank.z) &&
-        !danger.unsafe(f.c, f.x, f.z, t.flank.x, t.flank.z)) {
-      t.part = "flank";
-      Object.assign(a, t.flank);
-      return "go";
     }
     return "done";
   }
