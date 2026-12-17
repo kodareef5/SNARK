@@ -34,7 +34,7 @@ for (const name of ["goals", "settlements", "preferences", "contacts", "atlas", 
       me.name = "Ada";
       me.own(caughtBy).pid = 999;
       me.inv = new Inventory(8, 8);
-      me.inv.set(0, 3, 17);
+      me.inv.set(0, 3, 17, 0, 0, 0);
       if (name !== "collection") firsts.replace(me, [{ kind: "core:trike", best: 100 }]);
       me.extra.set(id, data);
       const copy = reload(reload(me));
