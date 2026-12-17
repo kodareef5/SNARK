@@ -444,6 +444,7 @@ test("Resuming a roofed camp at home packs the remaining furniture together and 
     build(() => localPlaces(me, h.world)[0]?.camp?.fit === 1);
     const site = localPlaces(me, h.world)[0]!;
     expect(site.camp?.shell).toBeTrue();
+    expect(Math.hypot(site.camp!.x - field.ground.x, site.camp!.z - field.ground.z)).toBeGreaterThan(10);
     const rest = colony.bill(site);
     expect(rest.length).toBeGreaterThan(1);
     put(h, ada, at);

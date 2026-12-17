@@ -10,6 +10,7 @@ import { writeMap } from "../../shared/world/mapfile.ts";
 import { flatMap } from "../fixtures/map.ts";
 import { suitUp } from "../fixtures/led-suit.ts";
 import { geography } from "../../server/ee/geography.ts";
+import { place, settlements } from "../../server/ee/settlement.ts";
 
 // Two beds on the floor of an eight-metre-deep bay.
 function bay() {
@@ -106,6 +107,24 @@ test("a sound helmet brings several shells home in one trip, including a deep di
   expect(items.inv(me).total(id("silica_pearls"))).toBe(0);
   expect(items.audit()).toEqual([]);
   h.host.shutdown();
+});
+
+test("A saved camp over the original landing sends the next dive to a clear bank", () => {
+  const { h, ada, me, c, task, clams, home } = coast(bay());
+  try {
+    suitUp(h, ada);
+    const chart = geography(h.world);
+    for (let i = 0; i < 20 && !chart.complete; i++) { clams.chart(); h.run(100); }
+    const site = place(h.world, "shore", "resource", home.x, home.z);
+    site.camp = { key: "field-camp", ...home, ox: 0, oy: 0, oz: 0, yaw: 0, fit: 5, shell: true, done: true };
+    expect(settlements.replace(me, [site])).toBeTrue();
+    const step = clams.step(c, me, task);
+    expect(step.kind).toBe("go");
+    if (step.kind !== "go") throw new Error(step.words);
+    expect(Math.hypot(step.x - home.x, step.z - home.z)).toBeGreaterThanOrEqual(10);
+    const { hf } = h.world, y = hf.heightAt(step.x, step.z);
+    expect(hf.waterTop(step.x, y, step.z)).toBeLessThanOrEqual(y);
+  } finally { h.host.shutdown(); }
 });
 
 test("An isolated first shell still wins over a shoal twice as far from home", () => {

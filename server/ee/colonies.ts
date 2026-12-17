@@ -74,8 +74,14 @@ export class Colonies {
     if (!s.camp) {
       const x = s.ground.x, z = s.ground.z;
       for (let i = 0; i < 12 && !s.camp; i++) {
-        const r = i === 0 && !s.boxes.length ? 0 : 14 + 8 * Math.floor(i / 6), angle = i * Math.PI / 3;
-        const w = projects.groundAt(me, d, x + r * Math.sin(angle), z + r * Math.cos(angle));
+        // The bank is the diver's way in and out. Keep it open, like a field store.
+        const r = i === 0 && !s.boxes.length && s.id !== "shore" ? 0 : 14 + 8 * Math.floor(i / 6), angle = i * Math.PI / 3;
+        const px = x + r * Math.sin(angle), pz = z + r * Math.cos(angle);
+        if (s.id === "shore") {
+          const y = world.hf.heightAt(px, pz);
+          if (world.hf.waterTop(px, y, pz) > y) continue;
+        }
+        const w = projects.groundAt(me, d, px, pz);
         if (w && settlements.replace(me, settlements.list(me).map(row => row === s ? { ...row, camp: w } : row))) {
           records.dirty.add(me.pid);
           return wait("Found a level site for the field camp");

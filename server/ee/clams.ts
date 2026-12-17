@@ -1,4 +1,4 @@
-import { shoreDelivery } from "./settlement.ts";
+import { localPlaces, shoreDelivery } from "./settlement.ts";
 import { preference } from "./guide.ts";
 // Swim from a dry bank, pick with the normal use ray and take a route of nearby shells.
 import { JET_HELMET, MODE_SWIM } from "../../shared/sim/character.ts";
@@ -81,12 +81,14 @@ export class Clams {
   }
 
   /** Find a short swim after the long land leg. Look on both sides of a channel. */
-  private shore(c: Client, home: Spot, shell: Shell): Spot | undefined {
+  private shore(c: Client, home: Spot, shell: Shell, camp?: Spot): Spot | undefined {
     const { hf } = this.ctx.world, angle = Math.atan2(home.z - shell.z, home.x - shell.x);
     for (let d = 3; d <= 150; d += 4) for (let i = 0; i < 12; i++) {
       const a = angle + i * Math.PI / 6;
       const x = shell.x + d * Math.cos(a), z = shell.z + d * Math.sin(a);
       if (x < 3 || z < 3 || x > hf.sizeX - 3 || z > hf.sizeZ - 3) continue;
+      // A later dive or a saved camp can put the old landing under our own roof.
+      if (camp && Math.hypot(x - camp.x, z - camp.z) < 10) continue;
       const y = hf.heightAt(x, z);
       if (hf.waterTop(x, y, z) > y || !this.ctx.ee.safeTrip(c, x, z, false)) continue;
       return { x, z };
@@ -101,10 +103,11 @@ export class Clams {
     const use = (b: Shell) => b.depth <= 24 && !trip?.tried.has(b.key) && (skip?.get(b.key) ?? 0) <= w.tick && this.stands(b.key);
     const map = geography(w);
     const shells = trip ? map.nearest(trip.bed, use, 16, changeBank ? Math.min(1100, 3600 - trip.coast) : 130) : map.route(home, use);
+    const camp = localPlaces(me, w).find(s => s.id === "shore")?.camp;
     for (const shell of shells) {
       if (w.claims.enemyNear(me.team, shell.x, shell.z, ENEMY_FOUNDATION, ENEMY_PILLAR) ||
           !ee.safeTrip(c, shell.x, shell.z, false) || !this.clear(c, shell)) continue;
-      const bank = this.shore(c, home, shell);
+      const bank = this.shore(c, home, shell, camp);
       if (bank) return { ...shell, bank, dive: true };
     }
   }
