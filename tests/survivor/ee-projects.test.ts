@@ -429,6 +429,43 @@ test("A delivered route earns a camp with its own bed, roof, stores and workshop
   } finally { h.host.shutdown(); }
 });
 
+test("Resuming a roofed camp at home packs the remaining furniture together and stops in placement range", () => {
+  const { h, ada, me, at, st, boxes, items, production, build, task } = home();
+  try {
+    const colony = production.colonies;
+    const field = place(h.world, "shore", "resource", at.x + 52, at.z + 65);
+    field.units = 800;
+    field.deliveries = 2;
+    field.stage = "delivered";
+    expect(settlements.replace(me, [field])).toBeTrue();
+    task.field = field.id;
+    const box = boxes[3]!;
+    for (const { item, count } of colony.bill(field)) expect(items.mint(box, item, count)).toBe(count);
+    build(() => localPlaces(me, h.world)[0]?.camp?.fit === 1);
+    const site = localPlaces(me, h.world)[0]!;
+    expect(site.camp?.shell).toBeTrue();
+    const rest = colony.bill(site);
+    expect(rest.length).toBeGreaterThan(1);
+    put(h, ada, at);
+    const bag = items.inv(me);
+    for (const { item, count } of rest) {
+      const slot = bag.item.indexOf(item);
+      if (slot >= 0) expect(items.move(me, slot, box, -1, 0)).toBeGreaterThan(0);
+      expect(items.inv(box).total(item)).toBe(count);
+    }
+    const packed = () => rest.every(({ item, count }) => bag.total(item) >= count);
+    const away = () => Math.hypot(pos(h, ada).x - at.x, pos(h, ada).z - at.z) > 20;
+    build(() => packed() || away());
+    expect(away()).toBeFalse();
+    expect(packed()).toBeTrue();
+    expect(build(() => !!site.camp?.done).some(s => s.startsWith("Going in range"))).toBeTrue();
+    expect(site.stage).toBe("settlement");
+    expect(site.boxes).toHaveLength(2);
+    expect(st.site!.boxes).toHaveLength(4);
+    expect(items.audit()).toEqual([]);
+  } finally { h.host.shutdown(); }
+});
+
 test("A powered link uses two real pads, two generators and a charge to travel", () => {
   const { h, ada, me, c, st, boxes, items, production, build, task } = home(true);
   try {

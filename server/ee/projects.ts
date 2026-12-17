@@ -817,6 +817,10 @@ export class Projects {
     const x = ents.x[c.ent]!, y = ents.y[c.ent]!, z = ents.z[c.ent]!, flat = Math.hypot(x - at.x, z - at.z);
     // From the middle of its ground floor every place in it is within his reach.
     if (Math.hypot(flat, floor.y - y) > PLACE_REACH - 1.5) {
+      // A distant camp can already have a roof. Let the walker finish outside
+      // its walls as soon as the actual fitting is comfortably within reach.
+      if (d.project.key === "field-camp" && flat > PLACE_REACH - 4)
+        return { kind: "go", x: at.x, y: floor.y, z: at.z, reach: PLACE_REACH - 4, pad: false, words: `Going in range to place ${name}` };
       const mid = cellAt(reg, frame, d, d.project === FOUNDRY ? [1, 2] : d.ground[Math.floor(d.ground.length / 2)] ?? f.cell);
       return { kind: "go", x: mid.x, y: mid.y, z: mid.z, reach: 2, pad: false, words: `Going in to place ${name}` };
     }

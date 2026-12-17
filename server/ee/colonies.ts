@@ -58,7 +58,7 @@ export class Colonies {
     const w = s.camp, plan = w?.plan ? this.ctx.plans.byId.get(w.plan) : undefined;
     const due = new Map<number, number>();
     const add = (item: number) => { if (item) due.set(item, (due.get(item) ?? 0) + 1); };
-    if (!w?.shell) add(reg.index.get("core:template_hammer") ?? 0);
+    if (!w?.shell && !plan) add(reg.index.get("core:template_hammer") ?? 0);
     if (!w?.shell) for (let i = 0; i < d.placed.n; i++)
       if (!plan || !filledAt(plan.filled, i)) add(reg.pieceItem[d.placed.kind[i]!]!);
     for (const f of CAMP.fittings.slice(w?.fit ?? 0)) add(reg.pieceItem[reg.index.get("core:" + f.item) ?? 0]!);
@@ -86,7 +86,10 @@ export class Colonies {
     }
     const w = s.camp;
     const missing = this.bill(s).map(n => ({ item: n.item, count: n.count - items.inv(me).total(n.item) })).filter(n => n.count > 0);
-    if (missing.length && !w.plan && !w.shell) {
+    // A restarted camp or a second load may still need several fittings.
+    // Pack them together before leaving home, even if the shell is up.
+    const atHome = Math.hypot(world.ents.x[c.ent]! - site.x, world.ents.z[c.ent]! - site.z) <= 70;
+    if (missing.length && (atHome || !w.plan && !w.shell)) {
       let room = .8 * (me.carryWeight?.[1] ?? Infinity) - items.inv(me).weight(items.table);
       const load: Supplies = [];
       for (const { item, count } of missing) {
