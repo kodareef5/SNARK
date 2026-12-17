@@ -2,16 +2,16 @@
 // suit, and a pin where it ends. The server's points are drawn whole. The stretch it has not found yet is dashed.
 import type { EeGuide, EePoint } from "../../../shared/net/ee.ts";
 import type { Camera } from "./camera.ts";
-import { LANE_ARC, LANE_CHEVRON, LANE_DASH, LANE_DASHES, LANE_PIN, LANE_PULSE, LANE_RIBBON, LANE_RING } from "./lane-light.ts";
+import { LANE_ARC, LANE_BEAM, LANE_CHEVRON, LANE_DASH, LANE_DASHES, LANE_PIN, LANE_PULSE, LANE_RIBBON, LANE_RING } from "./lane-light.ts";
 import { DETAIL, DETAIL_LANE } from "./packet.ts";
 import { LATE } from "./programs.ts";
 import { VehicleCards } from "./vehicle-cards.ts";
 
-const COLOURS = { walking: 0xffffea54, flying: 0xffffadbc, driving: 0xff55caff, riding: 0xff97ed88,
+const COLOURS = { walking: 0xffffea54, flying: 0xffff78be, driving: 0xff55caff, riding: 0xff97ed88,
   teleporting: 0xfff277f1, diving: 0xfffeaa4f };
 
-/** The cards a lane may take on a wide screen and on a small one, and those of them kept for the dashes, the ring and the pin. */
-const CARDS = 208, SMALL_CARDS = 96, KEPT = 18;
+/** The cards a lane may take on a wide screen and on a small one, and those of them kept for the dashes, the rings, the pin and its beam. */
+const CARDS = 208, SMALL_CARDS = 96, KEPT = 20;
 /** Metres of the route past which nothing is drawn, and metres from the eye past which the pin is not. */
 const REACH = 260, PIN_REACH = 320;
 /** The lane begins this far ahead of the feet and shows whole this much farther on. */
@@ -28,6 +28,8 @@ const FLOW = 2.6, DASH_FLOW = 1.2, PULSE_FLOW = 16, BEAT = 0.7;
 const HOP_LEAST = 6;
 /** The dashes go this far toward a destination with no known way. */
 const DASH_REACH = 70;
+/** A destination this far from the eye has no beam over it, and one this much farther has it whole. */
+const BEAM_FROM = 14, BEAM_OVER = 30;
 
 interface Ground { heightAt(x: number, z: number): number }
 
@@ -145,7 +147,7 @@ export class EeLane extends VehicleCards {
       u = Math.min(total, u + (s + u < 30 ? 0.8 : s + u < 90 ? 1.6 : 3.2) * (this.small ? 1.5 : 1));
     }
     const last = marks[marks.length - 1]!, cut = last < total - 1e-3, fade = cut ? Math.min(15, (last - first) / 2) : 0;
-    const flow = (this.time * FLOW) % LANE_CHEVRON, near = this.small ? 0.24 : 0.2, wide = this.small ? 0.0034 : 0.0026;
+    const flow = (this.time * FLOW) % LANE_CHEVRON, near = this.small ? 0.26 : 0.22, wide = this.small ? 0.0038 : 0.003;
     let j = 0, ax = 0, ay = 0, az = 0, before = 0, shown = 0;
     for (let m = 0; m < marks.length; m++) {
       const u = marks[m]!;
@@ -172,13 +174,14 @@ export class EeLane extends VehicleCards {
     // A body already high over its landing comes straight down to it.
     const rise = flown ? Math.min(22, Math.max(0.8, 0.16 * across)) * Math.max(0, 1 - drop / (0.5 * across + 1)) : 0;
     const n = Math.max(8, Math.min(this.small ? 22 : 44, Math.ceil(Math.hypot(across, b.y - a.y, 2 * rise) / 1.3)));
-    const flow = (this.time * PULSE_FLOW) % LANE_PULSE, from = s === 0 ? 0.9 : LIFT;
-    let ax = a.x - cam.x, ay = a.y + from - cam.y, az = a.z - cam.z, u = 0, shown = s === 0 ? 0 : 1;
+    const flow = (this.time * PULSE_FLOW) % LANE_PULSE;
+    let ax = a.x - cam.x, ay = a.y + LIFT - cam.y, az = a.z - cam.z, u = 0, shown = s === 0 ? 0 : 1;
     for (let i = 1; i <= n; i++) {
       const t = i / n, bx = a.x + (b.x - a.x) * t - cam.x, bz = a.z + (b.z - a.z) * t - cam.z;
-      const by = a.y + (b.y - a.y) * t + 4 * rise * t * (1 - t) + from + (LIFT - from) * t - cam.y;
-      const d = Math.hypot(bx - ax, by - ay, bz - az), show = s === 0 ? smooth((u + d - 1.2) / 3) : 1;
-      this.strip(ax, ay, az, bx, by, bz, LANE_ARC, shown, show, s + u + d / 2 - flow, 0.13, 0.003, false);
+      const by = a.y + (b.y - a.y) * t + 4 * rise * t * (1 - t) + LIFT - cam.y;
+      // From the feet it leaves the ground a little ahead of them, as the walked lane does.
+      const d = Math.hypot(bx - ax, by - ay, bz - az), show = s === 0 ? smooth((u + d - 0.6) / 2.4) : 1;
+      if (show > 0) this.strip(ax, ay, az, bx, by, bz, LANE_ARC, shown, show, s + u + d / 2 - flow, 0.3, 0.006, false);
       ax = bx; ay = by; az = bz; u += d; shown = show;
     }
     if (flown && lands) this.ring(b, 1.5);
@@ -208,14 +211,19 @@ export class EeLane extends VehicleCards {
     this.card(x, y, z, 0, 0, half, half, 0, 0, LANE_RING, 1, 1, (this.time * BEAT) % 1);
   }
 
-  /** The destination: a ring on the ground and a pin over it, turned to the eye about its upright. */
+  /** The destination: a ring on the ground and a pin over it, turned to the eye about its upright. Far off a beam stands over it. */
   private pin(p: EePoint): void {
     const cam = this.eye, x = p.x - cam.x, z = p.z - cam.z, y = this.height(p.x, p.y, p.z, x, z), far = Math.hypot(x, y, z);
     if (!(far <= PIN_REACH)) return;
     this.ring(p, 1.25);
     const high = Math.max(2.8, 0.05 * far), wide = Math.max(0.36, 0.0065 * far), level = Math.hypot(x, z);
+    const sx = level > 1e-6 ? z / level : 1, sz = level > 1e-6 ? -x / level : 0, beam = 0.85 * smooth((far - BEAM_FROM) / BEAM_OVER);
+    if (beam > 0) {
+      const tall = Math.max(16, 0.14 * far), broad = Math.max(0.45, 0.009 * far);
+      this.card(x, y + tall / 2, z, 0, tall / 2, 0, sx * broad, 0, sz * broad, LANE_BEAM, beam, beam, 0);
+    }
     const bob = 0.035 * high * Math.sin(this.time * 2.4);
-    this.card(x, y + high / 2 + bob, z, 0, high / 2, 0, level > 1e-6 ? z / level * wide : wide, 0, level > 1e-6 ? -x / level * wide : 0, LANE_PIN, 1, 1, 0);
+    this.card(x, y + high / 2 + bob, z, 0, high / 2, 0, sx * wide, 0, sz * wide, LANE_PIN, 1, 1, 0);
   }
 
   /**
@@ -225,7 +233,8 @@ export class EeLane extends VehicleCards {
   private strip(ax: number, ay: number, az: number, bx: number, by: number, bz: number, style: number, from: number, to: number,
     floor: number, near: number, wide: number, lies: boolean): void {
     const mx = (ax + bx) / 2, my = (ay + by) / 2, mz = (az + bz) / 2, hx = (bx - ax) / 2, hy = (by - ay) / 2, hz = (bz - az) / 2;
-    const far = Math.hypot(mx, my, mz), half = Math.max(near, wide * far), level = Math.hypot(hx, hz);
+    // A card turned to the eye is slimmer close to it, where its full width would fill the view.
+    const far = Math.hypot(mx, my, mz), half = Math.max(lies ? near : Math.min(near, 0.04 + 0.026 * far), wide * far), level = Math.hypot(hx, hz);
     let wx = hy * mz - hz * my, wy = hz * mx - hx * mz, wz = hx * my - hy * mx, length = Math.hypot(wx, wy, wz);
     const turned = length > 1e-9, k = lies && level > 1e-6 ? (turned ? smooth((far - 12) / 28) : 0) : 1;
     if (!turned && k === 1) return;

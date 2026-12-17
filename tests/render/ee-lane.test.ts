@@ -1,7 +1,7 @@
 import { test, expect } from "bun:test";
 import "../../client/core/render/beam-light.ts";
 import { EeLane, passed } from "../../client/core/render/ee-lane.ts";
-import { LANE_ARC, LANE_DASH, LANE_PIN, LANE_RIBBON, LANE_RING } from "../../client/core/render/lane-light.ts";
+import { LANE_ARC, LANE_BEAM, LANE_DASH, LANE_PIN, LANE_RIBBON, LANE_RING } from "../../client/core/render/lane-light.ts";
 import type { Camera } from "../../client/core/render/camera.ts";
 import { DETAIL, DETAIL_FLOATS, DETAIL_LANE } from "../../client/core/render/packet.ts";
 import type { EeGuide, EePoint } from "../../shared/net/ee.ts";
@@ -25,7 +25,7 @@ const lane = (g: EeGuide, feet: EePoint, small = false) => {
   return l;
 };
 
-test("The lane starts ahead of the feet, shows faintly at first and ends in a ring and a pin", () => {
+test("The lane starts ahead of the feet, shows faintly at first and ends in a ring, a beam and a pin", () => {
   const end = { x: 60, y: 0, z: 0 }, all = cards(lane(guide("walking", [{ x: 20, y: 0, z: 0 }, end], end), { x: 0, y: 0, z: 0 }));
   const walked = all.filter(c => c.style === LANE_RIBBON);
   expect(walked.length).toBeGreaterThan(40);
@@ -33,7 +33,10 @@ test("The lane starts ahead of the feet, shows faintly at first and ends in a ri
   expect(walked[0]!.from).toBe(0);
   expect(walked.at(-1)).toMatchObject({ from: 1, to: 1 });
   expect(Math.max(...walked.map(c => c.x))).toBeGreaterThan(58);
-  expect(all.slice(-2).map(c => c.style)).toEqual([LANE_RING, LANE_PIN]);
+  expect(all.slice(-3).map(c => c.style)).toEqual([LANE_RING, LANE_BEAM, LANE_PIN]);
+  // A destination near the eye has no beam over it.
+  const near = { x: 8, y: 0, z: 0 };
+  expect(cards(lane(guide("walking", [near], near), { x: 0, y: 0, z: 0 })).slice(-2).map(c => c.style)).toEqual([LANE_RING, LANE_PIN]);
 });
 
 test("A waypoint the feet have passed is left out, so the lane never runs back behind them", () => {
