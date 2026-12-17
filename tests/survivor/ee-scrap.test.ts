@@ -126,3 +126,15 @@ test("the dry reserve waits for a mature workshop and respects the travel settin
     expect(plan().scrap.has(pearl)).toBe(false);
   } finally { h.host.shutdown(); }
 });
+
+test("A polymer trip describes its wreck, useful oil and remaining rungs", () => {
+  const { c, h, cl, home, scrap } = street();
+  try {
+    const route = scrap.route(cl, home, new Map([[id("oil"), 10], [id("polymer"), 25]]), id("polymer"))!;
+    expect(route.ref).toBe(c.refs[0]!);
+    expect(route.where).not.toEqual(home);
+    expect(route.want).toEqual([["core:polymer", 25], ["core:oil", 10]]);
+    expect(route.expected).toContainEqual(["core:polymer", 10]);
+    expect(route.expected).toContainEqual(["core:oil", 4]);
+  } finally { h.host.shutdown(); }
+});

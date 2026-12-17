@@ -69,6 +69,8 @@ export function productionOffers(day: Day, plan: HomeNeeds, ctx: Context, state:
           Math.floor((.8 - load) * limit / (items.table.weight[id] || 1)));
         if (count > 0) add("relay", "supply", "Bring the outpost load home", {
           ...pos, mode: "take", item: w.resource, target: w.depot, amount: count, label: "Collecting a field load",
+          destination: { x: field.x, z: field.z },
+          voyage: { where: { x: field.x, z: field.z }, want: [[w.resource, count]], expected: [[w.resource, count]], work: 10, unload: 10 },
         }, count);
         if (count > 0) break;
       }
@@ -149,10 +151,13 @@ export function productionOffers(day: Day, plan: HomeNeeds, ctx: Context, state:
       const waiting = goals.list(me).some(g => g.map === ctx.world.mapHash && g.priority !== "paused" &&
         !g.completed && g.missing.some(([item]) => item === "core:silica_pearls") &&
         ctx.world.tick - g.started >= 10 * 60 * TICK_RATE);
+      const where = clams.destination(c);
       add("clams", waiting || pearlBill ? "supply" : "reserve",
         pearlBill ? "Gather pearls on a coastal route" : "Save pearls for the next electronics order", {
         ...pos, mode: "make", task: task(clam, pearls), amount: pearls, item: "core:clam", label: "Gathering pearls",
-        destination: clams.destination(c), packing: 60, risk: .1,
+        destination: where, packing: 60, risk: .1,
+        voyage: where && { where, want: [["core:silica_pearls", pearls]], work: 110, unload: 15,
+          expected: [["core:silica_pearls", Math.max(1, clams.reserve(c, pearl))]] },
       });
     }
     // Keratin does for chitin, and what gives it stands in every district: he pens one and shoots it (trap.ts). It
@@ -163,8 +168,10 @@ export function productionOffers(day: Day, plan: HomeNeeds, ctx: Context, state:
     const held = shortage && canon(reg, shortage.item) === chitin ? shortage.lack : 0, soon = Math.ceil(1.25 * (wanted?.get(chitin) ?? 0));
     const lack = soon || Math.max(held, works.wild.get(chitin) ?? 0);
     if (keratin && lack && p.gather && p.hunt && p.build && !restingPen(st, "trap", day.world.tick) && eligible("trap") && ctx.ee.work!.production.trap.any(c, pos)) {
+      const where = ctx.ee.work!.production.trap.destination(c);
       add("trap", site?.pen ? "recover" : held ? "prerequisite" : soon || works.projectChitin ? "supply" : "reserve", "Pen what gives keratin and shoot it, for the paste the build waits on", {
-        ...pos, mode: "make", task: task(keratin, lack), amount: lack, item: "core:keratin", label: "Trapping for keratin",
+        ...pos, mode: "make", task: task(keratin, lack), amount: lack, item: "core:keratin", label: "Trapping for keratin", destination: where,
+        voyage: where && { where, want: [["core:chitin", lack]], expected: [["core:chitin", Math.min(150, lack)]], work: 155, unload: 20 },
       });
     }
     // The animals on his list. Now and then one of them comes before his other trips, or a busy home would never see
@@ -179,11 +186,15 @@ export function productionOffers(day: Day, plan: HomeNeeds, ctx: Context, state:
       add("deliver", "recover", "Bring the animal in his pack home", { ...pos, mode: "make", task: task(tame, 1), amount: 1, item: TAME_ITEM, label: "Bringing an animal home" });
     }
     const dry = works.scrap.has(pearl) && geography(day.world).dry;
-    const scrap = dry ? pearl : works.scrap.keys().next().value;
-    if (scrap !== undefined && p.gather && industry.scrap.any(c, pos, new Set(works.scrap.keys()))) {
-      const priority = !works.powerStock && (dry || [...works.scrap.keys()].some(item => wanted?.has(item))) ? "supply" : "reserve";
-      add("salvage", priority, works.powerStock ? "Save pearls for power at the first landing camp" : dry ? "Heavy wrecks supply pearls here" : "Take the street's wrecks apart for what the stations lack", {
-        ...pos, mode: "make", task: task(scrap, 1), amount: 1, item: reg.ids[scrap]!, label: dry ? "Salvaging heavy wrecks" : "Salvaging wrecks",
+    const first = dry ? pearl : [...works.scrap.keys()].find(item => wanted?.has(item));
+    const voyage = p.gather && eligible("salvage") && industry.scrap.route(c, pos, works.scrap, first);
+    if (voyage) {
+      const [item, amount] = voyage.want[0]!, scrap = reg.index.get(item)!;
+      const order = task(scrap, amount), name = item.slice(5).replaceAll("_", " ");
+      industry.scrap.assign(order, voyage);
+      const priority = !works.powerStock && (dry || voyage.want.some(([k]) => wanted?.has(reg.index.get(k)!))) ? "supply" : "reserve";
+      add("salvage", priority, works.powerStock ? "Save pearls for power at the first landing camp" : "Recover " + name + " for the workshop", {
+        ...pos, mode: "make", task: order, amount, item, label: "Salvaging " + name, destination: voyage.where, voyage, packing: 15,
       });
     }
   }

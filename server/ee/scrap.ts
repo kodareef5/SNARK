@@ -9,7 +9,8 @@ import { CHUNK_SIZE, TICK_RATE } from "../../shared/coords.ts";
 import { BOX_OPEN, BOX_SELF, MOVE_AUTO, RESULT_OK, RESULT_WAIT } from "../../shared/net/protocol.ts";
 import { BTN_PRIMARY } from "../../shared/sim/character.ts";
 import { FLAG_BLUEPRINT, HOTBAR_SLOTS } from "../../shared/sim/items.ts";
-import { rungAt } from "../../shared/world/breaking.ts";
+import { recent, rested, type Voyage } from "./voyage.ts";
+import { rungAt, rungShare } from "../../shared/world/breaking.ts";
 import { HIT_STRUCTURE, castWorld, rayHit } from "../../shared/world/ray.ts";
 import { STRUCT_SEARCH, STRUCT_USE } from "../../shared/world/upkeep.ts";
 import { ENEMY_FOUNDATION, ENEMY_PILLAR } from "../build.ts";
@@ -66,7 +67,7 @@ export class Scrap {
   private readonly shop: Production;
   private readonly trips = new WeakMap<ProductionTask, Trip>();
   /** Per survivor: whether a wreck with what was asked for stood in reach at the last look, and when that was. */
-  private readonly known = new WeakMap<Client, Map<string, { tick: number; any: boolean }>>();
+  private readonly known = new WeakMap<Client, Map<string, { tick: number; ref?: number }>>();
 
   constructor(ctx: ProductionContext, shop: Production) {
     this.ctx = ctx;
@@ -116,18 +117,60 @@ export class Scrap {
     return best;
   }
 
-  /** Whether a wreck that gives one of `wanted` stands in his reach of home. Looked for again only now and then. */
   any(c: Client, home: Spot, wanted: ReadonlySet<number>): boolean {
+    return this.locate(c, home, wanted) !== undefined;
+  }
+
+  /** Start at the same source offered to the planner, subject to a fresh check of access. */
+  private readonly orders = new WeakMap<ProductionTask, Voyage>();
+  assign(task: ProductionTask, route: Voyage): void {
+    this.orders.set(task, route);
+  }
+
+  route(c: Client, home: Spot, need: ReadonlyMap<number, number>, first?: number): Voyage | undefined {
+    const { rules, world: w, records } = this.ctx, { structs, reg } = w;
+    const me = records.byPid.get(c.pid);
+    if (!me) return;
+    const choice = [...need.keys()].sort((a, b) => Number(b === first) - Number(a === first));
+    let best: Voyage | undefined, least = Infinity;
+    for (const item of choice) {
+      const ref = this.locate(c, home, new Set([item]));
+      if (ref === undefined) continue;
+      const chunk = Math.floor(ref / 65536), slot = ref & 65535, t = structs.chunks[chunk]!;
+      const where = { x: t.x[slot]!, z: t.z[slot]! }, kind = structs.mapKind(chunk, slot);
+      const stats = recent(w, me, where, "salvage", reg.ids[item]!);
+      if (!rested(w, stats)) continue;
+      const pay = new Map<number, number>(), mult = rules.num("WreckYieldMultiplier");
+      for (const [i, step] of reg.salvageYield[kind]!.entries()) for (const y of step) {
+        const taken = rungShare(reg, kind, i, t.hp[slot]!);
+        const n = Math.floor((y.before + y.count) * mult + 1e-9) - Math.floor((y.before + y.count * taken) * mult + 1e-9);
+        if (n > 0) pay.set(y.item, (pay.get(y.item) ?? 0) + n);
+      }
+      if (!pay.has(item)) continue;
+      const want = [item, ...choice.filter(k => k !== item && pay.has(k))];
+      const cost = (60 + Math.hypot(where.x - home.x, where.z - home.z) / 6) /
+        (want.length * Math.min(need.get(item)!, pay.get(item)!));
+      if (best && cost >= least) continue;
+      best = { where, ref, want: want.map(k => [reg.ids[k]!, need.get(k)!]),
+        expected: [...pay].map(([k, n]) => [reg.ids[k]!, n]), work: 45, unload: 15 };
+      if (item === first) break;
+      least = cost;
+    }
+    return best;
+  }
+
+  private locate(c: Client, home: Spot, wanted: ReadonlySet<number>): number | undefined {
     const { tune, world: { tick } } = this.ctx;
     const key = [home.x, home.z, tune.PatchMetres, ...[...wanted].sort((a, b) => a - b)].join(",");
     let cache = this.known.get(c);
     if (!cache) this.known.set(c, cache = new Map());
     const seen = cache.get(key);
-    if (seen && tick - seen.tick < KNOWN_TICKS) return seen.any;
-    const any = this.find(c, home, tune.PatchMetres, wanted) !== undefined;
+    if (seen && tick - seen.tick < KNOWN_TICKS &&
+        (seen.ref === undefined || this.has(Math.floor(seen.ref / 65536), seen.ref & 65535, wanted))) return seen.ref;
+    const ref = this.find(c, home, tune.PatchMetres, wanted);
     if (cache.size >= 16) cache.clear();
-    cache.set(key, { tick, any });
-    return any;
+    cache.set(key, { tick, ref });
+    return ref;
   }
 
   /** Where a level look from outside meets the wreck `ref` on its side `side`, counted from the one he is on, and where he stands for it. */
@@ -247,7 +290,16 @@ export class Scrap {
       leave(trip.ref);
     }
     if (trip.ref === undefined) {
-      trip.ref = this.find(c, home, tune.PatchMetres, wanted, here, trip.skip);
+      const plan = this.orders.get(task);
+      const main = plan && world.reg.index.get(plan.want[0]![0]);
+      const target = main && wanted.has(main) ? new Set([main]) : wanted;
+      // Recheck the candidate against the current map, claim and safety information.
+      const from = !trip.done && !trip.skip.size && plan ? plan.where : here;
+      trip.ref = this.find(c, home, tune.PatchMetres, target, from, trip.skip);
+      if (trip.ref !== undefined && plan && trip.done) {
+        const t = structs.chunks[Math.floor(trip.ref / 65536)]!, s = trip.ref & 65535;
+        if (Math.hypot(t.x[s]! - here.x, t.z[s]! - here.z) > 320) trip.ref = undefined;
+      }
       trip.side = trip.walks = 0;
       delete trip.hp;
       if (trip.ref === undefined) return (trip.home = true), this.bring(c, me, task, trip);
@@ -267,7 +319,7 @@ export class Scrap {
         return wait("Trying another side of the wreck");
       }
       // He flies or walks there. A side he finds no way to is no reason to go by pad: the next side is a few steps on.
-      return { kind: "go", x: stand.x, y: stand.y, z: stand.z, reach: 1, pad: false, words: "Going to a wreck" };
+      return { kind: "go", x: stand.x, y: stand.y, z: stand.z, reach: 1, ...(Math.hypot(stand.x - here.x, stand.z - here.z) < 250 && { pad: false }), words: "Going to a wreck" };
     }
     const searching = this.search(c, me, trip, ref);
     if (searching) return searching;

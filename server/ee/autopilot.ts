@@ -13,6 +13,7 @@ import { geography } from "./geography.ts";
 // A survivor keeps one commitment until it succeeds, becomes impossible or needs care.
 import { PAR, goalMoment, priority, Progress } from "../../shared/autopilot/index.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
+import { recordVisit, type Voyage } from "./voyage.ts";
 import { holds } from "../../shared/sim/alike.ts";
 import { FLAG_BLUEPRINT } from "../../shared/sim/items.ts";
 import { ENEMY_FOUNDATION, ENEMY_PILLAR } from "../build.ts";
@@ -35,7 +36,7 @@ import { STORAGE_NEAR } from "./storage.ts";
 import { wildSource } from "./wildlife.ts";
 import type { Assignment } from "./work.ts";
 
-export type Context = Pick<JobsContext, "world" | "records" | "items" | "ee"> & { jobs: Jobs; advice?: Advice; tune: Tune };
+export type Context = Pick<JobsContext, "world" | "records" | "items" | "ee" | "led"> & { jobs: Jobs; advice?: Advice; tune: Tune };
 /** Free slots he keeps at home: in a house still going up, and in a finished one, which also keeps as many as his pack has filled. */
 const SPARE_EARLY = 8, SPARE = 16;
 
@@ -106,6 +107,7 @@ export class Autopilot {
   private readonly rounds = new WeakMap<EeState, number>();
   private readonly history = new WeakMap<EeState, Progress>();
   private readonly ctx: Context;
+  private readonly departed = new WeakMap<Assignment, { tick: number; counts: number[] }>();
   private readonly initial = new WeakMap<Assignment, number>();
   /** Those whose last harvest found no room in the pack. */
   private readonly heavy = new WeakSet<EeState>();
@@ -296,10 +298,35 @@ export class Autopilot {
     return a.amount! - jobs.stores.list(c, a).reduce((n, box) => n + (box.inv?.total(id) ?? 0), 0);
   }
 
+  private cargo(c: Client, me: EntityRecord, home: Assignment, route: Voyage): number[] {
+    const { jobs, items, world: { reg } } = this.ctx;
+    const holders = [me, ...jobs.stores.forHome(c, jobs.stores.list(c, home))];
+    return route.want.map(([item]) =>
+      holders.reduce((n, holder) => n + holds(reg, items.inv(holder), reg.index.get(item)!), 0));
+  }
+
+  private arrival(c: Client, me: EntityRecord, a: Assignment, reason?: string): void {
+    const route = a.voyage, start = this.departed.get(a);
+    if (!route || !start || c.ent < 0) return;
+    this.departed.delete(a);
+    const { world, records, ee } = this.ctx, { x, z } = world.ents;
+    const seconds = (world.tick - start.tick) / TICK_RATE;
+    const home = Math.hypot(x[c.ent]! - a.x, z[c.ent]! - a.z) <= STORAGE_NEAR;
+    const counts = this.cargo(c, me, a, route);
+    for (const [i, [name, wanted]] of route.want.entries()) {
+      const got = home ? Math.max(0, counts[i]! - start.counts[i]!) : 0;
+      if (i && !got) continue;
+      const state = got ? "success" : reason || !home ? "access" : "empty";
+      recordVisit(world, records, me, route.where, a.auto!, name, got, seconds, state);
+      ee.work!.activity.voyage(c, a.auto!, a.intent?.project ?? a.auto!, name, got, wanted, seconds, state);
+    }
+  }
+
   finish(c: Client, st: EeState, a: Assignment, reason?: string): void {
     const memory = this.memory(st), key = a.auto!;
     const me = this.ctx.records.byPid.get(c.pid);
     if (!me) return;
+    this.arrival(c, me, a, reason);
     if (key === "recon") this.surveyed.set(st, this.ctx.world.tick);
     if (key === "survey" && !reason) {
       const map = this.ctx.world.mapHash;
@@ -355,7 +382,7 @@ export class Autopilot {
     const receipts = a.task && workshopReceipts.get(a.task);
     if (receipts) for (const [item, amount] of receipts)
       this.ctx.ee.work!.activity.advance(c, intent?.project ?? "works", "input", this.ctx.world.reg.ids[item], amount);
-    if (intent && !reason && after < before && key !== "works" && a.mode !== "trip" && a.mode !== "empty") {
+    if (intent && !a.voyage && !reason && after < before && key !== "works" && a.mode !== "trip" && a.mode !== "empty") {
       const count = Math.max(0, Math.floor(Number.isFinite(before) ? before - after : a.task?.made ?? 0));
       if (count) this.ctx.ee.work!.activity.advance(c, intent.project, intent.result, intent.item, count);
     }
@@ -829,7 +856,14 @@ export class Autopilot {
     // Keep every fresh option ahead of a retry, even a low priority supply run.
     const retry = !options.length && retries.length > 0;
     if (retry) options.push(...retries);
-    rankTrips(world, me, here, pos, options, p.suit || p.fly, works);
+    // Estimate only pads the owner has approved and the device service says
+    // are usable. Led still rechecks the actual approach, safety and charge.
+    const pads = p.teleport && (st.pads?.length ?? 0) >= 2 ? this.ctx.led.pads(c).flatMap(pad => {
+      if (!pad.ready || !st.pads?.some(v => v.safe && v.pid === pad.pid && v.team === pad.team)) return [];
+      const place = this.ctx.records.byPid.get(pad.pid);
+      return place ? [{ x: place.x, z: place.z }] : [];
+    }) : [];
+    rankTrips(world, me, here, pos, options, p.suit || p.fly, works, pads);
     let best = options[0]?.key;
     if (pack && best === "gather") {
       const load = pack();
@@ -868,6 +902,9 @@ export class Autopilot {
     if (!memory.start(selected.key, now, selected.remaining, retry)) return;
     this.initial.set(selected.action, selected.remaining);
     selected.action.auto = selected.key;
+    if (selected.action.voyage) this.departed.set(selected.action, {
+      tick: world.tick, counts: this.cargo(c, me, selected.action, selected.action.voyage),
+    });
     const route = selected.estimate;
     st.decision = route ? selected.when + " · about " + Math.ceil(route.minutes) + " min round trip" : selected.when;
     st.stage = next ? stageName(next, st.site) : st.site?.finished ? stageName(st.site.finished, st.site) : "";

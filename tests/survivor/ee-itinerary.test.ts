@@ -133,3 +133,31 @@ test("Expedition supplies carry the waiting forge and actual intermediate throug
     expect(goal).toMatchObject({ project: "upgrade", via: "core:round_shotgun", result: "produce", item: "core:round_pistol", amount: 12 });
   } finally { h.host.shutdown(); }
 });
+
+import { recordVisit, recent, rested } from "../../server/ee/voyage.ts";
+test("A salvage trip values its own cargo, accounts for misses and can use the short pad route", () => {
+  const { h, me, at } = camp({ host: { wild: false } });
+  try {
+    const where = { x: at.x + 2000, z: at.z };
+    const bid: Candidate = { key: "salvage", purpose: "supply", when: "test", remaining: 1, action: {
+      mode: "make", label: "wrecks", x: at.x, z: at.z, item: "core:oil",
+      voyage: { where, want: [["core:oil", 9]], expected: [["core:oil", 20]], work: 15, unload: 25 },
+    } };
+    const read = (pads = [] as typeof where[]) => estimate(me, h.world, at, at, bid, [], true, pads);
+    expect(read().item).toBe("core:oil");
+    expect(read().amount).toBe(20);
+    expect(read().minutes).toBeGreaterThan(6);
+    expect(read([at, where]).minutes).toBeLessThan(2);
+    recordVisit(h.world, h.host.records, me, where, "salvage", "core:oil", 0, 30, "access");
+    expect(read().amount).toBe(10);
+    const last = () => recent(h.world, me, where, "salvage", "core:oil");
+    expect(rested(h.world, last())).toBeFalse();
+    h.world.tick += 3000;
+    expect(rested(h.world, last())).toBeTrue();
+    recordVisit(h.world, h.host.records, me, where, "salvage", "core:oil", 0, 120, "empty");
+    expect(rested(h.world, last())).toBeFalse();
+    recordVisit(h.world, h.host.records, me, where, "salvage", "core:oil", 80, 120, "success");
+    visited(h.world, h.host.records, me, where.x, where.z);
+    expect(last()).toMatchObject({ trips: 3, amount: 80, seconds: 270, misses: 0 });
+  } finally { h.host.shutdown(); }
+});

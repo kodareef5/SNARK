@@ -14,6 +14,8 @@ import { EE } from "./ee.ts";
 import { swims } from "./deposits.ts";
 import type { Production, ProductionContext, ProductionStep, ProductionTask } from "./production.ts";
 
+import { recent, rested } from "./voyage.ts";
+
 type Spot = { x: number; z: number };
 interface Bed extends Spot {
   y: number;
@@ -104,6 +106,16 @@ export class Clams {
     const map = geography(w);
     const shells = trip ? map.nearest(trip.bed, use, 16, changeBank ? Math.min(1100, 3600 - trip.coast) : 130) : map.route(home, use);
     const camp = localPlaces(me, w).find(s => s.id === "shore")?.camp;
+    // Compare proven rates only for the outbound leg. Under water the next safe
+    // shell stays nearest, even when a distant bank paid more on a previous day.
+    if (!trip) {
+      const trials = shells.map((bed, order) => {
+        const past = recent(w, me, bed, "clams", "core:silica_pearls");
+        return { bed, order, past, rate: past ? past.amount / past.seconds : 0 };
+      }).filter(t => rested(w, t.past));
+      trials.sort((a, b) => b.rate - a.rate || a.order - b.order);
+      shells.splice(0, shells.length, ...trials.map(t => t.bed));
+    }
     for (const shell of shells) {
       if (w.claims.enemyNear(me.team, shell.x, shell.z, ENEMY_FOUNDATION, ENEMY_PILLAR) ||
           !ee.safeTrip(c, shell.x, shell.z, false) || !this.clear(c, shell)) continue;

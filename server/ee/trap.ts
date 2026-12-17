@@ -171,7 +171,7 @@ export class Trap {
   private readonly ctx: ProductionContext;
   private readonly shop: Production;
   private readonly hunts = new WeakMap<ProductionTask, Hunt>();
-  private readonly seen = new WeakMap<Client, { tick: number; x: number; z: number; any: boolean }>();
+  private readonly seen = new WeakMap<Client, { tick: number; x: number; z: number; any: boolean; destination?: Spot }>();
   /** The animal each survivor shoots at in the open, and the tick he last did: it is no threat to run from (spares). */
   private readonly facing = new Map<number, { pid: number; tick: number }>();
   /** Animals that got away or stood where no pen goes, and the tick each may be tried again. */
@@ -339,9 +339,15 @@ export class Trap {
     if (!me || !this.ready(c, me)) return false;
     if (this.out(c)) return true;
     if (last && last.x === home.x && last.z === home.z && tick - last.tick < KNOWN_TICKS) return last.any;
-    const any = !!this.find(c, me, home);
-    this.seen.set(c, { tick, x: home.x, z: home.z, any });
-    return any;
+    const found = this.find(c, me, home), ents = this.ctx.world.ents;
+    const destination = found && { x: ents.x[found.e]!, z: ents.z[found.e]! };
+    this.seen.set(c, { tick, x: home.x, z: home.z, any: !!found, destination });
+    return !!found;
+  }
+
+  destination(c: Client): Spot | undefined {
+    const pen = this.ctx.records.byPid.get(c.pid)?.part(EE)?.site?.pen;
+    return pen && !pen.tame ? { x: pen.w.x, z: pen.w.z } : this.seen.get(c)?.destination;
   }
 
   /**
@@ -581,10 +587,16 @@ export class Trap {
      * What comes after an animal, taken or not: the next, while he is short of keratin and has room for it, since he
      * stands among them with the kit in his pack. What the kit lacks by then he makes on the spot or fetches ("kit").
      */
+    // A boosted harvest can fill several stacks at once even at low weight.
+    // Leave room for meat, hide, keratin and a spoilage split.
+    const room = (slots: number) => {
+      for (let i = 0; i < bag.bag; i++) if (!bag.item[i] && --slots <= 0) return true;
+      return false;
+    };
     const onward = () => {
       const { before, tries = 0, why } = t!, [load, limit] = me.carryWeight ?? [0, Infinity];
       const now = { x: ents.x[c.ent]!, z: ents.z[c.ent]! }, gun = !!game.gun && this.armed(c, me, home, true);
-      const next = tries < TRIES && task.made! < task.amount && load < 0.7 * limit && (gun || !game.gun) ? this.find(c, me, home, now, gun) : undefined;
+      const next = tries < TRIES && room(9) && task.made! < task.amount && load < 0.7 * limit && (gun || !game.gun) ? this.find(c, me, home, now, gun) : undefined;
       // With something in his pack he does not go further for the next than home is: the stations wait for what he has.
       if (!next || task.made && Math.hypot(ents.x[next.e]! - now.x, ents.z[next.e]! - now.z) > Math.max(GUN_PRICE, here(home))) return to("home");
       this.hunts.set(task, { game: next.game, d: this.drawn(next.game), pid: next.rec.pid, phase: "kit", since: tick, before, tries: tries + 1, why, left: new Set() });
@@ -763,7 +775,7 @@ export class Trap {
       const [load, limit] = me.carryWeight ?? [0, Infinity], hatchet = this.hatchet(me), weight = bag.weight(items.table);
       if (!t.blows || weight > t.blows.weight) t.blows = { weight, tick, side: t.blows?.side ?? 0 };
       // All of it, whatever the shortage was: the pen is the dear part, and keratin keeps.
-      if (!body || !lies || !hatchet || load > 0.85 * limit || !bag.room(keratin, 0, items.table) || tick - t.since > REAP_TICKS || t.blows.side > REAP_SIDES
+      if (!body || !lies || !hatchet || !room(4) || load > 0.85 * limit || !bag.room(keratin, 0, items.table) || tick - t.since > REAP_TICKS || t.blows.side > REAP_SIDES
           || !this.shop.projects.hold(c, me, hatchet)) return onward(), wait(`Done with the ${name}`);
       else {
         if (tick - t.blows.tick > MISS_TICKS) {

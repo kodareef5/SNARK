@@ -152,6 +152,11 @@ export class Activity {
     for (const k of KINDS) s.spent[k] = 0;
   }
 
+  voyage(c: Client, source: string, project: string, item: string, got: number, wanted: number, seconds: number, state: string): void {
+    this.line(c, "voyage", `job=${source} project=${project} item=${item} amount=${got} wanted=${wanted} seconds=${Math.ceil(seconds)} state=${state}`);
+    if (got) this.advance(c, project, "deliver", item, Math.min(got, wanted));
+  }
+
   advance(c: Client, project: string, result: string, item: string | undefined, amount: number): void {
     const job = this.pilots.get(c)?.job;
     if (job) this.line(c, "advance", `job=${job} project=${project} result=${result} item=${item ?? "-"} amount=${amount}`);
@@ -308,7 +313,7 @@ export class Activity {
         held.set(item, count);
         const n = count - (s.found?.get(item) ?? count);
         if (n > 0 && s.job !== "relay" && s.job !== "deliver") {
-          visited(w, this.ctx.records, me, x, z, { item: w.reg.ids[item]!, amount: n });
+          // Pickups remain visible in the ledger. Only a whole trip teaches a delivery rate.
           this.line(c, "yield", `job=${s.job} item=${k} amount=${n} region=${Math.floor(x / 512)},${Math.floor(z / 512)}`);
         }
       }
