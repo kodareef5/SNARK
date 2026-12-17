@@ -72,10 +72,11 @@ test("Autopilot walks to the foot, takes both ladders to a deck and climbs back 
       const { x, z } = point(offset);
       expect(led.go(c, x, y, z, { fly: false, reach: 1 })).toBe("");
       let fastest = 0;
-      expect(until(h, () => {
+      const arrived = () => {
         if (pos(h, ada).z > 45) fastest = Math.min(fastest, h.world.ents.vy[c.ent]!);
         return !led.has(c);
-      }, 20)).toBe(true);
+      };
+      expect(until(h, arrived, 20)).toBe(true);
       expect(pos(h, ada).y).toBeCloseTo(y, 1);
       expect(Math.abs(pos(h, ada).z - z)).toBeLessThan(1);
       expect(fastest).toBeGreaterThan(-4);
