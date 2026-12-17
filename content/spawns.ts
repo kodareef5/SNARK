@@ -46,6 +46,8 @@ export const SPAWNS: readonly Def[] = [
       // Each solitary arrival may be replaced by a crystal, Alpha or Queen of the same element.
       ...ELEMENTS.map(e => ({ name: e + " wyvern", weight: .0012, group: ["core:wyvern_" + e] })),
       { name: "Solitary Rex", weight: 0.018, group: [rex] },
+      // Chosen: a rare lone Argentavis. ARK puts it on mountains and inland cliffs; the map has no such table yet.
+      { name: "Argentavis", weight: 0.02, group: ["core:argentavis"] },
     ],
     limits: [{ species: trike, share: 0.15 }, { species: stego, share: 0.1 }, { species: rex, share: 0.06 }, ...ELEMENTS.map(e => ({ species: "core:wyvern_" + e, share: .025 }))],
   },
