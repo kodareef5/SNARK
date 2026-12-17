@@ -2,7 +2,7 @@
   "repository": "kodareef5/SNARK",
   "art": {
     "release": "art",
-    "id": "6f98b7da8446cd4b",
+    "id": "21a3f5f5c904f0d5",
     "files": [
       {"name": "core-creatures-allosaur", "file": "core-creatures-allosaur.5eb2682fdf0a.tar.zst", "bytes": 2833562, "sha256": "5eb2682fdf0abb902fa1807673cf9dc46c3111e728eda23299b3a910d74129e2"},
       {"name": "core-creatures-ankylo", "file": "core-creatures-ankylo.d19e9025be7c.tar.zst", "bytes": 1901178, "sha256": "d19e9025be7ccaeb84f4bf80f6554f9e9a6a2971b062a6666ab9f50e8901146b"},
@@ -36,7 +36,7 @@
       {"name": "core-creatures-parasaur", "file": "core-creatures-parasaur.88fd72f1869c.tar.zst", "bytes": 22686279, "sha256": "88fd72f1869c6259aab7770648073f74adc04d71dd385c34323bf2b0c45986ac"},
       {"name": "core-creatures-phiomia", "file": "core-creatures-phiomia.2749a23587e4.tar.zst", "bytes": 2760347, "sha256": "2749a23587e4fa40ee6b5391ba66fdeed419b4faec79c2e369c80d59ee785917"},
       {"name": "core-creatures-piranha", "file": "core-creatures-piranha.e9b4a6913d8a.tar.zst", "bytes": 1845249, "sha256": "e9b4a6913d8a21dc8b15acfefc704e1505de14eea5c8617e989eacdec8257ebc"},
-      {"name": "core-creatures-pitbull", "file": "core-creatures-pitbull.0c4f6c57821f.tar.zst", "bytes": 7357371, "sha256": "0c4f6c57821f95121bb937115a8eb63dbb02beac14ecb88d8848837f80501b08"},
+      {"name": "core-creatures-pitbull", "file": "core-creatures-pitbull.31a6adec1bfb.tar.zst", "bytes": 19722003, "sha256": "31a6adec1bfbbde3e30398e7d80bb859a86ea194637e2ad796c07dd649633e78"},
       {"name": "core-creatures-plesio", "file": "core-creatures-plesio.4a714d56cf2d.tar.zst", "bytes": 2552575, "sha256": "4a714d56cf2d77939f9b4db886e285cfa36028e8e9d61beacadaf793c4db9618"},
       {"name": "core-creatures-pteranodon", "file": "core-creatures-pteranodon.ae4092d6ed05.tar.zst", "bytes": 43485475, "sha256": "ae4092d6ed05d57ad771168eb29bac12b78f5f517225eb933db9e1b3adf29622"},
       {"name": "core-creatures-quetzal", "file": "core-creatures-quetzal.26f908895c00.tar.zst", "bytes": 3543847, "sha256": "26f908895c000ad6a56a863b094c2c48180a59ddf8bd7540a1b947cf275edee4"},
