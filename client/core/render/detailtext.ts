@@ -136,11 +136,12 @@ const SHAPES = `vec3 shapeOf(uint shape, vec2 c) {
 export const DETAIL_KEEPS = `const float FADE_ORDER[16] = float[16](${FADE_ORDER.map((v) => v.toFixed(1)).join(", ")});
 uniform float uBlend, uFrom;
 float covers(float alpha) {
+  float width = max(fwidth(alpha), 0.0001);
   if ((vFlags & ${DETAIL_ROTOR | DETAIL_LAMP | DETAIL_POOL}u) != 0u && uBlend > 0.5 && 1.0 / gl_FragCoord.w + 0.5 * fwidth(1.0 / gl_FragCoord.w) < uFrom) discard;
   if (uBlend > 0.5) return alpha * vShows * ((vFlags & ${DETAIL_PUFF}u) != 0u ? clamp((vRel.y - vFloor) / (0.5 * vHalf), 0.0, 1.0) : 1.0);
   ivec2 q = ivec2(gl_FragCoord.xy) & 3;
   if (vShows * 16.0 <= FADE_ORDER[q.y * 4 + q.x] + 0.5) return 0.0;
-  return clamp((alpha - 0.5) / max(fwidth(alpha), 0.0001) + 0.5, 0.0, 1.0);
+  return clamp((alpha - 0.5) / width + 0.5, 0.0, 1.0);
 }
 vec3 facing(vec3 v) {
   if ((vFlags & ${DETAIL_PUFF}u) != 0u) return normalize(vec3(0.0, 1.0, 0.0) + 0.6 * v);
@@ -367,7 +368,7 @@ uniform vec2 uFog;
 uniform float uLight;
 out vec4 o;
 ${SHAPES}${ROTOR_SHAPE}${LAMP_SHAPE}${POOL_SHAPE}${DETAIL_KEEPS}${RIPPLE_GLSL}${DIGITS_GLSL}${BEACON_LIGHT}void main() {
-  if (vFlags == ${DETAIL_TEK}u) {
+${SWEEP_LIGHT}  if (vFlags == ${DETAIL_TEK}u) {
     o = rippleOf() * covers(1.0);
     return;
   }
@@ -377,7 +378,7 @@ ${SHAPES}${ROTOR_SHAPE}${LAMP_SHAPE}${POOL_SHAPE}${DETAIL_KEEPS}${RIPPLE_GLSL}${
     o = weighed(mix(DIGITS_OUTLINE, vA * g.z, g.y), g.x * vShows);
     return;
   }
-${SWEEP_LIGHT}  if (vFlags == ${DETAIL_BEACON}u) { o = beaconLight(); return; }
+  if (vFlags == ${DETAIL_BEACON}u) { o = beaconLight(); return; }
   if (vFlags == ${DETAIL_GLOW}u) {
     o = vec4((1.0 - exp(-vA * (vGrey * ${f(255 / GLOW_STEPS)}))) * covers(poolOf(vCorner).x), 0.0);
     return;
@@ -404,7 +405,10 @@ ${POOL_SHAPE}${DETAIL_KEEPS}${RIPPLE_GLSL}${DIGITS_GLSL}${BEACON_LIGHT}vec3 line
   return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
 }
 void main() {
-  if (vFlags == ${DETAIL_TEK}u) {
+#ifdef FIELD_LINE
+  fieldSees(vRel);
+#endif
+${SWEEP_LIGHT}  if (vFlags == ${DETAIL_TEK}u) {
     vec4 wave = rippleOf();
 #ifdef LIGHT_TARGET
     wave.rgb = ${UNGRADED("wave.rgb * wave.rgb")};
@@ -419,7 +423,7 @@ void main() {
     o = weighed(shown(mix(linear(DIGITS_OUTLINE), linear(vA) * g.z, g.y) / fSunColor.w, vRel), g.x * vShows);
     return;
   }
-${SWEEP_LIGHT}  if (vFlags == ${DETAIL_BEACON}u) { o = beaconLight(); return; }
+  if (vFlags == ${DETAIL_BEACON}u) { o = beaconLight(); return; }
   if (vFlags == ${DETAIL_GLOW}u) {
     // Light with no surface, as bright as its grey says, as the finish takes it or as a display shows it.
     vec3 e = linear(vA) * (vGrey * ${f(255 / GLOW_STEPS)});

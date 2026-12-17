@@ -63,9 +63,7 @@ export class TitleScenes {
     return this.picture("title", portrait, portrait ? "red-tide-portrait.webp" : "red-tide.webp");
   }
   loaderPoster(portrait: boolean): Response {
-    const built = portrait ? "loader-wynwood-portrait.webp" : "loader-wynwood.webp";
-    const fallback = this.clientDir && !existsSync(join(this.clientDir, "title", built)) ? "miami-flight.webp" : built;
-    return this.picture("loaders", portrait, fallback);
+    return this.picture("loaders", portrait, portrait ? "loader-wynwood-portrait.webp" : "loader-wynwood.webp");
   }
   private picture(category: EditableSceneCategory, portrait: boolean, fallback: string): Response {
     if (this.onDisk()) {

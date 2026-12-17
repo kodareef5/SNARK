@@ -166,9 +166,11 @@ test("the textures shown without their first step are counted, every map of each
   const w = world([0, 1, 2].map((i) => ({ mesh: i, x: (i - 1) * 3, z: 300 })));
   w.frame(0);
   expect(w.r.bare()).toBe(3 * MAPS);
+  expect(w.r.pendingBytes()).toBeGreaterThan(0);
   const end = w.run(10, 0, 29.65);
   w.run(2, end);
   expect([w.settled(), w.r.bare()]).toEqual([true, 0]);
+  expect(w.r.pendingBytes()).toBe(0);
 });
 
 test("held back while large requests are under way, all but one of them are given up within the frame, and asked for again once it is not", () => {

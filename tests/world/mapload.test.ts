@@ -149,13 +149,18 @@ test("after the first frame the page asks for what it wants nearest first, what 
   const reach = 2600;
   let handed: MapStatics | null = null;
   let drawn = false;
-  void loader!.follow(() => body, { arrived: (t) => (handed = t), want: () => ({ view: 1e5, statics: reach }) }).then(() => (drawn = true));
+  const shares: number[] = [];
+  void loader!.follow(() => body, {
+    progress: (share) => shares.push(share), arrived: (t) => (handed = t), want: () => ({ view: 1e5, statics: reach }),
+  }).then(() => (drawn = true));
   await settle();
   const near = firstFrameParts(head, body.x, body.z);
   // Every overview within the view, and the ground and statics within the statics reach.
   const rest = head.parts.filter((p) => (p.kind === "overview" || ((p.kind === "ground" || p.kind === "statics") && off(p, body.x, body.z) <= reach)) && !near.includes(p));
   const before = s.asked.length;
   await until(s, () => drawn);
+  expect(shares).toEqual(near.filter((p) => p.kind !== "land").map((_, i, parts) => (i + 1) / parts.length));
+  expect(loader!.nearBytes()).toBe(rest.filter((p) => off(p, body.x, body.z) <= reach).reduce((n, p) => n + p.length, 0));
   const urgent = rest.filter((p) => ringed(p, body.x, body.z)).sort((a, b) => rank(a, body.x, body.z, reach) - rank(b, body.x, body.z, reach));
   // This map has parts within the ring and past it, an overview past the reach, and statics past it not wanted.
   expect([rest.some((p) => p.kind === "overview" && !urgent.includes(p)), urgent.length > 1, rest.length > urgent.length, head.parts.some((p) => p.kind === "statics" && off(p, body.x, body.z) > reach)]).toEqual([true, true, true, true]);
@@ -179,6 +184,7 @@ test("after the first frame the page asks for what it wants nearest first, what 
   expect(order.slice(west).some((p) => p.kind !== "overview")).toBe(false);
   await settle();
   expect(rowsOfSectors(handed, rest.filter((p) => p.kind === "statics"))).toBe(true);
+  expect(loader!.nearBytes()).toBe(0);
   expect(loader!.progress()).toEqual({ left: 0, parts: rest.length + near.filter((p) => p.kind !== "land").length, near: true, settled: true, roads: 0 });
 });
 

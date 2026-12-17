@@ -3,6 +3,7 @@
 import { expect, test } from "bun:test";
 import { MATERIAL_RECIPES } from "../../content/texgen/materials.ts";
 import { TIERS, forTouch, tierOf } from "../../client/core/assets/tiers.ts";
+import { lateGradient } from "../fixtures/glsl.ts";
 import { flatRoadBeams } from "../../client/core/render/road-beams.ts";
 import { FLAT_BODY_FRAGMENT, FLAT_FRAGMENT, FLAT_MESH_VERTEX, FLAT_TERRAIN_VERTEX } from "../../client/core/render/glsl.ts";
 import { tekPhaseFragment, tekPhaseVertex } from "../../client/core/render/tek-phase.ts";
@@ -16,6 +17,8 @@ import { MATERIAL_CUTOUT, MATERIAL_SPRAY, MATERIAL_TWO_SIDED, type PackMaterial 
 import { TEXTURE_FORMATS } from "../../shared/pack/texture.ts";
 import "../../client/core/render/splash-late.ts";
 import "../../client/core/render/fell-late.ts";
+import "../../client/core/render/field-sight.ts";
+import "../../client/core/effects-late.ts";
 import { Camera } from "../../client/core/render/camera.ts";
 import type { Characters } from "../../client/core/render/characters.ts";
 import type { CombatEvent } from "../../client/core/session.ts";
@@ -131,6 +134,25 @@ function kept(text: string, defines: string): string {
   }
   return lines.join("\n");
 }
+
+test("a field takes its gradient before clipping, even through lighting helpers", () => {
+  const { fragment, defines } = PROGRAMS.surface!(tierOf("high"), "bc");
+  expect(defines).toContain("#define FIELD_LINE");
+  expect(kept(fragment, defines)).toContain("fieldSees(vRel);");
+  expect(lateGradient(defines + fragment)).toBeUndefined();
+  const late = `
+    void fieldSees() { float width = fwidth(gl_FragCoord.x); }
+    void light() { fieldSees(); }
+    void fade() { if (gl_FragCoord.y < 1.0) discard; }
+    void main() { fade(); light(); }
+  `;
+  expect(lateGradient(late)).toContain("main.light.fieldSees.fwidth");
+});
+
+test("bloom rejects nonfinite samples before adding their brightness", () => {
+  const down = PROGRAMS.bloomDown!(tierOf("high"), "rgba").fragment;
+  expect(down).toContain("vec3 bright(vec3 c) {\n  if (any(isnan(c)) || any(isinf(c))) return vec3(0.0);");
+});
 
 test("only fading city draws drop pixels in the far range", () => {
   const detail = ["FACADE", "STREET_FINISH", "WORLD_EDGES", "WORLD_EDGE_LINE", "WORLD_ROAD", "GROUND_ROAD"];

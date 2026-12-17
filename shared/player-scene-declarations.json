@@ -2,6 +2,13 @@
   "$schema": "./player-scene-declarations.schema.json",
   "scenes": [
     { "id": "red-tide", "category": "title", "name": "Red tide at Wynwood" },
+    {
+      "id": "red-tide-loader",
+      "category": "loaders",
+      "name": "Red tide at Wynwood",
+      "subject": "rider",
+      "camera": { "side": -1.55, "back": 1.8, "height": 0.05, "pan": 8, "tilt": 13, "lens": 68, "hour": 18.35 }
+    },
     { "id": "across-biscayne-bay", "category": "loaders", "name": "Across Biscayne Bay", "subject": "coast" },
     {
       "id": "under-the-sextant",

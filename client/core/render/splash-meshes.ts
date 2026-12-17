@@ -679,8 +679,8 @@ uniform float uFrom;
 out vec4 o;
 ${LIGHT}${SHADOW_GLSL}${AIR}${TILED_GLSL}${SPLASH_GLSL}${LIGHT_GLSL}void main() {
   float z = 1.0 / gl_FragCoord.w;
-  if (z + 0.5 * fwidth(z) < uFrom) discard;
   float pixel = length(fwidth(vRel)) * 0.7071 / vA.w;
+  if (z + 0.5 * fwidth(z) < uFrom) discard;
   float facing = abs(dot(normalize(vN), normalize(vRel)));
   vec2 s = uEffect.x > 1.5 ? ribbonCover(vUv.x, vUv.y, vUv.z, vA.x, vA.y, facing, pixel) : uEffect.x > 0.5 ? columnCover(vUv.x, vUv.y, vA.x, vA.y, facing, pixel) : crownCover(vUv.x, vUv.y, vA.x, vA.y, vA.w, facing, pixel);
   float cover = s.x * vA.z;

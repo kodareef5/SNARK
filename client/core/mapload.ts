@@ -545,14 +545,26 @@ export class MapLoader {
    * and the roads wait for `then.lateAsked`, which the page resolves once it has asked for its late code; without it they
    * go at once.
    */
-  async follow(where: () => Place | null, then: { readonly say?: (line: string) => void; readonly arrived?: (statics: MapStatics) => void; readonly arriving?: () => Generator<void, void>; readonly want?: () => WantFrom; readonly held?: () => boolean; readonly lateAsked?: Promise<unknown> } = {}): Promise<void> {
+  async follow(where: () => Place | null, then: {
+    readonly say?: (line: string) => void;
+    readonly arrived?: (statics: MapStatics) => void;
+    readonly arriving?: () => Generator<void, void>;
+    readonly want?: () => WantFrom;
+    readonly held?: () => boolean;
+    readonly lateAsked?: Promise<unknown>;
+    readonly progress?: (share: number) => void;
+  } = {}): Promise<void> {
     this.where = where;
     this.heldBack = then.held ?? (() => false);
     if (then.want) this.from = then.want;
     const head = this.staged.head;
     const { x, z } = this.place();
     const near = firstFrameParts(head, x, z).filter((p) => !this.came.has(p));
-    await Promise.all(near.map((p) => this.must(p)));
+    let done = 0;
+    await Promise.all(near.map(async (p) => {
+      await this.must(p);
+      then.progress?.(++done / near.length);
+    }));
     this.asker.say("");
     this.asker.late = true;
     if (then.say) this.asker.say = then.say;
@@ -762,10 +774,22 @@ export class MapLoader {
     }
   }
 
-  /** Whether every overview, ground and statics part wanted within the statics reach of the body has come. */
+  private missingNear(p: MapPart, reach: number): boolean {
+    return (p.kind === "statics" || p.kind === "ground" || p.kind === "overview") && !this.holds(p) && !this.broken.has(p) && this.off(p) <= reach;
+  }
+
+  /** Bytes of map data still needed for the first handoff, before transport compression. */
+  nearBytes(): number {
+    if (this.handedOnce) return 0;
+    const reach = this.from().statics;
+    let bytes = 0;
+    for (const p of this.want.parts.keys()) if (this.missingNear(p, reach)) bytes += p.length;
+    return bytes;
+  }
+
   private statsIn(): boolean {
     const reach = this.from().statics;
-    for (const p of this.want.parts.keys()) if ((p.kind === "statics" || p.kind === "ground" || p.kind === "overview") && !this.holds(p) && !this.broken.has(p) && this.off(p) <= reach) return false;
+    for (const p of this.want.parts.keys()) if (this.missingNear(p, reach)) return false;
     return true;
   }
 

@@ -4,7 +4,7 @@
 
 import { expect, test } from "bun:test";
 import { runInNewContext } from "node:vm";
-import { STEP_PROBE } from "../../tools/first-wait.ts";
+import { READ_REVEAL, STEP_PROBE } from "../../tools/first-wait.ts";
 import { PASSES, PASS_CHECK, PASS_NEAR } from "../../client/core/passes.ts";
 import { App } from "../../client/core/app.ts";
 import { ARRIVED, LOADING } from "../../client/core/assets/copied.ts";
@@ -155,6 +155,18 @@ test("frame costs count pulled atlas rows, visible tiles and shadow cascades", (
   const bill = groupCosts(runInNewContext(READ_FRAME, { snarkTrip: { app: { scene } } }));
   expect(bill.groups["far nodes"]).toBe(160);
   expect(bill.missing).toEqual({ colour: 0, shadow: 0 });
+});
+
+test("the reveal report keeps the texture count and bytes from the mark", () => {
+  const detail = { bare: 12, bytesLeft: 4102, timedOut: true };
+  const mark = { startTime: 12_300, detail, toJSON: () => ({ startTime: 12_300 }) };
+  const marks: typeof mark[] = [];
+  const read = () => runInNewContext(READ_REVEAL, {
+    performance: { getEntriesByName: (name: string) => name === "snark-world-shown" ? marks : [] },
+  });
+  expect(read()).toBeNull();
+  marks.push(mark);
+  expect(read()).toEqual({ startTime: mark.startTime, detail });
 });
 
 test("the movement clock starts on the first draw without late imports", () => {

@@ -193,6 +193,7 @@ const f = (n: number): string => (Number.isInteger(n) ? n.toFixed(1) : String(n)
 
 /** The part of light `c` past BLOOM_FROM in its brightest channel, the hue kept: the light bloom moves. */
 const BRIGHT = `vec3 bright(vec3 c) {
+  if (any(isnan(c)) || any(isinf(c))) return vec3(0.0);
   float peak = max(c.r, max(c.g, c.b));
   return c * (max(peak - ${f(BLOOM_FROM)}, 0.0) / max(peak, 1e-4));
 }

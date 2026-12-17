@@ -147,7 +147,7 @@ async function start() {
   // A map with an orb is photographed with its screen on.
   if (head.orbs?.length) await import("../../../client/core/render/orb-late.ts");
   const renderer = new GlRenderer(canvas, pack, hf, assets, null);
-  const port = new WorkerPort(assets, "assets", tier.diskBytes, null);
+  const port = new WorkerPort(assets, "assets", tier.diskBytes, null, matchMedia("(pointer: coarse)").matches);
   const scene = new Scene(world, reg, pack, { manifest: assets, port });
   scene.assets.tier = tier;
   scene.assets.format = renderer.format;

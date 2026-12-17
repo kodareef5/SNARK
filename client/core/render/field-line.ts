@@ -36,8 +36,9 @@ export function fieldSees(frame: Numbers, on: boolean, x: number, y: number, z: 
 }
 
 const g = (v: number): string => v.toFixed(3);
-/** `fieldSees` in GLSL, after LIGHT, which declares gField: one branch where no field is near, and the pixel's width the distance's own derivative. */
+/** Each lit fragment measures the shell distance across the full quad before any clipping. */
 export const FIELD_LINE_GLSL = `#ifdef FIELD_LINE
+vec3 gField;
 void fieldSees(vec3 rel) {
   gField = vec3(0.0);
   if (fFields[0].w <= 0.0) return;

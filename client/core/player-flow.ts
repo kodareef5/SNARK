@@ -19,12 +19,21 @@ export function titlePreloadWorld<W extends PlayableWorld>(worlds: readonly W[],
   return address && localAddress(address, origin) ? address : null;
 }
 
-/** Opens the world hosting the page, or the first open local world with room. */
+/** Prefer the host, then the busiest open local world. Ties keep list order. */
 export function playWorld<W extends PlayableWorld>(worlds: readonly W[], here: string | null, origin: string): W | null {
-  const local = worlds.filter((w) => w.online !== false && localAddress(w.address, origin));
-  return (here ? local.find((w) => w.address === here) : null)
-    ?? local.find((w) => w.password !== true && (w.max === 0 || w.players < w.max))
-    ?? null;
+  let best: W | null = null;
+  for (const w of worlds) {
+    if (w.online === false || !localAddress(w.address, origin)) continue;
+    if (w.address === here) return w;
+    if (w.password || (w.max !== 0 && w.players >= w.max)) continue;
+    if (!best || w.players > best.players) best = w;
+  }
+  return best;
+}
+
+/** The first Play opens a cluster's roster before a new survivor chooses a map. */
+export function mapChosen(startCount: number, hasSurvivor: boolean, picked: boolean): boolean {
+  return picked || hasSurvivor || startCount === 1;
 }
 
 /** The world the title's live scene loads from: the one it warms, or the one Play would open. Its files are the ones that world's page wants. */
