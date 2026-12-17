@@ -71,6 +71,11 @@ const REST_MOST = 960000;
  */
 const WAIT_MS = 600000;
 const WAIT_MOST = 2400000;
+/**
+ * The same on a desktop, which draws the light target and no phone does: it does not warm for ten minutes, and its scene
+ * changes in less. Ten minutes held a desktop a level down for the length of a game while it had frames to spare.
+ */
+const DESK_WAIT_MS = 120000;
 /** A frame that has asked this share or less of what it asked after a step, for LIGHT_WAIT_MS together, is a lighter scene, and the level above is tried. */
 const LIGHTER = 0.7;
 const LIGHT_WAIT_MS = 10000;
@@ -86,14 +91,22 @@ const CITY = 0.1;
  * Where a light target is drawn, the governor first gives the frame room with the scene's own share a side (`share`),
  * which costs no program, target or level made again: a twentieth less after a window with more than SHARE_LATE of its
  * frames late, down to SHARE_LEAST, and only then a level. A twentieth back after SHARE_WAIT_MS at the tier with none
- * late, then one each SHARE_STEP_MS. A frame is late a quarter past the frame held. A rise undone within SHARE_PROBE_MS
+ * late, then one each SHARE_STEP_MS. A frame is late two fifths past the frame held (LATE). A rise undone within SHARE_PROBE_MS
  * doubles the wait, up to SHARE_WAIT_MOST. The ladder's own scene steps come on top of it.
  */
 const SHARE_STEP = 0.05;
 export const SHARE_LEAST = 0.8;
 const SHARE_STEP_MS = 4000;
 const SHARE_LATE = 0.05;
-const LATE = 1.25;
+/**
+ * Not 1.25: at 60 a second that is 20.83 ms, exactly five intervals of a 240 Hz display and three of a 144 Hz one, so a
+ * frame one display interval late fell on either side of the line by rounding, and a frame that slipped once in twenty
+ * read as a stutter. 1.4 (23.3 ms) lies between whole intervals of every common display and still takes a frame a whole
+ * 60 Hz interval late.
+ */
+const LATE = 1.4;
+/** A window with no more than this share of its frames late is calm, for the share's step back up: one frame in a hundred and twenty is not a stutter. */
+const CALM = 0.01;
 const TURN_MS = 1500;
 const SHARE_WAIT_MS = 10000;
 const SHARE_WAIT_MOST = 160000;
@@ -315,6 +328,8 @@ export class Governor {
   display = TARGET_MS;
 
   private base: Tier | null = null;
+  /** Whether the tier draws the light target, which only a desktop's does. */
+  private desk = false;
   private dpr = 1;
   private top = 0;
   private quietUntil = 0;
@@ -359,6 +374,7 @@ export class Governor {
     if (base !== this.base || dpr !== this.dpr) {
       if (this.level > 0) this.move(now, 0, "a tier chosen");
       [this.base, this.dpr, this.top] = [base, dpr, levels.length - 1];
+      this.desk = base.post !== null;
       this.reset(now);
     }
     if (this.held !== null) return levels[Math.min(this.held, this.top)]!.tier;
@@ -445,7 +461,7 @@ export class Governor {
     // Where the share gives room, late frames are a miss though the mean is not: a frame in ten at 25 ms on a 16.7 ms
     // pace is the stutter the share and the steps are for.
     const miss = (slow || (this.shareOn && late > SHARE_LATE)) && ours < OURS * frame;
-    if (this.shareOn && !this.down && !this.trying && this.byShare(now, miss, late === 0)) return;
+    if (this.shareOn && !this.down && !this.trying && this.byShare(now, miss, late <= CALM)) return;
 
     if (this.down) {
       const { before, from, tried, paced: was, at, work: asked } = this.down;
@@ -507,7 +523,7 @@ export class Governor {
     if (slow || this.level === 0) return;
     const waited = now - this.steadySince;
     const backoff = 2 ** (this.fails[this.level] ?? 0);
-    const wait = Math.min(WAIT_MS * backoff, WAIT_MOST);
+    const wait = Math.min((this.desk ? DESK_WAIT_MS : WAIT_MS) * backoff, WAIT_MOST);
     if (work > (this.workAt[this.level] ?? 0) * LIGHTER) this.lightSince = -1;
     else if (this.lightSince < 0) this.lightSince = now;
     const lighter = this.lightSince >= 0 && now - this.lightSince >= LIGHT_WAIT_MS * backoff;

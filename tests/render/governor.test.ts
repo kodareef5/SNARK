@@ -138,6 +138,9 @@ test("nothing counts in the first seconds after a join, or after a tier the play
   expect(JOIN_MS).toBeGreaterThanOrEqual(10000);
 });
 
+/** The steps down a governor took, without its tries of the level above and their undoing: a desktop tries within minutes. */
+const downs = (g: Governor) => g.steps.filter((s) => !/with no missed frame|^the try missed/.test(s.why));
+
 test("main-thread load is not the GPU's, and steps that buy nothing are undone", () => {
   // Our code takes 22 of 25 ms: no GPU step would help.
   expect(run(5, () => ({ gpu: 8, ours: 25 })).governor.steps).toEqual([]);
@@ -157,11 +160,11 @@ test("main-thread load is not the GPU's, and steps that buy nothing are undone",
   expect(back.at(-1)!.at).toBeLessThan(180_000);
   // A step this card does not need is passed for the next, which it does.
   const passed = run(2, (_, level) => ({ gpu: 20 * [1, 0.95, 0.95, 0.8][Math.min(Math.max(0, level - S), 3)]!, crowns: 1, city: 1 })).governor;
-  expect(passed.steps.map((s) => s.level - S)).toEqual([1, 2, 3]);
-  expect(passed.steps[2]!.why).toBe("the step before left the frame at 19 ms, from 19");
+  expect(downs(passed).map((s) => s.level - S)).toEqual([1, 2, 3]);
+  expect(downs(passed)[2]!.why).toBe("the step before left the frame at 19 ms, from 19");
   // Two that buy nothing are undone and passed over, and the next misses go to the step past them with no rest between.
   const over = run(3, (_, level) => ({ gpu: 22 * [1, 0.9, 0.9, 0.9, 0.7][Math.min(Math.max(0, level - S), 4)]!, crowns: 1, city: 1 })).governor;
-  expect(over.steps.map((s) => s.level - S)).toEqual([1, 2, 3, 1, 4]);
+  expect(downs(over).map((s) => s.level - S)).toEqual([1, 2, 3, 1, 4]);
 });
 
 test("a step taken before a flight and judged after it, over a heavier place, stands, and the steps after it are judged against that place", () => {
@@ -195,13 +198,13 @@ test("leaves give where crowns near can and the far city's step where it draws m
   const scene = ["the scene at 90% a side", "the scene at 80% a side", "the scene at 70% a side", "levels: half again the error"];
   const heavy = 24 / leave(S + 3);
   const wood = run(3, (_, level) => ({ gpu: heavy * leave(level), work: 20, crowns: 7 })).governor;
-  expect(wood.steps.map((s) => s.name)).toEqual([...scene, "leaves: the frame's triangles to 75%"]);
+  expect(downs(wood).map((s) => s.name)).toEqual([...scene, "leaves: the frame's triangles to 75%"]);
   // A base with no trees: from levels to the farther cascade, the leaves' step passed by, and the far city's.
   const base = run(3, (_, level) => ({ gpu: heavy * leave(level), work: 20 })).governor;
-  expect(base.steps.map((s) => s.name)).toEqual([...scene, "the farther cascade every other frame"]);
+  expect(downs(base).map((s) => s.name)).toEqual([...scene, "the farther cascade every other frame"]);
   // Downtown: the far city a third of the frame's work. Levels give first, then the far city's levels nearer.
   const downtown = run(3, (_, level) => ({ gpu: heavy * leave(level), work: 20, city: 7 })).governor;
-  expect(downtown.steps.map((s) => s.name)).toEqual([...scene, "the far city's levels to 70% as far", "the view to 4 km"]);
+  expect(downs(downtown).map((s) => s.name)).toEqual([...scene, "the far city's levels to 70% as far", "the view to 4 km"]);
 });
 
 test("a scene too heavy for good goes to the last step and stays there, trying the level above rarely", () => {

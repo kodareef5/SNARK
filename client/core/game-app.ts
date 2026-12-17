@@ -286,6 +286,12 @@ export class GameApp {
   /** The screen's device pixels a CSS pixel. */
   dpr = 1;
   private interval = 0;
+  /**
+   * What the frame before this one asked and took, for the governor. An animation frame's interval is measured as it
+   * starts, so it is the time the frame before it took: its uploads, its code and its draws. Handed with this frame's
+   * own, a frame that uploaded was let off and the slow one after it counted as a miss.
+   */
+  private prior: Parameters<Governor["frame"]> | null = null;
   /** Whether the player flies the mount, and the last tick stepped before its wing was last wanted. */
   private flyingByHand = false;
   private wingFrom = 0;
@@ -906,7 +912,9 @@ export class GameApp {
     this.governor.target = Math.max(TARGET_MS, this.pacer.hz > 0 ? this.pacer.interval : 0);
     this.governor.shares = true;
     const detail = packet.detailCount || packet.frame[WATER_MARK_COUNT] || packet.frame[WATER_HIT_COUNT] || packet.frame[FRAME.reflection + 3];
-    this.governor.frame(this.nowMs, this.interval, ours, packet.assetUploads.length + packet.texUploads.length > 0, work, crowns * PHONE_MS.triangle, city * PHONE_MS.triangle, (this.scene?.fx?.screens.mask ?? 0) | (this.scene?.prints.mask ?? 0) | (this.scene?.eye ? EYE_DRAWN : 0) | (detail ? DETAILS_DRAWN : 0));
+    const prior = this.prior;
+    this.prior = [this.nowMs, 0, ours, packet.assetUploads.length + packet.texUploads.length > 0, work, crowns * PHONE_MS.triangle, city * PHONE_MS.triangle, (this.scene?.fx?.screens.mask ?? 0) | (this.scene?.prints.mask ?? 0) | (this.scene?.eye ? EYE_DRAWN : 0) | (detail ? DETAILS_DRAWN : 0)];
+    if (prior && this.interval > 0) this.governor.frame(this.nowMs, this.interval, prior[2], prior[3], prior[4], prior[5], prior[6], prior[7]);
     this.session.prediction.page(ours, packet, this.scene?.assets.residency, this.governor, this.dpr, width, height);
   }
 

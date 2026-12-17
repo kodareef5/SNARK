@@ -108,3 +108,31 @@ test("one frame in eight at 25 ms on a 16.7 ms pace takes the share, then levels
   const plain = run(2, (_, level) => ({ gpu: n++ % 8 === 0 && level < 3 ? 20 : 15, display: 1000 / 120 }), { tier: "high", dpr: 2, quantized: true });
   expect(Math.max(...plain.minutes.map((m) => m.most))).toBe(0);
 });
+
+test("on a 240 Hz display held every fourth frame, a frame one display interval late is no stutter, and the share and levels stand", () => {
+  const display = 1000 / 240, governor = new Governor();
+  governor.shares = true;
+  governor.target = 4 * display;
+  let n = 0;
+  // One frame in twelve slips one display interval (20.83 ms): the line a quarter past the pace fell on it by rounding.
+  const { minutes } = run(5, () => ({ gpu: n++ % 12 === 0 ? 4.5 * display : 3.5 * display, display }), { tier: "high", dpr: 2, quantized: true, governor });
+  expect(Math.max(...minutes.map((m) => m.most))).toBe(0);
+  expect(governor.share).toBe(1);
+  // A frame a whole 60 Hz interval late still is one.
+  n = 0;
+  const late = new Governor();
+  late.shares = true;
+  late.target = 4 * display;
+  run(1, () => ({ gpu: n++ % 12 === 0 ? 7.5 * display : 3.5 * display, display }), { tier: "high", dpr: 2, quantized: true, governor: late });
+  expect(late.share).toBeLessThan(1);
+});
+
+test("a desktop stepped down by a heavy minute tries its tier again within minutes, where a phone waits ten", () => {
+  const heavy = (t: number) => t < 60000;
+  const desk = run(6, (t, level) => ({ gpu: heavy(t) ? (level < 2 ? 26 : 14) : 12 }), { tier: "high", dpr: 2 });
+  expect(desk.minutes[0]!.most).toBeGreaterThan(0);
+  expect(desk.minutes.at(-1)!.level).toBe(0);
+  const phone = run(6, (t, level) => ({ gpu: heavy(t) ? (level < 2 ? 26 : 14) : 12 }), { tier: "high", dpr: 3, touch: true });
+  expect(phone.minutes[0]!.most).toBeGreaterThan(0);
+  expect(phone.minutes.at(-1)!.level).toBeGreaterThan(0);
+});
