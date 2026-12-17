@@ -11,6 +11,7 @@ const SLICE = 64;
 export class Geography {
   readonly clams: Shell[] = [];
   readonly wrecks: number[] = [];
+  readonly mailboxes: Spot[] = [];
   private readonly shoals = new Map<number, Shell[]>();
   private readonly reading: NodeSpot = { x: 0, y: 0, z: 0, kind: 0, form: 0, yaw: 0 };
   private cursor = 0;
@@ -37,7 +38,10 @@ export class Geography {
     for (; this.cursor < end; this.cursor++) {
       const chunk = this.cursor, t = structs.chunks[chunk];
       if (t) for (let i = 0; i < t.mapped; i++) {
-        if (t.kind[i] && this.heavy.has(structs.mapKind(chunk, i))) this.wrecks.push(chunk * 65536 + i);
+        if (!t.kind[i]) continue;
+        const kind = structs.mapKind(chunk, i);
+        if (this.heavy.has(kind)) this.wrecks.push(chunk * 65536 + i);
+        if (reg.holds[kind] === "mailbox" && !t.owner[i]) this.mailboxes.push({ x: t.x[i]!, z: t.z[i]! });
       }
       for (let i = 0; i < source.perChunk; i++) {
         const at = this.reading;

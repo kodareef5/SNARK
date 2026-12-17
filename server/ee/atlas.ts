@@ -55,21 +55,27 @@ export function surveyOnReturn(w: ServerWorld, me: EntityRecord, here: { x: numb
 /** Scout one new district during a genuine gap in work. No visits are recorded here.
  * A flight can be interrupted, so only the survivor's position counts in the atlas. */
 export function surveyNearby(w: ServerWorld, me: EntityRecord, home: { x: number; z: number },
-  safe: (x: number, z: number) => boolean): { x: number; z: number } | undefined {
+  safe: (x: number, z: number) => boolean, mailboxes: readonly { x: number; z: number }[] = []) {
   const seen = atlas.list(me).filter(r => r.map === w.mapHash);
   const x0 = Math.floor(home.x / REGION), z0 = Math.floor(home.z / REGION);
   let best: { x: number; z: number } | undefined, least = REGION * 3;
-  for (let i = x0 - 3; i <= x0 + 3; i++) for (let j = z0 - 3; j <= z0 + 3; j++) {
-    if (i === x0 && j === z0 || seen.some(r => r.x === i && r.z === j)) continue;
-    const x = (i + .5) * REGION, z = (j + .5) * REGION;
-    if (x < 0 || z < 0 || x > w.hf.sizeX - 12 || z > w.hf.sizeZ - 12) continue;
+  const consider = (x: number, z: number) => {
+    if (x < 3 || z < 3 || x > w.hf.sizeX - 12 || z > w.hf.sizeZ - 12) return;
     const distance = Math.hypot(home.x - x, home.z - z);
-    if (distance >= least) continue;
+    if (distance >= least || distance < 150) return;
+    const i = Math.floor(x / REGION), j = Math.floor(z / REGION);
+    if (i === x0 && j === z0 || seen.some(r => r.x === i && r.z === j)) return;
     const y = w.hf.heightAt(x, z);
-    if (w.hf.waterTop(x, y, z) > y || !safe(x, z)) continue;
-    least = distance;
+    if (w.hf.waterTop(x, y, z) > y || !safe(x, z)) return;
     best = { x, z };
-  }
+    least = distance;
+  };
+  // Start an unfamiliar district on a public street where he can also look for supplies.
+  // Street.plan still checks access on arrival and searches the post by hand.
+  for (const { x, z } of mailboxes) consider(x, z);
+  if (best) return best;
+  for (let i = x0 - 3; i <= x0 + 3; i++) for (let j = z0 - 3; j <= z0 + 3; j++)
+    consider((i + .5) * REGION, (j + .5) * REGION);
   return best;
 }
 
