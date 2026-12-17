@@ -1,0 +1,5 @@
+Miami pit bull
+
+Tencent HY 3D 3.6 generated the base AI model from the project owner's studio picture.
+SNARK rebuilt its mesh and baked its textures, and gave it a 52-joint skeleton, an adult and a
+puppy form and its animation. The three alert barks are Pauliuw's CC0 Dog sounds.

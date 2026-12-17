@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
+import { bounds, coatPatches } from "../../tools/pitbull/coat.ts";
 import { Assets } from "../../client/core/assets/assets.ts";
 import { Characters } from "../../client/core/render/characters.ts";
 import { FramePacket, InstanceWriter } from "../../client/core/render/packet.ts";
@@ -490,18 +491,59 @@ test("the dog offers its right paw and balances on the hind legs", () => {
 test("rolling crosses both flanks and playing dead holds on the back", () => {
   for (const size of [.52, 1]) {
     const rig = render.creature(kind, size)!.rig;
-    const ribs = rig.names.indexOf("b_Withers"), up = new Float64Array(3);
-    const chest = (name: string, tick: number) => {
+    const pose = (name: string, tick: number) => {
       sampleClip(rig.clips.get(name)!, tick, rig.a);
       solve(rig, rig.a, rig.solved);
-      boneToModel(rig.solved, ribs, 0, 1, 0, up);
-      return up.map((v, k) => v - rig.solved.pos[3 * ribs + k]!);
     };
-    expect(chest("trick_roll_over", 43)[0]!).toBeGreaterThan(.72);
-    expect(chest("trick_roll_over", 49)[1]!).toBeLessThan(-.90);
-    expect(chest("trick_roll_over", 56)[0]!).toBeLessThan(-.72);
+    const up = (name: string) => {
+      const bone = rig.names.indexOf(name), v = new Float64Array(3);
+      boneToModel(rig.solved, bone, 0, 1, 0, v);
+      return v.map((value, axis) => value - rig.solved.pos[3 * bone + axis]!);
+    };
+    const hindReach = (side: string) => {
+      const hip = 3 * rig.names.indexOf("b_Thigh_" + side);
+      const toe = 3 * rig.names.indexOf("b_HindToes_" + side);
+      const pos = rig.solved.pos;
+      return Math.hypot(pos[toe]! - pos[hip]!, pos[toe+1]! - pos[hip+1]!, pos[toe+2]! - pos[hip+2]!);
+    };
+    pose("trick_roll_over", 30);
+    expect(up("b_Withers")[0]!).toBeLessThan(-.45);
+    expect(Math.abs(up("b_Pelvis")[0]!)).toBeLessThan(.10);
+    pose("trick_roll_over", 37);
+    expect(up("b_Withers")[0]!).toBeLessThan(-.72);
+    pose("trick_roll_over", 49);
+    expect(up("b_Withers")[1]!).toBeLessThan(-.90);
+    pose("trick_roll_over", 53);
+    expect(hindReach("l") - hindReach("r")).toBeGreaterThan(.06);
+    pose("trick_roll_over", 61);
+    expect(up("b_Withers")[0]!).toBeGreaterThan(.72);
+    expect(hindReach("r") - hindReach("l")).toBeGreaterThan(.09);
     for (const tick of [48, 91, 136]) {
-      expect(chest("trick_play_dead", tick)[1]!).toBeLessThan(-.88);
+      pose("trick_play_dead", tick);
+      expect(up("b_Withers")[1]!).toBeLessThan(-.88);
     }
+  }
+});
+
+test("the roll finishes a rib width to the right, with its original heading", () => {
+  for (const form of forms) {
+    const mesh = form.meshes[0]!, lod = mesh.lods[0]!;
+    const rig = render.creature(kind, mesh.id === PITBULL_PUP ? .52 : 1)!.rig;
+    const width = bounds(lod.positions, coatPatches(lod, rig).ribs, 0).width;
+    const clip = rig.clips.get("trick_roll_over")!;
+    sampleClip(clip, 0, rig.b);
+    sampleClip(clip, clip.frames - 1, rig.a);
+    expect(Math.hypot(...rig.b.root)).toBeLessThan(.0005);
+    expect(Math.abs(rig.a.root[0]! + width)).toBeLessThan(.003);
+    expect(Math.hypot(rig.a.root[1]!, rig.a.root[2]!)).toBeLessThan(.0005);
+    const pelvis = rig.names.indexOf("b_Pelvis");
+    solve(rig, rig.a, rig.solved);
+    const ahead = new Float64Array(3);
+    boneToModel(rig.solved, pelvis, 0, 0, 1, ahead);
+    expect(ahead[2]! - rig.solved.pos[pelvis * 3 + 2]!).toBeGreaterThan(.99999);
+    const steps = Array.from({ length: clip.frames - 1 }, (_, i) => clip.root[3*i]! - clip.root[3*(i+1)]!);
+    expect(Math.min(...steps)).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...steps)).toBeLessThan(.08 * width);
+    expect(clip.root.filter((_, i) => i % 3 === 2).every(z => z === 0)).toBe(true);
   }
 });

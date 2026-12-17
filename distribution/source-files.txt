@@ -2583,6 +2583,8 @@ assets/source/core/creatures/piranha/sound/takes/hurt/moss-pt-8530-00120.wav
 assets/source/core/creatures/piranha/sound/takes/hurt/moss-pt-8530-05195.wav
 assets/source/core/creatures/piranha/sound/takes/startled/moss-pt-8520-00425.wav
 assets/source/core/creatures/piranha/sound/takes/startled/moss-pt-8520-02320.wav
+assets/source/core/creatures/pitbull/CREDIT.txt
+assets/source/core/creatures/pitbull/body.glb
 assets/source/core/creatures/pitbull/sound/takes/attack/moss-pt-10060-00015.wav
 assets/source/core/creatures/pitbull/sound/takes/attack/moss-pt-10061-04040.wav
 assets/source/core/creatures/pitbull/sound/takes/attack/moss-pt-10062-02325.wav
@@ -2638,6 +2640,12 @@ assets/source/core/creatures/pitbull/sound/takes/torpor_out/moss-pt-10130-06280.
 assets/source/core/creatures/pitbull/sound/takes/torpor_out/moss-pt-10131-06115.wav
 assets/source/core/creatures/pitbull/sound/takes/torpor_out/moss-pt-10132-05020.wav
 assets/source/core/creatures/pitbull/sound/takes/torpor_out/moss-pt-10133-05120.wav
+assets/source/core/creatures/pitbull/tex/pitbull_base.png
+assets/source/core/creatures/pitbull/tex/pitbull_decay.png
+assets/source/core/creatures/pitbull/tex/pitbull_hurt.png
+assets/source/core/creatures/pitbull/tex/pitbull_mask.png
+assets/source/core/creatures/pitbull/tex/pitbull_normal.png
+assets/source/core/creatures/pitbull/tex/pitbull_packed.png
 assets/source/core/creatures/plesio/sound/takes/attack/moss-pt-8430-01225.wav
 assets/source/core/creatures/plesio/sound/takes/attack/moss-pt-8430-02420.wav
 assets/source/core/creatures/plesio/sound/takes/call/moss-pt-8390-00000.wav

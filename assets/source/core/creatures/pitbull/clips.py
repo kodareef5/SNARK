@@ -571,6 +571,9 @@ def record(arm, legs, take):
         follow = {(t + lag) % take.length if take.loop else min(t + lag, take.length)
                   for t in take.pose_times}
         times[bone.name] = take.pose_times | follow
+    if take.name == 'trick_roll_over':
+        # Bind the empty action before the first floor probe evaluates the skinned pose.
+        bpy.context.view_layer.update()
     previous = {}
     for t in range(take.length + 1):
         perform(arm, legs, take, t)

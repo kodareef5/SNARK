@@ -73,12 +73,26 @@ def poses(Take):
     roll = Take('trick_roll_over', 105)
     roll.keys([0, 9, 17, 23, 30, 37, 43, 49, 56, 62, 69, 77, 86, 96, 105],
               lie=[0, .18, .68, 1, 1, 1, 1, 1, 1, 1, 1, 1, .47, 0, 0],
-              wheel=[0, 0, 0, 0, 12, 58, 116, 178, 242, 303, 353, 360, 360, 360, 360],
-              tuck=[0, 0, .07, .20, .73, 1, 1, .94, 1, .94, .64, 0, 0, 0, 0],
-              nod=[0, 4, 6, 3, -3, -13, -15, -13, -10, -11, -6, 4, 1, -3, 0],
-              look=[0, 2, 8, 17, 27, 19, 5, -8, -20, -14, -5, 1, 0, 0, 0],
-              ears=[0, -3, 7, 9, 16, 26, 30, 29, 34, 27, 17, 8, -10, -4, 0],
+              wheel=[0, 0, 0, 0, -3, -54, -119, -173, -239, -273, -336, -360, -360, -360, -360],
+              shoulder=[0, 0, 0, 0, -29, -34, -24, -12, -12, -6, -10, 0, 0, 0, 0],
+              tuck=[0, 0, 0, 0, .84, 1, 1, 1, 1, 1, .90, 0, 0, 0, 0],
+              chin_lift=[0,0,0,0,4,9,14,10,19,12,5,0,0,0,0],
+              nod=[0, 4, 6, 3, -4, -15, -16, -10, -13, -16, -6, 4, 1, -3, 0],
+              look=[0, -2, -7, -16, -29, -24, -10, 8, 18, 12, 2, -4, 3, 0, 0],
+              skull_roll=[0,0,0,-3,-9,-7,2,10,13,7,-3,-7,2,0,0],
+              ears=[0,-3,4,5,10,19,11,-7,-12,13,21,8,-9,2,0],
+              ear_r=[0,0,0,4,13,4,-7,-12,5,7,-6,-3,4,0,0],
+              ear_l=[0,0,0,-4,-8,3,15,9,-6,-7,7,4,-3,0,0],
+              tail_swing=[0,0,0,0,18,31,39,27,8,-25,-37,-15,0,0,0],
               jaw=[0, 3, 7, 8, 4, 3, 5, 7, 4, 3, 5, 8, 11, 6, 0])
+    roll.keys([0, 17, 23, 29, 34, 105], spread=[0, 0, .012, .007, 0, 0])
+    roll.keys([0, 48, 52, 57, 61, 65, 69, 77, 105],
+              kick_r=[0, 0, .10, .92, 1, .30, 0, 0, 0],
+              kick_l=[0, .10, 1, .48, 0, 0, 0, 0, 0])
+    # Both directions share the floor height despite the off-centre pouch and hips.
+    roll.keys([22, 25, 27, 30, 33, 35, 37, 39, 41, 43, 44, 45, 47, 50, 61, 63, 65, 68],
+              pad_adult=[0,.003,.003,0,0,.003,.018,.009,.002,.003,.011,.012,.002,0,0,.004,.004,0],
+              pad_pup=[0,.003,.003,0,0,.008,.014,.016,.003,.013,.018,.014,.002,0,0,.006,.005,0])
     roll.keys([0, 77, 84, 89, 94, 98, 102, 105], wag=[0, 0, 8, -24, 30, -21, 9, 0],
               hip_wag=[0, 0, 1, -4, 5, -4, 1.5, 0])
     yield roll
@@ -157,10 +171,14 @@ def support(arm):
     return float(xyz[2::3][body_contacts(body)].min())
 
 
-def roll(arm, legs, value, size):
+def roll(arm, legs, value, size, traveling):
     tuck = value('tuck')
     angle = value('wheel')
-    if not tuck and angle in (0,360):
+    shoulder = value('shoulder')
+    if traveling:
+        distance = .2397 if arm['canine_form']=='pup' else .2363
+        lift_root(legs, (distance*(angle+.63*shoulder)/360, 0, 0))
+    if not tuck and angle in (-360,0,360) and not (traveling and value('lie')):
         return
     slack = value('slack')
     for side, front in FEET:
@@ -171,16 +189,25 @@ def roll(arm, legs, value, size):
                      ('Thigh','Shin','Hock','HindPaw','HindToes'))
             bones = [arm.pose.bones['b_'+part+'_'+suffix] for part in chain]
             initial = [bone.rotation_quaternion.copy() for bone in bones]
-            target = legs.matrix(bones[0]).translation + Vector((sign*(.085 if front else .061),
-                -.120 if front else -.085, -.146 if front else -.133))*size
+            if traveling:
+                loaded = max(0, sign*sin(radians(angle + (shoulder if front else 0))))
+                if front:
+                    tucked = (-sign*.026*loaded, .060, -.196 + .024*loaded)
+                else:
+                    tucked = (sign*(.021-.067*loaded), -.125, -.161+.044*loaded)
+            else:
+                tucked = (sign*.085, -.120, -.146) if front else (sign*.061, -.085, -.133)
+            target = legs.matrix(bones[0]).translation + Vector(tucked)*size
             if front:
                 target += Vector((sign*.025, -.045 if sign==-1 else .018,
                                   .055 if sign==-1 else -.025))*slack*size
             else:
                 target += Vector((sign*.040, .056 if sign==1 else -.036,
                                   .026 if sign==1 else -.035))*slack*size
+                kick = value('kick_'+suffix)
+                target += Vector((sign*.135, .223, -.095))*kick*size
             legs.solve(side, front, target, -16 + (39 if sign==1 else -10)*slack, -24+12*sign*slack,
-                       pole_turn=10 if front else -9)
+                       pole_turn=(0 if traveling else 10) if front else -9)
             for bone, pose in zip(bones,initial):
                 bone.rotation_quaternion = pose.slerp(bone.rotation_quaternion, tuck)
     if slack:
@@ -188,17 +215,27 @@ def roll(arm, legs, value, size):
         basis = legs.basis[tongue.name]
         droop = slack*(.65 if arm['canine_form']=='pup' else 1)
         tongue.rotation_quaternion @= basis.inverted() @ rotation(-7*droop, 0, -12*droop) @ basis
+    if shoulder:
+        for part, share in [('Lumbar1',.20),('Lumbar2',.30),('Thoracic',.35),('Withers',.15)]:
+            tilt(legs, part, rotation(roll=shoulder*share))
     if angle:
         turn = rotation(roll=angle)
         tilt(legs, 'Pelvis', turn)
-        lift_root(legs, (.102*size*sin(radians(angle)), 0, 0))
+        if not traveling:
+            lift_root(legs, (.102*size*sin(radians(angle)), 0, 0))
+    if traveling:
+        tilt(legs, 'Neck1', rotation(-value('chin_lift')))
     if value('peek'):
         lid = arm.pose.bones['b_Brow_l']
         lid.rotation_quaternion = lid.rotation_quaternion.slerp(Quaternion(), .94*value('peek'))
     # Use the loaded coat, ears and pouch as the rolling contact surface.
     bpy.context.view_layer.update()
     floor = support(arm)
-    lift_root(legs, (0, 0, (.001-floor)*min(1,tuck*4+abs(sin(radians(angle))))))
+    contact = min(1,tuck*4+abs(sin(radians(angle))))
+    if traveling and floor < .001:
+        contact = 1
+    clearance = value('pad_' + arm['canine_form']) if traveling else 0
+    lift_root(legs, (0, 0, (.001-floor)*contact + clearance))
     drape = sin(radians(angle/2))**2
     if drape:
         # The tail falls to the mat as the back turns underneath the dog.
@@ -208,7 +245,7 @@ def roll(arm, legs, value, size):
             height = .035-.003*i + .065*value('thump')*i/6
             length = bone.bone.length
             down = max(-.88,min(.65,(height-matrix.translation.z)/length))
-            yaw = radians(-13-4*i)
+            yaw = radians(-13-4*i+value('tail_swing'))
             target = Vector((sin(yaw)*cos(asin(down)),cos(yaw)*cos(asin(down)),down))
             rest = matrix.to_quaternion()
             old = rest @ Vector((0,1,0))
@@ -227,4 +264,4 @@ def finish(arm, legs, take, t):
     elif take.name == 'trick_stand':
         stand(legs,value,size)
     else:
-        roll(arm,legs,value,size)
+        roll(arm,legs,value,size,take.name=='trick_roll_over')
