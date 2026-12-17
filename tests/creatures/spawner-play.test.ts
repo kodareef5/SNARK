@@ -83,13 +83,15 @@ test("a new proving ground fills at once: the herd north of the plaza, raptors b
   expect(look(other)).not.toEqual(look(host));
 });
 
-test("city oceans stock deep water and a wild great white patrols below the surface", () => {
+test("city oceans stock anglerfish and great whites in deep water", () => {
   const map = flatMap(4, { id: "core:miami", seaLevel: 0 });
   const side = Math.sqrt(map.heights.length);
   for (let i = 0; i < map.heights.length; i++) map.heights[i] = (i % side > 54 ? 34 : 18) * 256;
-  const host = createHost(reg, { wild: true, seed: 29, map: writeMap(map) });
+  const host = createHost(reg, { wild: true, seed: 29, map: writeMap(map), config: rulesOf(["DinoCountMultiplier=6"]) });
   try {
     ticks(host, 10);
+    const [angler] = of(host, "core:anglerfish");
+    expect(angler?.y).toBeLessThan(-2);
     const [record] = of(host, "core:great_white_shark");
     expect(record).toBeDefined();
     const { ents } = host.world, shark = host.records.entOf.get(record!.pid)!;

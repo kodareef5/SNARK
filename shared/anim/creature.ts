@@ -198,6 +198,8 @@ export class CreatureAnim<C extends CreatureGroundActions = CreatureGroundAction
   /** Whether it goes only forward or backward, its direction bits carrying its turn (TURN_STEPS); then its carriage in a turn. */
   readonly turns: boolean;
   readonly aquatic: boolean;
+  /** How far its root drops when beached: the shark's clips float it, the anglerfish's idle lies on the ground. */
+  readonly beachedDrop: number;
   readonly carriage: Carriage | null;
   readonly modeBones: Uint8Array;
   readonly primaryBones: Uint8Array | null;
@@ -210,6 +212,7 @@ export class CreatureAnim<C extends CreatureGroundActions = CreatureGroundAction
     this.combat = combat;
     this.turns = turns;
     this.aquatic = aquatic;
+    this.beachedDrop = rig.id === "core:great_white_shark" ? .86 : 0;
     this.modeBones = Uint8Array.from({ length: rig.bones }, (_, i) => i);
     const mask = (names: readonly string[] | undefined): Uint8Array | null => names ? Uint8Array.from(names.map(n => rig.names.indexOf(n)).filter(n => n >= 0)) : null;
     this.primaryBones = mask(combat?.primary?.bones);
@@ -1231,7 +1234,7 @@ export function creaturePose(a: CreatureAnim, st: AnimState, tick: number, out: 
   // Turning on its feet, it bends, leads and leans into the turn.
   if (a.carriage && !st.out && !st.held && !st.dead && st.grounded && st.mode === MODE_WALK) a.carriage.apply(st, out);
   if (a.aquatic && !st.dead && !st.held && !st.out) {
-    if (st.mode === MODE_WALK && st.grounded) out.root[1]! -= .86;
+    if (st.mode === MODE_WALK && st.grounded) out.root[1]! -= a.beachedDrop;
     else if (aquaticRotation(a, st, q)) rotateBody(a, out);
   }
   // A flinch or a gulp, over whatever the rest of it does.

@@ -12,8 +12,7 @@ import { ARROWS, ATTACHMENTS, BLOW, BOW_AIM, PISTOL_AIM, RIFLE_AIM, SHOTGUN_AIM 
 // Where a page gives no making time it is 5 s, as DEV135 chooses for a station's. Where a page gives no stack, the
 // thing is worn or held and stacks to 1. A use count is the page's durability over what one use costs it.
 //
-// What these are made of that nothing in the game gives yet is blocked out too (pelt, organic polymer, AnglerGel), and so
-// is what the blocked-out weapons fire. The supply drops' starter book (content/supply/starter.ts) names most of them.
+// Supply drops also carry these materials and the ammunition for the weapons.
 
 const id = (name: string): string => `core:${name}`;
 /** The plain box every blocked-out thing is in the hand (tools/pack/blockout.ts). */
@@ -35,8 +34,7 @@ const MATTER: Def[] = [
   // nothing gives it yet. ARK lets it stand in for polymer anywhere; here only the ghillie pieces, which take no other,
   // name it.
   { type: "item", class: "resource", id: id("organic_polymer"), label: "organic polymer", stack: 20, weight: 0.25, spoilHours: minutes(30), color: 14 },
-  // AnglerGel: weight 0.01, stacks to 100; a piece burns 240 s in a campfire, cooking pot, forge or fireplace. From the
-  // anglerfish: nothing gives it yet.
+  // Anglerfish give the gel that fuels campfires, cooking pots, forges and fireplaces.
   { type: "item", class: "resource", id: id("angler_gel"), label: "AnglerGel", stack: 100, weight: 0.01, fuel: 240, color: 41 },
   // Stimberry: weight 0.1, stacks to 100, spoils in 10 minutes; one gives 1.5 food and 5 stamina and takes 10 water and
   // 10 torpor. The bush gives it (content/core.ts), as ARK's bushes give every berry.

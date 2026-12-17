@@ -771,7 +771,7 @@ function moveParams(d: SpeciesDef): MoveParams {
     breachShape: shape && { ...shape, height: d.height, reach: reach! },
     swimDepth: d.swimDepth,
     swimEyeHeight: d.swimEyeHeight,
-    swimSprintMul: 1.5,
+    swimSprintMul: d.aquatic ? d.sprintMul : 1.5,
     accelSwim: (d.aquatic ? d.swimSpeed! : d.walkSpeed) * 3,
     // Whole stamina units per tick, so both sides count the same integers.
     staminaSprint: Math.round(((d.stamina?.sprint ?? STAMINA_DEFAULT.sprint) * STAMINA_UNITS) / TICK_RATE),
@@ -1049,10 +1049,16 @@ export const species: Kind<SpeciesDef, ReturnType<typeof columns>> = {
     reg.groundActions[i] = groundActionsOf(d) ?? null;
     reg.wield[i] = wieldOf(d, reg.index);
     reg.vehicle[i] = d.vehicle ?? null;
-    // A survivor's tamed numbers are its own. A creature once tamed stands on steeper ground, and may run at another
-    // speed, on the ground and in the air.
     const m = reg.move[i]!;
-    reg.tamedMove[i] = d.class === "creature" ? { ...m, ...(d.breach ? breachMovement(d.breach) : {}), walkSpeed: d.tamedWalkSpeed ?? m.walkSpeed, swimSpeed: d.tamedSwimSpeed ?? m.swimSpeed, sprintMul: d.tamedSprintMul ?? m.sprintMul, flySprintMul: d.fly?.tamedSprintMul ?? m.flySprintMul, slopeCos: TAMED_SLOPE_COS } : m;
+    reg.tamedMove[i] = d.class === "creature" ? {
+      ...m, ...(d.breach ? breachMovement(d.breach) : {}),
+      walkSpeed: d.tamedWalkSpeed ?? m.walkSpeed,
+      swimSpeed: d.tamedSwimSpeed ?? m.swimSpeed,
+      sprintMul: d.tamedSprintMul ?? m.sprintMul,
+      swimSprintMul: (d.aquatic ? d.tamedSprintMul : undefined) ?? m.swimSprintMul,
+      flySprintMul: d.fly?.tamedSprintMul ?? m.flySprintMul,
+      slopeCos: TAMED_SLOPE_COS,
+    } : m;
     if (d.fly) reg.flies[i] = 1;
     reg.grabDrag[i] = d.grab?.drag ?? 0;
     reg.grabReach[i] = d.grab?.reach ?? 0;

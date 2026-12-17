@@ -1,0 +1,4 @@
+Anglerfish
+
+Tencent HY 3D 3.6 generated the base AI model from the project owner's five views.
+SNARK rebuilt its mesh, UV layout and textures, and gave it a 27-bone skeleton and its animation.

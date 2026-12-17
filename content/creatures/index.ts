@@ -9,6 +9,7 @@
 // `keeps: 4` is the reference game's: food keeps four times as long in a creature as in a survivor's hands.
 
 import type { Def } from "../../shared/content/defs.ts";
+import { ANGLERFISH } from "./anglerfish.ts";
 import { CARBONEMYS } from "./carbonemys.ts";
 import { REX } from "./rex.ts";
 import { DODO } from "./dodo.ts";
@@ -32,4 +33,4 @@ import { TEK_PARASAUR } from "./tek_parasaur.ts";
 import { TEK_STEGO } from "./tek_stego.ts";
 import { TEK_TRIKE } from "./tek_trike.ts";
 
-export const CREATURES: readonly Def[] = [...DODO, ...GRAZER, ...GRAYZER, ...PARASAUR, ...PTERANODON, ...RAPTOR, ...TRIKE, ...STEGO, ...CARBONEMYS, ...REX, ...SPINO, ...BRACHIO, ...TRILOBITE, ...PITBULL, ...TEK_PARASAUR, ...GREAT_WHITE_SHARK, ...TEK_SADDLES, ...TEK_ANKY, ...TEK_STEGO, ...TEK_TRIKE, ...GRIFFIN, ...WYVERNS];
+export const CREATURES: readonly Def[] = [...DODO, ...GRAZER, ...GRAYZER, ...PARASAUR, ...PTERANODON, ...RAPTOR, ...TRIKE, ...STEGO, ...CARBONEMYS, ...REX, ...SPINO, ...BRACHIO, ...TRILOBITE, ...PITBULL, ...TEK_PARASAUR, ...GREAT_WHITE_SHARK, ...ANGLERFISH, ...TEK_SADDLES, ...TEK_ANKY, ...TEK_STEGO, ...TEK_TRIKE, ...GRIFFIN, ...WYVERNS];
