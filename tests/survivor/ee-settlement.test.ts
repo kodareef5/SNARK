@@ -4,6 +4,7 @@ import { contacts } from "../../server/ee/contacts.ts";
 import { goals, observeGoals } from "../../server/ee/goals.ts";
 import { EE } from "../../server/ee/ee.ts";
 import { caughtBy, migrateCatches, rememberCatch } from "../../server/ee/ownership.ts";
+import { validOrder } from "../../server/ee/saved-work.ts";
 import { bookDelivery, localPlaces, place, settlements, surveyHome } from "../../server/ee/settlement.ts";
 import { RecordCodec, idMap, rebaseTicks } from "../../server/persist/codec.ts";
 import { camp, id, tame } from "../kit/kit.ts";
@@ -29,6 +30,21 @@ test("A legacy home and field store gain independent records. Only receipts coun
     expect(loaded.part(EE)?.site).toEqual(st.site);
     expect(localPlaces(loaded, w)).toEqual(localPlaces(me, w));
     expect(localPlaces(loaded, { ...w, mapHash: w.mapHash + 1 })).toHaveLength(0);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("A camp with nothing left on its bill still gets an order its save accepts", () => {
+  const { h, at } = camp();
+  try {
+    const { colonies } = h.host.ee.work!.production, field = place(h.world, "depot-7", "resource", at.x + 60, at.z);
+    // The shell stands and every fitting is placed, in the step before the camp is marked done.
+    field.camp = { key: "camp", x: field.ground.x, z: field.ground.z, ox: 0, oy: 0, oz: 0, yaw: 0, shell: true, fit: 99 };
+    expect(colonies.bill(field)).toEqual([]);
+    const order = { x: at.x, z: at.z, mode: "make", label: "Building the field camp", auto: "camp", item: "core:template_hammer" };
+    expect(validOrder({ ...order, amount: 0 })).toBeFalse();
+    expect(validOrder({ ...order, amount: colonies.amount(field) })).toBeTrue();
   } finally {
     h.host.shutdown();
   }

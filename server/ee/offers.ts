@@ -87,7 +87,7 @@ export function productionOffers(day: Day, plan: HomeNeeds, ctx: Context, state:
     const field = p.expand && p.build && p.gather && site?.fr && site.finished && !paused("camp") &&
       eligible("camp") && colonies.offer(c, me);
     if (field && !works.stuck.has(reg.index.get("core:piece_bed")!)) {
-      const amount = colonies.bill(field).reduce((n, row) => n + row.count, 0);
+      const amount = colonies.amount(field);
       add("camp", field.purpose === "reach" ? "prerequisite" : "finish",
         field.purpose === "reach" ? "Settle the site you chose" : "Build a workshop on a productive delivery route", {
           ...pos, mode: "make", task: { ...task(reg.index.get("core:template_hammer")!, amount), mode: "project", field: field.id },

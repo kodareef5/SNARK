@@ -65,6 +65,11 @@ export class Colonies {
     return [...due].map(([item, count]) => ({ item, count }));
   }
 
+  /** What a camp's order asks for. A camp with its last fitting placed has an empty bill, and an order with no amount is refused at load. */
+  amount(s: Settlement): number {
+    return Math.max(1, this.bill(s).reduce((n, row) => n + row.count, 0));
+  }
+
   step(c: Client, me: EntityRecord, task: ProductionTask): ProductionStep {
     const { world, records, items, ee } = this.ctx, { projects } = this.shop;
     const site = me.part(EE)?.site, s = this.selected(me, task.field)[0];
