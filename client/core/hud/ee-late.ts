@@ -104,6 +104,7 @@ function details(g: EeGuide, say: string): [string, string][] {
   add("For", g.project, g.progress);
   add("Next", g.next);
   add("Why", g.reason);
+  for (const old of g.history.slice(0, 3)) add("Earlier", old);
   return rows;
 }
 

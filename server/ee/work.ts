@@ -1,3 +1,4 @@
+import { preferenceWarning } from "./memory.ts";
 import { preference } from "./guide.ts";
 // An order survives breaks in control. Only a live lead can act on it.
 
@@ -152,6 +153,8 @@ export class Work {
     if (!this.ctx.allowed()) return;
     const me = this.ctx.records.byPid.get(c.pid);
     if (!me) return;
+    const warning = preferenceWarning(me);
+    if (warning) { st.note = warning; return; }
     if (c.state === SESSION_ALIVE && c.ent >= 0) {
       const why = this.automatic(c);
       if (!why) return;
@@ -188,6 +191,8 @@ export class Work {
     const { led, ee, records, jobs } = this.ctx, rec = records.byPid.get(c.pid);
     if (!rec || c.ent < 0) return "You need a living survivor";
     if (!this.ctx.allowed()) return "Sir. EE takes no jobs on this server";
+    const warning = preferenceWarning(rec);
+    if (warning) return warning;
     const st = rec.own(EE);
     if (st.active) return "";
     if (st.leading && led.riding(c)) return "Take over the ride first";

@@ -614,3 +614,41 @@ test("A ball kept for the player cannot replace the catch a station trip needs f
     expect(owns(vault,913)).toBeTrue();
   } finally { h.host.shutdown(); }
 });
+
+test("a minimum usable order reserves inputs across smithy queues even below the normal batch size", () => {
+  const { h, me, items, stock, look, finish, smithy, box, round, place } = grown();
+  try {
+    const shell = id("round_shotgun");
+    items.burnItem(me, shell, 48);
+    place("turret_auto", 10, 2);
+    stock(box, { ingot: 400, gunpowder: 48, round_pistol: 1 });
+    const steps = () => look().steps.flatMap(s => s.kind === "craft" ? [[h.reg.ids[s.item], s.runs]] : []);
+    expect(steps()).toContainEqual(["core:round_pistol", 6]);
+    expect(steps().some(([item]) => item === "core:round_advanced_rifle")).toBeFalse();
+    round();
+    finish(smithy);
+    expect(steps()).toContainEqual(["core:round_shotgun", 4]);
+    round();
+    finish(smithy);
+    expect([me, box, smithy].reduce((n, b) => n + items.inv(b).total(shell), 0)).toBe(20);
+    expect(h.host.items.audit()).toEqual([]);
+  } finally { h.host.shutdown(); }
+});
+
+test("delivered supplies count once toward the installed reserve and never as loose ingredients", () => {
+  const { h, me, items, stock, look, box, place } = grown();
+  try {
+    const turret = place("turret_auto", 10, 2), ammo = place("ammo_box", 5, 2);
+    const advanced = id("round_advanced_rifle");
+    h.host.tune.read("[Numbers]\nForges=0\nTurrets=1\nAmmoBoxRounds=600\n");
+    stock(turret, { round_advanced_rifle: 600 });
+    stock(ammo, { round_advanced_rifle: 200 });
+    stock(box, { ingot: 500, gunpowder: 408, round_pistol: 1, round_rifle: 200 });
+    items.burnItem(me, id("round_shotgun"), 48);
+    const order = look();
+    expect(order.steps.some(s => s.kind === "craft" && s.item === advanced)).toBeFalse();
+    expect(order.loose.has(turret)).toBeFalse();
+    expect(order.loose.has(ammo)).toBeFalse();
+    expect(order.steps.some(s => s.kind === "craft" && s.item === id("round_pistol"))).toBeTrue();
+  } finally { h.host.shutdown(); }
+});

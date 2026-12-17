@@ -59,7 +59,7 @@ export function order(me: EntityRecord, map: number, name: string, at: { x: numb
 }
 
 const short = (s: string) => fitBytes(s, EE_LABEL_BYTES);
-const previous = new WeakMap<EeState, { key: unknown; since: number; history: string[] }>();
+const previous = new WeakMap<EeState, { key: unknown; current: string; since: number; history: string[] }>();
 
 export function guide(w: ServerWorld, led: Led, me: EntityRecord, c: Client, st: EeState): EeGuide {
   const title = (id: string) => {
@@ -77,9 +77,9 @@ export function guide(w: ServerWorld, led: Led, me: EntityRecord, c: Client, st:
   const route = view === "off" ? undefined : led.route(c);
   const now = a?.label || st.doing || st.stage || "Waiting for an order";
   if (!prev || prev.key !== key) {
-    const history = prev?.history ?? [];
-    if (history[0] !== now) history.unshift(short(now));
-    previous.set(st, { key, since: w.tick, history: history.slice(0, 3) });
+    const current = short(now);
+    const history = prev ? [prev.current, ...prev.history].filter((s, i, all) => s && s !== current && all.indexOf(s) === i) : [];
+    previous.set(st, { key, current: a || st.leading ? current : "", since: w.tick, history: history.slice(0, 3) });
   }
   const { history, since } = previous.get(st)!;
   const places = localPlaces(me,w);

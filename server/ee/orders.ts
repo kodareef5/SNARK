@@ -18,6 +18,7 @@ import { PIN_REACH, lookPlace, type Pin, type Pins } from "../pins.ts";
 import type { Records } from "../records.ts";
 import type { ServerWorld } from "../world.ts";
 import { playerOrders } from "./saved-work.ts";
+import { resetDamagedPreferences } from "./memory.ts";
 import { order } from "./guide.ts";
 import { changedPolicy } from "./settings.ts";
 import { EE, EE_PAD_MARKS, type Ee, type EeState } from "./ee.ts";
@@ -210,6 +211,12 @@ export class Orders {
     if (c.ent < 0) return no(NO_BODY);
     const rec = records.byPid.get(c.pid);
     if (!rec) return no(NO_BODY);
+    if (name === "reset preferences") {
+      if (!resetDamagedPreferences(rec)) return no("No damaged preferences to reset");
+      records.dirty.add(rec.pid);
+      ee.touch(c);
+      return yes("Restore protected items and avoided places before starting autopilot");
+    }
     if (words[0] === "fetch" || /^collection [1-9]\d{0,2}$/.test(name)) {
       if (words[0] === "fetch" && !requestKind(world, rec, [...TAMEABLE.keys()], words.slice(1).join("_")))
         return no("Choose a kind on the collection page");

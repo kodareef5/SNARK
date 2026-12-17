@@ -257,8 +257,11 @@ export class Autopilot {
       free += inv.bag - inv.used();
     }
     const held = (name: string) => boxes.reduce((n, b) => n + items.inv(b).total(reg.index.get("core:" + name) ?? 0), 0);
+    const look = this.ctx.ee.work?.production.industry.last(c), d = look?.deferred;
+    const pending = d ? ` deferred=${reg.ids[d.item]} reason=${d.reason} input=${d.input ? reg.ids[d.input] : "-"}` : "";
     return `boxes=${boxes.length} slots=${slots} free=${free} ` +
-      ["ore", "ingot", "wood", "thatch", "stone", "gunpowder", "round_advanced_rifle", "silica_pearls", "crystal", "paste", "chitin", "keratin"].map(name => `${name}=${held(name)}`).join(" ");
+      ["ore", "ingot", "wood", "thatch", "stone", "gunpowder", "round_pistol", "round_shotgun", "round_advanced_rifle", "silica_pearls", "crystal", "paste", "chitin", "keratin"].map(name => `${name}=${held(name)}`).join(" ") +
+      (look ? ` installed=${look.installed ?? 0}` : "") + pending;
   }
 
   clearApprovals(st: EeState): void {

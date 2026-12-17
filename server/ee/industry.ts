@@ -16,6 +16,7 @@ import { FLAG_BLUEPRINT } from "../../shared/sim/items.ts";
 import { Found } from "../../shared/world/structures.ts";
 import type { Client } from "../game.ts";
 import type { EntityRecord } from "../records.ts";
+import { SHELLS_LEAST, SHELLS_MOST } from "./trap.ts";
 import { TAME_ITEM } from "./collect.ts";
 import { EE, type EeState } from "./ee.ts";
 import { MOVES_A_TICK } from "./jobs.ts";
@@ -131,8 +132,6 @@ const HEAP = 2500, FORGES_MOST = 9;
 const VAULT_FUEL = 24;
 /** The most steps of one round, so that a fault cannot hold him at home; and the most turns of one made by hand, of which a window takes some. */
 const STEPS = 160, TURNS = 900;
-/** With a shotgun at home and fewer shells than this for it, shells are no stock to top up but a thing to have. */
-const SHELLS_FIRST = 60;
 /** The least rounds worth the walk to the ammunition box: by hand he once went to it every few minutes with four. */
 const ROUNDS_LEAST = 60;
 const DEPTH = 6;
@@ -143,6 +142,9 @@ type Step =
   | { kind: "craft"; item: number; runs: number; station: EntityRecord };
 
 export interface Look {
+  installed?: number;
+  /** First reason a real production request could not start this round. */
+  deferred?: { item: number; input?: number; reason: "materials" | "reserved" | "busy" | "batch" | "recipe" };
   /** What a round would do now, in order. The first `chores` of them keep the forges burning, and are worth coming home for. */
   steps: Step[];
   /** Only offer the workshop when its most expensive fitting is physically available. */
@@ -193,6 +195,7 @@ interface Visit {
 
 /** A thing the walk is asked for: a goal, or what is kept in stock. */
 interface Want {
+  minimum?: boolean;
   reserve?: [number, number][];
   key: string;
   item: number;
@@ -323,6 +326,11 @@ export class Industry {
     return out;
   }
 
+  /** Use the most recent production decision without triggering a new planning pass. */
+  last(c: Client): Look | undefined {
+    return this.looks.get(c)?.look;
+  }
+
   /**
    * One look at the home: what a round would do now, the station to build, and what to go out for. Every step it names
    * can be done with what is there.
@@ -411,7 +419,7 @@ export class Industry {
     /** Kinds of station a goal has the goods for while every one of them has long work before it. */
     const crowded = new Set<number>();
     /** Whether the walk is only asked how far off a goal is, and whether it is at what he keeps in stock. */
-    let trying = false, stocking = false;
+    let trying = false, stocking = false, minimum = false;
     const standing = (kind: number) => stations.get(kind)?.length ?? 0;
     /** No step leads to this: the want it is for waits. */
     const never = (what: number): boolean => {
@@ -492,7 +500,13 @@ export class Industry {
       // A goal brings him home for its steps, so a part of one has to be worth that: charcoal that came by the handful for
       // sixty shells once kept him going round his forges for an hour.
       const part = stocking ? 0 : Math.min(BATCH, runs) * PART_LEAST;
-      const worth = can >= 1 && !soonMore && (can >= runs || can >= part && can * size >= (out ? LIT_LEAST : CRAFT_LEAST));
+      const worth = can >= 1 && (minimum || !soonMore && (can >= runs || can >= part && can * size >= (out ? LIT_LEAST : CRAFT_LEAST)));
+      if (!trying && !stocking && (!worth || !idle.length)) {
+        const n = craft.needs.find(n => (left.get(id(n.item)) ?? 0) < n.count);
+        const input = n && id(n.item);
+        look.deferred ??= { item, input, reason: !idle.length ? "busy" : !n ? "batch" :
+          (have.get(input!) ?? 0) >= n.count ? "reserved" : "materials" };
+      }
       if (worth && !free && !out && !trying && !stocking && stations.get(at)!.every(s => taken.has(s.pid) || ahead(s) >= QUEUE_LONG)) crowded.add(at);
       let ok = true, now = 0;
       if (free && worth) {
@@ -519,7 +533,9 @@ export class Industry {
       for (const [i, n] of craft.needs.entries()) {
         const k = id(n.item), more = (runs - now) * n.count;
         ok = need(k, more, [...path, item]) && ok;
-        if (lasts[i] === least) take(left, k, more);
+        // The small usable batch takes precedence over discretionary stock. Keep
+        // its other ingredients while the same bench makes an intermediate.
+        if (minimum || lasts[i] === least) take(left, k, more);
       }
       return ok;
     };
@@ -576,12 +592,25 @@ export class Industry {
     /** What an earlier line of the list asked for of a thing, beyond what the home holds: a later line does not ask it again. */
     const asked: Counts = new Map();
     // A turret with next to no rounds is a statue, so its first are a goal like another, and the rest are stock.
-    const turret = id("core:piece_turret_auto"), rounds = (defences.get(ammoBox) ?? []).reduce((n, b) => n + items.inv(b).total(advanced), have.get(advanced) ?? 0);
+    const turret = id("core:piece_turret_auto"), shells = id("core:round_shotgun");
+    const held = (k: number) => (have.get(k) ?? 0) + (coming.get(k) ?? 0);
+    // Installed stock satisfies deliveries, but cannot be spent at a bench. Count
+    // a fixture only once if a mod also exposes its contents as ordinary storage.
+    let delivered = 0;
+    for (const kind of [ammoBox, id("core:turret_auto")]) for (const b of defences.get(kind) ?? [])
+      if (!loose.has(b)) delivered += items.inv(b).total(advanced);
+    look.installed = delivered;
+    const rounds = held(advanced) + delivered;
     for (const [list, lines] of [[goals, GOALS], [stock, STOCK]] as const) for (const [name, most] of industrial ? lines : []) {
       const item = id(name), tuned = name === "core:forge" ? kilns : item === turret ? tune.Turrets : Infinity;
       // Of a station the number is how many are to stand, the first one among them; of a thing, how many more he wants. The
       // one forge that is a goal was once taken off the others, and a home that was to have four got three.
-      const all = Math.min(most || tuned, tuned), count = reg.defs[item]?.type === "structure" ? all : all - placed(item) - (asked.get(item) ?? 0);
+      const first = item === advanced ? placed(turret) > 0 && rounds < most :
+        item === shells && !!have.get(id("core:shotgun")) && held(item) < SHELLS_MOST;
+      const minimum = first && item === shells && held(item) < SHELLS_LEAST;
+      const all = item === shells && first ? (minimum ? SHELLS_LEAST : SHELLS_MOST) :
+        item === advanced ? Math.min(most, (first ? most : tune.AmmoBoxRounds + most) - delivered) : Math.min(most || tuned, tuned);
+      const count = reg.defs[item]?.type === "structure" ? all : all - placed(item) - (asked.get(item) ?? 0);
       if (!item || count <= 0) continue;
       // Element in store is for a generator, and there is none yet.
       if (item === vault && (!have.get(tamed) && !standing(vault) || !this.makes(me, st, reg.pieceItem[vault]!))) continue;
@@ -589,9 +618,7 @@ export class Industry {
       // What a survivor of his level cannot make yet is no want of his: it is not something the list waits on.
       if (LATER.has(name) && !this.makes(me, st, item)) continue;
       if (Number.isFinite(count)) add(asked, item, Math.max(0, count - (have.get(item) ?? 0) - (coming.get(item) ?? 0)));
-      // So are the first shells for the gun he has: it waits for them in its box.
-      const first = item === advanced ? placed(turret) > 0 && rounds < most : name === "core:round_shotgun" && !!have.get(id("core:shotgun")) && (have.get(item) ?? 0) < SHELLS_FIRST;
-      (first ? goals : list).push({ key: name, item, parts: [{ item, count }] });
+      (first ? goals : list).push({ key: name, item, minimum, parts: [{ item, count }] });
     }
     if (industrial && policy.build && policy.expand && site.fr && site.finished) {
       const link = st?.active && policy.teleport && this.shop.links.pair(c, me);
@@ -637,6 +664,7 @@ export class Industry {
      * of, and he makes it when he sets it down.
      */
     const walk = (w: Want): boolean => {
+      minimum = !!w.minimum;
       let ok = true;
       for (const part of w.parts) {
         const item = canon(reg, part.item), def = reg.defs[item], craft = def?.type === "item" ? def.craft : undefined;
@@ -675,7 +703,7 @@ export class Industry {
     const map = this.ctx.world.mapHash;
     const priority = new Map(recordsOfGoals.list(me).filter(g => g.map === map).map(g => [g.key, g.priority]));
     const first = (w: Want) => Number(priority.get(w.key) === "first" && Number.isFinite(w.away));
-    goals.sort((a, b) => first(b) - first(a) || a.away! - b.away!);
+    goals.sort((a, b) => first(b) - first(a) || Number(!!b.minimum) - Number(!!a.minimum) || a.away! - b.away!);
     const long = goals.find(w => first(w)) ?? goals.find(w => w.key === "upgrade" || w.key === "pad") ?? goals.find(w => w.key === "link");
     if (long && priority.get(long.key) !== "paused") {
       const borrow = goals.some(w => w.key === "upgrade" && w !== long && !w.lacks?.size && Number.isFinite(w.away));
@@ -698,6 +726,7 @@ export class Industry {
         // No step leads to it: what it spoke for goes back to those after it.
         back(was);
         look.stuck.set(w.item, lacks);
+        if (!stocking) look.deferred ??= { item: w.item, input: lacks, reason: "recipe" };
       } else if (w.key === "upgrade") {
         // Count stock already consumed by the planning walk toward the reservation.
         for (const n of (reg.defs[upgrade] as ItemDef).craft!.needs) {

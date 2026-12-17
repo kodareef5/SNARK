@@ -79,7 +79,7 @@ const GUN_STAND = 9, GUN_FOLLOW = 3;
 const GUNNED = new Map(GAME.map((g): [string, Game] => [g.species, { ...g, pen: undefined, stand: GUN_STAND, arrow: g.shell, gun: true }]));
 const weaponOf = (game: Game) => game.gun ? "shotgun" : "crossbow", shotOf = (game: Game) => game.gun ? "round_shotgun" : "arrow_stone";
 /** The shells he sets out with, at the least and the most. */
-const SHELLS_LEAST = 20, SHELLS_MOST = 60;
+export const SHELLS_LEAST = 20, SHELLS_MOST = 60;
 /** Metres of way that the rest of a hunt with the gun comes to, for weighing a near animal against one that gives more. */
 const GUN_PRICE = 250;
 /** One he hunts in the open: how near it may come, and how far he draws it from where it stood (its leash is 30 m). */
