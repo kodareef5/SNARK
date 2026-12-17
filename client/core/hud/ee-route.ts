@@ -3,6 +3,7 @@ import { K_PANEL } from "../ui/nodes.ts";
 import { S_MARK_SELF } from "../ui/style.ts";
 import type { LED } from "../led-load.ts";
 import { eeNews } from "./ee-late.ts";
+import { passed } from "../render/ee-lane.ts";
 
 // Draw dots independently of the replicated marker limit. Clip work even across a whole continent.
 export const routeDots: NonNullable<typeof LED.dots> = (f, s, view, x, y, size, key) => {
@@ -34,8 +35,10 @@ export const routeDots: NonNullable<typeof LED.dots> = (f, s, view, x, y, size, 
   }
   const r = g.route;
   if (!r) return;
-  let a = px(s.own.x), b = py(s.own.z), skip = 4, left = 48;
-  for (let i = 0; i <= r.path.length; i++) {
+  let a = px(s.own.x), b = py(s.own.z), skip = 4, left = 48, i = 0;
+  // The server's way is a second or two old: its points behind the body are left out.
+  while (i < r.path.length && passed(s.own, r.path[i]!, r.path[i + 1])) i++;
+  for (; i <= r.path.length; i++) {
     const p = r.path[i] ?? r.destination, u = px(p.x), v = py(p.z), len = Math.hypot(u - a, v - b);
     if (len < .01) continue;
     for (; skip < len && left; skip += 7, left--)

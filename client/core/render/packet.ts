@@ -141,6 +141,8 @@ export const DETAIL_DIGITS = DETAIL_POOL | 5;
  * its grey byte is sixteenths, added over what is behind it and never hiding it.
  */
 export const DETAIL_COLLECT = DETAIL_LAMP | 5;
+/** A length of Sir. EE's lane, a ring or a pin of it (ee-lane.ts): its grey byte says which, and the late beams' program draws it. */
+export const DETAIL_LANE = DETAIL_LAMP | 6;
 export const DETAIL_GLOW = DETAIL_POOL | 7;
 /** A contact wave clipped to a Tek wall face. Its floor holds its radius in metres. */
 export const DETAIL_TEK = DETAIL_POOL | 4;

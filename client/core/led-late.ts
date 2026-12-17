@@ -298,6 +298,7 @@ export function ledBody(d: Director): LedBody {
   return b;
 }
 
+const feet = { x: 0, y: 0, z: 0 };
 LED.chip = EE_CHIP;
 LED.dots = routeDots;
 // The body first: the own drone keeps beside it as it is drawn.
@@ -305,7 +306,10 @@ LED.step = (f, d) => {
   ledBody(d).step(f, d);
   const lane = f.scene.eeLane ??= new EeLane();
   lane.guide = eeNews(f.session.ee).pilot?.guide;
-  lane.feet = f.session.own;
+  // The body as drawn this frame, not the newest snapshot's, which is ahead of it and moves in steps.
+  feet.x = f.bx; feet.y = f.by; feet.z = f.bz;
+  lane.feet = feet;
+  lane.ground = f.session.world?.hf ?? null;
   lane.time = f.nowMs / 1000;
   lane.small = f.width < 920 || f.height < 510;
   dronesOf(f.session).step(f, d.orbit.inUse);

@@ -87,7 +87,7 @@ import { DRY_AT, DRY_LANES, FAR_LOOK_AT, FAR_LOOK_NEAR, FAR_LOOK_NONE, FAR_LOOK_
 import { SLOT_HEAD } from "../../../shared/anim/human.ts";
 import { FACE_ROWS } from "../../../shared/people/faces.ts";
 import { HAIR_ROWS } from "./hair-motion.ts";
-import { BONE_FLOATS, GLASS_AT, DRAW_BENT, DRAW_BLEND, DRAW_CUTOUT, DRAW_GROUND, DRAW_ONE_BONE, DRAW_PLAIN, DRAW_SKINNED, FRAME, FramePacket, InstanceWriter, MAX_BONES, MAX_TILES, PASS_FAR, PASS_NEAR, TRANSIENT_BUFFER, markJoins, texturedFlags, quadIndexCount, SHORE_AT } from "./packet.ts";
+import { BONE_FLOATS, GLASS_AT, DRAW_BENT, DRAW_BLEND, DRAW_EMISSIVE, DRAW_CUTOUT, DRAW_GROUND, DRAW_ONE_BONE, DRAW_PLAIN, DRAW_SKINNED, FRAME, FramePacket, InstanceWriter, MAX_BONES, MAX_TILES, PASS_FAR, PASS_NEAR, TRANSIENT_BUFFER, markJoins, texturedFlags, quadIndexCount, SHORE_AT } from "./packet.ts";
 import { MADE_MARK, WorldFinishes, citySurface, finishTaps, surfaceCity } from "./world-surfaces.ts";
 import { FIELD_PHASE, fieldPhase } from "./tek-field.ts";
 import { madePhase, materialIndex, noMade, texgenBytes } from "../texgen/layers.ts";
@@ -1481,7 +1481,7 @@ export class Scene {
     this.put.drawDetails(road, plumes - road, DRAW_BLEND, roadLenses.passes(cam));
     if (cards) this.put.drawDetails(plumes, wires - plumes, DRAW_BLEND, cards.thrusterPlumes.passes(cam));
     this.put.drawDetails(wires, lane - wires, DRAW_BLEND, streetWires.passes(cam));
-    if (this.eeLane?.count) this.put.drawDetails(lane, street - lane, DRAW_BLEND, this.eeLane.passes(cam));
+    if (this.eeLane?.count) this.put.drawDetails(lane, street - lane, DRAW_BLEND | DRAW_EMISSIVE, this.eeLane.passes(cam));
     this.put.drawDetails(street, burning - street, DRAW_BLEND, streetLamps.passes(cam));
     if (fires.count > 0) this.put.drawDetails(burning, souls - burning, DRAW_BLEND, fires.passes(cam));
     if (soulStream && soulStream.count > 0) this.put.drawDetails(souls, dust - souls, DRAW_BLEND, soulStream.passes(cam));
