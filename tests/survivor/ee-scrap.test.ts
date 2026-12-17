@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { geography } from "../../server/ee/geography.ts";
 import { EE } from "../../server/ee/ee.ts";
 import type { ProductionStep, ProductionTask } from "../../server/ee/production.ts";
-import { generatorPearls } from "../../server/ee/industry.ts";
+import { generatorPearls, networkBill } from "../../server/ee/industry.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { EE_DEFAULTS } from "../../shared/net/ee.ts";
 import { city } from "../fixtures/city.ts";
@@ -85,6 +85,24 @@ test("A dry home gets pearls from a bus past the compact, and stops stocking the
   expect(need()).toBeUndefined();
   expect(items.audit()).toEqual([]);
   h.host.shutdown();
+});
+
+test("The two sites share one element and electronics bill, including work in progress", () => {
+  const { h } = street();
+  try {
+    const have = new Map<number, number>(), making = new Map<number, number>();
+    const bill = (pads = 1) => networkBill(h.reg, have, making, 2, pads);
+    expect(bill().get(id("silica_pearls"))).toBe(7120);
+    expect(bill(2).get(id("silica_pearls"))).toBe(13220);
+    expect(bill().get(id("crystal"))).toBe(4300);
+    have.set(id("electronics"), 332);
+    expect(bill().get(id("silica_pearls"))).toBe(6124);
+    making.set(id("element"), 100);
+    expect(bill().get(id("silica_pearls"))).toBe(2124);
+    have.set(id("piece_teleporter_large"), 1);
+    making.set(id("piece_tek_generator"), 2);
+    expect(bill().size).toBe(0);
+  } finally { h.host.shutdown(); }
 });
 
 test("a generator reserve credits finished components, the queue and the generator itself", () => {

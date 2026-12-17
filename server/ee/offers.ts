@@ -154,7 +154,8 @@ export function productionOffers(day: Day, plan: HomeNeeds, ctx: Context, state:
     const mature = site?.finished && site.finished !== "wood" &&
       goals.list(me).some(g => g.map === day.world.mapHash && day.world.tick - g.started >= 3600 * TICK_RATE);
     const saveForLink = !paused("link") && !paused("camp") ? works.travelStock ?? 0 : 0;
-    const pearls = Math.max(pearlBill, mature ? Math.max(saveForLink, clams.reserve(c, pearl)) - supply(pearl) : 0);
+    // Individual orders must remain resumable even for a pair of pads.
+    const pearls = Math.min(10000, Math.max(pearlBill, mature ? Math.max(saveForLink, clams.reserve(c, pearl)) - supply(pearl) : 0));
     if (clam && p.gather && pearls && eligible("clams") && clams.any(c, pos)) {
       const waiting = goals.list(me).some(g => g.map === ctx.world.mapHash && g.priority !== "paused" &&
         !g.completed && g.missing.some(([item]) => item === "core:silica_pearls") &&

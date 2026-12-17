@@ -32,22 +32,33 @@ import { siteFor, stageOf, unfinished } from "./stage.ts";
 type Spot = { x: number; z: number };
 type Counts = Map<number, number>;
 
-/** Pearls still needed for the first power supply. Credit finished parts and queued output. */
+/** Count one combined bill, so the same electronics cannot fund both a pad
+ * and its generator. Installed pieces are already deducted by the caller. */
+export function networkBill(reg: ProductionContext["world"]["reg"], have: Counts, coming: Counts,
+  generators: number, pads: number): Counts {
+  const id = (key: string) => reg.index.get("core:" + key) ?? 0;
+  const counts: Counts = new Map([[id("piece_tek_generator"), generators], [id("piece_teleporter_large"), pads]]);
+  // These recipes depend on each other in order. Read amounts and batch
+  // sizes from content, including indirect costs through element.
+  for (const name of ["piece_tek_generator", "piece_teleporter_large", "element", "electronics"]) {
+    const k = id(name), n = (counts.get(k) ?? 0) - (have.get(k) ?? 0) - (coming.get(k) ?? 0);
+    counts.delete(k);
+    const def = reg.defs[k];
+    if (!k || n <= 0 || def?.type !== "item" || !def.craft) continue;
+    const batches = Math.ceil(n / (def.craft.count ?? 1));
+    for (const part of def.craft.needs) {
+      const item = reg.index.get(part.item);
+      if (item) counts.set(item, (counts.get(item) ?? 0) + batches * part.count);
+    }
+  }
+  return counts;
+}
+
+/** Pearls still needed for the first power supply on a dry map. */
 export function generatorPearls(reg: ProductionContext["world"]["reg"], have: Counts, coming: Counts): number {
-  const count = (key: string) => {
-    const i = reg.index.get("core:" + key);
-    return i ? (have.get(i) ?? 0) + (coming.get(i) ?? 0) : 0;
-  };
-  if (count("piece_tek_generator")) return 0;
-  const need = (product: string, key: string) => {
-    const def = reg.defs[reg.index.get("core:" + product) ?? 0];
-    return def?.type === "item" ? def.craft?.needs.find(n => n.item === "core:" + key)?.count ?? 0 : 0;
-  };
-  const piece = "piece_tek_generator";
-  const elements = Math.max(0, need(piece, "element") - count("element"));
-  const circuits = Math.max(0, need(piece, "electronics") + elements * need("element", "electronics") - count("electronics"));
-  return Math.max(0, need(piece, "silica_pearls") + elements * need("element", "silica_pearls") +
-    circuits * need("electronics", "silica_pearls") - count("silica_pearls"));
+  const item = reg.index.get("core:silica_pearls") ?? 0;
+  return Math.max(0, (networkBill(reg, have, coming, 1, 0).get(item) ?? 0) -
+    (have.get(item) ?? 0) - (coming.get(item) ?? 0));
 }
 
 /**
@@ -732,6 +743,7 @@ export class Industry {
       long.reserve = reserveFor(long, have, borrow, new Set(["silica_pearls", "crystal", "polymer", "chitin", "paste"]
         .map(k => id("core:" + k))));
     }
+    let future: Counts | undefined;
     if (st?.active) {
       const finished = new Set<string>();
       for (const b of site?.works ?? []) if (b.done && !b.left) {
@@ -775,26 +787,26 @@ export class Industry {
           this.ctx.progression.level(me) >= 90 && priority.get("link") !== "paused" &&
           !finished.has("link") && !current.some(g => g.key === "link") && !geography(this.ctx.world).dry &&
           (look.workshop || standing(bulk) || places.some(s => s.deliveries))) {
-        const gen = id("core:piece_tek_generator");
-        const def = reg.defs[gen] as ItemDef | undefined;
-        const hardware = def?.craft?.needs.find(n => n.item === "core:electronics")?.count ?? 0;
-        const per = (reg.defs[id("core:electronics")] as ItemDef | undefined)?.craft?.needs.find(n => n.item === "core:silica_pearls")?.count ?? 0;
-        const direct = def?.craft?.needs.find(n => n.item === "core:silica_pearls")?.count ?? 0;
-        const ends = Math.max(0, 2 - held(gen) - places.filter(s => s.link?.generator).length);
-        const pad = id("core:piece_teleporter_large");
-        const firstPad = held(pad) || places.some(s => s.link?.pad) ? [] : (reg.defs[pad] as ItemDef | undefined)?.craft?.needs ?? [];
-        const extra = (name: string) => firstPad.find(n => n.item === name)?.count ?? 0;
-        look.travelStock = ends * direct + extra("core:silica_pearls") +
-          Math.max(0, ends * hardware + extra("core:electronics") - held(id("core:electronics"))) * per;
-        // Publish this saving stage without adding an unfunded station order.
-        // It continues as the same project once both sites have been surveyed.
-        const pearls = id("core:silica_pearls"), need = look.travelStock - held(pearls);
-        if (look.travelStock > 0 && policy.gather && policy.build && priority.get("camp") !== "paused") {
-          current.push({ key: "link", item: pad, parts: [], away: need > 0 ? need / PACE_RAW : Infinity,
-            lacks: need > 0 ? new Map([[pearls, need]]) : new Map() });
+        const ends = Math.max(0, 2 - places.filter(s => s.link?.generator).length);
+        const proven = places.some(s => s.purpose !== "home" && (s.camp || s.deliveries >= 2));
+        const pads = Math.max(0, (proven ? 2 : 1) - places.filter(s => s.link?.pad).length);
+        const bill = networkBill(reg, have, coming, ends, pads), pearls = id("core:silica_pearls");
+        look.travelStock = bill.get(pearls) ?? 0;
+        // Publish the saving stage without dispatching a station before
+        // both sites have been surveyed. Save the rarest ingredients first.
+        if (bill.size && policy.gather && policy.build && priority.get("camp") !== "paused") {
+          const materials = [pearls, id("core:crystal"), id("core:polymer")].filter(k => bill.has(k));
+          const lacks: Counts = new Map();
+          for (const k of materials) {
+            const n = bill.get(k)! - held(k);
+            if (n > 0) lacks.set(k, n);
+          }
+          current.push({ key: "link", item: id("core:piece_teleporter_large"), parts: [],
+            away: lacks.size ? [...lacks.values()].reduce((a, b) => a + b, 0) / PACE_RAW : Infinity, lacks });
           rows.push({ key: "link", stage: "funding", where: { x: anchor.x, z: anchor.z },
-            supplies: [{ item: reg.ids[pearls]!, required: look.travelStock, available: have.get(pearls) ?? 0,
-              reserved: 0, incoming: coming.get(pearls) ?? 0 }] });
+            supplies: materials.map(k => ({ item: reg.ids[k]!, required: bill.get(k)!, available: have.get(k) ?? 0,
+              reserved: 0, incoming: coming.get(k) ?? 0 })) });
+          if (standing(bulk)) future = lacks;
         }
       }
       observeGoals(this.ctx.world, records, me, current, finished);
@@ -848,6 +860,11 @@ export class Industry {
     // The first fabricator delays the bill for electronics. On a dry map bring back a small
     // reserve while salvaging its fittings, then let actual demand determine later trips.
     const pearl = id("core:silica_pearls");
+    // Only after evaluating the immediate production bill. Recover the
+    // remaining parts of a funded expedition between useful workshop visits.
+    if (future && !look.wild.size && !look.scrap.size && !look.next?.lacks.size) {
+      for (const [k, n] of future) if (k !== pearl && this.scrap.any(c, anchor, new Set([k]))) look.scrap.set(k, n);
+    }
     const reserve = industrial && geography(this.ctx.world).dry ? 12 - (have.get(pearl) ?? 0) : 0;
     let missingPearls = Math.max(reserve, look.wild.get(pearl) ?? 0);
     // While waiting on other supplies a mature dry base can bank the parts of one generator.
