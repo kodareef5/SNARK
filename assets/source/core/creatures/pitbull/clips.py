@@ -9,6 +9,7 @@ from mathutils import Matrix, Quaternion, Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gaits
+import tricks
 
 
 class Curve:
@@ -222,20 +223,51 @@ def poses():
                 lift_r=[0, 0, 0, 0, 0, 0, 0, .12, 1, 0])
     yield recoil
 
-    jump = Take('jump', 23)
-    jump.keys([0, 3, 7, 10, 14, 18, 23], drop=[0, .036, 0, -.014, 0, 0, 0],
-              vault=[0, -.21, .40, 1, .94, .7, .42], nod=[0, -2, -11, -15, -6, 0, 4],
-              ears=[0, 2, 14, 32, 37, 29, 15], tail_up=[0, 4, 18, 34, 37, 29, 18])
+    jump = Take('jump', 11)
+    jump.keys([0, 1, 2, 3, 4, 5, 7, 9],
+              drop=[0, .066, .055, -.008, -.030, -.028, -.015, -.010],
+              advance=[0, -.026, -.018, .046, .056, .034, .014, .008],
+              air_pitch=[0, -4, -10, -13, -10, -3, 4, 7],
+              loin=[0, 13, 9, -9, -10, -4, 3, 4],
+              blade=[0, 2, -8, 9, 16, 19, -4, -15],
+              fore_y=[0, 0, .003, .052, .085, .089, .003, -.083],
+              fore_z=[0, 0, .031, .170, .225, .200, .123, .052],
+              carpus=[0, 2, 12, 35, 57, 55, 15, -7],
+              fore_toe=[0, 0, 6, 35, 52, 47, 15, -4],
+              hind_y=[0, 0, 0, .004, .089, .143, .110, .074],
+              hind_z=[0, 0, 0, .004, .042, .097, .115, .099],
+              hock=[0, -9, -7, 4, 12, 20, 5, -6],
+              hind_toe=[0, 0, 0, 18, 39, 49, 29, 17],
+              nod=[0, 0, -2, 2, 1, -3, -8, -12],
+              ears=[0, -5, 4, 32, 47, 40, 23, 18],
+              tail_up=[0, -3, 4, 25, 48, 53, 38, 27])
     yield jump
 
     fall = Take('fall', 24, True)
-    fall.keys([0, 5, 10, 15, 19, 24], vault=[.42, .48, .44, .38, .42, .42], nod=[4, 7, 8, 6, 4, 4],
-              ears=[15, 19, 17, 13, 15, 15], tail_up=[18, 23, 21, 15, 18, 18])
+    fall.keys([0, 5, 12, 18, 24],
+              drop=[-.010]*5, advance=[.008]*5,
+              air_pitch=[7, 7, 8, 7.5, 7], loin=[4, 4, 5, 4, 4],
+              blade=[-15, -15, -16, -15.5, -15], fore_y=[-.083]*5, fore_z=[.052]*5,
+              carpus=[-7]*5, fore_toe=[-4]*5, hind_y=[.074, .076, .081, .075, .074],
+              hind_z=[.099, .10, .107, .101, .099], hock=[-6, -5, -7, -7, -6],
+              hind_toe=[17, 17, 20, 18, 17], nod=[-12, -12, -14, -13, -12],
+              ears=[18, 18, 25, 18, 18], tail_up=[27, 27, 34, 27, 27])
     yield fall
 
     land = Take('land', 18)
-    land.keys([0, 3, 6, 9, 13, 18], vault=[.42, 0, 0, 0, 0, 0], drop=[0, .021, .067, .044, .012, 0],
-              nod=[4, 7, 15, 6, -3, 0], ears=[15, 9, -7, 17, 4, 0], tail_up=[18, 16, 11, 8, 2, 0], wag=[0, 2, 6, -5, 1, 0])
+    land.keys([0, 2, 4, 6, 8, 11, 14, 18],
+              drop=[-.010, .004, .033, .060, .069, .037, .009, 0],
+              advance=[.008, .014, .026, .034, .031, .024, .011, 0],
+              air_pitch=[7, 8, 8, 6, 2, -1, -1.5, 0], loin=[4, 5, 7, 9, 9, 4, 1, 0],
+              blade=[-15, -13, -8, 0, 5, 5, 2, 0],
+              fore_y=[-.083, -.041, 0, 0, 0, 0, 0, 0],
+              fore_z=[.052, .022, 0, 0, 0, 0, 0, 0],
+              carpus=[-7, -5, -2, 6, 9, 7, 2, 0], fore_toe=[-4, -2, 0, 0, 0, 0, 0, 0],
+              hind_y=[.074, .066, .045, .021, 0, 0, 0, 0],
+              hind_z=[.099, .088, .070, .037, 0, 0, 0, 0],
+              hock=[-6, -9, -15, -20, -14, -6, -2, 0], hind_toe=[17, 15, 8, -4, 0, 0, 0, 0],
+              nod=[-12, -12, -10, 0, 8, 6, -3, 0],
+              ears=[18, 20, 9, -6, -12, 11, 4, 0], tail_up=[27, 29, 31, 29, 18, 9, 3, 0])
     yield land
 
     flinch = Take('flinch', 15, layer=True)
@@ -281,6 +313,7 @@ def poses():
                flank=[0, 0, .02, .19, .57, .90, 1, 1, 1], nod=[0, -3, 6, 9, 12, 16, 13, 13, 13],
                ears=[0, 5, 15, 23, 32, 37, 32, 33, 33], jaw=[0, 2, 4, 5, 8, 10, 8, 8, 8])
     yield death
+    yield from tricks.poses(Take)
 
 def rest_cheek(arm, legs, weight):
     bones = [arm.pose.bones['b_' + part] for part in ('Neck1', 'Neck2', 'Head')]
@@ -321,7 +354,8 @@ def perform(arm, legs, take, t):
     stature = legs.rest['b_Thigh_l'].z / .425
     sit, lie, bow, brace = (value(k) for k in ('sit', 'lie', 'bow', 'brace'))
     bow *= (1 - lie)**2
-    reach, sniff, vault = (value(k) for k in ('reach', 'sniff', 'vault'))
+    reach, sniff = value('reach'), value('sniff')
+    air_pitch, loin = value('air_pitch'), value('loin')
     flank, breath = value('flank'), value('breath')
     bark = value('bark_lift')
     hip_wag = value('hip_wag')
@@ -337,17 +371,19 @@ def perform(arm, legs, take, t):
     bank = value('roll') + 64*flank
     curl = value('scratch_curl')
     pivot = .040*flank*(1-flank) + (.0072*sit if puppy else .0044*flank)
+    if puppy and take.name == 'trick_paw':
+        pivot += .0014*sit
     if not take.layer:
         shift('Root', value('lean') - .048*flank,
               (.040*sit - advance)*stature, pivot + .012*curl - drop*stature + (1-stature)*(.35*lie + .24*bow))
-        turn('Pelvis', -48*sit - 11*curl - 8.7*lie + 16*bow + 5*sniff - 5*brace, bank + wave[0] - 15.6*curl, hip_wag + 11*flank - 6*curl)
-        turn('Lumbar1', -2*sit + 3*bow + 2*lie + 2*sniff, wave[1]-wave[0] - 22*flank - .45*curl, 5.2*curl)
-        turn('Lumbar2', 4*sit + 4*bow - 5*brace, wave[2]-wave[1] - 15*flank - .45*curl, 5.5*curl)
-        turn('Thoracic', 7*sit + 14.5*curl + 5*bow - 4*brace + 9*reach + 9*sniff - 4*bark, wave[3]-wave[2] - 6*flank - .5*curl, 5.5*curl-.65*hip_wag)
+        turn('Pelvis', -48*sit - 11*curl - 8.7*lie + 16*bow + 5*sniff - 5*brace + air_pitch - .32*loin, bank + wave[0] - 15.6*curl, hip_wag + 11*flank - 6*curl)
+        turn('Lumbar1', -2*sit + 3*bow + 2*lie + 2*sniff + .40*loin, wave[1]-wave[0] - 22*flank - .45*curl, 5.2*curl)
+        turn('Lumbar2', 4*sit + 4*bow - 5*brace + .40*loin, wave[2]-wave[1] - 15*flank - .45*curl, 5.5*curl)
+        turn('Thoracic', 7*sit + 14.5*curl + 5*bow - 4*brace + 9*reach + 9*sniff - 4*bark - .22*loin, wave[3]-wave[2] - 6*flank - .5*curl, 5.5*curl-.65*hip_wag)
         turn('Withers', 2*bow + 6*reach + 6*sniff - 2*bark, wave[4]-wave[3], -.35*hip_wag)
         for side, sign in [('l', 1), ('r', -1)]:
             scapula = 'Scapula_' + side
-            turn(scapula, 11*sit - 12*lie - 14*bow - 6*reach - 5*sniff, -3*lie*sign)
+            turn(scapula, 11*sit - 12*lie - 14*bow - 6*reach - 5*sniff + value('blade'), -3*lie*sign)
             withers = arm.pose.bones['b_Withers']
             back = legs.matrix(withers).to_quaternion() @ legs.basis[withers.name].inverted()
             load = (.052 if sign == 1 else .046)*curl + .036*brace
@@ -454,23 +490,24 @@ def perform(arm, legs, take, t):
             lead = 1 if sign == 1 else .67
             sole.y -= stature * (.255*lead*value('bite_step') + .062*lead*value('stagger'))
             sole.z += stature * (.065*lead*value('bite_lift') + .033*value('bounce') + .035*lead*value('stagger'))
-            sole.z += stature * (.022*step + .067*hop + .11*max(0, vault))
-            sole.y += stature * (.036*hop + .048*vault)
+            sole.z += stature * (.022*step + .067*hop + value('fore_z'))
+            sole.y += stature * (.036*hop + value('fore_y'))
             sole.x += sign*(.050*lie + .005*bow)
-            bend = -24*lie - 18*bow + 18*vault
-            pitch = 17*vault
+            bend = -24*lie - 18*bow + value('carpus')
+            pitch = value('fore_toe')
             if sign == 1:
                 sole.y += .048*value('point')
                 sole.z += .093*value('point')*stature
                 bend += 28*value('point')
                 pitch += 29*value('point')
         else:
-            sole.y -= stature * (.126*sit + .09*lie + .081*max(0, vault))
+            sole.y -= stature * (.126*sit + .09*lie - value('hind_y'))
             sole.y += stature * (.015*brace + .185*value('extend_l' if sign == 1 else 'extend_r') + .054*hop)
-            sole.z += stature * (.055*hop + .085*max(0, vault))
+            sole.z += stature * (.055*hop + value('hind_z'))
             sole.x += sign*(.012*sit + .009*lie)
             fold = min(1, sit + lie)
-            bend = -45*sit - 39*lie - 8*brace - 15*vault
+            bend = -45*sit - 39*lie - 8*brace + value('hock')
+            pitch = value('hind_toe')
             if sign == 1:
                 scratch = value('scratch')
                 ear = legs.matrix(arm.pose.bones['b_Ear_l']).translation
@@ -498,6 +535,8 @@ def perform(arm, legs, take, t):
         folded_heel = -72 - (7 if puppy else 11)*sit
         legs.solve(side, front, sole, pitch, bend, sole_fold=fold, side_roll=82*flank,
                    pole_lift=min(1,flank*4.2), folded_heel=folded_heel, pole_turn=pole_turn)
+    if take.name.startswith('trick_'):
+        tricks.finish(arm, legs, take, t)
 
 
 def record(arm, legs, take):

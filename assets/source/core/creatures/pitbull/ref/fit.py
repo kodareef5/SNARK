@@ -81,7 +81,8 @@ def inspect(form):
     for action in bpy.data.actions:
         arm.animation_data.action = action
         first,last = map(round,action.frame_range)
-        step = .5 if action.name=='run' else 1
+        fast = action.name in ('walk_fast','canter','run','jump','land')
+        step = .5 if fast or action.name.startswith('trick_') else 1
         for frame in np.arange(first,last+step,step):
             scene.frame_set(int(frame),subframe=float(frame % 1))
             body.evaluated_get(view).data.vertices.foreach_get('co',xyz.ravel())

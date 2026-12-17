@@ -325,21 +325,25 @@ test("idle variants and reactions meet their standing and airborne poses", () =>
       const clip = rig.clips.get(name)!;
       sampleClip(clip, end ? clip.frames - 1 : 0, rig.a);
       solve(rig, rig.a, rig.solved);
-      return [rig.solved.pos.slice(), rig.solved.rot.slice()] as const;
+      return [rig.solved.pos.slice(), rig.solved.rot.slice(), rig.a.joint?.slice()] as const;
     };
     const standing = sample("idle"), airborne = sample("fall");
     const matches = (a: typeof standing, b: typeof standing) => {
       expect(Math.max(...a[0].map((v, i) => Math.abs(v - b[0][i]!)))).toBeLessThan(.0005);
-      let alignment = 1;
+      let alignment = 1, scaleError = 0;
       for (let i = 0; i < a[1].length; i += 4) {
         let dot = 0;
         for (let k = i; k < i + 4; k++) dot += a[1][k]! * b[1][k]!;
         alignment = Math.min(alignment, Math.abs(dot));
+        scaleError = Math.max(scaleError, Math.abs((a[2]?.[i + 3] ?? 0) - (b[2]?.[i + 3] ?? 0)));
       }
       expect(alignment).toBeGreaterThan(.99999);
+      expect(scaleError).toBeLessThan(.0005);
     };
     for (const name of [...rig.clips.keys()].filter(n => n.startsWith("idle_")).concat(
-      "sniff", "alert", "call", "pet", "startled", "jump_back", "attack", "fetch")) {
+      "sniff", "alert", "call", "pet", "startled", "jump_back", "attack", "fetch",
+      "trick_paw", "trick_stand", "trick_play_dead", "trick_roll_over")) {
+      if (name.startsWith("trick_")) expect(rig.clips.get(name)!.loop).toBe(false);
       matches(sample(name), standing);
       matches(sample(name, true), standing);
     }
@@ -398,6 +402,75 @@ test("the pet cue leans into the hand and the backward jump leaves the floor", (
     for (const leg of rig.ground!.legs) {
       const foot = leg.foot.bone * 3;
       expect(rig.solved.pos[foot + 1]! - rig.rest[foot + 1]!).toBeGreaterThan(.045);
+    }
+  }
+});
+
+test("the jump pushes off the hind toes and lands on the front pads first", () => {
+  for (const size of [.52, 1]) {
+    const rig = render.creature(kind, size)!.rig;
+    const height = (bone: string) => rig.solved.pos[3 * rig.names.indexOf(bone) + 1]!;
+    const at = (name: string, tick: number) => {
+      sampleClip(rig.clips.get(name)!, tick, rig.a);
+      solve(rig, rig.a, rig.solved);
+    };
+    at("idle", 0);
+    const hip = height("b_Pelvis"), toe = height("b_HindToes_l");
+    at("jump", 1);
+    expect(hip - height("b_Pelvis")).toBeGreaterThan(.05);
+    at("jump", 3);
+    expect(height("b_ForeToes_l") - toe).toBeGreaterThan(.13);
+    expect(height("b_HindToes_l") - toe).toBeLessThan(.012);
+    at("jump", 4);
+    expect(height("b_ForeToes_l") - height("b_HindToes_l")).toBeGreaterThan(.14);
+    at("land", 4);
+    expect(height("b_ForeToes_l")).toBeLessThan(toe + .006);
+    expect(height("b_HindToes_l")).toBeGreaterThan(toe + .055);
+    const shoulderAtContact = height("b_Withers");
+    at("land", 6);
+    expect(height("b_Withers")).toBeLessThan(shoulderAtContact - .012);
+    at("land", 8);
+    expect(height("b_HindToes_l")).toBeLessThan(toe + .006);
+  }
+});
+
+test("the dog offers its right paw and balances on the hind legs", () => {
+  for (const size of [.52, 1]) {
+    const rig = render.creature(kind, size)!.rig;
+    const height = (bone: string) => rig.solved.pos[3 * rig.names.indexOf(bone) + 1]!;
+    const at = (name: string, tick: number) => {
+      sampleClip(rig.clips.get(name)!, tick, rig.a);
+      solve(rig, rig.a, rig.solved);
+    };
+    for (const tick of [41, 58, 74]) {
+      at("trick_paw", tick);
+      expect(height("b_ForeToes_r") - height("b_ForeToes_l")).toBeGreaterThan(.24);
+      expect(height("b_Pelvis")).toBeLessThan(.16);
+    }
+    at("trick_stand", 35);
+    expect(height("b_Withers") - height("b_Pelvis")).toBeGreaterThan(.24);
+    for (const side of ["l", "r"]) {
+      expect(height("b_ForeToes_" + side)).toBeGreaterThan(.40);
+      expect(height("b_HindToes_" + side)).toBeLessThan(.04);
+    }
+  }
+});
+
+test("rolling crosses both flanks and playing dead holds on the back", () => {
+  for (const size of [.52, 1]) {
+    const rig = render.creature(kind, size)!.rig;
+    const ribs = rig.names.indexOf("b_Withers"), up = new Float64Array(3);
+    const chest = (name: string, tick: number) => {
+      sampleClip(rig.clips.get(name)!, tick, rig.a);
+      solve(rig, rig.a, rig.solved);
+      boneToModel(rig.solved, ribs, 0, 1, 0, up);
+      return up.map((v, k) => v - rig.solved.pos[3 * ribs + k]!);
+    };
+    expect(chest("trick_roll_over", 43)[0]!).toBeGreaterThan(.72);
+    expect(chest("trick_roll_over", 49)[1]!).toBeLessThan(-.90);
+    expect(chest("trick_roll_over", 56)[0]!).toBeLessThan(-.72);
+    for (const tick of [48, 91, 136]) {
+      expect(chest("trick_play_dead", tick)[1]!).toBeLessThan(-.88);
     }
   }
 });

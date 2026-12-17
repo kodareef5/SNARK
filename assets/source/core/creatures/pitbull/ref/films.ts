@@ -80,7 +80,7 @@ const stripsOnly = args.includes("--strips-only"), filmsOnly = args.includes("--
 if (stripsOnly && filmsOnly) throw new Error("Choose one output mode.");
 const clipNames = args.filter(arg => !arg.startsWith("--"));
 for (const name of clipNames) {
-  if (!["extremes", "face", "gear", "dyes"].includes(name) && !rig.clips.has(name)) throw new Error("Unknown clip " + name);
+  if (!["extremes", "face", "gear", "dyes", "gaits", "tricks"].includes(name) && !rig.clips.has(name)) throw new Error("Unknown clip " + name);
 }
 const selected = (name: string) => !clipNames.length || clipNames.includes(name);
 function draw(name: string, frame: number, camera: number, cycle = 0, settled = false, colors = reference, layer = 0) {
@@ -100,19 +100,37 @@ function draw(name: string, frame: number, camera: number, cycle = 0, settled = 
   const yaw = name === "turn" ? 90 * phase * phase * (3 - 2 * phase) : 0;
   const cameraShot = cameras[camera]!;
   let target: readonly [number, number, number] = name === "attack" && camera < 2 ? [0, centre[1], .10] as const : centre;
+  let radius = cameraShot.radius, above = cameraShot.above, perspective = cameraShot.perspective;
+  if (camera < 2 && (name === "trick_stand" || name === "jump")) {
+    const stand = name === "trick_stand";
+    target = [0, stand ? .56 : .38, 0];
+    radius = stand ? .68 : .50;
+  }
+  if (name === "trick_stand" && camera === 2) {
+    target = [0, .53, 0];
+    const rise = 1.6 / size - target[1];
+    above = Math.atan2(rise, ownerRange) * degrees;
+    perspective = { distance: Math.hypot(rise, ownerRange), fovY: .54 };
+    radius = .90;
+  }
+  if (name.startsWith("trick_") && camera === 4) {
+    perspective = { distance: 1.20, fovY: name === "trick_paw" ? .41 : .29 };
+  }
   let around = cameraShot.around - yaw;
+  if (name === "trick_paw" && (camera === 1 || camera === 4)) around *= -1;
   if (camera >= 4) {
     const face = camera === 4 || camera === 5 || camera === 8;
     const b = rig.names.indexOf(face ? "b_Head" : "b_Withers");
     const at = rig.solved.pos.subarray(b * 3, b * 3 + 3), q = rig.solved.rot;
     const v = new Float64Array(3);
     quatRotate(q, b * 4, 0, face ? 0 : .012, face ? .082 : -.01, v, 0);
-    target = [at[0]! + v[0]!, at[1]! + v[1]!, at[2]! + v[2]!];
+    const drop = name === "trick_paw" && camera === 4 ? .11 : 0;
+    target = [at[0]! + v[0]!, at[1]! + v[1]! - drop, at[2]! + v[2]!];
     quatRotate(q, b * 4, 0, 0, 1, v, 0);
     around += Math.atan2(v[0]!, v[2]!) * degrees;
   }
   view.draw({ mesh, rig, level: 0, colors, layer, textured: true, studio: {}, centre: target, ...cameraShot,
-    around });
+    around, radius, above, perspective });
   if (camera >= 4) return;
   const distance = (rig.strides.get(name) ?? 0) * (cycle + phase) * (name === "backup" ? -1 : 1);
   const sin = Math.sin(yaw / degrees), cos = Math.cos(yaw / degrees);
@@ -150,6 +168,12 @@ const face: Study[] = [
   ["Scratch from owner", "idle_scratch", 32, 2],
   ["Mouth at gather", "run", .96, 4], ["Mouth at extension", "run", .36, 5],
 ];
+const tricks: Study[] = [
+  ["Paw / sit", "trick_paw", 22, 4], ["Offer", "trick_paw", 40, 4], ["Shake", "trick_paw", 58, 4], ["Release", "trick_paw", 86, 4],
+  ["Stand / push up", "trick_stand", 22, 4], ["Hop", "trick_stand", 52, 4], ["Turn", "trick_stand", 72, 4], ["Lower", "trick_stand", 99, 4],
+  ["Play dead / stagger", "trick_play_dead", 12, 4], ["Belly up", "trick_play_dead", 65, 4], ["Peek", "trick_play_dead", 141, 4], ["Shake", "trick_play_dead", 174, 4],
+  ["Roll / tuck", "trick_roll_over", 30, 4], ["Upside down", "trick_roll_over", 49, 4], ["Round", "trick_roll_over", 69, 4], ["Look up", "trick_roll_over", 100, 4],
+];
 const gear: Study[] = extremes.flatMap(([label, name, time, camera, dead]) => camera === 3 ? [] :
   [[label + " collar", name, time, 6, dead], [label + " pack", name, time, 7, dead]] as Study[]);
 const dyes: Study[] = [
@@ -168,13 +192,14 @@ const dyes: Study[] = [
 if (material.layer !== undefined && material.layer >= 0) {
   dyes.push(["Hurt", "idle", 0, 1, false, reference, LAYER_LEVELS / 2], ["Decay", "death", 38, 1, false, reference, LAYER_LEVELS]);
 }
-for (const [name, poses] of Object.entries({ extremes, face, gear, dyes })) {
+for (const [name, poses] of Object.entries({ extremes, face, gear, dyes, tricks })) {
   if (filmsOnly || !selected(name)) continue;
-  const span = width * 2, rows = Math.ceil(poses.length / 2), rowHeight = height + labelHeight;
+  const columns = name === "tricks" ? 4 : 2;
+  const span = width * columns, rows = Math.ceil(poses.length / columns), rowHeight = height + labelHeight;
   const page = new Uint8ClampedArray(span * rowHeight * rows * 4).fill(247);
   for (const [i, [title, clip, time, camera, settled, colors, layer]] of (poses as Study[]).entries()) {
     draw(clip, clip === "run" ? time * rig.clips.get(clip)!.frames : time, camera, 0, settled, colors, layer);
-    const x = i % 2 * width, y = Math.floor(i / 2) * rowHeight;
+    const x = i % columns * width, y = Math.floor(i / columns) * rowHeight;
     paste(page, span, x, y + labelHeight);
     label(page, span, x + 10, y + 8, title);
   }
@@ -183,18 +208,44 @@ for (const [name, poses] of Object.entries({ extremes, face, gear, dyes })) {
 const actions = [...rig.clips].filter(([name]) => selected(name));
 // An even interval can miss a bark or land on the same scratch stroke eight times.
 const beats: Record<string, readonly number[]> = {
+  walk_fast: [0, 10, 18, 26, 32, 42, 50, 58],
+  canter: [0, 7, 14, 21, 28, 38, 43, 53],
   run: [0, .16, .27, .36, .5, .75, .88, .96].map(phase => phase * rig.clips.get("run")!.frames),
   idle: [0, 19, 27, 54, 66, 84, 89, 105],
   attack: [0, 7, 9, 11, 13, 16, 18, 21],
   call: [0, 4, 7, 11, 18, 21, 32, 35],
   idle_shake: [0, 6, 12, 16, 19, 23, 33, 44],
   jump_back: [0, 4, 11, 19, 27, 33, 36, 42],
+  jump: [0, 1, 2, 4, 5, 7, 9, 11],
+  land: [0, 2, 4, 6, 8, 10, 14, 18],
   idle_scratch: [0, 18, 27, 29, 32, 39, 52, 66],
   idle_stretch: [0, 14, 37, 55, 68, 83, 99, 118],
+  trick_paw: [0, 22, 40, 50, 58, 74, 86, 105],
+  trick_stand: [0, 22, 36, 52, 60, 72, 99, 120],
+  trick_play_dead: [0, 12, 28, 45, 141, 146, 163, 174],
+  trick_roll_over: [0, 22, 30, 43, 49, 61, 78, 100],
   death: [0, 4, 8, 12, 17, 22, 27, 38],
   torpor_in: [0, 6, 12, 19, 26, 35, 44, 56],
   torpor_out: [0, 9, 16, 23, 31, 42, 53, 72],
 };
+if (!filmsOnly && selected("gaits")) {
+  const order = ["walk", "walk_fast", "trot", "canter", "run"];
+  const span = width * 8, rowHeight = height + labelHeight;
+  const page = new Uint8ClampedArray(span * (labelHeight + rowHeight * order.length) * 4).fill(249);
+  label(page, span, 8, 8, (pup ? "PUP" : "ADULT") + " / Ground gaits / 0%");
+  for (let i = 1; i < 8; i++) label(page, span, i * width + 8, 8, 12.5 * i + "%");
+  for (const [row, name] of order.entries()) {
+    const clip = rig.clips.get(name)!;
+    const speed = rig.gaitSpeeds![name]!, stride = rig.strides.get(name)!;
+    const y = labelHeight + rowHeight * row;
+    label(page, span, 8, y + 8, name + "   " + speed.toFixed(1) + " m/s   " + stride.toFixed(2) + " m/cycle");
+    for (let i = 0; i < 8; i++) {
+      draw(name, i * clip.frames / 8, 0);
+      paste(page, span, i * width, y + labelHeight);
+    }
+  }
+  writeFileSync(join(output, pup ? "pup-gaits.png" : "gaits.png"), encodePng(span, labelHeight + rowHeight * order.length, page));
+}
 function proofSheet(camera: number, title: string) {
   const tileWidth = width / 2, tileHeight = height / 2;
   const rowHeight = tileHeight + labelHeight, span = tileWidth * 8;
@@ -235,7 +286,9 @@ if (!filmsOnly && actions.length) {
 }
 if (stripsOnly) process.exit(0);
 for (const [name, clip] of actions) {
-  const span = width * 3, frameHeight = height + labelHeight;
+  const shots = name.startsWith("trick_") ? [0, 1, 2, 4] : [0, 1, 2];
+  const sideTitle = ["jump", "fall", "land"].includes(name) ? "  Side / local pose" : "  Side";
+  const span = width * shots.length, frameHeight = height + labelHeight;
   const pixels = new Uint8ClampedArray(span * frameHeight * 4);
   const temp = mkdtempSync(join(tmpdir(), "pitbull-film-"));
   function encoder(path: string, fps: number) {
@@ -252,10 +305,11 @@ for (const [name, clip] of actions) {
     pixels.fill(247);
     label(pixels, span, width + 8, 8, "Three-quarter");
     label(pixels, span, width * 2 + 8, 8, "Owner");
+    if (shots.length === 4) label(pixels, span, width * 3 + 8, 8, "Face");
     const cycles = clip.loop ? Math.max(1, Math.ceil(44 / ticks)) : 1;
     async function writeFrame(file: typeof native, speedLabel: string) {
       for (let row = 0; row < labelHeight; row++) pixels.fill(247, row * span * 4, (row * span + width) * 4);
-      label(pixels, span, 8, 8, name + "  " + speedLabel + "  Side");
+      label(pixels, span, 8, 8, name + "  " + speedLabel + sideTitle);
       file.stdin.write(pixels);
       await file.stdin.flush();
     }
@@ -264,9 +318,9 @@ for (const [name, clip] of actions) {
       if (!nativeFrame && !slowFrame) continue;
       const cycle = clip.loop ? Math.floor(time / ticks) : 0;
       const frame = clip.loop ? ((time / ticks) - cycle) * clip.frames : Math.min(time, clip.frames - 1);
-      for (let camera = 0; camera < 3; camera++) {
+      for (const [column, camera] of shots.entries()) {
         draw(name, frame, camera, cycle);
-        paste(pixels, span, width * camera, labelHeight);
+        paste(pixels, span, width * column, labelHeight);
       }
       if (nativeFrame) await writeFrame(native, "1x");
       if (slowFrame) await writeFrame(slow, "1/4x");

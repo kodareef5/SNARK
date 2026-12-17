@@ -73,11 +73,11 @@ test("the dog lowers its mouth for fetch and its back for a sit", () => {
 });
 
 test("both ages have their own companion actions and recovery clips", () => {
-  const actions = ["idle", "walk", "trot", "run", "backup", "turn", "jump", "fall", "land",
+  const actions = ["idle", "walk", "walk_fast", "trot", "canter", "run", "backup", "turn", "jump", "fall", "land",
     "swim", "swim_idle", "sit", "sniff", "fetch", "carry", "recover", "idle_shake",
     "idle_scratch", "idle_stretch", "idle_yawn", "idle_look", "idle_lie", "pet", "alert",
     "call", "startled", "jump_back", "attack", "flinch", "torpor_eat", "torpor_in", "torpor_idle",
-    "torpor_out", "death"];
+    "torpor_out", "death", "trick_paw", "trick_stand", "trick_play_dead", "trick_roll_over"];
   for (const { rig } of [adult, pup]) {
     for (const name of actions) expect(rig.clips.get(name)?.id).toBe(rig.id + "/" + name);
     expect(rig.ragdoll!.limp).toBeLessThan(rig.clips.get("death")!.frames);
@@ -88,7 +88,7 @@ test("both ages have their own companion actions and recovery clips", () => {
 
 test("each pad stays on the same centimetre through its weight-bearing stroke", () => {
   for (const { rig } of [adult, pup]) {
-    for (const gait of ["walk", "trot", "run", "backup", "carry"]) {
+    for (const gait of ["walk", "walk_fast", "trot", "canter", "run", "backup", "carry"]) {
       const stride = rig.strides.get(gait)! * (gait === "backup" ? -1 : 1);
       const contacts = rig.footfalls.get(gait)!;
       expect(contacts.length).toBe(4);
@@ -125,7 +125,8 @@ test("gaits name their travel speeds and give the shorter foreleg a shorter stri
     return length;
   }
   const growth = foreleg(pup.rig) / foreleg(adult.rig);
-  for (const [name, stride, speed] of [["walk", .70, 1.1], ["backup", .70, 1.1], ["trot", 1.15, 3.1],
+  for (const [name, stride, speed] of [["walk", .70, 1.1], ["walk_fast", .95, 2], ["backup", .70, 1.1],
+    ["trot", 1.15, 3.1], ["canter", 1.80, 5.5],
     ["carry", 1.15, 3.1], ["run", 2.4, 8.3], ["swim", .84, 1.4]] as const) {
     expect(adult.rig.gaitSpeeds?.[name]).toBe(speed);
     expect(pup.rig.gaitSpeeds?.[name]).toBe(speed);
@@ -139,6 +140,7 @@ test("the trot pairs diagonals and the walk and rotary gallop land in order", ()
   for (const { rig } of [adult, pup]) {
     const order = (gait: string) => [...rig.footfalls.get(gait)!]
       .sort((a, b) => a.plant - b.plant).map(f => labels[rig.feet.indexOf(f.bone)]);
+    expect(order("walk_fast")).toEqual(["left hind", "left fore", "right hind", "right fore"]);
     expect(order("walk")).toEqual(["left hind", "left fore", "right hind", "right fore"]);
     expect(order("run")).toEqual(["left hind", "right hind", "right fore", "left fore"]);
     const trot = rig.footfalls.get("trot")!;
@@ -171,7 +173,7 @@ test("walk and trot carry the chest and hips within 2.5 cm of standing", () => {
   for (const { rig } of [adult, pup]) {
     const heights = ["b_Withers", "b_Pelvis"].map(name => rig.names.indexOf(name) * 3 + 1);
     expect(heights.every(i => i > 0)).toBe(true);
-    for (const name of ["walk", "trot", "carry", "backup"]) {
+    for (const name of ["walk", "walk_fast", "trot", "carry", "backup"]) {
       const clip = rig.clips.get(name)!;
       for (let f = 0; f < clip.frames; f += .5) {
         sampleClip(clip, f, rig.a);
@@ -291,5 +293,76 @@ test("the dye mask follows coat, socks, nose and irises and spares the gear", ()
       Math.floor(size * corners.reduce((total, i) => total + lod.uvs![i * 2 + axis]!, 0) / 3));
     const pos = (texel(1, map.height) * map.width + texel(0, map.width)) * map.channels;
     expect([...map.data.subarray(pos, pos + 3)], patch).toEqual([...(REGION_COLOURS[region] ?? [0, 0, 0])]);
+  }
+});
+
+test("the brisk walk stays supported and the canter leaves on its leading forepaw", () => {
+  for (const { rig } of [adult, pup]) {
+    const pads = ["foot_l", "foot_r", "rear_foot_l", "rear_foot_r"];
+    const canter = rig.footfalls.get("canter")!;
+    const paw = (i: number) => canter.find(f => f.bone === rig.feet[i])!;
+    expect(paw(3).plant).toBeLessThan(paw(2).plant);
+    expect(paw(2).plant).toBe(paw(1).plant);
+    expect(paw(2).plant).toBeLessThan(paw(0).plant);
+    expect(paw(0).lift).toBeGreaterThan(Math.max(paw(1).lift, paw(2).lift, paw(3).lift));
+    for (const name of ["walk_fast", "canter"]) {
+      const falls = rig.footfalls.get(name)!;
+      let triple = 0, flights = 0, airborne = false;
+      for (let frame = 0; frame < 64; frame++) {
+        const phase = (frame + .5) / 64;
+        let planted = 0;
+        for (const f of falls) {
+          if ((1 + phase - f.plant) % 1 >= (1 + f.lift - f.plant) % 1) continue;
+          const pad = point(rig, name, phase, pads[rig.feet.indexOf(f.bone)]!);
+          expect(Math.abs(pad[1]!)).toBeLessThan(.01);
+          planted++;
+        }
+        if (name === "walk_fast") expect(planted).toBeGreaterThanOrEqual(2);
+        if (planted === 3) triple++;
+        if (!planted && !airborne) flights++;
+        airborne = !planted;
+      }
+      if (name === "walk_fast") expect(triple / 64).toBeGreaterThanOrEqual(.30);
+      else {
+        expect(flights).toBe(1);
+        for (const pad of pads) expect(point(rig, name, .84, pad)[1]!).toBeGreaterThan(.01);
+      }
+    }
+  }
+});
+
+test("the brisk walk lifts head and tail and the canter rocks through the back", () => {
+  for (const { rig } of [adult, pup]) {
+    const bone = (name: string) => rig.names.indexOf("b_" + name) * 3;
+    const hip = bone("Pelvis"), shoulder = bone("Withers"), back = bone("Lumbar2");
+    const head = bone("Head"), tail = bone("Tail6");
+    function carriage(name: string) {
+      const clip = rig.clips.get(name)!;
+      let high = 0, reach = 0, tailUp = 0;
+      for (let k = 0; k < 16; k++) {
+        sampleClip(clip, k / 16 * clip.frames, rig.a);
+        solve(rig, rig.a, rig.solved);
+        const p = rig.solved.pos;
+        high += p[head + 1]! - p[shoulder + 1]!;
+        reach += p[head + 2]! - p[shoulder + 2]!;
+        tailUp += p[tail + 1]! - p[hip + 1]!;
+      }
+      return { high: high / 16, reach: reach / 16, tail: tailUp / 16 };
+    }
+    const easy = carriage("walk"), brisk = carriage("walk_fast");
+    expect(brisk.high - easy.high).toBeGreaterThan(.015);
+    expect(brisk.reach - easy.reach).toBeGreaterThan(.005);
+    expect(brisk.tail - easy.tail).toBeGreaterThan(.025);
+    const clip = rig.clips.get("canter")!;
+    const slopes = [.15, .60].map(phase => {
+      sampleClip(clip, phase * clip.frames, rig.a);
+      solve(rig, rig.a, rig.solved);
+      const p = rig.solved.pos;
+      const slope = (p[shoulder + 1]! - p[hip + 1]!) / (p[shoulder + 2]! - p[hip + 2]!);
+      const chord = p[hip + 1]! + slope * (p[back + 2]! - p[hip + 2]!);
+      expect(Math.abs(chord - p[back + 1]!)).toBeLessThan(.012);
+      return slope;
+    });
+    expect(slopes[0]! - slopes[1]!).toBeGreaterThan(.08);
   }
 });

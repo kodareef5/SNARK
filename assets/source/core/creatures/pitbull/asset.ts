@@ -38,14 +38,16 @@ const bodies: RagdollBody[] = [
     { bone: l.lower, mass: .85, swing: l.front ? 142 : 134, twist: 19 },
   ]),
 ];
-const loops = ["idle", "walk", "trot", "run", "backup", "swim", "swim_idle", "sit", "sniff", "carry", "recover", "fall", "torpor_idle"];
+const loops = ["idle", "walk", "walk_fast", "trot", "canter", "run", "backup", "swim", "swim_idle", "sit", "sniff", "carry", "recover", "fall", "torpor_idle"];
 const once = ["turn", "idle_shake", "idle_scratch", "idle_stretch", "idle_yawn", "idle_look", "idle_lie",
-  "pet", "alert", "fetch", "call", "startled", "jump_back", "attack", "jump", "land", "flinch", "torpor_eat", "torpor_in", "torpor_out", "death"];
+  "pet", "alert", "fetch", "call", "startled", "jump_back", "attack", "jump", "land", "flinch", "torpor_eat", "torpor_in", "torpor_out", "death",
+  "trick_paw", "trick_stand", "trick_play_dead", "trick_roll_over"];
 
 export function canine(puppy: boolean): CreatureAsset {
   const gaits: Record<string, GaitSpec> = {};
   for (const [name, gait] of Object.entries(motion.clips)) {
-    const footfalls = gait.plants.map((plant, i) => ({ foot: feet[i]!, plant, lift: (plant + gait.duty) % 1 }));
+    const footfalls = gait.plants.map((plant, i) => ({ foot: feet[i]!, plant,
+      lift: (plant + (i < 2 && "foreDuty" in gait ? gait.foreDuty : gait.duty)) % 1 }));
     gaits[name] = {
       stride: gait.stride * (puppy ? motion.pupScale : 1), speed: gait.speed,
       ...(footfalls.length ? { footfalls } : {}),

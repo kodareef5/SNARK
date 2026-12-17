@@ -142,7 +142,7 @@ def foot_path(u, duty, stride, height, gallop=False):
 
 def carriage(s, name, t, gain):
     run = name == 'run'
-    walk = name in ('walk', 'backup')
+    walk = name in ('walk', 'walk_fast', 'backup')
     # Hips crest after toe-off and sink as the diagonal takes the dog's weight.
     roll = curve(t, (0, 1), (.19, -1), (.5, -1), (.69, 1), (1, 1))
     spring = curve(t * 2, (0, .55), (.34, -1), (.78, 1), (1, .55))
@@ -165,19 +165,42 @@ def carriage(s, name, t, gain):
         s.turn('b_Neck1', 3 + 13 * load - 13 * spine - lift_chest)
         s.turn('b_Neck2', 7 * load)
         s.turn('b_Head', -2 - 13 * load)
+    elif name == 'canter':
+        # The trailing hind lifts the front; the leading fore takes its weight.
+        rock = curve(t, (0, -.68), (.15, -1), (.38, .28), (.60, 1), (.85, -.25), (1, -.68))
+        up = curve(t, (0, -.026), (.19, -.024), (.35, -.019), (.57, -.025),
+                   (.72, -.015), (.85, .018), (1, -.026))
+        drive = curve(t, (0, 5), (.23, -8), (.51, 4), (.77, 1), (1, 5))
+        s.turn('b_Pelvis', 4.4 * rock, yaw=drive)
+        s.turn('b_Lumbar1', -.8 * rock, yaw=-.55 * drive)
+        s.turn('b_Lumbar2', -.7 * rock)
+        s.turn('b_Thoracic', 1.1 * rock, yaw=-.45 * drive)
+        s.turn('b_Neck1', 3 * rock - 2)
+        s.turn('b_Neck2', 2.2 * rock)
+        s.turn('b_Head', -3 * rock)
     else:
-        up = (-.013 if walk else -.0155) + spring * .002
+        up = (-.016 if name == 'walk_fast' else -.013 if walk else -.0155) + spring * .002
         sway = roll * (3.8 if walk else 1.3)
         hind_plant = DATA['clips'][name]['plants'][2]
-        hip_swing = curve(t - hind_plant - (.075 if walk else -.075),
+        lag = 0 if name == 'walk_fast' else .075 if walk else -.075
+        hip_swing = curve(t - hind_plant - lag,
                           (0, -1), (.5, 1), (1, -1))
         hip_swing *= -11 if name == 'backup' else (11 if walk else 14)
+        if name == 'walk_fast':
+            hip_swing *= 2.25
+            sway *= .9
         s.turn('b_Pelvis', .9 * spring, sway * .6, hip_swing)
         s.turn('b_Lumbar1', .7 * spring, -sway * .3, -hip_swing * .65)
-        s.turn('b_Thoracic', -.8 * spring, -sway * .5, -hip_swing * .35)
+        chest_pitch = -.8 * spring - (1.8 if name == 'walk_fast' else 0)
+        s.turn('b_Thoracic', chest_pitch, -sway * .5, -hip_swing * .35)
         dip = curve((t - .21) * 2, (0, 0), (.3, 1), (.82, -1), (1, 0))
         s.turn('b_Neck1', (3.4 if walk else .7) * dip - (9 if name == 'carry' else 1))
         s.turn('b_Head', 1.7 * dip if walk else -spring)
+        if name == 'walk_fast':
+            s.turn('b_Neck1', -11 + 2.8 * dip)
+            s.turn('b_Neck2', 5.0 + 1.4 * dip)
+            s.turn('b_Head', 3.0 + 1.2 * dip)
+            s.shift('b_Neck1', (0, -.032, .006))
     s.shift('b_Root', ((.004 if walk else .002) * roll * gain, 0, up * gain))
     if run:
         gape = curve(t, (0, 16), (.27, 17), (.49, 21), (.64, 19), (.81, 15), (1, 16))
@@ -193,8 +216,13 @@ def carriage(s, name, t, gain):
     for n in range(1, 7):
         lag = t - n * .029
         wag = curve(lag, (0, -1), (.38, 1), (.55, .8), (.93, -1), (1, -1))
-        s.turn('b_Tail' + str(n), (21 if n == 1 else 8 - n * .6) if run else 1.8,
-               0, wag * (1.8 if run else 3.2))
+        tail = (21 if n == 1 else 8 - n * .6) if run else 1.8
+        if name == 'walk_fast':
+            tail = (13 if n == 1 else 3.5) + .9 * wag
+            wag *= 1.55
+        if name == 'canter':
+            tail = (14 if n == 1 else 4) + 1.8 * curve(lag, (0, .8), (.56, -1), (.88, 1), (1, .8))
+        s.turn('b_Tail' + str(n), tail, 0, wag * (1.8 if run else 3.2))
     for side in ('Left', 'Right'):
         end = suffix(side)
         sign = 1 if side == 'Left' else -1
@@ -207,6 +235,10 @@ def carriage(s, name, t, gain):
             lip = curve(lag - .05, (0, -.4), (.33, -.32), (.53, 1), (.83, -.8), (1, -.4))
             s.shift('b_Lip' + end, (sign * (.001 + .001 * lip), .003 + .003 * lip, -.0025 * lip))
             s.turn('b_Lip' + end, 8 * lip)
+        elif name == 'canter':
+            tip = curve(lag, (0, -.4), (.21, .7), (.43, -.6), (.64, 1), (.85, -.8), (1, -.4))
+            s.turn('b_Ear' + end, -8 + 4 * tip)
+            s.turn('b_EarFlap' + end, 28 + 12 * tip, roll=-sign * (4 + 7 * tip))
         elif walk:
             tip = curve(lag * 2, (0, -.3), (.25, 1), (.61, -1), (1, -.3))
             s.turn('b_Ear' + end, 2.5 * tip)
@@ -221,18 +253,18 @@ def carriage(s, name, t, gain):
 def ground(s, name, t, size):
     cfg = DATA['clips'][name]
     stride = cfg['stride'] * size * (-1 if name == 'backup' else 1)
-    duty = cfg['duty']
     carriage(s, name, t, size)
     for i, (side, front) in enumerate(FEET):
+        duty = cfg.get('foreDuty', cfg['duty']) if front else cfg['duty']
         u = (t - cfg['plants'][i]) % 1
-        height = {'walk': .075, 'backup': .048, 'run': (.096 if front else .145)}.get(name, .12)
+        height = {'walk': .075, 'walk_fast': .087, 'backup': .048, 'canter': .10 if front else .12, 'run': (.096 if front else .145)}.get(name, .12)
         sweep, up, pitch = foot_path(u, duty, stride, height * size * (1 if front else .92), name=='run')
-        if name != 'run' and u > duty:
+        if name not in ('run', 'canter') and u > duty:
             passing = (u - duty) / (1 - duty)
             if front:
-                toe_off, reach = (.086, .037) if name in ('walk', 'backup') else (.139, .070)
+                toe_off, reach = (.086, .037) if name in ('walk', 'walk_fast', 'backup') else (.139, .070)
             else:
-                toe_off, reach = (.010, .020) if name in ('walk', 'backup') else (.053, .065)
+                toe_off, reach = (.010, .020) if name in ('walk', 'walk_fast', 'backup') else (.053, .065)
             # The pup lifts its larger paws through the same swing angle on shorter legs.
             toe_off += (1 - size) * (.40 if front else .16)
             reach += (1 - size) * (.16 if front else .13)
@@ -245,14 +277,27 @@ def ground(s, name, t, size):
         if front:
             # Both the blade's rotation and its glide over the ribs carry the reach.
             rotation_gain = 65 if name == 'run' else 76
+            glide = .245
+            if name == 'walk_fast':
+                # The blade pivots on push-off and glides forward under the saddle on reach.
+                rotation_gain = 150 if sweep > 0 else 40
+                glide = .08 if sweep > 0 else .29
             s.turn('b_Scapula' + suffix(side), sweep * rotation_gain / size)
-            slide = sign * .073 * (1 - size) * tuck
-            rise = sweep * .19 + .004 * (up / height) - (.015 * size if name == 'run' else 0)
-            s.shift('b_Scapula' + suffix(side), (slide, sweep * .245, rise))
+            slide = sign * (.205 if name == 'walk_fast' else .073) * (1 - size) * tuck
+            rise = sweep * (.075 if name == 'walk_fast' and sweep > 0 else .19) + .004 * (up / height) - (.015 * size if name == 'run' else 0)
+            if name == 'walk_fast':
+                rise -= .005 * ease(min(1., max(0., -sweep / (.25 * size))))
+            s.shift('b_Scapula' + suffix(side), (slide, sweep * glide, rise))
         target = s.sole(side, front)
         if not front:
             target.y = s.rest['b_Thigh' + suffix(side)].y
         target.y += sweep
+        if name == 'walk_fast' and front:
+            target.x += sign * .14 * (1 - size)
+        if name == 'walk_fast' and not front:
+            target.y -= .006 * size
+        if name == 'canter' and front:
+            target.y -= .013 * sign * size
         if front and u > duty and name != 'run':
             # A pup carries its larger forepaw around the girth before reaching forward.
             passing = (u - duty) / (1 - duty)
@@ -340,7 +385,7 @@ def make(arm, puppy):
                 ground(s, name, t, size)
             for b in arm.pose.bones:
                 b.keyframe_insert('rotation_quaternion', frame=f)
-                if b.name in ('b_Root', 'b_Scapula_l', 'b_Scapula_r', 'b_Tongue1', 'b_Lip_l', 'b_Lip_r'):
+                if b.name in ('b_Root', 'b_Scapula_l', 'b_Scapula_r', 'b_Tongue1', 'b_Lip_l', 'b_Lip_r', 'b_Neck1'):
                     b.keyframe_insert('location', frame=f)
         arm.animation_data.action = None
     for b in arm.pose.bones:
