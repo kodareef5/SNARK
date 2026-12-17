@@ -1,4 +1,5 @@
 import { CUE_RIVALRY } from "./anim/pose.ts";
+import { ACT_RELOAD } from "./sim/weapon.ts";
 
 export const PITBULL_BODY = "core:pitbull";
 export const PITBULL_PUP = "core:pitbull_pup";
@@ -14,3 +15,11 @@ export function pitbullForm<T>(adult: T, puppy: T | null | undefined, size: numb
 export const DOG_HELP = 0;
 export const DOG_STATUS = 1;
 export const DOG_RECALL = 2;
+export const DOG_TRICK_PAW = 3;
+export const DOG_TRICK_STAND = 4;
+export const DOG_TRICK_PLAY_DEAD = 5;
+export const DOG_TRICK_ROLL_OVER = 6;
+
+// A dog has no secondary attack, so its secondary act can name a trick by its hold.
+export const DOG_TRICK_ACT = ACT_RELOAD;
+export const DOG_TRICK_CLIPS = ["trick_paw", "trick_stand", "trick_play_dead", "trick_roll_over"] as const;

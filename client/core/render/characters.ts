@@ -50,7 +50,7 @@ import { castAt, castAway } from "../../../shared/anim/ball-cast.ts";
 import { JET_BOOST, MODE_FLYER, MODE_SWIM, MODE_WALK, STANCE_CROUCH, STANCE_PRONE, STANCE_STAND } from "../../../shared/sim/character.ts";
 import { Solved, boneToModel, solve, type Skeleton } from "../../../shared/anim/skeleton.ts";
 import { LAYER_SHELL, SHELL_ACTION, SHELL_TICKS, shellFrame } from "../../../shared/anim/shell.ts";
-import { CreatureAnim, advanceCreature, aquaticRotation, creaturePose, creatureFootfallDomain, FOOTFALL_NONE, mouthFullOf, speciesAnim, type FootfallGait } from "../../../shared/anim/creature.ts";
+import { CreatureAnim, advanceCreature, aquaticRotation, creaturePose, dogTrick, creatureFootfallDomain, FOOTFALL_NONE, mouthFullOf, speciesAnim, type FootfallGait } from "../../../shared/anim/creature.ts";
 import { Gait } from "../../../shared/anim/gait.ts";
 import { PITBULL_BODY, PITBULL_PUP, pitbullForm } from "../../../shared/pitbull.ts";
 import { buildRig, buildRigs, type Rig, type PlantLeg } from "../../../shared/anim/rigs.ts";
@@ -1262,7 +1262,7 @@ export class Characters {
     const over = this.override !== null && this.override.id === id ? this.override : null;
     // One with its mouth full is posed every frame: what it holds is drawn from its jaws, and is long.
     const fade = c.anim.wield ? this.fade : null;
-    const everyFrame = always || breaching || this.springs.active(id) || mouthFullOf(c.anim, st, drag !== 0) || !!fade?.active(id);
+    const everyFrame = always || breaching || !!dogTrick(c.anim, st, tick) || this.springs.active(id) || mouthFullOf(c.anim, st, drag !== 0) || !!fade?.active(id);
     if (over) {
       if (this.due(g, form, id, distance, unseen, 0, true)) {
         sampleClip(over.clip, over.frame, rig.a);
@@ -1650,6 +1650,7 @@ export class Characters {
       size = fallen.size ?? size;
     }
     if (kind === this.dogKind) c = pitbullForm(c, this.puppy, size);
+    if (rigid && dogTrick(c.anim, st, tick)) rigid = false;
     if (c.vehicle && isSkateboard(c.vehicle.def)) y += vehicle?.rideOffset ?? 0;
     const rig = c.anim.rig, set = c === this.puppy ? 1 : 0;
     // A saddle is drawn as the saddled model in place of the body, or else as its own mesh on the body's bones (D491).

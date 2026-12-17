@@ -15,6 +15,7 @@ import { line, tile } from "./dock-visual.ts";
 import type { EmoteBase } from "./emote-base.ts";
 import { K_BUTTON, lineHeight, type UiFrame } from "./nodes.ts";
 import type { DockEntry, Screen, ScreenCtx } from "./screen.ts";
+import { LateScreens } from "./screens-load.ts";
 import type { RimHost, TouchRims } from "./touch-dock.ts";
 import { S_HUD_CAPTION, S_HUD_HIT, S_HUD_KEY, S_LABEL } from "./style.ts";
 
@@ -26,10 +27,10 @@ export const KEY_DOCK_SLOT = KEY_DOCK + 60;
 const KEY_RIM = KEY_DOCK + 80;
 const MOST_LEAVES = 40;
 
-export type DockPage = "emblem" | "actions" | "moves" | "whistles" | "kit" | "gestures";
+export type DockPage = "emblem" | "actions" | "moves" | "whistles" | "tricks" | "kit" | "gestures";
 
 /** One thing a page offers: another page, a way to a screen, or an action. */
-interface Leaf {
+export interface Leaf {
   readonly id: string;
   readonly label: string;
   readonly art: string;
@@ -44,7 +45,7 @@ interface Leaf {
 }
 
 const press = (id: string, label: string, art: string, code: string): Leaf => ({ id, label, art, run: (c) => c.pressKey(code) });
-const dog = (id: string, label: string, action: number): Leaf => ({ id, label, art: "whistles", run: c => { c.session?.command(CMD_COMPANION, w => w.u8(action)); } });
+export const dogWhistles = new LateScreens(() => import("./dog-whistles.ts").then(m => m.DOG_WHISTLES));
 const page = (id: DockPage, label: string, art: string): Leaf => ({ id, label, art, page: id });
 /**
  * The touch sheet's glyphs these use, by number (touch-art.ts I_JUMP and the rest). Written out, as a value imported from
@@ -63,6 +64,15 @@ const BUILD: Leaf & DockEntry = { id: "build", label: "Build", art: "build", ran
 const SUPPLIES = ["drink", "eat", "spyglass"] as const;
 const gestureMenu = (c: ScreenCtx) => c.screens.find((s) => s.name === "emotes") as EmoteBase;
 
+export function dog(id: string, label: string, action: number): Leaf {
+  return { id, label, art: "whistles", run: c => { c.session?.command(CMD_COMPANION, w => w.u8(action)); } };
+}
+
+const BASE_WHISTLES = [press("follow", "Follow", "follow", "KeyJ"), press("stay", "Stay", "stay", "KeyU"), press("attack-target", "Attack target", "attack-target", "Period")];
+
+export const DOG_ORDERS = [...BASE_WHISTLES, dog("dog-help", "Send dog for help", DOG_HELP),
+  dog("dog-recall", "Call your dog", DOG_RECALL), dog("dog-status", "Find your dog", DOG_STATUS)];
+
 /** The pages that are the dock's own: the families of action and what each holds. */
 const OWN: Record<Exclude<DockPage, "emblem">, readonly Leaf[]> = {
   actions: [page("whistles", "Whistles", "whistles"), page("kit", "Field kit", "kit"), page("gestures", "Gestures", "gestures"), page("moves", "Moves", "glyph-" + I_JUMP)],
@@ -71,7 +81,8 @@ const OWN: Record<Exclude<DockPage, "emblem">, readonly Leaf[]> = {
     move("jump", "Jump", I_JUMP, "Space", true), move("crouch", "Crouch", I_CROUCH, "KeyC"), move("prone", "Lie prone", I_PRONE, "KeyX"),
     move("reload", "Reload", I_RELOAD, "KeyR"), move("melee", "Melee", I_MELEE, "KeyG"), move("view", "Change view", I_VIEW, "KeyV"),
   ],
-  whistles: [press("follow", "Follow", "follow", "KeyJ"), press("stay", "Stay", "stay", "KeyU"), press("attack-target", "Attack target", "attack-target", "Period"), dog("dog-help", "Send dog for help", DOG_HELP), dog("dog-recall", "Call your dog", DOG_RECALL), dog("dog-status", "Find your dog", DOG_STATUS)],
+  whistles: BASE_WHISTLES,
+  tricks: [],
   kit: [
     { id: "drink", label: "Drink", art: "drink" }, { id: "eat", label: "Eat berries", art: "eat" }, { id: "spyglass", label: "Equip spyglass", art: "spyglass" },
     { id: "controls", label: "Play controls", art: "settings", touchOnly: true, setting: true, run: (c) => { c.settings.playControls = !c.settings.playControls; c.settings.changed(); } },
@@ -91,7 +102,6 @@ const FAN: readonly Leaf[] = [page("moves", "Moves", "glyph-" + I_JUMP), OWN.act
 const HUBS = ["emblem", "bag", "craft", "whistles", "kit", "gestures"];
 /** The hubs' keys from play, as their captions show them: ";" then 1 opens the whistles, Z the gestures' screen. */
 const HUB_KEYS = [",", "I", "⇧I", ";1", ";2", "Z"];
-const BASE_WHISTLES = OWN.whistles.filter(l => !l.id.startsWith("dog-"));
 
 /** The first slot of the stack each field kit leaf uses, or -1. */
 export function supplySlot(id: string, inv: Inventory | null, reg: Registry | null): number {
@@ -119,7 +129,8 @@ export class FieldDock implements Screen {
   readonly bands = [{ from: KEY_DOCK, count: 100 + 6 * 100 }];
   page: DockPage | null = null;
   private focus = 0;
-  private familyParent = false;
+  private readonly parents: DockPage[] = [];
+  private hasDog = false;
   private mouseKey = -1;
   /** By touch, the wheels and the shelf, made when the touch layer has come; `at` is what their choices act through. */
   private rims: TouchRims | null = null;
@@ -131,7 +142,7 @@ export class FieldDock implements Screen {
     leavesOf: (family) => {
       const p = FAN[family]!.page as Exclude<DockPage, "emblem">;
       const c = this.at!;
-      return p === "moves" && c.hud && c.touchDock?.tunesRadio(c.hud) ? RADIO_MOVES : OWN[p];
+      return p === "moves" && c.hud && c.touchDock?.tunesRadio(c.hud) ? RADIO_MOVES : this.leaves(p, c);
     },
     available: (leaf) => this.available(leaf, this.at!),
     detail: (leaf) => fieldHint(leaf.id, this.available(leaf, this.at!)),
@@ -173,13 +184,17 @@ export class FieldDock implements Screen {
   }
 
   reset(): void {
-    this.page = null; this.focus = 0; this.familyParent = false; this.mouseKey = -1; this.preview = -1;
+    this.page = null; this.focus = 0; this.parents.length = 0; this.mouseKey = -1; this.preview = -1;
     this.rims?.reset();
   }
 
   private leaves(p: DockPage, c: ScreenCtx): readonly Leaf[] {
     if (p === "moves" && c.hud?.sportStyle) return SPORT_MOVES;
-    if (p === "whistles" && !c.session?.hasCompanion) return BASE_WHISTLES;
+    if (c.session?.hasCompanion) {
+      const menu = dogWhistles.code;
+      if (p === "whistles") return (this.touch ? menu?.touch : menu?.desktop) ?? DOG_ORDERS;
+      if (menu && p === "tricks") return menu.tricks;
+    }
     if (p !== "emblem") return OWN[p];
     if (!this.menu) {
       const entries: (Leaf & DockEntry)[] = [BUILD];
@@ -226,7 +241,11 @@ export class FieldDock implements Screen {
 
   private choose(l: Leaf | undefined, c: ScreenCtx): void {
     if (!l || !this.available(l, c)) return;
-    if (l.page) { this.openPage(l.page, c); return; }
+    if (l.page) {
+      if (this.page) this.parents.push(this.page);
+      this.openPage(l.page, c);
+      return;
+    }
     this.reset();
     this.run(l, c);
   }
@@ -253,14 +272,15 @@ export class FieldDock implements Screen {
   }
 
   private openPage(p: DockPage, c: ScreenCtx): void {
-    this.familyParent = this.page === "actions";
+    if (p === "whistles" && c.session?.hasCompanion) dogWhistles.ask();
     this.page = p; this.focus = 0;
     const entries = this.list(c);
     while (this.focus < entries.length && !this.available(entries[this.focus]!, c)) this.focus++;
   }
 
   private back(c: ScreenCtx): void {
-    if (this.familyParent && this.page && this.page !== "actions" && this.page !== "emblem") this.openPage("actions", c);
+    const parent = this.parents.pop();
+    if (parent) this.openPage(parent, c);
     else this.reset();
   }
 
@@ -268,7 +288,10 @@ export class FieldDock implements Screen {
   playKey(code: string, down: boolean, repeat: boolean, c: ScreenCtx): boolean {
     const menu = code === "F2" || code === "Comma", actions = code === "F4" || code === "Semicolon";
     if (this.touch || (!menu && !actions)) return false;
-    if (down && !repeat) this.openPage(menu ? "emblem" : "actions", c);
+    if (down && !repeat) {
+      this.parents.length = 0;
+      this.openPage(menu ? "emblem" : "actions", c);
+    }
     return true;
   }
 
@@ -313,7 +336,9 @@ export class FieldDock implements Screen {
       // A rim shut out by a screen over it takes no new finger, and lets go of the one it held.
       if (!this.enabled && kind === 0) return true;
       const took = rims.pointer(this.enabled ? kind : 3, key, x, y, c.finger, c.frame, this.host);
-      this.page = rims.page(this.host) as DockPage | null;
+      const next = rims.page(this.host) as DockPage | null;
+      if (next === "whistles" && next !== this.page && c.session?.hasCompanion) dogWhistles.ask();
+      this.page = next;
       this.preview = rims.preview;
       return took;
     }
@@ -330,7 +355,11 @@ export class FieldDock implements Screen {
     if (this.mouseKey === key && (kind === 1 || (kind === 0 && x === 0 && y === 0))) {
       this.mouseKey = -1;
       if (equipment) { this.reset(); this.equip(slot, c); }
-      else if (hub) { if (hub.page && this.page === hub.page) this.reset(); else this.choose(hub, c); }
+      else if (hub) {
+        const open = this.page === hub.page;
+        this.reset();
+        if (!open) this.choose(hub, c);
+      }
       else if (leaf && this.page) this.choose(entries[key - KEY_FIELD_LEAF], c);
     } else if (kind === 1) this.mouseKey = -1;
     return true;
@@ -340,6 +369,11 @@ export class FieldDock implements Screen {
   play(f: UiFrame, c: ScreenCtx): void {
     const touch = c.inputDevice === 2, session = c.session, hud = c.hud;
     this.at = c;
+    if (!!session?.hasCompanion !== this.hasDog) {
+      this.hasDog = !!session?.hasCompanion;
+      if (this.hasDog) dogWhistles.ask();
+      else this.reset();
+    }
     if (touch !== this.touch) { this.touch = touch; this.menu = null; this.reset(); }
     const visor = touch && !!hud?.visorReady, shop = !!session?.shop;
     if (visor !== this.hasVisor || shop !== this.shop) {

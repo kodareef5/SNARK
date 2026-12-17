@@ -43,6 +43,8 @@ export const GOAL_WALK = 2;
 export const GOAL_RUN = 3;
 /** Standing where it was told and staying there: no wandering while it waits, serves or emotes. */
 export const GOAL_STAY = 4;
+/** A companion keeps up at the given share of its sprint speed. */
+export const GOAL_HEEL_RUN = 5;
 /** Metres from its goal a body counts as there. */
 export const GOAL_ARRIVE = 0.9;
 /** Metres from its goal at which a guided body stands: its guide may need it on an exact spot. */
@@ -420,6 +422,7 @@ export class Behavior {
   goalX = new Float32Array(0);
   goalZ = new Float32Array(0);
   goalPace = new Uint8Array(0);
+  private goalEffort = new Uint8Array(0);
   /**
    * 1 for a body whose way its guide finds (a led survivor: server/led.ts): it heads straight at its goal, comes within
    * GUIDED_ARRIVE of it, asks for no search and keeps pressing where it is stopped. 0 for every creature.
@@ -573,6 +576,7 @@ export class Behavior {
     while (cap <= e) cap *= 2;
     cap = Math.min(cap, this.world.ents.cap);
     this.wallYaw = wider(this.wallYaw, cap);
+    this.goalEffort = wider(this.goalEffort, cap);
     this.leaving = wider(this.leaving, cap);
     this.goalX = wider(this.goalX, cap);
     this.goalZ = wider(this.goalZ, cap);
@@ -825,12 +829,13 @@ export class Behavior {
 
   /** Walks `e` to a point at a GOAL_ pace, finding its way round what is in it; GOAL_NONE stops it where it is. A hunt or
    * a fright comes first, and it goes on to the point after. */
-  goTo(e: number, x: number, z: number, pace: number): void {
+  goTo(e: number, x: number, z: number, pace: number, effort = pace === GOAL_STROLL ? 64 : 127): void {
     this.prepare(e);
     const moved = this.goalPace[e] === GOAL_NONE || Math.abs(this.goalX[e]! - x) + Math.abs(this.goalZ[e]! - z) > 2;
     this.goalX[e] = x;
     this.goalZ[e] = z;
     this.goalPace[e] = pace;
+    this.goalEffort[e] = effort;
     if (pace === GOAL_NONE) {
       this.move[e] = 0;
       this.buttons[e] = 0;
@@ -1641,8 +1646,8 @@ export class Behavior {
     this.look[e] = Math.round((Math.atan2(gx - ents.x[e]!, gz - ents.z[e]!) / (Math.PI * 2)) * 65536) & 0xffff;
     this.pitch[e] = 0;
     const pace = this.goalPace[e]!;
-    this.move[e] = pace === GOAL_STROLL ? 64 : 127;
-    this.buttons[e] = pace === GOAL_RUN ? BTN_SPRINT : 0;
+    this.move[e] = this.goalEffort[e]!;
+    this.buttons[e] = pace === GOAL_RUN || pace === GOAL_HEEL_RUN ? BTN_SPRINT : 0;
     this.homeX[e] = gx;
     this.homeZ[e] = gz;
     if (this.reg.move[ents.kind[e]!]?.aquatic) return this.swimTo(e, gx, ents.y[e]!, gz);

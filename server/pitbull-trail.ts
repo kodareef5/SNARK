@@ -10,7 +10,7 @@ import { ACT_NONE, ACT_SWING } from "../shared/sim/weapon.ts";
 import { GROUND_FREE, groundAt } from "../shared/world/path.ts";
 import { ROLE_DOOR } from "../shared/world/snap.ts";
 import { Found } from "../shared/world/structures.ts";
-import { GOAL_NONE, GOAL_RUN, GOAL_STAY, GOAL_WALK, STANCE_PASSIVE, TEMPER_FLEES, TEMPER_HUNTS, type Behavior } from "./behavior.ts";
+import { GOAL_HEEL_RUN, GOAL_NONE, GOAL_RUN, GOAL_STAY, GOAL_WALK, STANCE_PASSIVE, TEMPER_FLEES, TEMPER_HUNTS, type Behavior } from "./behavior.ts";
 import type { ServerWorld } from "./world.ts";
 import { creatureSize } from "./young-move.ts";
 
@@ -31,6 +31,7 @@ interface Trail {
   scan: number;
   move: number;
   side: number;
+  catching: boolean;
   sent: boolean;
   pinned: boolean;
 }
@@ -58,7 +59,7 @@ export class PitbullTrail {
     const generation = this.world.ents.gen[e]!;
     let state = this.states.get(e);
     if (state?.generation !== generation) {
-      state = { generation, target: NULL_HANDLE, until: 0, big: false, warned: NULL_HANDLE, quiet: 0, scan: 0, move: 0, side: 1, sent: false, pinned: false };
+      state = { generation, target: NULL_HANDLE, until: 0, big: false, warned: NULL_HANDLE, quiet: 0, scan: 0, move: 0, side: 1, catching: false, sent: false, pinned: false };
       this.states.set(e, state);
     }
     return state;
@@ -122,6 +123,7 @@ export class PitbullTrail {
     this.keep(dog, s, false);
     s.target = NULL_HANDLE;
     s.move = 0;
+    s.catching = false;
     this.mind.order(dog, STANCE_PASSIVE);
     if (this.mind.leader[dog]! >= 0 || this.mind.wanders[dog]) this.mind.follow(dog, -1);
     this.mind.pressed[dog] = 0;
@@ -190,6 +192,10 @@ export class PitbullTrail {
       !(ents.mflags[owner]! & (MF_DOWN | MF_OUT)) && !this.world.trust.isTarget(ents.team[dog]!, ents.team[owner]!);
   }
 
+  attacking(dog: number): boolean {
+    return this.state(dog).target !== NULL_HANDLE || this.mind.targetOf(dog) >= 0;
+  }
+
   attack(dog: number, owner: number, prey: number): boolean {
     const { reg, ents, tick } = this.world;
     if (!this.fit(dog) || !this.ownerReady(dog, owner) || !this.reachablePrey(dog, owner, prey) || !this.mind.sees(dog, prey) || !this.mind.sees(owner, prey)) return false;
@@ -250,21 +256,47 @@ export class PitbullTrail {
     this.stop(dog);
   }
 
+  private heelTo(dog: number, owner: number, x: number, z: number, s: Trail): boolean {
+    if (!this.canStand(dog, x, z, true)) return false;
+    const { ents } = this.world, size = creatureSize(this.world, dog);
+    const form = this.world.anims[ents.kind[dog]!]?.atSize(size);
+    const canter = form?.gaits.find(g => g.clip === form.rig.clips.get("canter"));
+    if (!canter && !form?.gaits.some(g => g.clip === form.rig.clips.get("walk_fast"))) {
+      this.mind.goTo(dog, x, z, this.range(dog, owner) > 7 ? GOAL_RUN : GOAL_WALK);
+      return true;
+    }
+    const vx = ents.vx[owner]!, vz = ents.vz[owner]!;
+    const distance = Math.hypot(x - ents.x[dog]!, z - ents.z[dog]!);
+    s.catching = distance > (s.catching ? 1.5 : 3);
+    const ownerSpeed = Math.hypot(vx, vz);
+    const catchup = size * Math.max(canter?.speed ?? 5.8, distance * .8);
+    const pace = s.catching ? Math.max(ownerSpeed + 1, catchup) : ownerSpeed || size * (form?.walkGait?.speed ?? 1.1);
+    const body = this.mind.walkerOf(dog)!;
+    const walk = body.walkSpeed * ents.speedQ[dog]! / 1000, sprint = pace > walk;
+    // Round down so the dog never gains on an owner holding a steady pace.
+    const effort = Math.min(127, Math.floor(pace * 127 / (sprint ? walk * body.sprintMul : walk)));
+    // Aim past the moving spot so the dog can keep walking between flank checks.
+    if (ownerSpeed > 0) {
+      const ahead = FLANK_TICKS / TICK_RATE + 1 / ownerSpeed;
+      const gx = x + vx * ahead, gz = z + vz * ahead;
+      if (this.canStand(dog, gx, gz, true)) { x = gx; z = gz; }
+    }
+    this.mind.goTo(dog, x, z, sprint ? GOAL_HEEL_RUN : GOAL_WALK, effort);
+    return true;
+  }
+
   private heel(dog: number, owner: number, s: Trail): void {
     const ents = this.world.ents, yaw = ents.yaw[owner]! * Math.PI / 32768;
     const fx = Math.sin(yaw), fz = Math.cos(yaw), px = ents.x[owner]!, pz = ents.z[owner]!;
-    const run = this.range(dog, owner) > 7;
     for (const side of [s.side, -s.side]) {
       const x = px + fz * 2.1 * side - fx * 1.5, z = pz - fx * 2.1 * side - fz * 1.5;
-      if (!this.canStand(dog, x, z, true)) continue;
+      if (!this.heelTo(dog, owner, x, z, s)) continue;
       s.side = side;
-      this.mind.goTo(dog, x, z, run ? GOAL_RUN : GOAL_WALK);
       return;
     }
     // A narrow passage can fit a single file. Leave several steps for the owner to turn around.
     const x = px - fx * 3.4, z = pz - fz * 3.4;
-    if (this.canStand(dog, x, z, true)) this.mind.goTo(dog, x, z, run ? GOAL_RUN : GOAL_WALK);
-    else this.park(dog);
+    if (!this.heelTo(dog, owner, x, z, s)) this.park(dog);
   }
 
   step(dog: number, owner: number, stay = false, travelling = false): void {

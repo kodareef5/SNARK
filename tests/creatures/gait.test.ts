@@ -18,7 +18,7 @@ import { coreRegistry } from "../fixtures/world.ts";
 import { RIG_OWNERS } from "../fixtures/assets.ts";
 import { artTest } from "../fixtures/needs-art.ts";
 import { coreAnim, corePack } from "../fixtures/pack.ts";
-import { FOOT_L, FOOT_R, HIP_L, STRIDER, STRIDER_RIG, strider, striderClips } from "../fixtures/strider.ts";
+import { FOOT_L, FOOT_R, HIP_L, STRIDER, STRIDER_RIG, strider, striderClips, striderGaits } from "../fixtures/strider.ts";
 
 const FPS = 60;
 const rigs = buildRigs(corePack().header.rigs, corePack().clips);
@@ -193,6 +193,35 @@ test("a trot with a stride plays alone between the walk and the run", () => {
   expect(creatureStride(a, st, 2)).toBeCloseTo(1.6, 6);
   expect(Array.from(rig.w.slice(0, 3))).toEqual([0, 1, 0]);
   expect(creatureStride(a, st, 3)).toBeGreaterThan(1.6);
+});
+
+test("five ground gaits take their measured speeds and blend with their neighbours", () => {
+  const { clips, rig: spec } = striderGaits(STRIDER);
+  const { strides, gaitSpeeds } = spec;
+  const rig = buildRig(spec,
+    { clips, index: new Map(clips.map((c, i) => [c.id, i])), hash: 0 })!;
+  const a = species(rig, 99), st = new AnimState();
+  expect(a.gaits.map(g => g.clip.id)).toEqual(Object.keys(strides).map(name => STRIDER + "/" + name));
+  for (const [index, name] of (Object.keys(strides) as (keyof typeof strides)[]).entries()) {
+    const g = new Gait(), speed = gaitSpeeds[name];
+    st.setMotion(0, speed, 0, 0);
+    advanceCreature(a, g, st, 80, 0, 0, 0, 1);
+    expect(g.speed).toBeCloseTo(speed, 5);
+    expect(creatureStride(a, st, speed)).toBeCloseTo(strides[name], 5);
+    expect(rig.w[index]).toBe(1);
+  }
+  expect(creatureStride(a, st, (gaitSpeeds.trot + gaitSpeeds.canter) / 2)).toBeCloseTo(1.65, 5);
+  expect(rig.w[2]).toBeCloseTo(.5);
+  expect(rig.w[3]).toBeCloseTo(.5);
+});
+
+test("optional clips without a stride leave the other ground loops in step", () => {
+  const { rig, clips } = striderGaits(STRIDER);
+  const set = { clips, index: new Map(clips.map((c, i) => [c.id, i])), hash: 0 };
+  const a = species(buildRig({ ...rig, strides: { walk: 1, canter: 1.8, run: 2.2 } }, set)!, 99);
+  expect(a.gaits.map(g => g.clip.id)).toEqual(["walk", "canter", "run"].map(name => STRIDER + "/" + name));
+  const timed = species(buildRig({ ...rig, strides: { canter: 1.8, run: 2.2 } }, set)!, 99);
+  expect(timed.gaits).toEqual([]);
 });
 
 test("turning on the spot steps by the arc the feet turn through, and standing still stands", () => {

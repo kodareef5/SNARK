@@ -14,7 +14,8 @@ import { EMOTE_NUMBER } from "../../shared/anim/emotes.ts";
 import type { EmoteMenu } from "../../client/core/ui/emotes.ts";
 import { V_FOOD } from "../../shared/sim/vitals.ts";
 import { Harness } from "../fixtures/net.ts";
-import { CMD_SELECT } from "../../shared/net/protocol.ts";
+import { CMD_COMPANION, CMD_SELECT } from "../../shared/net/protocol.ts";
+import { DOG_TRICK_PAW, DOG_TRICK_PLAY_DEAD, DOG_TRICK_ROLL_OVER, DOG_TRICK_STAND } from "../../shared/pitbull.ts";
 import { corePack } from "../fixtures/pack.ts";
 import { KEY_RAIL_CLOSE, KEY_RAIL_TAB } from "../../client/core/ui/screen-rail.ts";
 import { K_TEXT } from "../../client/core/ui/nodes.ts";
@@ -85,6 +86,64 @@ test("Craft opens the live crafting page and tray browsing issues no order", () 
   expect(dock.page).toBe("whistles");
   app.key("Escape",true); run();
   expect(dock.page).toBe("actions");
+});
+
+test("A bonded dog's whistle menu sends each trick by keyboard", async () => {
+  const { app, dock, run } = survivor();
+  const press = (code: string) => { app.key(code, true); app.key(code, false); };
+  const openWhistles = () => { press("Semicolon"); press("Digit1"); run(); };
+  openWhistles();
+  expect(app.ui.frame.find(KEY_FIELD_LEAF + 6)).toBeNull();
+  press("Escape");
+  press("Escape");
+  app.session.hasCompanion = true;
+  run();
+  await Bun.sleep(0);
+  const sent: number[] = [];
+  const command = app.session.command.bind(app.session);
+  app.session.command = (op, write) => {
+    if (op === CMD_COMPANION) write?.({ u8: (action: number) => sent.push(action) } as never);
+    return command(op, write);
+  };
+  openWhistles();
+  expect(app.ui.frame.find(KEY_FIELD_LEAF + 6)?.label).toBe("Tricks");
+  press("Digit7");
+  run();
+  const labels = ["Shake a paw", "Stand up", "Play dead", "Roll over"];
+  expect(labels.map((_, i) => app.ui.frame.find(KEY_FIELD_LEAF + i)?.label)).toEqual(labels);
+  press("Escape");
+  expect(dock.page).toBe("whistles");
+  press("Escape");
+  expect(dock.page).toBe("actions");
+  press("Escape");
+  for (let i = 0; i < labels.length; i++) {
+    openWhistles();
+    press("Digit7");
+    press("Digit" + (i + 1));
+    expect(dock.open).toBe(false);
+  }
+  expect(sent).toEqual([DOG_TRICK_PAW, DOG_TRICK_STAND, DOG_TRICK_PLAY_DEAD, DOG_TRICK_ROLL_OVER]);
+});
+
+test("The touch whistle fan lets the owner arm a dog trick", async () => {
+  const { app, dock, run, pull, point, pointer, tap } = survivor(true);
+  app.session.hasCompanion = true;
+  run();
+  await Bun.sleep(0);
+  pull();
+  tap(KEY_FIELD_HUB + 3);
+  const kit = point(KEY_FIELD_LEAF + 1), end = { x: kit.x, y: kit.y - 70 };
+  pointer(0, KEY_FIELD_LEAF + 1, kit);
+  pointer(2, KEY_FIELD_LEAF + 1, end);
+  pointer(1, KEY_FIELD_LEAF + 1, end);
+  run(400);
+  tap(KEY_FIELD_LEAF + 2);
+  run(400);
+  expect(dock.page).toBe("whistles");
+  expect(app.ui.frame.find(KEY_FIELD_LEAF + 9)?.label).toBe("Roll over");
+  tap(KEY_FIELD_LEAF + 9);
+  run(400);
+  expect(app.ui.frame.find(KEY_FIELD_HUB + 3)?.label).toBe("Roll over");
 });
 
 test("A cancelled dock slide preserves equipment and a second finger cannot equip", () => {

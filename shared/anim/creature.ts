@@ -16,7 +16,7 @@
 import { LAYER_SHELL, SHELL_ACTION, SHELL_SPECIES, SHELL_TICKS, shellFrame } from "./shell.ts";
 import type { CreatureGroundActions, SpeciesDef } from "../content/defs.ts";
 import type { Registry } from "../content/registry.ts";
-import { PITBULL_BODY, PITBULL_PUP, pitbullForm } from "../pitbull.ts";
+import { DOG_TRICK_ACT, DOG_TRICK_CLIPS, PITBULL_BODY, PITBULL_PUP, pitbullForm } from "../pitbull.ts";
 import { grayzerLock, lockGrayzer } from "./grayzer.ts";
 import { TICK_RATE } from "../coords.ts";
 import { PI, TAU, detAtan2, detCos, detSin } from "../math/scalar.ts";
@@ -29,7 +29,7 @@ import { footStart, gaitClip, gaitShares, playGaits, tickPhase, type Gait, type 
 import { HUMAN, type Socket } from "./human.ts";
 import { Carriage } from "./carriage.ts";
 import { AnimState, BANK_STEPS, CLIMB_DIVE, CLIMB_DOWN, CUE_LAND, CUE_ROLL, CUE_ROAR, CUE_STARTLE, CUE_TAKEOFF, CUE_TORPOR, FLY_SPEED_STEP, LAYER_COLLECT, LAYER_EAT, LAYER_FLINCH, PITCH_STEPS, SPEED_STEP, TURN_STEPS, backward, turnOf } from "./pose.ts";
-import type { Rig, RigClip } from "./rigs.ts";
+import { GROUND_GAITS, type Rig, type RigClip } from "./rigs.ts";
 import { boneToModel, rayZones, solve, zoneHit, type Solved } from "./skeleton.ts";
 import { conformCreature, groundSpeedScale } from "./ground-conform.ts";
 import { nothingBuilt, wallDepth, wallOut, type CollisionWorld } from "../world/collide.ts";
@@ -88,6 +88,7 @@ export class CreatureAnim<C extends CreatureGroundActions = CreatureGroundAction
   readonly runAt: number;
   readonly idle: Clip | null;
   readonly sit: Clip | null;
+  readonly tricks: readonly (Clip | null)[];
   readonly walk: Clip | null;
   readonly run: Clip | null;
   readonly attack: Clip | null;
@@ -139,7 +140,7 @@ export class CreatureAnim<C extends CreatureGroundActions = CreatureGroundAction
   readonly swimTurnRight: Clip | null;
   readonly swimAscend: Clip | null;
   readonly swimDescend: Clip | null;
-  /** Every moving clip it has, slowest first, when all of them have a stride and so blend in step. Otherwise empty. */
+  /** Its strided ground loops, slowest first. A walk or run played by time keeps the legacy gait switch. */
   readonly gaits: readonly GaitClip[];
   /** The bones a flinch, a gulp and a bite turn: of those each clip turns, the ones above its legs. */
   readonly flinchBones: Uint8Array;
@@ -214,6 +215,11 @@ export class CreatureAnim<C extends CreatureGroundActions = CreatureGroundAction
     this.idle = named("idle");
     const canine = rig.id === PITBULL_BODY || rig.id === PITBULL_PUP;
     this.sit = canine ? rig.clips.get("sit") ?? null : null;
+    this.tricks = canine ? DOG_TRICK_CLIPS.map(name => {
+      const clip = named(name);
+      // The last five ages of the tick byte represent samples just before the act.
+      return clip && !clip.loop && clip.frames - 1 + FADE <= 251 ? clip : null;
+    }) : [];
     this.walk = named("walk");
     this.run = named("run");
     this.attack = named("attack");
@@ -256,10 +262,11 @@ export class CreatureAnim<C extends CreatureGroundActions = CreatureGroundAction
     this.backupGaits = backup ? [backup] : null;
     this.runGait = gait(this.run, "run");
     this.chargeGait = gait(named("charge"), "charge");
-    const trot = named("trot");
-    const moving = [this.walk ? this.walkGait : undefined, trot ? gait(trot, "trot") : undefined, this.run ? this.runGait : undefined].filter((g) => g !== undefined);
-    this.gaits = moving.length > 0 && moving.every((g) => g !== null) ? (moving as GaitClip[]).sort((p, r) => p.speed - r.speed) : [];
-    const corners = this.gaits.map(g => rig.clips.get(g === this.walkGait ? "walk_turn" : "run_turn"));
+    const moving = [this.walkGait, this.runGait, gait(named("walk_fast"), "walk_fast"),
+      gait(named("trot"), "trot"), gait(named("canter"), "canter")];
+    this.gaits = this.walk && !this.walkGait || this.run && !this.runGait
+      ? [] : moving.filter(g => g !== null).sort((p, r) => p.speed - r.speed);
+    const corners = this.gaits.map(g => g === this.walkGait ? named("walk_turn") : g === this.runGait ? named("run_turn") : null);
     this.cornerGaits = turns && corners.length > 0 && corners.every((c, i) => c?.loop && c.frames === this.gaits[i]!.clip.frames)
       ? [this.gaits.map((g, i) => ({ ...g, clip: corners[i]! })),
          this.gaits.map((g, i) => ({ ...g, start: g.start + .5, clip: mirrored(corners[i]!, rig) }))]
@@ -560,9 +567,10 @@ function motionPace(a: CreatureAnim, st: AnimState): number {
   const nominal = a.rig.gaitSpeeds;
   if (nominal && speed && st.mode === MODE_WALK) {
     const half = SPEED_STEP * .5 + 1e-6;
-    if (nominal.walk !== undefined && Math.abs(speed - nominal.walk) <= half) return nominal.walk;
-    if (nominal.run !== undefined && Math.abs(speed - nominal.run) <= half) return nominal.run;
-    if (nominal.trot !== undefined && Math.abs(speed - nominal.trot) <= half) return nominal.trot;
+    for (const name of GROUND_GAITS) {
+      const pace = nominal[name];
+      if (pace !== undefined && Math.abs(speed - pace) <= half) return pace;
+    }
   }
   return speed;
 }
@@ -598,10 +606,17 @@ function movesFeet(a: CreatureAnim, clip: Clip | null | undefined, bones: Uint8A
   return false;
 }
 
+export function dogTrick(a: CreatureAnim | null, st: AnimState, tick: number): Clip | null {
+  if ((st.action & 7) !== DOG_TRICK_ACT || !st.grounded || st.mode !== MODE_WALK || st.held || st.out || st.dead) return null;
+  const clip = a?.tricks[st.action >>> 3];
+  return clip && since(tick, st.actionStart) < clip.frames - 1 + FADE ? clip : null;
+}
+
 /** Contact domain of this exact pose, captured only when its skeleton is sampled. */
 export function creatureFootfallDomain(a: CreatureAnim, st: AnimState, tick: number): number {
   if (!st.grounded || st.mode === MODE_SWIM || st.mode === MODE_FLYER || st.out || st.dead || st.held) return FOOTFALL_NONE;
   if (a.retract && ((st.action & SHELL_ACTION) || st.layer === LAYER_SHELL)) return FOOTFALL_NONE;
+  if (dogTrick(a, st, tick)) return FOOTFALL_NONE;
   if (a.sit && st.rivalry && st.speed === 0) return FOOTFALL_NONE;
   if (a.heavyTurns && st.speed === 0 && turnOf(st.dir) !== 0) return FOOTFALL_NONE;
   const act = st.action & 7, s = since(tick, st.actionStart), c = combatOf(a, st);
@@ -1106,6 +1121,12 @@ export function creaturePose(a: CreatureAnim, st: AnimState, tick: number, out: 
   if (a.retract && !st.out && !st.dead && !st.held && ((st.action & SHELL_ACTION) || st.layer === LAYER_SHELL)) {
     const frame = shellFrame(!!(st.action & SHELL_ACTION), st.layer === LAYER_SHELL, st.layerStart, tick);
     sampleClip(a.retract, frame * (a.retract.frames - 1) / SHELL_TICKS, out);
+    return;
+  }
+  const trick = dogTrick(a, st, tick);
+  if (trick) {
+    steady(a, st, tick, out, null, false, distanceScale, yaw);
+    oneShot(rig, trick, since(tick, st.actionStart), out, null);
     return;
   }
   // Held, nothing that plays on its feet plays, unless it is knocked out.

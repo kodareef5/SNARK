@@ -15,7 +15,7 @@ import { posedSubmerged } from "../shared/anim/breath.ts";
 import { CHUNK_SIZE, TICK_DT, chunkAt, chunkCount, chunkCx, chunkCz } from "../shared/coords.ts";
 import { BTN_BRAKE, BTN_JUMP, BTN_MELEE, BTN_PRIMARY, BTN_SECONDARY, BTN_SPRINT, aquaticFloor, Body, JET_BOOTS, MF_DOWN, MF_NO_JUMP, MF_OUT, MF_ROOTED, MF_WINDED, MODE_FLYER, MODE_SWIM, MODE_WALK, STAMINA_UNITS, stanceEye, stepBody, stepOut, suitCoasting, swimDepth, type MoveParams } from "../shared/sim/character.ts";
 import { ACT_DRAW, ACT_HOLD, ACT_NONE, ACT_RELOAD, ACT_SWING, FISTS, SWING_TICKS, actionOut, stepAction, suitButtons } from "../shared/sim/weapon.ts";
-import { Behavior, GOAL_NONE } from "./behavior.ts";
+import { Behavior, GOAL_HEEL_RUN, GOAL_NONE, MIND_WANDER } from "./behavior.ts";
 import type { GameServer } from "./game.ts";
 import { F_ALIVE, F_AWAKE, F_GROUNDED, F_HELD, F_PLAYER, F_PROP, wider } from "../shared/sim/entities.ts";
 import { rollWild } from "../shared/sim/genome.ts";
@@ -105,6 +105,8 @@ export class Creatures {
   /** By entity index, its place in `awake`, or -1. It grows with the entity store. */
   private awakeSlot: Int32Array;
   private readonly travelling = new Set<number>();
+  /** The tick a dog stopped moving to perform its current trick. */
+  readonly trickStarts = new Map<number, number>();
   /** The slot being stepped, or -1 outside a step. Those above it have been stepped this tick and those below have not. */
   private cursor = -1;
   /** Players keeping each chunk awake. */
@@ -121,6 +123,7 @@ export class Creatures {
   /** By kind, what a wild and a tamed flyer nobody rides move by (`unridden`), or null for a kind that does not fly. */
   private readonly wildFlight: (MoveParams | null)[];
   private readonly tameFlight: (MoveParams | null)[];
+  private readonly heelMoves = new WeakMap<MoveParams, MoveParams>();
   private readonly body = new Body();
   /** Creatures with a cue still to clear (EntityStore.cue). */
   private readonly cued = new Set<number>();
@@ -361,6 +364,7 @@ export class Creatures {
 
   /** The caller deletes its record. */
   remove(e: number): void {
+    this.trickStarts.delete(e);
     this.travelling.delete(e);
     this.onRemove.emit(e);
     // Its record goes with it, and may be dying: Survival is not told it left the water.
@@ -409,7 +413,13 @@ export class Creatures {
   /** The moves `e` is stepped by when nobody rides it: a tame's own, a flyer's with its flight free, a young one's scaled. */
   movesOf(e: number): MoveParams {
     const world = this.world, ents = world.ents, kind = ents.kind[e]!;
-    return youngMove(world, e, (ents.team[e] !== 0 ? (this.tameFlight[kind] ?? world.reg.tamedMove[kind]) : (this.wildFlight[kind] ?? world.reg.move[kind]))!);
+    let p = (ents.team[e] !== 0 ? (this.tameFlight[kind] ?? world.reg.tamedMove[kind]) : (this.wildFlight[kind] ?? world.reg.move[kind]))!;
+    if (this.mind.goalPace[e] === GOAL_HEEL_RUN && this.mind.mind[e] === MIND_WANDER) {
+      let heel = this.heelMoves.get(p);
+      if (!heel) { heel = { ...p, staminaSprint: 0 }; this.heelMoves.set(p, heel); }
+      p = heel;
+    }
+    return youngMove(world, e, p);
   }
 
   /** `e` was set somewhere else. It wakes or sleeps as the chunk it is now in does. */
@@ -440,6 +450,8 @@ export class Creatures {
         continue;
       }
       const kind = ents.kind[e]!;
+      // The bond steps a dog's stationary trick through its last fade tick.
+      if (ents.act[e] !== ACT_NONE && this.trickStarts.has(e)) continue;
       const flown = this.flight !== null ? this.flight.keysFor(e) : null;
       const combat = flown ? undefined : actionsOf(world.reg, kind, ents.hold[e]!);
       // Once a second, an owned creature with no leader checks whether the entity its record says to follow is back in the world.

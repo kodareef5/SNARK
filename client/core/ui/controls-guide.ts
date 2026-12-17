@@ -20,7 +20,7 @@ const FIELD_KEYS: Readonly<Record<string,Binding>>={
   Digit8:choice(8,"open Options when work is queued. Set home, flight and spending here."),
   Digit9:choice(9),Digit0:choice(0),
   F3:b(5,"Diagnostics","Show frame rate and coordinates. Shift+F3 opens the debug drawer."),
-  F4:b(5,"Action menus","Choose a family and command with the arrows and Enter, or with digits: 1 whistles, 2 field kit, 3 gestures, 4 moves, then a digit in the tray. Escape returns. Semicolon does the same."),
+  F4:b(5,"Action menus","Choose a family and command with the arrows and Enter, or with digits: 1 whistles, 2 field kit, 3 gestures, 4 moves, then a digit in the tray. With a bonded dog, 1 then 7 opens Tricks. Choose 1 for Shake a paw, 2 for Stand up, 3 for Play dead or 4 for Roll over. Escape returns. Semicolon does the same."),
   Semicolon:b(5,"Action menus","As F4, where the F keys need Fn: ; then 1 opens the whistles, ; then 2 the field kit."),
 };
 const KEYS: Readonly<Record<string,Binding>>={

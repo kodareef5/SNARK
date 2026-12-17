@@ -31,6 +31,7 @@ import { SIZE_UNITS, nodeForms } from "../../../shared/world/nodes.ts";
 import { LOOK_BYTES } from "../../../shared/anim/look.ts";
 import { youngScale } from "../../../shared/sim/breeding.ts";
 import { GEAR_COUNT, GEAR_WORN, WORN_LENGTH } from "../../../shared/sim/entities.ts";
+import { dogTrick } from "../../../shared/anim/creature.ts";
 import { AnimState, CUE_DEAD, CUE_HELD, PITCH_STEPS, bodySeed } from "../../../shared/anim/pose.ts";
 import { SEAT_FLOATS, mountSeat, seatProfile, type SeatLists } from "../../../shared/anim/seat.ts";
 import { MAX_VIEW } from "../../../shared/net/view.ts";
@@ -1735,6 +1736,7 @@ export class Scene {
       const profile = this.bodyRides[k] && mountSeat(this.seats, on, saddle, slot)?.rider ? seatProfile(on, saddle, slot) : 0;
       const kind = remote.kind[i]!;
       const size = remote.grown[i] ? youngScale(this.birthScale[kind]!, remote.span[i]!, remote.grown[i]!, remote.tick) : 1;
+      if (dogTrick(ch.creature(kind, size), st, remote.tick)) continue;
       need -= ch.bones(remote.kind[i]!) + this.faceReserve[k]! - 1 - ch.standInBones(remote.kind[i]!, remote.hasLook[i] !== 0 ? remote.look : null, i * LOOK_BYTES, st, this.bodyRides[k] !== 0, slot === IMPALE_SLOT, profile, remote.gear, i * GEAR_COUNT, remote.id[i]!, remote.tick, remote.vehicleMissingPanels[i], size);
       this.bodyRigid[k] = 1;
     }

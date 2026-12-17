@@ -2,6 +2,7 @@
 // A rig's clips are found by its id ("core:raptor/walk"), and what each shows by its name (RIG_CLIPS,
 // shared/anim/creature.ts).
 
+import { DOG_TRICK_CLIPS } from "../pitbull.ts";
 import { loadHitSurfaces } from "./hit-hulls.ts";
 import { type PackFootfall, type PackRig, validMassCentre } from "../pack/pack.ts";
 import { PI } from "../math/scalar.ts";
@@ -12,23 +13,25 @@ import type { RagdollDef } from "./ragdoll.ts";
 import { liveRagdoll, rigSections, type RigSections } from "./rig-sections.ts";
 import { Solved, type Skeleton } from "./skeleton.ts";
 
+export const GROUND_GAITS = ["walk", "walk_fast", "trot", "canter", "run"] as const;
+
 /**
  * The clips a creature plays, by name: a rig's clip ids are "<rig id>/<one of these>", which its asset maps to the actions
  * it makes them from. Besides these, each clip named "idle_" and a word plays now and then in place of a turn of its idle.
- * A ground launch plays "jump". A ledge drop plays "fall". A "trot" with a stride is a third gait between the walk and the run. The flyer's (the pteranodon's
+ * A ground launch plays "jump". A ledge drop plays "fall". Ground gaits with strides blend in speed order. The flyer's (the pteranodon's
  * FUNCTIONS.md, section 15; planning/reference/flyers-plan.md) wait for FL4 and FL6: taking off, hovering, flying, flying
  * fast, gliding and diving; the bite in the air and the barrel roll; grabbing, carrying in its feet and letting go; limp
  * in the air when knocked out, and dying in the air. A flyer lands by "land".
  */
 export const RIG_CLIPS = [
-  "idle", "walk", "backup", "run", "attack", "swim", "swim_idle", "fall", "land", "turn", "startled", "flinch", "call",
+  "idle", ...GROUND_GAITS, "backup", "attack", "swim", "swim_idle", "fall", "land", "turn", "startled", "flinch", "call",
   "torpor_in", "torpor_idle", "torpor_eat", "torpor_out", "death", "held", "carried", "jump",
   "take_off", "hover", "fly", "fly_fast", "glide", "dive", "attack_air", "barrel_roll", "grab", "carry", "release",
   "torpor_fall", "death_air",
   "startled_swim", "land_swim", "torpor_out_swim", "swim_sprint", "swim_surge", "swim_turn", "swim_ascend", "swim_descend",
   "turn_heavy", "walk_turn", "run_turn",
   "attack_right", "charge_windup", "charge", "charge_stop",
-  "trot",
+  ...DOG_TRICK_CLIPS,
   "impale_in", "impale_hold", "impale_out", "plate_switch", "plate_hardened", "plate_heavy", "plate_sharpened",
 ] as const;
 export type RigClip = (typeof RIG_CLIPS)[number];
@@ -164,7 +167,7 @@ export function buildRig(r: PackRig, clips: ClipSet): Rig | null {
     d: new Pose(bones),
     e: new Pose(bones),
     f: new Pose(bones),
-    w: new Float64Array(3),
+    w: new Float64Array(GROUND_GAITS.length),
     solved: new Solved(bones),
   };
 }

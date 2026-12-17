@@ -15,6 +15,7 @@ export const HELP: readonly string[] = [
   "With a menu open, [ and ] step through the tabs across its top.",
   "V changes the view and F3 shows diagnostics.",
   "F2 or , opens the field menus, F4 or ; the actions: 1 whistles, 2 kit, 3 gestures, 4 moves. In a tray a digit picks, arrows browse, Enter chooses, Escape goes back.",
+  "With a bonded dog, press F4, 1, 7 for Tricks. Press 1 to shake a paw, 2 to stand up, 3 to play dead or 4 to roll over.",
   "F2 then Enter builds a piece you carry, even one in the bag. X stops building.",
   "F2 then 2 opens Sir. EE. Tap him or hold H and click. Menu jobs learn recipes unless you choose Never spend. WASD or Space pauses. Resume continues the job. Optional chat shortcuts include /ee gather all, /ee store, /ee sort, /ee go <pin>, /ee home, /ee then repair, /ee queue, /ee unstick, /ee stop and /ee resume.",
   "Building: the wheel or Left/Right chooses the piece on the strip, Shift with them the group. R turns, Shift+R back. G makes one, Shift+G five, hold G all; Backspace stops.",

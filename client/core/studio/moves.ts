@@ -2,6 +2,7 @@
 // by, named for what they are. A move names its clip by where it comes from, not by the clip itself, since a creature's
 // clips and the survivor's emotes come after the first frame and the objects holding them are made again then.
 
+import { DOG_TRICK_CLIPS } from "../../../shared/pitbull.ts";
 import type { Clip } from "../../../shared/anim/clip.ts";
 import type { CreatureAnim } from "../../../shared/anim/creature.ts";
 import { EMOTES, LIBRARY_EMOTES } from "../../../shared/anim/emotes.ts";
@@ -52,7 +53,8 @@ export type HumanClip = (typeof HUMAN_GROUPS)[number][1][number][0];
 
 /** A creature's clips by group: each name in RIG_CLIPS falls in the first group that lists it; idles go first. */
 const RIG_GROUPS: readonly (readonly [string, readonly string[]])[] = [
-  ["Moving", ["idle", "walk", "trot", "backup", "run", "turn", "jump", "fall", "land", "swim_idle", "swim", "take_off", "hover", "fly", "fly_fast", "glide", "dive", "barrel_roll"]],
+  ["Moving", ["idle", "walk", "walk_fast", "trot", "canter", "run", "backup", "turn", "jump", "fall", "land", "swim_idle", "swim", "take_off", "hover", "fly", "fly_fast", "glide", "dive", "barrel_roll"]],
+  ["Tricks", DOG_TRICK_CLIPS],
   ["Fighting", ["attack", "attack_right", "attack_air", "charge_windup", "charge", "charge_stop", "impale_in", "impale_hold", "impale_out", "grab", "carry", "release"]],
   ["Calls and reactions", ["retract", "call", "startled", "startled_swim", "flinch", "land_swim"]],
   ["Plates", ["plate_switch", "plate_hardened", "plate_heavy", "plate_sharpened"]],

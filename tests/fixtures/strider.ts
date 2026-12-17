@@ -98,3 +98,12 @@ export function striderSet(): ClipSet {
 export function strider(): Rig {
   return buildRig(STRIDER_RIG, striderSet())!;
 }
+
+export function striderGaits(id: string) {
+  const clips = striderClips().map(c => ({ ...c, id: c.id.replace(STRIDER, id) }));
+  const walk = clips.find(c => c.id === id + "/walk")!;
+  for (const name of ["canter", "trot", "walk_fast"]) clips.push({ ...walk, id: id + "/" + name });
+  const strides = { walk: 1, walk_fast: 1.2, trot: 1.5, canter: 1.8, run: 2.2 };
+  const gaitSpeeds = { walk: 1.1, walk_fast: 2.2, trot: 3.1, canter: 5.8, run: 8.3 };
+  return { rig: { ...STRIDER_RIG, id, strides, gaitSpeeds }, clips };
+}
