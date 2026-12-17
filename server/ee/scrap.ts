@@ -7,7 +7,8 @@ import { geography } from "./geography.ts";
 import type { ItemDef } from "../../shared/content/defs.ts";
 import { CHUNK_SIZE, TICK_RATE } from "../../shared/coords.ts";
 import { BOX_OPEN, BOX_SELF, MOVE_AUTO, RESULT_OK, RESULT_WAIT } from "../../shared/net/protocol.ts";
-import { BTN_PRIMARY } from "../../shared/sim/character.ts";
+import { EE } from "./ee.ts";
+import { BTN_PRIMARY, JET_CUIRASS } from "../../shared/sim/character.ts";
 import { FLAG_BLUEPRINT, HOTBAR_SLOTS } from "../../shared/sim/items.ts";
 import { recent, rested, type Voyage } from "./voyage.ts";
 import { rungAt, rungShare } from "../../shared/world/breaking.ts";
@@ -84,6 +85,12 @@ export class Scrap {
     return false;
   }
 
+  private canFly(c: Client): boolean {
+    const st = this.ctx.records.byPid.get(c.pid)?.part(EE);
+    return !!st?.site?.finished && st.site.finished !== "wood" && st.policy?.suit !== false &&
+      c.ent >= 0 && !!(this.ctx.world.ents.jetGear[c.ent]! & JET_CUIRASS);
+  }
+
   /**
    * The wreck nearest `from` that still gives one of `wanted`, within `radius` metres of `home`: on dry ground, on no
    * other tribe's land, and where he may safely go.
@@ -94,6 +101,7 @@ export class Scrap {
     const lo = (v: number) => Math.max(0, Math.floor((v - radius) / CHUNK_SIZE));
     const hi = (v: number, n: number) => Math.min(n - 1, Math.floor((v + radius) / CHUNK_SIZE));
     let best: number | undefined, least = Infinity;
+    const primary = wanted.size === 1 ? world.reg.ids[wanted.values().next().value!] : undefined;
     const consider = (chunk: number, slot: number, local: boolean) => {
       const t = structs.chunks[chunk];
       if (!t) return;
@@ -102,6 +110,7 @@ export class Scrap {
       const y = hf.heightAt(x, z);
       if (Math.abs(t.y[slot]! - y) > 3 || hf.waterTop(x, y, z) > y + .5) return;
       if (claims.enemyNear(me.team, x, z, ENEMY_FOUNDATION, ENEMY_PILLAR) || !ee.safeTrip(c, x, z, false)) return;
+      if (primary && !rested(world, recent(world, me, { x, z }, "salvage", primary))) return;
       best = ref;
       least = d;
     };
@@ -110,7 +119,9 @@ export class Scrap {
       for (let s = 0; t && s < t.mapped; s++) consider(chunk, s, true);
     }
     // Use the public map index for the long leg only when a local run cannot pay for it.
-    if (best === undefined && wanted.has(world.reg.index.get("core:silica_pearls") ?? -1)) {
+    // Large wrecks supply crystal and polymer as well as pearls. Once the
+    // local streets are empty, use the suit to reach the next district.
+    if (best === undefined && (wanted.has(world.reg.index.get("core:silica_pearls") ?? -1) || this.canFly(c))) {
       const map = geography(world);
       if (map.complete) for (const ref of map.wrecks) consider(Math.floor(ref / 65536), ref & 65535, false);
     }
@@ -161,7 +172,7 @@ export class Scrap {
 
   private locate(c: Client, home: Spot, wanted: ReadonlySet<number>): number | undefined {
     const { tune, world: { tick } } = this.ctx;
-    const key = [home.x, home.z, tune.PatchMetres, ...[...wanted].sort((a, b) => a - b)].join(",");
+    const key = [home.x, home.z, tune.PatchMetres, this.canFly(c), ...[...wanted].sort((a, b) => a - b)].join(",");
     let cache = this.known.get(c);
     if (!cache) this.known.set(c, cache = new Map());
     const seen = cache.get(key);

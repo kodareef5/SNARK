@@ -3,6 +3,7 @@ import { geography } from "../../server/ee/geography.ts";
 import { EE } from "../../server/ee/ee.ts";
 import type { ProductionStep, ProductionTask } from "../../server/ee/production.ts";
 import { generatorPearls, networkBill } from "../../server/ee/industry.ts";
+import { JET_CUIRASS } from "../../shared/sim/character.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { EE_DEFAULTS } from "../../shared/net/ee.ts";
 import { city } from "../fixtures/city.ts";
@@ -65,6 +66,21 @@ test("He takes a wreck apart with his pick and brings what it gave home to a box
   expect(c.id(c.refs[1]!)).not.toBe("");
   expect(items.audit()).toEqual([]);
   h.host.shutdown();
+});
+
+test("A suited builder can bring crystal from the next district when nearby wrecks run out", () => {
+  const { c, cl, home, h, me, scrap } = street(true);
+  try {
+    const map = geography(h.world), want = new Set([id("crystal")]);
+    map.wrecks.push(c.refs[2]!);
+    map.complete = true;
+    expect(scrap.find(cl, home, 10, want)).toBeUndefined();
+    h.world.ents.jetGear[cl.ent] = JET_CUIRASS;
+    expect(scrap.find(cl, home, 10, want)).toBe(c.refs[2]!);
+    expect(scrap.find(cl, home, 30, want)).toBe(c.refs[0]!);
+    me.own(EE).policy = { ...EE_DEFAULTS, suit: false };
+    expect(scrap.find(cl, home, 10, want)).toBeUndefined();
+  } finally { h.host.shutdown(); }
 });
 
 test("A dry home gets pearls from a bus past the compact, and stops stocking them at twelve", () => {
