@@ -1,28 +1,40 @@
-// Sir. EE shows who has control, the current task and a way to take over.
+// Sir. EE's chip: one line that says what he is doing, with a way to take over. The lit border round the screen already
+// says who has control, so the chip does not. How far he is fills the ring round his eye. Why, and what comes next, stand
+// on a card that a press opens for a few seconds: a survivor led all day looks at this line all day.
 
 import { TICK_RATE } from "../../../shared/coords.ts";
 import { BitReader } from "../../../shared/net/codec.ts";
-import { EE_OP_STOP, readEeNews, type EeNews } from "../../../shared/net/ee.ts";
+import { EE_OP_STOP, readEeNews, type EeGuide, type EeNews } from "../../../shared/net/ee.ts";
 import { CMD_EE, EE_END_ARRIVED, EE_END_OWN, SESSION_ALIVE } from "../../../shared/net/protocol.ts";
 import { MF_LED } from "../../../shared/sim/character.ts";
 import { KEY_EE, type EeTold, type LED } from "../led-load.ts";
 import type { ClientSession } from "../session.ts";
-import { K_BUTTON, fitText, lineHeight, textWidth } from "../ui/nodes.ts";
+import { K_BUTTON, fitText, lineHeight, textWidth, wrapText } from "../ui/nodes.ts";
 import { S_BANNER, S_HUD_HIT, addStyles } from "../ui/style.ts";
-import { controlChip, controlFrame } from "./ee-glass.ts";
+import { CHIP, controlCard, controlChip, controlFrame } from "./ee-glass.ts";
 
 export const KEY_EE_FRAME = KEY_EE + 2, KEY_EE_STOP = KEY_EE + 20;
-export const KEY_EE_TASK = KEY_EE + 21, KEY_EE_ACTION = KEY_EE + 22;
+/** What goes with his words, as metres left or goods stored; the keys that take over; and the press that opens the card. */
+export const KEY_EE_FACT = KEY_EE + 21, KEY_EE_ACTION = KEY_EE + 22, KEY_EE_WHY = KEY_EE + 23;
+/** The card's glass, then a label and its words by turns. */
+export const KEY_EE_CARD = KEY_EE + 24;
 export const EE_FADE_MS = 300, EE_RED_MS = 1000;
+/** How long the keys that take over are named when a lead starts, and how long a card stays open. */
+export const EE_HINT_MS = 5000, EE_CARD_MS = 9000;
 const WHY_SECONDS = 10;
-const TITLE = addStyles([
-  { fill: 0, ink: 0x96faff, font: 13, align: 0, shadow: false, sans: true },
-  { fill: 0, ink: 0xffffff, font: 13, align: 0, shadow: false, sans: true },
-  { fill: 0, ink: 0xf7fbff, font: 12, align: 1, shadow: false, sans: true },
-  { fill: 0, ink: 0xffc5ba, font: 13, align: 0, shadow: false, sans: true },
+const SAY = addStyles([
+  { fill: 0, ink: 0xffffff, font: 14, align: 0, shadow: false, sans: true },
+  { fill: 0, ink: 0x9cc8e4, font: 13, align: 0, shadow: false, sans: true },
+  { fill: 0, ink: 0xffc5ba, font: 14, align: 0, shadow: false, sans: true },
+  { fill: 0, ink: 0xd6f1ff, font: 12, align: 1, shadow: true, sans: true },
+  { fill: 0, ink: 0x7fb4d4, font: 12, align: 0, shadow: false, sans: true },
+  { fill: 0, ink: 0xeef9ff, font: 12, align: 0, shadow: false, sans: true },
 ]);
-const WHY = KEY_EE + 23;
-const TASK = TITLE + 1, ACTION = TITLE + 2, ALERT = TITLE + 3;
+const FACT = SAY + 1, ALERT = SAY + 2, HINT = SAY + 3, LABEL = SAY + 4, WORDS = SAY + 5;
+/** Where his words start, right of the eye; the widest the line gets; and a card's row and label column. */
+const INSET = 34, WIDEST = 340, ROW = 17, COLUMN = 36;
+/** The line keeps its width this long after its words got shorter: it must not breathe with every metre. */
+const HOLD_MS = 3000;
 
 const NO_NEWS: EeNews = { job: null, home: null };
 const news = new WeakMap<EeTold, EeNews>();
@@ -45,10 +57,19 @@ class Border {
   title = "";
   task = "";
   action = "";
+  /** The line as drawn: his words, what goes with them, and how far he is, 0 to 1, or -1 for no count. */
+  say = "";
+  fact = "";
+  done = -1;
   device = -1;
   kind = -1;
   trouble = false;
-  expanded = false;
+  /** When this lead, or play with this device, began, and when the card was opened. */
+  since = 0;
+  opened = -Infinity;
+  /** The line's width, and when its words last needed all of it. */
+  wide = 0;
+  filled = 0;
   session: ClientSession | null = null;
 }
 
@@ -64,6 +85,26 @@ function borderOf(m: object): Border {
 export function borderShown(m: object): { level: number; red: boolean } {
   const b = borderOf(m);
   return { level: b.level, red: b.red > 0 };
+}
+
+/** "12 / 40" as a part of one, or -1 for words that count nothing. */
+function part(words: string | undefined): number {
+  const n = words?.match(/^(\d+) ?\/ ?(\d+)$/);
+  return n && +n[2]! > 0 ? Math.min(1, +n[1]! / +n[2]!) : -1;
+}
+
+/** The card's rows: what the line does not say already, and nothing twice. */
+function details(g: EeGuide, say: string): [string, string][] {
+  const told = new Set([say, g.project === say ? "" : say.replace(/^To /, "")]), rows: [string, string][] = [];
+  const add = (label: string, ...words: string[]) => {
+    const fresh = words.filter((w) => w && !told.has(w));
+    for (const w of fresh) told.add(w);
+    if (fresh.length) rows.push([label, fresh.join(" · ")]);
+  };
+  add("For", g.project, g.progress);
+  add("Next", g.next);
+  add("Why", g.reason);
+  return rows;
 }
 
 export const EE_CHIP: NonNullable<(typeof LED)["chip"]> = {
@@ -85,11 +126,14 @@ export const EE_CHIP: NonNullable<(typeof LED)["chip"]> = {
     const why = alive && !leading && told && ended !== EE_END_OWN && (s.tickClock - told.at) / TICK_RATE < WHY_SECONDS;
     const kind = led ? 1 : why ? 2 : 0, device = c.frame?.device ?? 0;
     if (kind === b.kind && device === b.device && !fresh) return;
+    if (kind !== b.kind || device !== b.device) b.since = now;
+    if (kind !== b.kind) (b.opened = -Infinity), (b.wide = 0);
     b.told = told;
     b.kind = kind;
     b.device = device;
     b.trouble = ended > EE_END_ARRIVED;
-    b.action = "";
+    b.action = b.fact = "";
+    b.done = -1;
     if (!kind) {
       m.ee = "";
       return;
@@ -102,6 +146,13 @@ export const EE_CHIP: NonNullable<(typeof LED)["chip"]> = {
       if (progress) b.task += " · " + progress;
       else if (job?.runs && job.stored) b.task += ` · ${job.stored.toLocaleString("en-US")} stored`;
       b.action = device === 2 ? "Stop" : device === 1 ? "Move or jump to take over" : "WASD or Space to take over";
+      // He says what he is at first, and the newest figure last.
+      const words = b.task.split(" · ");
+      b.say = words[0]!.replace(/^(?=-?\d+, -?\d+$)/, "To ") || b.title;
+      if (words.length > 1) b.fact = words.at(-1)!.replace(/^(\d{4,}) m$/, (_, n) => (+n / 1000).toFixed(1) + " km");
+      b.done = part(progress || pilot?.guide?.progress);
+      // The ring shows a count. The line does not repeat it.
+      if (part(b.fact) >= 0) b.fact = "";
     } else {
       const last = job && !job.runs && job.why === told!.why;
       const did = last ? ` · ${job.trips} ${job.trips === 1 ? "trip" : "trips"}, ${job.stored.toLocaleString("en-US")} stored` : "";
@@ -111,6 +162,7 @@ export const EE_CHIP: NonNullable<(typeof LED)["chip"]> = {
         b.title = "Sir. EE finished work";
         b.task = work.note;
       }
+      b.say = b.title;
     }
     m.ee = [b.title, b.task, b.action].filter(Boolean).join(" · ");
   },
@@ -120,68 +172,105 @@ export const EE_CHIP: NonNullable<(typeof LED)["chip"]> = {
   },
   build(f, m, at) {
     if (!m.ee) return;
-    const b = borderOf(m), touch = b.device === 2;
-    // Keep the exit visible even if the destination is long or the minimap takes most of the top row.
+    const b = borderOf(m), touch = b.device === 2, active = b.kind === 1;
     const left = at.left, right = at.right, plan = at.touch;
     let y = Math.max(f.top + 14, m.compassBottom + 6);
     if (m.restart || m.banner) y = Math.max(y, at.drop + (m.restart ? 132 : 70 + lineHeight(S_BANNER)));
     const beside = plan ? plan.topEnd + 3 * plan.vitalPitch : left + 340;
     const limit = at.options.minimap ? at.mapX - 8 : right;
     const centre = (left + right) / 2;
-    const space = 2 * Math.min(centre - beside, limit - centre);
-    let room = space;
-    if (space < 325) {
-      y = Math.max(y, plan ? plan.under + 6 : f.top + 76);
+    let room = 2 * Math.min(centre - beside, limit - centre);
+    // Too little between the vitals and the corner map for a few words: it goes under them.
+    if (room < 240) {
+      y = Math.max(y, plan ? plan.under + 8 : f.top + 76);
       room = right - left;
       if (y < at.mapY + at.MAP && at.options.minimap) room = Math.min(room, 2 * (limit - centre));
-      if (room < 315) {
+      if (room < 240) {
         y = Math.max(y, at.mapY + at.MAP + 8);
         room = right - left;
       }
     }
-    const active = b.kind === 1;
-    const guide = active && eeNews(b.told).pilot?.guide;
-    const hint = guide ? "Stop" : active && !touch && room < 350 ? (b.device === 1 ? "Move to take over" : "Space to take over") : b.action;
-    const action = active ? Math.max(61, Math.ceil(textWidth(hint, ACTION)) + 22) : 0;
-    const notes = guide ? [
-      [guide.progress, guide.next && "Next · " + guide.next].filter(Boolean).join("  ·  "),
-      (guide.seconds + Math.floor(Math.max(0, (b.session?.tickClock ?? 0) - (b.told?.at ?? 0)) / TICK_RATE)) + "s · " + (b.expanded ? "Hide details" : "Why this?"),
-      ...(b.expanded ? [guide.reason, ...guide.history] : []),
-    ].filter(Boolean) : [];
-    const h = (b.task ? 46 : 38) + 16 * notes.length, inset = 41, padding = inset + 18 + action;
-    const width = Math.min(room, padding + Math.ceil(Math.max(textWidth(b.title, TITLE), textWidth(b.task, TASK), guide ? 290 : active ? 122 : 0)));
-    const x = f.snap(centre - width / 2), w = width - padding, red = b.trouble && (!active || b.red > 0);
+    const red = b.trouble && (!active || b.red > 0), ink = red ? ALERT : SAY, cap = Math.min(room, WIDEST);
+
+    if (!active) {
+      // It stopped or arrived: for a few seconds the whole reason, on as many lines as that takes.
+      const why: string[] = [];
+      if (b.task) wrapText(b.task, cap - INSET - 14, FACT, why);
+      if (why.length > 3) why.length = 3;
+      const w = Math.min(cap, INSET + 16 + Math.ceil(Math.max(textWidth(b.say, ink), ...why.map((l) => textWidth(l, FACT)))));
+      const h = CHIP + (why.length ? 3 + ROW * why.length : 0), x = f.snap(centre - w / 2);
+      controlChip(f, KEY_EE, x, y, w, h, red, false, -1);
+      f.text(KEY_EE + 1, x + INSET, y + (why.length ? 6 : (CHIP - lineHeight(ink)) / 2), w - INSET - 12, ink, fitText(b.say, w - INSET - 12, ink)).label = m.ee;
+      why.forEach((l, i) => f.text(KEY_EE_CARD + 1 + i, x + INSET, y + 26 + ROW * i, w - INSET - 12, FACT, l));
+      if (plan && y + h > plan.under) plan.under = y + h;
+      return;
+    }
+
+    const guide = eeNews(b.told).pilot?.guide, card = guide ? details(guide, b.say) : [];
+    const open = card.length > 0 && b.now - b.opened < EE_CARD_MS;
+    const fact = b.fact ? Math.ceil(textWidth(b.fact, FACT)) + 8 : 0;
+    // A thumb gets its full size round the small glyph, and the words end where that starts.
+    const grip = touch ? Math.max(CHIP, 44 / f.unit) : CHIP, end = (CHIP + grip) / 2 + 6;
+    const need = INSET + Math.ceil(textWidth(b.say, ink)) + fact + end;
+    if (need >= b.wide) b.filled = b.now;
+    if (need >= b.wide || b.now - b.filled > HOLD_MS) b.wide = need;
+    const w = Math.min(cap, b.wide), x = f.snap(centre - w / 2), across = open ? Math.min(room, Math.max(w, 260)) : w;
     // The expanded corner chart can be much larger than the minimap, especially on a phone.
     const map = m.mapBox;
-    if (active && m.mapSeen >= m.frames - 1 && map.size <= 296 && map.x + map.size > f.width * .75 &&
-        x + width > map.x && y < map.y + map.size) y = map.y + map.size + 8;
-    controlChip(f, KEY_EE, x, y, width, h, red, action);
-    const title = f.text(KEY_EE + 1, x + inset, y + (b.task ? 5 : (h - lineHeight(TITLE)) / 2), w, red ? ALERT : TITLE, guide ? fitText("Sir. EE · " + guide.project, w, TITLE) : b.title);
-    title.label = m.ee;
-    if (b.task) f.text(KEY_EE_TASK, x + inset, y + 22, w, TASK, fitText(b.task, w, TASK));
-    for (let i = 0; i < notes.length; i++) {
-      const style = i < 2 ? TITLE : TASK;
-      f.text(WHY + i + 1, x + inset, y + (b.task ? 39 : 29) + 16 * i, w, style, fitText(notes[i]!, w, style));
-    }
-    // On a phone the chat log starts just under the tools and any chip below them.
-    if (plan && y + h > plan.under) plan.under = y + Math.max(h, 44 / f.unit);
-    if (!active) return;
-    f.text(KEY_EE_ACTION, x + width - action - 7, y + (h - lineHeight(ACTION)) / 2, action, ACTION, hint);
-    const bh = touch ? Math.max(h, 44 / f.unit) : h;
-    const bw = touch || guide ? Math.min(width, Math.max(action + 7, 44 / f.unit)) : width;
-    if (guide) {
-      const why = f.add(WHY, K_BUTTON, x, y, width - bw, h, S_HUD_HIT);
-      why.label = "Why this?";
+    if (m.mapSeen >= m.frames - 1 && map.size <= 296 && map.x + map.size > f.width * .75 &&
+        centre + across / 2 > map.x && y < map.y + map.size) y = map.y + map.size + 8;
+
+    controlChip(f, KEY_EE, x, y, w, CHIP, red, true, b.done);
+    const space = w - INSET - end, beyond = space - fact >= 70 ? fact : 0, say = fitText(b.say, space - beyond, ink);
+    const sayW = Math.min(space - beyond, Math.ceil(textWidth(say, ink)));
+    f.text(KEY_EE + 1, x + INSET, y + (CHIP - lineHeight(ink)) / 2, sayW, ink, say).label = m.ee;
+    if (beyond) f.text(KEY_EE_FACT, x + INSET + sayW + 8, y + (CHIP - lineHeight(FACT)) / 2, fact - 8, FACT, b.fact);
+
+    const up = y - (grip - CHIP) / 2, stopX = Math.min(x + w - (CHIP + grip) / 2, f.width - grip);
+    if (card.length) {
+      const why = f.add(KEY_EE_WHY, K_BUTTON, x, up, stopX - x, grip, S_HUD_HIT);
+      why.label = open ? "Hide details" : "Why this?";
       why.interactive = true;
     }
-    const stop = f.add(KEY_EE_STOP, K_BUTTON, x + width - bw, y - (bh - h) / 2, bw, bh, S_HUD_HIT);
-    stop.interactive = true;
+    const stop = f.add(KEY_EE_STOP, K_BUTTON, stopX, up, grip, grip, S_HUD_HIT);
+    stop.interactive = stop.round = true;
     stop.label = "Stop Sir. EE";
+
+    let foot = y + CHIP;
+    if (open) {
+      const cx = f.snap(centre - across / 2), words = across - COLUMN - 26;
+      const lines: [string, string][] = [];
+      for (const [label, text] of card) {
+        const out: string[] = [];
+        wrapText(text, words, WORDS, out);
+        // The reason may take a second line. A name is cut.
+        if (label !== "Why" || out.length > 2) out.splice(0, Infinity, ...(label === "Why" ? [out[0]!, fitText(out.slice(1).join(" "), words, WORDS)] : [fitText(text, words, WORDS)]));
+        out.forEach((l, i) => lines.push([i ? "" : label, l]));
+      }
+      const h = 15 + ROW * lines.length;
+      controlCard(f, KEY_EE_CARD, cx, foot + 5, across, h);
+      let key = KEY_EE_CARD + 1;
+      lines.forEach(([label, text], i) => {
+        const ly = foot + 12 + ROW * i;
+        if (label) f.text(key++, cx + 13, ly, COLUMN, LABEL, label);
+        f.text(key++, cx + 13 + COLUMN, ly, words, WORDS, text);
+      });
+      foot += 5 + h;
+    }
+    // On a phone the chat log starts just under the tools and any chip below them.
+    if (plan) plan.under = Math.max(plan.under, up + grip, foot);
+    if (touch) return;
+    const shown = open ? 1 : Math.min(1, (b.since + EE_HINT_MS - b.now) / 600);
+    if (shown > 0) f.text(KEY_EE_ACTION, centre - 110, foot + 4, 220, HINT, b.action).alpha = shown;
   },
   press(key, m) {
     const b = borderOf(m);
-    if (key === WHY && b.kind === 1) { b.expanded = !b.expanded; return true; }
-    if (key !== KEY_EE_STOP || b.kind !== 1 || !b.session) return false;
+    if (b.kind !== 1) return false;
+    if (key === KEY_EE_WHY) {
+      b.opened = b.now - b.opened < EE_CARD_MS ? -Infinity : b.now;
+      return true;
+    }
+    if (key !== KEY_EE_STOP || !b.session) return false;
     b.session.command(CMD_EE, (w) => w.bits(EE_OP_STOP, 4));
     return true;
   },

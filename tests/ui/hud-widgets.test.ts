@@ -13,7 +13,7 @@ import { KEY_SKATE, KEY_TRICKS } from "../../client/core/hud/skate.ts";
 import { FAM_FLIP, FAM_OLLIE } from "../../shared/sim/skate-tricks.ts";
 import { camp, direct, screen, until, vehicle } from "../kit/kit.ts";
 import "../../client/core/led-late.ts";
-import { EE_CHIP, EE_FADE_MS, KEY_EE_ACTION, KEY_EE_TASK, EE_RED_MS, KEY_EE_STOP, KEY_EE_FRAME, borderShown, eeNews } from "../../client/core/hud/ee-late.ts";
+import { EE_CARD_MS, EE_CHIP, EE_FADE_MS, EE_HINT_MS, KEY_EE_ACTION, KEY_EE_CARD, KEY_EE_FACT, KEY_EE_WHY, EE_RED_MS, KEY_EE_STOP, KEY_EE_FRAME, borderShown, eeNews } from "../../client/core/hud/ee-late.ts";
 import type { HudFill } from "../../client/core/hud/widget.ts";
 import { KEY_EE, type EeTold } from "../../client/core/led-load.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
@@ -314,7 +314,9 @@ test("Sir. EE shows the action, the exit and briefly why he stopped", () => {
   // The chip is on its glass, top centre, on the canvas.
   const f = view.build(), chip = f.find(KEY_EE)!;
   expect(f.find(KEY_EE + 1)?.label).toBe(view.hud.ee);
-  expect(f.find(KEY_EE_TASK)?.text).toBe("To Camp");
+  // One line of what he is doing. The border round the screen says who has control.
+  expect(f.find(KEY_EE + 1)?.text).toBe("To Camp");
+  expect(chip.h).toBeLessThanOrEqual(32);
   expect(Math.abs(chip.x + chip.w / 2 - f.width / 2)).toBeLessThan(1);
   expect(chip.y > 0 && chip.y < f.height / 4).toBe(true);
   // The player took the body back: nothing is said of it.
@@ -409,14 +411,45 @@ test("The exit always fits beside a long destination, even on a small phone", ()
     s.ee = { bits: 3, doing: "To North gate of the harbour wall by the beach", why: "", at: 1 };
     fill(16);
     view.ui.chat.print(TEXT_GLOBAL, "On our way to camp", 0);
-    const f = view.build(), stop = f.find(KEY_EE_STOP)!, task = f.find(KEY_EE_TASK)!, hint = f.find(KEY_EE_ACTION)!;
+    const f = view.build(), stop = f.find(KEY_EE_STOP)!, words = f.find(KEY_EE + 1)!, hint = f.find(KEY_EE_ACTION), chip = f.find(KEY_EE)!;
     if (touch) expect(f.find(KEY_CHAT_ROW)!.y).toBeGreaterThanOrEqual(stop.y + stop.h);
-    expect(hint.text).toContain(touch ? "Stop" : "Space");
-    expect(task.x + task.w).toBeLessThan(hint.x);
-    expect(hint.x + hint.w).toBeLessThanOrEqual(stop.x + stop.w);
+    // A thumb has the button. Keys are named under the line, for the start of a lead only.
+    if (touch) expect(hint).toBeNull();
+    else {
+      expect(hint!.text).toContain("Space");
+      expect(hint!.y).toBeGreaterThanOrEqual(chip.y + chip.h);
+    }
+    expect(words.text).toStartWith("To North gate");
+    expect(words.x + words.w).toBeLessThanOrEqual(stop.x);
     expect(stop.x >= 0 && stop.x + stop.w <= f.width).toBe(true);
-    expect(f.find(KEY_EE + 1)?.text).toBe("Sir. EE in control");
+    expect([chip.h, chip.w <= 340]).toEqual([32, true]);
+    fill(EE_HINT_MS);
+    expect(view.build().find(KEY_EE_ACTION)).toBeNull();
   }
+});
+
+test("The line keeps its width as the metres run down, and shows a count as a ring", () => {
+  const { view, s, fill, lead } = ledView(1440, 900);
+  lead(true);
+  const show = (doing: string, progress = "") => {
+    const w = new BitWriter(512);
+    writeEeNews(w, null, null, undefined, { active: true, policy: EE_DEFAULTS, stage: "", guide: {
+      view: "map", project: doing.split(" · ")[0]!, seconds: 0, progress, next: "", reason: "", history: [], projects: [] } });
+    s.ee = { bits: 3, doing, why: "", at: 1, more: w.buf.slice(0, w.byteLength) };
+    fill(16);
+    const f = view.build();
+    return { w: f.find(KEY_EE)!.w, fact: f.find(KEY_EE_FACT)?.text, done: (f.images[f.find(KEY_EE)!.image] as unknown as { done: number }).done, why: f.find(KEY_EE_WHY) };
+  };
+  const far = show("Gathering pearls · 1204 m");
+  expect([far.fact, far.done]).toEqual(["1.2 km", -1]);
+  // Nothing to add to the line: no press that opens an empty card.
+  expect(far.why).toBeNull();
+  expect(show("Gathering pearls · 98 m").w).toBe(far.w);
+  fill(3200);
+  expect(view.build().find(KEY_EE)!.w).toBeLessThan(far.w);
+  expect(show("Gathering pearls", "10 / 40").done).toBe(.25);
+  expect(show("8931, 9218 · 337 m").fact).toBe("337 m");
+  expect(view.build().find(KEY_EE + 1)?.text).toBe("To 8931, 9218");
 });
 
 test("Sir. EE moves the lights without repainting the grid or covering the aim", () => {
@@ -511,7 +544,10 @@ test("The owner's project opens a reason independently of Stop on desktop and a 
     s.ee = { bits: 3, doing: "Walking", why: "", at: 1, more: w.buf.slice(0, w.byteLength) };
     lead(true);
     fill(20);
-    const f = view.build(), why = f.find(KEY_EE + 23)!, stop = f.find(KEY_EE_STOP)!;
+    const f = view.build(), why = f.find(KEY_EE_WHY)!, stop = f.find(KEY_EE_STOP)!;
+    // Closed, it says what he does and nothing of the rest.
+    const words = () => f.nodes.slice(0, f.count).filter((n) => n.key > KEY_EE_CARD && n.key <= KEY_EE_CARD + 8).map((n) => n.text);
+    expect([f.find(KEY_EE + 1)?.text, words()]).toEqual(["Walking", []]);
     expect(why.x + why.w).toBeLessThanOrEqual(stop.x + .5);
     expect(why.interactive && stop.interactive).toBeTrue();
     if (phone) {
@@ -520,6 +556,13 @@ test("The owner's project opens a reason independently of Stop on desktop and a 
       expect(view.build().find(KEY_EE_STOP)!.y).toBeGreaterThan(203);
     }
     expect(EE_CHIP.press(why.key, view.hud as never, {} as never)).toBeTrue();
-    expect(view.build().find(KEY_EE + 26)?.text).toContain("Finish");
+    view.build();
+    expect(words()).toEqual(["For", "Workshop · Need 3 stone", "Next", "Roof", "Why", "Finish the workshop"]);
+    const card = f.find(KEY_EE_CARD)!;
+    expect(card.x >= 0 && card.x + card.w <= f.width).toBeTrue();
+    // It closes by itself, as a hand that plays has no time to.
+    fill(EE_CARD_MS + 16);
+    view.build();
+    expect(words()).toEqual([]);
   }
 });

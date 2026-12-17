@@ -2,7 +2,7 @@
 import { K_IMAGE, type Pen, type UiFrame, type UiImage, type UiNode } from "../ui/nodes.ts";
 import { S_HUD_HIT } from "../ui/style.ts";
 
-const IMAGE_FRAME = 50, IMAGE_CHIP = 59;
+const IMAGE_FRAME = 50, IMAGE_CHIP = 59, IMAGE_CARD = 60;
 const HALF = Math.PI / 2;
 const DEEP = "#0078da", BLUE = "#00adff", GLASS = "#43ceff", ICE = "#adf0ff";
 const RED = "#ff384f", PEACH = "#ffb588";
@@ -112,48 +112,67 @@ function wave(c: Pen, w: number, h: number, red: boolean, i: number): void {
   }
 }
 
-function chip(c: Pen, w: number, h: number, red: boolean, action: number): void {
-  const y = h / 2, x = 22;
-  rounded(c, 1, 1, w - 2, h - 2, y - 1);
+/** The dark glass under his words, with a lit rim. */
+function glass(c: Pen, w: number, h: number, r: number, red: boolean): void {
+  rounded(c, 1, 1, w - 2, h - 2, r - 1);
   const g = c.createLinearGradient(0, 0, w, h);
-  g.addColorStop(0, red ? "#52162cf8" : "#112c50f8");
-  g.addColorStop(.6, "#061c32f5"); g.addColorStop(1, "#093658f8");
+  g.addColorStop(0, red ? "#52162ceb" : "#112c50e6");
+  g.addColorStop(.6, "#061c32e0"); g.addColorStop(1, "#093658e6");
   c.fillStyle = g; c.fill();
   const rim = c.createLinearGradient(0, 0, w, 0);
   rim.addColorStop(0, red ? PEACH : GLASS); rim.addColorStop(.55, red ? RED : BLUE); rim.addColorStop(1, red ? PEACH : ICE);
   c.strokeStyle = rim; c.lineWidth = 1.2; c.stroke();
-  // The drone's eye and two fins.
-  c.lineWidth = 2.8;
-  for (const side of [0, Math.PI]) {
-    c.beginPath(); c.arc(x, y, 11, side - .84, side + .84);
-    c.strokeStyle = red ? PEACH : side ? GLASS : BLUE; c.stroke();
-  }
-  c.beginPath(); c.arc(x, y, 7, 0, 4 * HALF);
-  c.fillStyle = "#060d21"; c.fill();
-  c.lineWidth = 1; c.strokeStyle = "#c6dfff"; c.stroke();
-  c.beginPath(); c.arc(x, y, 3.5, 0, 4 * HALF);
-  c.fillStyle = GLASS; c.fill();
-  c.beginPath(); c.arc(x - 1, y - 1, 1.3, 0, 4 * HALF);
-  c.fillStyle = "#fff"; c.fill();
-  if (!action) return;
-  rounded(c, w - action - 7, 7, action, h - 14, y - 7);
-  c.fillStyle = "#b2efff21"; c.fill();
-  c.strokeStyle = "#b2efff66"; c.stroke();
 }
 
-interface Painting extends UiImage { red: boolean; action: number }
+/** The drone's eye, in a ring that fills with the job. Without a count to show, his two fins stand there. */
+function eye(c: Pen, x: number, y: number, red: boolean, done: number): void {
+  c.lineWidth = 2.4;
+  if (done >= 0) {
+    c.beginPath(); c.arc(x, y, 10.4, 0, 4 * HALF);
+    c.strokeStyle = "#b2efff2e"; c.stroke();
+    if (done > 0) {
+      c.beginPath(); c.arc(x, y, 10.4, -HALF, -HALF + 4 * HALF * done);
+      c.strokeStyle = red ? PEACH : GLASS; c.stroke();
+    }
+  } else for (const side of [0, Math.PI]) {
+    c.beginPath(); c.arc(x, y, 10, side - .84, side + .84);
+    c.strokeStyle = red ? PEACH : side ? GLASS : BLUE; c.stroke();
+  }
+  c.beginPath(); c.arc(x, y, 6.2, 0, 4 * HALF);
+  c.fillStyle = "#060d21"; c.fill();
+  c.lineWidth = 1; c.strokeStyle = "#c6dfff"; c.stroke();
+  c.beginPath(); c.arc(x, y, 3.1, 0, 4 * HALF);
+  c.fillStyle = GLASS; c.fill();
+  c.beginPath(); c.arc(x - 1, y - 1, 1.1, 0, 4 * HALF);
+  c.fillStyle = "#fff"; c.fill();
+}
+
+function chip(c: Pen, w: number, h: number, red: boolean, stop: boolean, done: number): void {
+  const r = Math.min(h / 2, CHIP / 2);
+  glass(c, w, h, r, red);
+  eye(c, r, h / 2, red, done);
+  if (!stop) return;
+  c.beginPath(); c.arc(w - r, h / 2, r - 4.5, 0, 4 * HALF);
+  c.fillStyle = "#b2efff21"; c.fill();
+  c.strokeStyle = "#b2efff66"; c.lineWidth = 1; c.stroke();
+  rounded(c, w - r - 4, h / 2 - 4, 8, 8, 1.5);
+  c.fillStyle = "#e6faff"; c.fill();
+}
+
+interface Painting extends UiImage { red: boolean; stop: boolean; done: number }
 const empty = new Uint8ClampedArray(0);
 
-function picture(f: UiFrame, key: number, slot: number, x: number, y: number, w: number, h: number, red: boolean, action = 0): UiNode {
-  const scale = slot === IMAGE_CHIP ? 2 : 1;
+function picture(f: UiFrame, key: number, slot: number, x: number, y: number, w: number, h: number, red: boolean, stop = false, done = -1): UiNode {
+  const scale = slot >= IMAGE_CHIP ? 2 : 1;
   const width = Math.ceil(w * scale), height = Math.ceil(h * scale);
   let image = f.images[slot] as Painting | undefined;
-  if (!image || image.width !== width || image.height !== height || image.red !== red || image.action !== action) {
+  if (!image || image.width !== width || image.height !== height || image.red !== red || image.stop !== stop || image.done !== done) {
     image = {
-      width, height, red, action, data: empty, version: 1, smooth: true,
+      width, height, red, stop, done, data: empty, version: 1, smooth: true,
       paint(c) {
         c.scale(scale, scale);
-        if (slot === IMAGE_CHIP) chip(c, w, h, red, action);
+        if (slot === IMAGE_CHIP) chip(c, w, h, red, stop, done);
+        else if (slot === IMAGE_CARD) glass(c, w, h, 12, red);
         else if (slot === IMAGE_FRAME) frame(c, w, h, red);
         else wave(c, w, h, red, slot - IMAGE_FRAME - 1);
       },
@@ -181,6 +200,14 @@ export function controlFrame(f: UiFrame, key: number, level: number, red: boolea
   }
 }
 
-export function controlChip(f: UiFrame, key: number, x: number, y: number, w: number, h: number, red: boolean, action: number): void {
-  picture(f, key, IMAGE_CHIP, x, y, w, h, red, action);
+/** Height of the chip with one line, in units. */
+export const CHIP = 32;
+
+/** `done`: how far the job is, 0 to 1, or -1 for none. It moves in steps, so the chip is painted again a few times a job. */
+export function controlChip(f: UiFrame, key: number, x: number, y: number, w: number, h: number, red: boolean, stop: boolean, done: number): void {
+  picture(f, key, IMAGE_CHIP, x, y, w, h, red, stop, done < 0 ? -1 : Math.round(Math.min(1, done) * 32) / 32);
+}
+
+export function controlCard(f: UiFrame, key: number, x: number, y: number, w: number, h: number): void {
+  picture(f, key, IMAGE_CARD, x, y, w, h, false);
 }
