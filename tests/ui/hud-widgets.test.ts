@@ -559,7 +559,7 @@ test("The owner's project opens a reason independently of Stop on desktop and a 
     expect(EE_CHIP.press(why.key, view.hud as never, {} as never)).toBeTrue();
     view.build();
     expect(words()).toEqual(["For", "Workshop", "Now", "Packing · ~2 min", "Next", "Roof", "Waiting", "3 stone",
-      "Why", "Finish the workshop", "Earlier", "Scouted the coast", "Earlier", "Unloaded", "Earlier", "Smelted ingots"]);
+      "Why", "Finish the workshop", "Earlier", "Scouted the coast", "Unloaded", "Smelted ingots"]);
     const card = f.find(KEY_EE_CARD)!;
     expect(card.x >= 0 && card.x + card.w <= f.width).toBeTrue();
     // It closes by itself, as a hand that plays has no time to.

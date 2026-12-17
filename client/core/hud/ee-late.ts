@@ -107,7 +107,10 @@ function details(g: EeGuide, say: string): [string, string][] {
   add("Next", g.next);
   if (plan) add("Waiting", plan.waiting);
   add("Why", g.reason);
-  for (const old of g.history.slice(0, 3)) add("Earlier", old);
+  // Group all three decisions under one heading. At most six labels and
+  // nine lines (including the second line of Why) fit below the emote keys.
+  const historyAt = rows.length;
+  for (const old of g.history.slice(0, 3)) add(rows.length === historyAt ? "Earlier" : "", old);
   return rows;
 }
 
