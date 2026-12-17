@@ -70,6 +70,9 @@ export class Mind {
   readonly danger: Danger;
   private readonly detour = new PenDetour();
   private readonly ctx: MindContext;
+  /** Pre-trip food is optional. The trip may offload it with the rest of
+   * the pack or get fewer servings than expected. Do not keep interrupting it. */
+  private readonly provisioned = new WeakSet<Assignment>();
   private readonly heads = new WeakMap<Client, Head>();
   private readonly tended = new Map<number, Client>();
 
@@ -338,7 +341,7 @@ export class Mind {
     // An empty pack can turn a long expedition into a return trip just for
     // lunch. Take food on departure while we can still reach a nearby box.
     const packing = f.food > threshold;
-    if (packing && !(f.auto && mode === "auto" && f.policy.stores && order?.auto && order.voyage &&
+    if (packing && !(f.auto && mode === "auto" && f.policy.stores && order?.auto && order.voyage && !this.provisioned.has(order) &&
         (order.intent?.minutes ?? 0) >= 3 && f.food <= Math.max(t.EatTo, threshold) &&
         (st.home || st.anchored) && Math.hypot(f.x - st.homeX, f.z - st.homeZ) <= 18)) return;
     if (meals(world, items.inv(f.me)) > 0) return;
@@ -349,6 +352,7 @@ export class Mind {
       if (this.barred(h, "box@" + box.pid, f.tick) || Math.hypot(box.x - f.x, box.z - f.z) > 2.5 && !ee.safeTrip(c, box.x, box.z)) continue;
       for (const { slot, item, def } of carried(world, box.inv)) {
         if (!safeFood(def)) continue;
+        if (packing && order) this.provisioned.add(order);
         const want = Math.max(1, Math.ceil((2 * t.EatTo - f.food) * foodRoom(f.me) / (def.eat!.food ?? 1)));
         return { auto: "pantry", mode: "take", x: box.x, z: box.z, target: box.pid, item: world.reg.ids[item]!,
           amount: Math.min(want, box.inv.count[slot]!), label: "Taking food from the box" };

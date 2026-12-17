@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DEV_CONFIG, liveFilesOf } from "../../server/main.ts";
+import { read as facts } from "../../server/ee/mind/facts.ts";
 import { EE } from "../../server/ee/ee.ts";
 import { tuneOf, tuneText } from "../../server/ee/mind/tune.ts";
 import type { Assignment } from "../../server/ee/work.ts";
@@ -112,6 +113,13 @@ test("Only long automatic supply trips pack a meal in advance from a nearby box"
     order.intent.minutes = 6;
     expect(until(h, () => st.queue[0]?.auto === "pantry", 2)).toBeTrue();
     expect(st.queue[1]).toBe(order);
+    // Even if the trip emptied its food again, a lunch stop cannot keep
+    // delaying that same departure. Actual hunger may still interrupt it.
+    const mind = h.host.ee.work!.mind, c = h.client(ada)!;
+    const f = facts(h.world, c, st, me), head = mind["head"](c);
+    f.st = { ...st, queue: [order] };
+    expect(mind["hunger"](f, head)).toBeUndefined();
+    expect(mind["hunger"]({ ...f, food: 0.1 }, head)?.auto).toBe("pantry");
   } finally { h.host.shutdown(); }
 });
 
