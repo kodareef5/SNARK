@@ -8,7 +8,7 @@ import { firsts } from "./catalogue.ts";
 import { localPlaces } from "./settlement.ts";
 import type { Goal } from "./goals.ts";
 
-export const programme: Record<string, readonly [string, string]> = {
+export const programme: Record<string, readonly [string, string]> = Object.assign(Object.create(null), {
   upgrade: ["Industrial workshop", "Process more ore on each visit"],
   foundry: ["Industrial workshop", "Process more ore on each visit"],
   warehouse: ["Warehouse", "Make room in the working boxes"],
@@ -21,7 +21,7 @@ export const programme: Record<string, readonly [string, string]> = {
   tame: ["Animal supplies", "Prepare for the next tame"],
   plate: ["Metal cladding", "Reinforce existing buildings"],
   house: ["Home extension", "Complete the next home stage"],
-};
+} satisfies Record<string, readonly [string, string]>);
 
 /** Start the landing deck before spare waystations once there is regular
  * traffic. Further identical outbuildings need evidence of a growing route. */

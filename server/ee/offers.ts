@@ -26,7 +26,7 @@ export function productionOffers(day: Day, plan: HomeNeeds, ctx: Context, state:
 }) {
   const { c, st, pack, jobs, items, reg, me, p, now, boxes, pos, options, eligible, add, bag, load, limit, paused, loaded, site, works, supply } = day;
   const { shortage } = plan;
-  if (!loaded && !options.length && !works && site?.progressive && site.finished === "metal" && site.vault && site.compound &&
+  if (!loaded && !options.length && !works?.workshop && !works?.pad && !works?.production?.minimum && site?.progressive && site.finished === "metal" && site.vault && site.compound &&
       p.stock && p.build && p.expand && p.process && p.inventory && p.stores && jobs.stores.free(c, pos, 8)) {
     const shop = ctx.ee.work!.production;
     for (const [name, target] of WORKSHOP) {
@@ -34,7 +34,12 @@ export function productionOffers(day: Day, plan: HomeNeeds, ctx: Context, state:
       const def = reg.defs[id];
       if (def?.type !== "item") continue;
       const craft = def.craft;
-      if (!craft || !eligible(key) || supply(id) >= target) continue;
+      const installed = name === "round_advanced_rifle" ? works?.installed : name === "piece_turret_auto" ? works?.standingStock : 0;
+      const remaining = target - (installed ?? 0);
+      if (!craft || !eligible(key) || paused(key) || paused(name) || supply(id) >= remaining) continue;
+      const protectedInput = goals.list(me).some(g => g.map === ctx.world.mapHash && g.priority !== "paused" &&
+        !g.completed && g.reserved.some(([part, n]) => n > 0 && craft.needs.some(k => k.item === part)));
+      if (protectedInput) continue;
       const batches = Math.min(10, ...craft.needs.map(n => Math.floor(supply(reg.index.get(n.item)!) / n.count)));
       if (batches < 1) continue;
       const station = shop.stationFor(c, pos, id);
@@ -42,7 +47,7 @@ export function productionOffers(day: Day, plan: HomeNeeds, ctx: Context, state:
       const quote = shop.learning.quote(me, [id], st.engram, station);
       if (quote.train || quote.why || quote.ask && (st.engram ?? "auto") !== "auto") continue;
       const stored = supply(id) - bag.total(id);
-      const amount = Math.min(target - bag.total(id), stored + batches * (craft.count ?? 1));
+      const amount = Math.min(remaining - bag.total(id), stored + batches * (craft.count ?? 1));
       if (add(key, "reserve", "Prepare supplies after the perimeter", {
         ...pos, mode: "stock", item, amount, label: "Stocking " + (def.label ?? name),
       }, amount - stored)) break;

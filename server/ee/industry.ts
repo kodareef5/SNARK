@@ -145,6 +145,7 @@ type Step =
 
 export interface Look {
   installed?: number;
+  standingStock?: number;
   production?: { key: string; item: string; amount: number; minimum?: boolean };
   readyAt?: number;
   surplus?: boolean;
@@ -614,6 +615,7 @@ export class Industry {
     for (const kind of [ammoBox, id("core:turret_auto")]) for (const b of defences.get(kind) ?? [])
       if (!loose.has(b)) delivered += items.inv(b).total(advanced);
     look.installed = delivered;
+    look.standingStock = placed(turret);
     const rounds = held(advanced) + delivered;
     for (const [list, lines] of [[goals, GOALS], [stock, STOCK]] as const) for (const [name, most] of industrial ? lines : []) {
       const item = id(name), tuned = name === "core:forge" ? kilns : item === turret ? tune.Turrets : Infinity;

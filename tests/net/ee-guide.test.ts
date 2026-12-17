@@ -48,3 +48,23 @@ test("The owner gets one page of the collection and the requested kind", () => {
   expect(decode({ ...book, page: 4 })).toBeNull();
   expect(decode({ ...book, wish: "not an id" })).toBeNull();
 });
+
+test("Personal project details survive a stop, hide locations and reject torn or inconsistent counts", () => {
+  const input = { name: "Pearls", required: 4000, available: 307, reserved: 90, incoming: 12 };
+  const report = { index: 0, milestone: "Power both pads", benefit: "Move deliveries", blocker: "Fuel",
+    site: { x: 370, z: 900 }, supplies: [input] };
+  const plan = { now: "Packing", waiting: "Fuel", minutes: 32, recent: ["Warehouse"], details: [report] };
+  const read = (bytes: Uint8Array) => readEeNews(new BitReader(bytes), EE_JOB_NONE)?.pilot?.guide;
+  const bytes = pack({ ...guide, route: undefined, plan }).bytes;
+  expect(read(bytes)?.plan).toEqual(plan);
+  expect(read(bytes.slice(0, -2))).toBeUndefined();
+  const send = (details: typeof report[]) => read(pack({ ...guide, view: "off", route: undefined, site: undefined,
+    plan: { ...plan, recent: Array(7).fill("Coast"), details } }).bytes)?.plan;
+  const clipped = send([{ ...report, supplies: Array(10).fill(input) }]);
+  expect(clipped?.details[0]?.site).toBeUndefined();
+  expect(clipped?.details[0]?.supplies).toHaveLength(3);
+  expect(clipped?.recent).toHaveLength(3);
+  expect(send([{ ...report, index: 1 }])).toBeUndefined();
+  expect(send([{ ...report, supplies: [{ ...input, reserved: 308 }] }])).toBeUndefined();
+  expect(send([report, report])).toBeUndefined();
+});

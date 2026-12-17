@@ -459,10 +459,31 @@ export class EeScreen extends EeBase {
         row("Map only", guide.view === "map" ? "On" : "Show", () => set("view map")),
         row("Hide route", guide.view === "off" ? "On" : "Hide", () => set("view off")),
       ];
-      for (const g of guide.projects) choices.push(row(g.title, g.priority || "Normal", () => this.push({
-        title: g.title, lines: ["Change this project's priority.", "Care and safety always come first."],
-        choices: [row("Put first", "", () => set("first " + g.key)), row("Pause", "", () => set("pause " + g.key)),
-          row("Normal", "Resume", () => set("normal " + g.key))],
+      const plan = guide.plan;
+      const info = (text: string, value: number | string) => row(text, String(value), () => {}, false);
+      guide.projects.forEach((g, index) => {
+        const d = plan?.details.find(p => p.index === index);
+        const active = g.title === guide.project && index === 0;
+        choices.push(row(g.title, g.priority || (active ? "Active" : "Normal"), () => {
+          const actions: Choice[] = [];
+          if (d) {
+            if (d.blocker) actions.push(info("Waiting on", d.blocker));
+            if (active && plan?.minutes) actions.push(info("Trip estimate", "~" + plan.minutes + " min"));
+            if (d.site) actions.push(info("Location", Math.round(d.site.x) + ", " + Math.round(d.site.z)));
+            for (const part of d.supplies) actions.push(row(part.name, part.available + " / " + part.required, () => this.push({
+              title: part.name, lines: [g.title, "Reserved stock is part of what's available."],
+              choices: [info("Required", part.required), info("Available", part.available),
+                info("Reserved", part.reserved), info("Incoming", part.incoming)],
+            })));
+          }
+          actions.push(row("Put first", "", () => set("first " + g.key)), row("Pause", "", () => set("pause " + g.key)),
+            row("Normal", "Resume", () => set("normal " + g.key)));
+          this.push({ title: g.title, lines: d ? [d.milestone, d.benefit] :
+            ["Change this project's priority.", "Care and safety always come first."], choices: actions });
+        }));
+      });
+      if (plan?.recent.length) choices.push(row("Recent improvements…", String(plan.recent.length), () => this.push({
+        title: "Recent improvements", lines: [guide.project, guide.next], choices: plan.recent.map((text, i) => info(text, i + 1)),
       })));
       choices.push(row("Explore here", "Survey", () => set("explore here")),
         row("Settle here", "Survey", () => set("settle here")), row("Cancel survey", "", () => set("cancel survey")),
@@ -470,7 +491,7 @@ export class EeScreen extends EeBase {
         row("Keep an item…", "Commands", () => this.push({ title: "Keep an item",
           lines: ["Protect an item from unloading.", "Use its name or its full item ID."],
           choices: [row("/ee protect <item>", "Keep", () => {}, false), row("/ee release <item>", "Allow unloading", () => {}, false)] })));
-      this.push({ title: "Projects and route", lines: [guide.reason, guide.next || guide.progress], choices });
+      this.push({ title: "Projects and route", lines: [plan?.now || guide.reason, plan?.waiting ? "Waiting on " + plan.waiting : guide.next || guide.progress], choices });
     }));
     if (work?.approval) rows.push(this.approval(s, work.approval));
     else if (list.length && !(bits & 2) && !pilot?.active) rows.push(row("Resume", list[0]!, () => this.send(s, EE_OP_ORDER, true, "resume")));

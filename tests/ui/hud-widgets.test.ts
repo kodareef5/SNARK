@@ -539,14 +539,15 @@ test("The owner's project opens a reason independently of Stop on desktop and a 
     const w = new BitWriter(512);
     writeEeNews(w, null, null, undefined, { active: true, policy: EE_DEFAULTS, stage: "Stone", guide: {
       view: "map", project: "Workshop", seconds: 14, progress: "Need 3 stone", next: "Roof", reason: "Finish the workshop",
-      history: ["Scouted the coast"], projects: [],
+      history: ["Scouted the coast", "Unloaded", "Smelted ingots"], projects: [],
+      plan: { now: "Packing", waiting: "3 stone", minutes: 2, recent: [], details: [] },
     } });
     s.ee = { bits: 3, doing: "Walking", why: "", at: 1, more: w.buf.slice(0, w.byteLength) };
     lead(true);
     fill(20);
     const f = view.build(), why = f.find(KEY_EE_WHY)!, stop = f.find(KEY_EE_STOP)!;
     // Closed, it says what he does and nothing of the rest.
-    const words = () => f.nodes.slice(0, f.count).filter((n) => n.key > KEY_EE_CARD && n.key <= KEY_EE_CARD + 8).map((n) => n.text);
+    const words = () => f.nodes.slice(0, f.count).filter((n) => n.key > KEY_EE_CARD && n.key <= KEY_EE_CARD + 16).map((n) => n.text);
     expect([f.find(KEY_EE + 1)?.text, words()]).toEqual(["Walking", []]);
     expect(why.x + why.w).toBeLessThanOrEqual(stop.x + .5);
     expect(why.interactive && stop.interactive).toBeTrue();
@@ -557,7 +558,8 @@ test("The owner's project opens a reason independently of Stop on desktop and a 
     }
     expect(EE_CHIP.press(why.key, view.hud as never, {} as never)).toBeTrue();
     view.build();
-    expect(words()).toEqual(["For", "Workshop · Need 3 stone", "Next", "Roof", "Why", "Finish the workshop", "Earlier", "Scouted the coast"]);
+    expect(words()).toEqual(["For", "Workshop", "Now", "Packing · ~2 min", "Next", "Roof", "Waiting", "3 stone",
+      "Why", "Finish the workshop", "Earlier", "Scouted the coast", "Earlier", "Unloaded", "Earlier", "Smelted ingots"]);
     const card = f.find(KEY_EE_CARD)!;
     expect(card.x >= 0 && card.x + card.w <= f.width).toBeTrue();
     // It closes by itself, as a hand that plays has no time to.

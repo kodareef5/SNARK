@@ -74,8 +74,11 @@ export function observeGoals(w: ServerWorld, records: Records, me: EntityRecord,
       if (finished.has(old.key)) return [{ ...old, completed: w.tick, verified: true, reserved: [], missing: [], blocked: false }];
       // Leaving the scope of a bill (access, policy, or a missing site) is
       // not a completion. Keep explicit orders until the player clears them.
-      return old.priority ? [{ ...old, completed: undefined, blocked: true, reserved: [] }] : [];
+      if (!old.priority) return [];
+      return old.blocked && !old.completed && !old.reserved.length ? [old] :
+        [{ ...old, completed: undefined, blocked: true, reserved: [] }];
     });
+  if (!next.length && kept.length === before.length && kept.every((row, i) => row === before[i])) return;
   const rows = [...next, ...kept];
   while (!goals.replace(me, rows)) {
     const i = rows.findLastIndex(g => !g.priority && !g.reserved.length && !next.includes(g));

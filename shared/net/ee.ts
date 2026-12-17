@@ -183,7 +183,24 @@ export interface EeRoute {
   /** Only the last gap, from the end of path to destination, is an estimate. */
   uncertain: boolean;
 }
+export interface EeProgress {
+  now: string;
+  waiting: string;
+  minutes: number;
+  recent: string[];
+  // Index into this message's project list. At most six projects, three inputs each.
+  details: {
+    index: number;
+    milestone: string;
+    benefit: string;
+    blocker: string;
+    site?: { x: number; z: number };
+    supplies: { name: string; required: number; available: number; reserved: number; incoming: number }[];
+  }[];
+}
+
 export interface EeGuide {
+  plan?: EeProgress;
   collection?: { page: number; pages: number; wish: string; rows: { kind: string; car: boolean; level: number; seen: boolean }[] };
   atlas?: { x: number; z: number; productive: boolean }[];
   camps?: { x: number; z: number; linked: boolean }[];
@@ -230,11 +247,38 @@ function writeGuide(w: BitWriter, g: EeGuide): void {
   if (g.site) { w.f32(g.site.x); w.f32(g.site.z); }
   const t = g.route;
   w.bool(!!t);
-  if (!t) return;
-  w.bits(modes.indexOf(t.mode), 3);
-  w.bool(t.uncertain || t.path.length > 24);
-  w.bits(Math.min(t.path.length, 24), 5);
-  for (const p of [t.destination, ...t.path.slice(0, 24)]) { w.f32(p.x); w.f32(p.y); w.f32(p.z); }
+  if (t) {
+    w.bits(modes.indexOf(t.mode), 3);
+    w.bool(t.uncertain || t.path.length > 24);
+    w.bits(Math.min(t.path.length, 24), 5);
+    for (const p of [t.destination, ...t.path.slice(0, 24)]) { w.f32(p.x); w.f32(p.y); w.f32(p.z); }
+  }
+  const plan = g.plan;
+  w.bool(!!plan);
+  if (!plan) return;
+  w.string(plan.now);
+  w.string(plan.waiting);
+  w.varint(plan.minutes);
+  w.bits(Math.min(3, plan.recent.length), 2);
+  for (const line of plan.recent.slice(0, 3)) w.string(line);
+  w.bits(Math.min(6, plan.details.length), 3);
+  for (const d of plan.details.slice(0, 6)) {
+    w.bits(d.index, 3);
+    w.string(d.milestone);
+    w.string(d.benefit);
+    w.string(d.blocker);
+    const site = g.view !== "off" && d.site;
+    w.bool(!!site);
+    if (site) { w.f32(site.x); w.f32(site.z); }
+    w.bits(Math.min(3, d.supplies.length), 2);
+    for (const s of d.supplies.slice(0, 3)) {
+      w.string(s.name);
+      w.varint(s.required);
+      w.varint(s.available);
+      w.varint(s.reserved);
+      w.varint(s.incoming);
+    }
+  }
 }
 
 function readGuide(r: BitReader): EeGuide | null {
@@ -278,6 +322,25 @@ function readGuide(r: BitReader): EeGuide | null {
       path.push({ x, y, z });
     }
     g.route = { mode, uncertain, destination: path.shift()!, path };
+  }
+  // This is the final field of OWN_EE. Old messages end in byte padding.
+  if (r.remainingBits && r.bool()) {
+    const now = line(), waiting = line(), minutes = r.varint();
+    const recent = Array.from({ length: r.bits(2) }, line), n = r.bits(3);
+    if (minutes > 1440 || n > count) return null;
+    const details: EeProgress["details"] = [];
+    for (let i = 0; i < n; i++) {
+      const index = r.bits(3), milestone = line(), benefit = line(), blocker = line();
+      if (index >= count || details.some(row => row.index === index)) return null;
+      const site = r.bool() ? { x: r.f32(), z: r.f32() } : undefined;
+      if (site && (view === "off" || !Number.isFinite(site.x) || !Number.isFinite(site.z))) return null;
+      const supplies = Array.from({ length: r.bits(2) }, () => ({
+        name: line(), required: r.varint(), available: r.varint(), reserved: r.varint(), incoming: r.varint(),
+      }));
+      if (supplies.some(s => !s.name || s.reserved > s.available)) return null;
+      details.push({ index, milestone, benefit, blocker, supplies, ...(site && { site }) });
+    }
+    g.plan = { now, waiting, minutes, recent, details };
   }
   return g;
 }

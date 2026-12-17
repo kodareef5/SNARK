@@ -1,3 +1,5 @@
+import { projectOf } from "../../shared/autopilot/projects.ts";
+import { detail, ordered, programme } from "./programme.ts";
 import { collection } from "./catalogue.ts";
 import { TAMEABLE } from "./collect.ts";
 import { atlas } from "./atlas.ts";
@@ -67,10 +69,11 @@ export function guide(w: ServerWorld, led: Led, me: EntityRecord, c: Client, st:
     return short(def && "label" in def && def.label || id.split(":").at(-1)!.replace(/^piece_/, "").replaceAll("_", " "));
   };
   const a = st.queue[0], { view } = preference(me, w.mapHash);
-  const list = goals.list(me).filter(g => g.map === w.mapHash && (!g.completed || g.priority));
+  const all = goals.list(me).filter(g => g.map === w.mapHash);
+  const list = all.filter(g => !g.completed || g.priority);
   const open = list.filter(g => !g.completed && g.priority !== "paused");
-  const item = a?.auto === "clams" ? "core:silica_pearls" : a?.item;
-  const project = open.find(g => g.key === a?.auto || g.item === item)
+  const item = a?.intent?.item ?? (a?.auto === "clams" ? "core:silica_pearls" : a?.item);
+  const project = open.find(g => g.key === a?.intent?.project) ?? open.find(g => g.key === a?.auto || g.item === item)
     ?? open.find(g => g.missing.some(([k]) => k === item))
     ?? open.find(g => g.priority === "first") ?? open.find(g => g.horizon === "now");
   const prev = previous.get(st), key = a ?? (st.leading ? st.job : null);
@@ -84,18 +87,45 @@ export function guide(w: ServerWorld, led: Led, me: EntityRecord, c: Client, st:
   const { history, since } = previous.get(st)!;
   const places = localPlaces(me,w);
   const site = places.find(s => s.id === (a?.task?.field ?? a?.task?.link))?.ground ?? st.site ?? (st.home || st.anchored ? { x: st.homeX, z: st.homeZ } : undefined);
-  const missing = project?.missing.slice(0, 2).map(([k, n]) => n + " " + title(k)).join(", ");
+  const needName = (k: string) => k === "core:chitin" ? "chitin or keratin" : title(k);
+  const missing = project?.missing.slice(0, 2).map(([k, n]) => n + " " + needName(k)).join(", ");
   const why = a?.auto && st.decision || (a && !a.auto ? "You requested this order" : missing ? "The workshop needs " + missing : st.note || st.stage || now);
   const progress = a?.amount ? Math.min(a.amount, a.task?.made ?? a.done ?? 0) + " / " + a.amount : missing ? "Need " + missing : st.stage || "";
   const nextNeed = project?.missing.find(([k]) => k !== item);
-  const next = st.queue[1]?.label || (nextNeed ? "Find " + nextNeed[1] + " " + title(nextNeed[0])
+  const prep = a?.intent?.via === "core:round_shotgun";
+  const next = st.queue[1]?.label || (prep ? "Gather chitin or keratin for paste" : nextNeed ? "Find " + nextNeed[1] + " " + title(nextNeed[0])
     : missing ? "Bring supplies home" : st.active ? "Check supplies at home" : "");
-  return { view, route, collection: collection(w, me, st.site, [...TAMEABLE.keys()]), ...(site && view !== "off" && { site: { x: site.x, z: site.z } }),
+  const label = (g: typeof list[number]) => {
+    const stage = detail(me, w.mapHash, g.key)?.stage ?? g.key;
+    return short(programme[stage]?.[0] ?? projectOf(stage)?.title ?? title(g.item));
+  };
+  const visible = ordered(project?.key, list).slice(0, 6);
+  const details = visible.map((g, index) => {
+    const row = detail(me, w.mapHash, g.key), need = g.missing[0];
+    const blocker = g.priority === "paused" ? "Paused by you" : row?.blocker ? "Unlock or supply " + title(row.blocker) :
+      need ? need[1] + " " + needName(need[0]) : g.blocked ? "Waiting for access or supplies" : "";
+    const supplies = row?.supplies.slice(0, 3).map(({ item, ...s }) => ({ ...s, name: needName(item) })) ?? [];
+    const milestone = need ? "Gather " + needName(need[0]) : supplies.some(s => s.incoming > 0) ? "Collect the next batch" :
+      g.key === "camp" ? "Finish the field workshop" : g.key === "link" ? "Power both ends" :
+      row?.stage === "keep" ? "Finish stairs and landing deck" : "Make or place " + title(g.item);
+    return { index, blocker: short(blocker), milestone: short(milestone), supplies,
+      benefit: programme[row?.stage ?? g.key]?.[1] ?? "Complete the next production order",
+      ...(row?.where && view !== "off" && { site: row.where }) };
+  });
+  const recent = all.filter(g => g.completed && g.verified).sort((a, b) => b.completed! - a.completed!).map(label);
+  for (const job of [...st.site?.works ?? []].reverse()) {
+    if (job.done && !job.left) recent.push(programme[job.key]?.[0] ?? projectOf(job.key)?.title ?? job.key);
+  }
+  const plan = { now: short(prep ? "Preparing expedition supplies" : now),
+    waiting: project ? details.find(d => visible[d.index] === project)?.blocker ?? "" : "",
+    minutes: Math.min(1440, Math.max(0, Math.ceil(a?.intent?.minutes ?? 0))),
+    recent: [...new Set(recent)].slice(0, 3).map(short), details };
+  return { view, route, plan, collection: collection(w, me, st.site, [...TAMEABLE.keys()]), ...(site && view !== "off" && { site: { x: site.x, z: site.z } }),
     atlas: view === "off" ? undefined : atlas.list(me).filter(v => v.map === w.mapHash && v.x < 256 && v.z < 256)
-      .slice(0,32).map(v => ({ x:v.x, z:v.z, productive: !!v.yields.length })),
+      .slice(0,32).map(v => ({ x:v.x, z:v.z, productive: !!v.attempts?.some(t => t.amount > 0) || !!v.yields.length })),
     camps: view === "off" ? undefined : places.filter(s => s.purpose !== "home").slice(0,6)
       .map(s => ({ x:s.camp?.x ?? s.ground.x, z:s.camp?.z ?? s.ground.z, linked: !!s.link?.pad })),
-    project: short(project && a?.auto ? title(project.item) : now), progress: short(progress), next: short(next), reason: short(why),
+    project: project && (a?.auto || st.active && !a) ? label(project) : short(now), progress: short(progress === now ? "" : progress), next: short(next), reason: short(why),
     seconds: st.leading ? Math.max(0, Math.floor((w.tick - since) / TICK_RATE)) : 0, history,
-    projects: list.slice(0, 6).map(g => ({ key: g.key, title: title(g.item), priority: g.priority ?? "" })) };
+    projects: visible.map(g => ({ key: g.key, title: label(g), priority: g.priority ?? "" })) };
 }

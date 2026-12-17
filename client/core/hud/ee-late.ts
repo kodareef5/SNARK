@@ -32,7 +32,7 @@ const SAY = addStyles([
 ]);
 const FACT = SAY + 1, ALERT = SAY + 2, HINT = SAY + 3, LABEL = SAY + 4, WORDS = SAY + 5;
 /** Where his words start, right of the eye; the widest the line gets; and a card's row and label column. */
-const INSET = 34, WIDEST = 340, ROW = 17, COLUMN = 36;
+const INSET = 34, WIDEST = 340, ROW = 17, COLUMN = 53;
 /** The line keeps its width this long after its words got shorter: it must not breathe with every metre. */
 const HOLD_MS = 3000;
 
@@ -97,12 +97,15 @@ function part(words: string | undefined): number {
 function details(g: EeGuide, say: string): [string, string][] {
   const told = new Set([say, g.project === say ? "" : say.replace(/^To /, "")]), rows: [string, string][] = [];
   const add = (label: string, ...words: string[]) => {
-    const fresh = words.filter((w) => w && !told.has(w));
+    const fresh = [...new Set(words)].filter((w) => w && !told.has(w));
     for (const w of fresh) told.add(w);
     if (fresh.length) rows.push([label, fresh.join(" · ")]);
   };
-  add("For", g.project, g.progress);
+  const plan = g.plan;
+  add("For", g.project, g.progress === g.project || plan?.waiting && g.progress.startsWith("Need ") ? "" : g.progress);
+  if (plan) add("Now", plan.now, plan.minutes ? "~" + plan.minutes + " min" : "");
   add("Next", g.next);
+  if (plan) add("Waiting", plan.waiting);
   add("Why", g.reason);
   for (const old of g.history.slice(0, 3)) add("Earlier", old);
   return rows;
@@ -215,7 +218,7 @@ export const EE_CHIP: NonNullable<(typeof LED)["chip"]> = {
     const need = INSET + Math.ceil(textWidth(b.say, ink)) + fact + end;
     if (need >= b.wide) b.filled = b.now;
     if (need >= b.wide || b.now - b.filled > HOLD_MS) b.wide = need;
-    const w = Math.min(cap, b.wide), x = f.snap(centre - w / 2), across = open ? Math.min(room, Math.max(w, 260)) : w;
+    const w = Math.min(cap, b.wide), x = f.snap(centre - w / 2), across = open ? Math.min(room, Math.max(w, 318)) : w;
     // The expanded corner chart can be much larger than the minimap, especially on a phone.
     const map = m.mapBox;
     if (m.mapSeen >= m.frames - 1 && map.size <= 296 && map.x + map.size > f.width * .75 &&
