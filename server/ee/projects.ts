@@ -632,9 +632,36 @@ export class Projects {
     for (const [i, j] of give ? ASIDE : ASIDE.slice(0, 1)) {
       const px = x + i! * give, pz = z + j! * give;
       if (!this.middled(d, px, pz, commit)) continue;
-      if (plans.fits(me.team, d.placed, new Frame(GID_UNMADE, commit.ox, commit.oy, commit.oz, commit.yaw, me.team)) !== d.placed.n) continue;
+      const frame = new Frame(GID_UNMADE, commit.ox, commit.oy, commit.oz, commit.yaw, me.team);
+      if (d.project.key === "field-camp" && !this.campExit(d, frame, px, pz)) continue;
+      if (plans.fits(me.team, d.placed, frame) !== d.placed.n) continue;
       return { key: d.project.key, x: px, z: pz, ox: commit.ox, oy: commit.oy, oz: commit.oz, yaw: commit.yaw, fit: 0 };
     }
+  }
+
+  /** A raised foundation can fit a hillside even when the only door
+   * opens into thin air. Check the same two metres LedDoors follows. */
+  private campExit(d: Drawn, frame: Frame, cx: number, cz: number): boolean {
+    const { world } = this.ctx, { hf, reg } = world, { placed } = d;
+    const book = pieceBook(reg);
+    for (let i = 0; i < placed.n; i++) {
+      const kind = placed.kind[i]!;
+      if (book.name[kind] !== "doorframe") continue;
+      poseOf(frame, placed.k0[i]!, placed.k1[i]!, reg.forms, kind, this.pose);
+      const x = this.pose.x / U, z = this.pose.z / U;
+      // The camp is one unrotated room with a centred exterior door.
+      const across = Math.abs(x - cx) > Math.abs(z - cz);
+      const dx = across ? Math.sign(x - cx) : 0, dz = across ? 0 : Math.sign(z - cz);
+      let y = frame.oy / U;
+      for (let step = .25; step <= 2; step += .25) {
+        const px = x + step * dx, pz = z + step * dz, ground = hf.heightAt(px, pz);
+        if (Math.abs(ground - y) > .5 || hf.waterTop(px, ground, pz) > ground ||
+            !placeFree(world, px, ground, pz, .45, 2)) return false;
+        y = ground;
+      }
+      return true;
+    }
+    return false;
   }
 
   /**

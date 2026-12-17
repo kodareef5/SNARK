@@ -14,6 +14,19 @@ import { EE_DEFAULTS } from "../../shared/net/ee.ts";
 import { pieceBook } from "../../shared/world/plan.ts";
 import { camp, id, pos, put, until, record, restart, survivor } from "../kit/kit.ts";
 
+test("A field camp must have a walkable doorstep even if the supports fit a slope", () => {
+  const { h, me, at } = camp({ host: { wild: false } });
+  try {
+    const x = at.x + 45, z = at.z + 30, projects = h.host.ee.work!.production.projects;
+    const d = draw(h.reg, { key: "field-camp", tier: "stone", title: "Field camp", fittings: [],
+      layout: { about: "One exit", rooms: [{ at: [0, 0], size: [3, 2], doors: ["s1"] }] } });
+    expect(projects.groundAt(me, d, x, z)).toBeDefined();
+    const hf = h.world.hf, height = hf.heightAt.bind(hf);
+    hf.heightAt = (a, b) => height(a, b) - (Math.abs(b - z) > 3 ? 1.5 : 0);
+    expect(projects.groundAt(me, d, x, z)).toBeUndefined();
+  } finally { h.host.shutdown(); }
+});
+
 /** A finished home on open ground with stores of what stone building and boxes take, and him beside it. */
 function home(pads = false) {
   const { h, ada, me, at } = camp({ ...(pads && { save: true, rules: { TeleportersRequirePower: true } }), host: { startingCreatures: 0, ...(pads && { modules: [teleporter()] }) } });
