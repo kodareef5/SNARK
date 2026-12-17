@@ -114,16 +114,24 @@ export function bookDelivery(w: ServerWorld, records: Records, pid: number, depo
  * put away at home. Two paying voyages through the same stretch justify extending our reach. */
 export function shoreDelivery(w: ServerWorld, records: Records, me: EntityRecord,
   home: { x: number; z: number }, bank: { x: number; z: number }, units: number): void {
-  if (!(units > 0) || Math.hypot(bank.x - home.x, bank.z - home.z) < 2000) return;
-  const sites = localPlaces(me, w), old = sites.find(s => s.id === "shore");
+  fieldDelivery(w, records, me, home, bank, units, "shore");
+}
+
+// Bulk crystal earns a depot on a shorter route than lightweight pearls.
+// A single exploratory stop must not crowd out a productive coast.
+export function fieldDelivery(w: ServerWorld, records: Records, me: EntityRecord,
+  home: { x: number; z: number }, bank: { x: number; z: number }, units: number, id: "shore" | "salvage"): void {
+  if (units < (id === "shore" ? 1 : 100) || Math.hypot(bank.x - home.x, bank.z - home.z) < (id === "shore" ? 2000 : 500)) return;
+  const sites = localPlaces(me, w), old = sites.find(s => s.id === id);
   if (old && Math.hypot(old.ground.x - bank.x, old.ground.z - bank.z) > 800) return;
-  if (!old && sites.some(s => s.purpose !== "home" && (s.camp || s.units || s.purpose === "reach"))) return;
-  const site = old ? { ...old } : place(w, "shore", "resource", bank.x, bank.z);
+  if (sites.some(s => s !== old && s.purpose !== "home" && (s.camp || s.purpose === "reach" ||
+      (s.id === "salvage" || s.id === "shore" ? s.deliveries >= 2 : s.units)))) return;
+  const site = old ? { ...old } : place(w, id, "resource", bank.x, bank.z);
   if (w.hf.waterTop(site.ground.x, site.ground.y, site.ground.z) > site.ground.y) return;
   site.deliveries++;
   site.units += units;
   site.seen = w.tick;
-  site.resource = "core:silica_pearls";
+  site.resource = id === "shore" ? "core:silica_pearls" : "core:crystal";
   if (!site.camp) site.stage = "delivered";
   const all = settlements.list(me);
   if (settlements.replace(me, old ? all.map(row => row === old ? site : row) : [...all, site])) records.dirty.add(me.pid);

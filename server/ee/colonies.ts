@@ -45,8 +45,8 @@ export class Colonies {
   offer(c: Client, me: EntityRecord): Settlement | undefined {
     const { world, ee } = this.ctx, st = me.part(EE);
     for (const s of this.selected(me)) {
-      if (s.id === "shore" && !s.camp && (s.deliveries < 2 || !st?.site || st.policy?.teleport === false ||
-          Math.hypot(s.ground.x - st.site.x, s.ground.z - st.site.z) < 2000)) continue;
+      if ((s.id === "shore" || s.id === "salvage") && !s.camp && (s.deliveries < 2 || !st?.site || st.policy?.teleport === false ||
+          Math.hypot(s.ground.x - st.site.x, s.ground.z - st.site.z) < (s.id === "shore" ? 2000 : 500))) continue;
       if (s.camp?.done || world.tick < (this.resting.get(s) ?? 0)) continue;
       if (!s.units && s.purpose !== "reach") continue;
       if (ee.safeTrip(c, s.ground.x, s.ground.z, false)) return s;

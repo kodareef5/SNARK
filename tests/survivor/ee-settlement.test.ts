@@ -97,8 +97,24 @@ test("Projects, sightings and regional yields persist separately and follow a ch
   }
 });
 
-import { shoreDelivery } from "../../server/ee/settlement.ts";
+import { fieldDelivery, shoreDelivery } from "../../server/ee/settlement.ts";
 import { EE_DEFAULTS } from "../../shared/net/ee.ts";
+
+test("A bulk depot needs two substantial crystal deliveries from one distant district", () => {
+  const { h, at, me, ada } = camp({ host: { wild: false } });
+  try {
+    const st = me.own(EE), home = st.site = { x: at.x + 600, z: at.z, tier: "metal" as const, boxes: [] };
+    const delivery = (n: number) => fieldDelivery(h.world, h.host.records, me, home, at, n, "salvage");
+    const offer = () => h.host.ee.work!.production.colonies.offer(h.client(ada)!, me);
+    delivery(99);
+    delivery(400);
+    expect(offer()).toBeUndefined();
+    delivery(500);
+    expect(offer()).toMatchObject({ id: "salvage", resource: "core:crystal", units: 900, deliveries: 2 });
+    st.policy = { ...EE_DEFAULTS, teleport: false };
+    expect(offer()).toBeUndefined();
+  } finally { h.host.shutdown(); }
+});
 
 test("Only repeat deliveries via the same distant coast earn a landing camp", () => {
   const { h, at, me, ada } = camp({ host: { wild: false } });

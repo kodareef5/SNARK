@@ -139,7 +139,11 @@ export function productionOffers(day: Day, plan: HomeNeeds, ctx: Context, state:
     // What the home builds next, from a plan. A turret for an empty place goes up at once. The rest has its turn when
     // he comes home from a trip, and else after every trip for what the next goal is short of.
     const project = ctx.ee.work!.production.projects.offer(c, st), hammer = reg.index.get("core:template_hammer");
-    if (project && !paused("project") && !paused(project.key) && !(project.key === "foundry" && paused("upgrade")) && hammer && (p.gather || project.key === "foundry") && (project.arm || !works.halted)) {
+    // The smithy is minutes away. Keep the first tool upgrade ahead of a
+    // second building while the materials for the metal stage are smelting.
+    const waitingForTools = building && st.aside?.some(a => a.auto === "metal") && p.upgrade && p.tools &&
+      (!supply(reg.index.get("core:pick_metal")!) || !supply(reg.index.get("core:hatchet_metal")!));
+    if (project && !(waitingForTools && project.key === "warehouse") && !paused("project") && !paused(project.key) && !(project.key === "foundry" && paused("upgrade")) && hammer && (p.gather || project.key === "foundry") && (project.arm || !works.halted)) {
       const turn = project.arm || project.key === "keep" || !project.spare || state.fetched.has(st) ? "finish" : "reserve";
       add("project", project.key === "foundry" ? "prerequisite" : turn, "Build what the home has room and goods for", {
         ...pos, mode: "make", task: { ...task(hammer, project.left), mode: "project" }, amount: project.left,

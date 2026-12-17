@@ -612,7 +612,7 @@ export class Autopilot {
           const quote = this.ctx.ee.work!.production.learning.quote(me, [item], st.engram);
           if (quote.why || quote.ask && (st.engram ?? "auto") !== "auto") continue;
         }
-        add("upgrade-" + name, "finish", "Upgrade gathering tools", {
+        add("upgrade-" + name, "prerequisite", "Upgrade gathering tools", {
           ...pos, mode: "make", item: reg.ids[item]!, amount: 1, target: spare?.pid,
           label: (spare ? "Collecting " : "Making ") + def.label,
         }, 1);
@@ -731,7 +731,11 @@ export class Autopilot {
     const shortages: Record<string, number> = {};
     let noRoom = false;
     // He sets out light. Heavy he cannot fly, and he once walked home from a hunt two kilometres off.
-    if (load >= TRIP_LOAD && fits && options.some(o => TRIPS.has(o.key)) && !options.some(o => o.key === "empty")) {
+    // Don't miss a local sighting by unloading ordinary materials first.
+    // Overload, scarce cargo and a full pack already trigger recovery.
+    const leaving = options.some(o => TRIPS.has(o.key) && (o.key !== "scout" || !o.action.known ||
+      Math.hypot(o.action.x - pos.x, o.action.z - pos.z) > 150));
+    if (load >= TRIP_LOAD && fits && leaving && !options.some(o => o.key === "empty")) {
       add("empty", "recover", "Set out with a light pack", { ...pos, mode: "empty", label: "Unloading supplies" });
     }
     if (p.gather && !loaded && !options.length) {

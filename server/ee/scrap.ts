@@ -1,3 +1,4 @@
+import { fieldDelivery } from "./settlement.ts";
 import { preference } from "./guide.ts";
 import { geography } from "./geography.ts";
 // The street's wrecks hold what no rock on dry land gives: crystal, oil, electronics, polymer and gasoline, with ingots and
@@ -59,6 +60,8 @@ interface Trip {
   back?: boolean;
   /** The last load is no longer in his bag after he stores it. */
   hauled?: boolean;
+  district?: Spot;
+  stored?: number;
 }
 
 const wait = (words: string, wake?: number): ProductionStep => ({ kind: "wait", words, wake });
@@ -256,6 +259,10 @@ export class Scrap {
     if (haul.length) trip.hauled = true;
     const words = trip.done ? `Salvaged ${trip.done} ${trip.done > 1 ? "wrecks" : "wreck"}`
       : trip.hauled ? "Brought the salvage home" : "No wreck I could work";
+    if (!haul.length && trip.district && trip.stored && task.autopilot) {
+      fieldDelivery(this.ctx.world, this.ctx.records, me, home, trip.district, trip.stored, "salvage");
+      delete trip.district;
+    }
     if (!haul.length) return trip.done || trip.hauled ? { kind: "done", words } : { kind: "blocked", words };
     // Home once: after that he goes from box to box, and some stand further from its middle than this.
     if (!trip.back && Math.hypot(ents.x[c.ent]! - home.x, ents.z[c.ent]! - home.z) > 6) {
@@ -267,7 +274,9 @@ export class Scrap {
       if (keep.includes(this.ctx.world.reg.ids[item]!)) continue;
       const box = stores.delivery(c, stores.list(c, home, item), item, bag.total(item)).find(b => items.inv(b).room(item, 0, items.table) > 0);
       if (!box) continue;
+      const before = items.inv(box).total(item);
       const step = this.shop.store(c, task, box.pid, item, Math.min(bag.total(item) - (trip.had.get(item) ?? 0), items.inv(box).room(item, 0, items.table)));
+      if (trip.district && item === task.item) trip.stored = (trip.stored ?? 0) + Math.max(0, items.inv(box).total(item) - before);
       if (step.kind === "blocked") continue;
       return step.kind === "done" ? wait("Storing the salvage") : step;
     }
@@ -332,6 +341,9 @@ export class Scrap {
       // He flies or walks there. A side he finds no way to is no reason to go by pad: the next side is a few steps on.
       return { kind: "go", x: stand.x, y: stand.y, z: stand.z, reach: 1, ...(Math.hypot(stand.x - here.x, stand.z - here.z) < 250 && { pad: false }), words: "Going to a wreck" };
     }
+    // Remember where the route actually took him, including later stops.
+    if (world.reg.ids[task.item] === "core:crystal" && (!trip.district ||
+        Math.hypot(here.x - home.x, here.z - home.z) > Math.hypot(trip.district.x - home.x, trip.district.z - home.z))) trip.district = here;
     const searching = this.search(c, me, trip, ref);
     if (searching) return searching;
     // With no pick that works he starts on no wreck. One he is at he finishes with his hands, a third as fast.

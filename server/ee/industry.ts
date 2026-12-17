@@ -862,7 +862,10 @@ export class Industry {
     const pearl = id("core:silica_pearls");
     // Only after evaluating the immediate production bill. Recover the
     // remaining parts of a funded expedition between useful workshop visits.
-    if (future && !look.wild.size && !look.scrap.size && !look.next?.lacks.size) {
+    // An outstanding chitin bill may have no safe source. Offer the pad's
+    // fittings as reserve work while that expedition is unavailable.
+    if (future && !look.scrap.size && [...look.wild.keys(), ...look.next?.lacks.keys() ?? []]
+        .every(k => k === id("core:chitin"))) {
       for (const [k, n] of future) if (k !== pearl && this.scrap.any(c, anchor, new Set([k]))) look.scrap.set(k, n);
     }
     const reserve = industrial && geography(this.ctx.world).dry ? 12 - (have.get(pearl) ?? 0) : 0;
