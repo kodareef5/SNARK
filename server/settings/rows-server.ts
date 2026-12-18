@@ -7,6 +7,7 @@ import { FAR_RADIUS } from "../../shared/world/tactical.ts";
 import { ASPHALT, GRAVEL, MUD, OFFROAD, PAVING, SAND } from "../../shared/world/vehicle-surface.ts";
 import { Sheet, live, none, plan, type Row } from "./row.ts";
 import { JET_ARMS, JET_SPECIES, JET_VEHICLE } from "../../content/vehicles/jet.ts";
+import { CASTOROIDES_WOOD_WEIGHT, CASTOROIDES_WOOD_YIELD } from "../../content/creatures/castoroides.ts";
 import { ELEMENT_HOURS } from "../../content/items/tek-power.ts";
 import { UPLINK_HOURS } from "../../content/items/uplink.ts";
 import { LAUNCHER } from "../../content/items/launcher.ts";
@@ -24,6 +25,8 @@ const s = new Sheet(SERVER_ROWS, "server", "Rates and world");
 s.f("XPMultiplier", 1, "Experience gained by survivors and tames. Higher is more. Each gain is also multiplied by its source's own multiplier.", live({ public: true, live: true }))
   .f("TamingSpeedMultiplier", 1, "What each piece of food is worth to a creature being tamed. Higher is faster.", live({ public: true, live: true }))
   .f("HarvestAmountMultiplier", 1, "What each harvesting blow yields. Higher is more.", live({ public: true, live: true }))
+  .f("CastoroidesWoodWeightMultiplier", CASTOROIDES_WOOD_WEIGHT, "The share of normal wood weight in a Castoroides bag. Use 0 for weightless wood, 0.5 for half weight or 1 for full weight.", live({ live: true, public: true, client: true, min: 0, max: 1, note: "Ours." }))
+  .f("CastoroidesWoodHarvestMultiplier", CASTOROIDES_WOOD_YIELD, "Wood a Castoroides gathers per tree, on top of the server's harvest rates. Use 1 for ordinary yield. Thatch and tree health stay the same.", live({ live: true, public: true, client: true, min: 0, max: 1000, note: "Ours." }))
   .f("HarvestHealthMultiplier", 1, "Health of trees, rocks, bushes and bodies. Higher takes more blows and gives more in all.", live({ live: true, public: true, min: 0.01 }))
   .f("ResourcesRespawnPeriodMultiplier", 1, "Time before a harvested node grows back. Lower is sooner.", live({ live: true, public: true, retime: "period", min: 0.001 }))
   .f("ItemStackSizeMultiplier", 1, "Stack sizes. What stacks to 1 is left alone.", live({ live: true, public: true, client: true, min: 0.01 }))

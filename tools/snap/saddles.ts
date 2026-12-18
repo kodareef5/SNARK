@@ -59,7 +59,7 @@ export function saddlesScene(view: View, species: string, saddle: string, tick: 
     r.gear.fill(0, n * GEAR_COUNT, (n + 1) * GEAR_COUNT);
     r.gear[n * GEAR_COUNT + GEAR_WORN] = worn;
     for (let q = 0; q < 6; q++) r.colors[n * 6 + q] = k === kind ? (colors[q] ?? 0) : 0;
-    r.span[n] = r.grown[n] = r.seat[n] = r.hasLook[n] = 0;
+    r.span[n] = r.grown[n] = r.seat[n] = r.seatSlot[n] = r.seatGen[n] = r.hasLook[n] = 0;
     st.unpack(0);
     set(st, tick);
     if (!st.grounded) r.flags[n] = 0;
@@ -70,6 +70,8 @@ export function saddlesScene(view: View, species: string, saddle: string, tick: 
   const ride = (mount: number): void => {
     const rider = put(reg.index.get("core:survivor")!, r.x[mount]!, r.z[mount]!, 0, (s) => (s.stance = STANCE_CROUCH));
     r.seat[rider] = r.id[mount]! + 1;
+    r.seatSlot[rider] = reg.saddleSeats[worn]?.length ? 1 : 0;
+    r.seatGen[rider] = r.gen[mount]!;
   };
   const [x0, z0] = [256, 236];
   const worn = reg.index.get(saddle) ?? 0;

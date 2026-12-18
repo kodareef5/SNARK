@@ -5,7 +5,7 @@ edit it by hand: change the catalogue and run the tool.
 
 A server is configured as ARK's is ([how](round5-settings.md), and [what the
 values mean](round5-game-ini.md)). Every setting an ARK dedicated server reads
-is listed here, 917 of them: 589 take effect,
+is listed here, 919 of them: 591 take effect,
 139 wait for a feature that is not built yet, and 189 have no meaning in this
 engine. A setting that does not take effect is still read, checked and
 reported when the server starts.
@@ -23,6 +23,8 @@ the admin's settings page may change a setting without a restart.
 | `XPMultiplier` | 1 | Experience gained by survivors and tames. Higher is more. Each gain is also multiplied by its source's own multiplier. | yes |
 | `TamingSpeedMultiplier` | 1 | What each piece of food is worth to a creature being tamed. Higher is faster. | yes |
 | `HarvestAmountMultiplier` | 1 | What each harvesting blow yields. Higher is more. | yes |
+| `CastoroidesWoodWeightMultiplier` | 0.2 | The share of normal wood weight in a Castoroides bag. Use 0 for weightless wood, 0.5 for half weight or 1 for full weight. *Ours.* | yes; clients are told |
+| `CastoroidesWoodHarvestMultiplier` | 4 | Wood a Castoroides gathers per tree, on top of the server's harvest rates. Use 1 for ordinary yield. Thatch and tree health stay the same. *Ours.* | yes; clients are told |
 | `HarvestHealthMultiplier` | 1 | Health of trees, rocks, bushes and bodies. Higher takes more blows and gives more in all. | yes |
 | `ResourcesRespawnPeriodMultiplier` | 1 | Time before a harvested node grows back. Lower is sooner. | yes |
 | `ItemStackSizeMultiplier` | 1 | Stack sizes. What stacks to 1 is left alone. | yes; clients are told |

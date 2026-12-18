@@ -52,11 +52,9 @@ test("a new proving ground fills at once: the herd north of the plaza, raptors b
   expect(hunters!.count).toBeGreaterThanOrEqual(4);
   // Parasaurs can also belong to the northern herd. Count beach members in their own region.
   expect(beach!.count).toBe(13);
-  // Eight dodos, three pteranodons and two turtles since the trilobite's group joined the beach's table and the draws
-  // fell otherwise (content/spawns.ts).
-  expect(beach!.of).toEqual(new Map([[reg.index.get("core:dodo")!, 8], [reg.index.get("core:pteranodon")!, 3], [reg.index.get("core:carbonemys")!, 2]]));
+  expect(beach!.of).toEqual(new Map([[reg.index.get("core:dodo")!, 8], [reg.index.get("core:pteranodon")!, 2], [reg.index.get("core:trike")!, 1], [reg.index.get("core:carbonemys")!, 2]]));
   const flyers = of(host, "core:pteranodon");
-  expect(flyers.length).toBe(3);
+  expect(flyers.length).toBe(2);
   for (const r of flyers) {
     const e = host.records.entOf.get(r.pid)!;
     expect([host.world.ents.mode[e], (host.world.ents.flags[e]! & F_GROUNDED) !== 0, r.y >= PROVING_SEA_LEVEL]).toEqual([MODE_WALK, true, true]);
@@ -74,12 +72,11 @@ test("a new proving ground fills at once: the herd north of the plaza, raptors b
   const again = createHost(reg, { wild: true, seed: 6 });
   ticks(again, 60);
   expect(look(again)).toEqual(look(host));
-  // Seed 3's beach has turtles.
   const other = createHost(reg, { wild: true, seed: 3 });
   ticks(other, 60);
-  const turtles = of(other, "core:carbonemys");
-  expect(turtles.length).toBe(3);
-  for (const turtle of turtles) expect(near(turtle, PROVING_POOL.x, PROVING_POOL.z)).toBeLessThanOrEqual(50 + 6.8);
+  const turtles = of(other, "core:carbonemys"), beavers = of(other, "core:castoroides");
+  expect([turtles.length, beavers.length]).toEqual([2, 2]);
+  for (const animal of [...turtles, ...beavers]) expect(near(animal, PROVING_POOL.x, PROVING_POOL.z)).toBeLessThanOrEqual(50 + 6.8);
   expect(look(other)).not.toEqual(look(host));
 });
 
@@ -296,7 +293,7 @@ test("the settings: DinoCountMultiplier scales what each region holds, a species
   };
   const double = counted(["DinoCountMultiplier=2"]);
   expect(double.spawner!.regions.map((r) => r.desired)).toEqual([48, 24, 8]);
-  expect(of(double, "core:dodo").length).toBe(12);
+  expect(of(double, "core:dodo").length).toBe(11);
   const none = counted([], ['NPCReplacements=(FromClassName="core:dodo",ToClassName="")']);
   expect([of(none, "core:dodo").length, none.spawner!.regions[1]!.count]).toEqual([0, 12]);
   for (const flag of ["-NoDinos", "-NoDinosExceptForcedSpawn", "-NoDinosExceptStreamingSpawn", "-NoDinosExceptManualSpawn", "-NoDinosExceptWaterSpawn"]) {
@@ -319,7 +316,7 @@ test("a module may refuse a wild spawn or change it, and an admin may destroy th
         else e.data.level = 1;
       }),
   };
-  const h = new Harness({}, 1, 30, { wild: true, dev: true, modules: [mod] });
+  const h = new Harness({}, 1, 30, { wild: true, dev: true, modules: [mod], seed: 6 });
   h.run(3000);
   const host = h.host;
   expect([of(host, "core:raptor").length, host.spawner!.regions[2]!.count]).toEqual([0, 0]);

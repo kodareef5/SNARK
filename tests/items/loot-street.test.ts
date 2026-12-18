@@ -44,7 +44,8 @@ function send(h: Harness, s: ClientSession, ref: number, action: number, ms = 15
 
 function beside(h: Harness, s: ClientSession, ref: number): void {
   const t = h.world.structs.chunks[Math.floor(ref / 65536)]!;
-  h.say(s, `tp ${(t.x[ref & 0xffff]! + 1.5).toFixed(3)} ${t.z[ref & 0xffff]!.toFixed(3)}`, 300);
+  const offset = h.host.holders.tag(ref) === "beaver_dam" ? 2.25 : 1.5;
+  h.say(s, `tp ${(t.x[ref & 0xffff]! + offset).toFixed(3)} ${t.z[ref & 0xffff]!.toFixed(3)}`, 300);
 }
 
 /** Searches the thing at `ref` for its seconds and opens it. Returns the code of the opening. */
@@ -170,6 +171,95 @@ test("a restart with street loot switched off keeps a searched bin and its conte
     expect(search(back.h, back.ada, back.bin, 1.5)).toBe(RESULT_OK);
     expect(back.h.host.holders.searched).toBe(0);
     expect(back.h.host.fixtures.find(back.bin)!.inv!.count).toEqual(stored);
+    expect(back.h.host.items.audit()).toEqual([]);
+    back.h.host.shutdown();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+function dams(h: Harness): number[] {
+  const out: number[] = [];
+  for (const chunk of h.world.structs.held) {
+    const t = h.world.structs.chunks[chunk]!;
+    for (let k = t.mapped; k < t.high; k++) if (t.kind[k] === h.reg.index.get("core:beaver_dam")) out.push(chunk * 65536 + k);
+  }
+  return out;
+}
+
+test("a wild pair shares one beaver dam and defends its stores on opening", () => {
+  const { h, ada } = street("");
+  const { creatures, fixtures, items, holders } = h.host;
+  const kind = h.reg.index.get("core:castoroides")!;
+  const tame = creatures.spawn(kind, 98, 98, 10, "admin");
+  h.world.ents.setTeam(tame, 1);
+  expect(dams(h)).toEqual([]);
+  const a = creatures.spawn(kind, 92, 92, 10);
+  const b = creatures.spawn(kind, 95, 92, 10);
+  const sites = dams(h);
+  expect(sites).toHaveLength(1);
+  const ref = sites[0]!;
+  expect(fixtures.find(ref)).toBeNull();
+  expect(search(h, ada, ref, 1)).toBe(RESULT_OK);
+  expect(ada.open?.takeOnly).toBe(true);
+  expect([a, b, tame].map(e => creatures.mind.targetOf(e))).toEqual([h.ent(ada), h.ent(ada), -1]);
+  const bag = items.inv(fixtures.find(ref)!);
+  const wood = bag.total(h.reg.index.get("core:wood")!), paste = bag.total(h.reg.index.get("core:paste")!);
+  expect(wood >= 160 && wood <= 360 && paste >= 24 && paste <= 64).toBe(true);
+  expect(send(h, ada, ref, STRUCT_USE)).toBe(RESULT_OK);
+  expect(search(h, ada, ref, 1)).toBe(RESULT_OK);
+  expect(holders.searched).toBe(1);
+  expect(items.inv(fixtures.find(ref)!)).toBe(bag);
+  h.world.structs.remove(ref);
+  expect(holders.count).toBe(0);
+  expect(items.audit()).toEqual([]);
+});
+
+test("empty dams refill away from players only while wild beavers remain", () => {
+  const { h, ada } = street("WorldLootRefillPeriodMultiplier=0.003");
+  const { creatures, fixtures, items, holders } = h.host;
+  const beaver = creatures.spawn(h.reg.index.get("core:castoroides")!, 88, 88, 10);
+  const ref = dams(h)[0]!;
+  const clear = () => {
+    expect(search(h, ada, ref, 1)).toBe(RESULT_OK);
+    items.burnAll(fixtures.find(ref)!);
+    expect(send(h, ada, ref, STRUCT_USE)).toBe(RESULT_OK);
+    expect(holders.spent(ref)).toBe(true);
+    h.say(ada, "tp 30 30", 300);
+    h.run(9000);
+  };
+  clear();
+  expect(holders.refilled).toBe(1);
+  h.world.ents.setTeam(beaver, 1);
+  clear();
+  expect(dams(h)).toEqual([]);
+  expect(items.audit()).toEqual([]);
+});
+
+test("a partially looted dam survives its refill deadline and a restart", () => {
+  const dir = mkdtempSync(join(tmpdir(), "snark-dam-"));
+  try {
+    const db = join(dir, "world.db"), config = "WorldLootRefillPeriodMultiplier=0.003";
+    const { h, ada } = street(config, db);
+    h.host.creatures.spawn(h.reg.index.get("core:castoroides")!, 88, 88, 10);
+    const ref = dams(h)[0]!;
+    expect(search(h, ada, ref, 1)).toBe(RESULT_OK);
+    const bag = h.host.fixtures.find(ref)!, paste = h.reg.index.get("core:paste")!;
+    const count = bag.inv!.total(paste), slot = bag.inv!.item.indexOf(paste);
+    ada.command(CMD_MOVE, (w: BitWriter) => (w.bits(BOX_OPEN, 1), w.varint(slot), w.bits(BOX_SELF, 1), w.varint(20), w.u16(count), w.u16(paste)));
+    h.run(300);
+    expect(bag.inv!.total(paste)).toBe(0);
+    const left = bag.inv!.count.slice();
+    h.say(ada, "tp 30 30", 300);
+    h.run(9000);
+    expect(h.host.holders.refilled).toBe(0);
+    h.host.shutdown();
+
+    const back = street(config, db);
+    expect(dams(back.h)).toEqual([ref]);
+    expect(search(back.h, back.ada, ref, 1)).toBe(RESULT_OK);
+    expect(back.h.host.holders.searched).toBe(0);
+    expect(back.h.host.fixtures.find(ref)!.inv!.count).toEqual(left);
     expect(back.h.host.items.audit()).toEqual([]);
     back.h.host.shutdown();
   } finally {

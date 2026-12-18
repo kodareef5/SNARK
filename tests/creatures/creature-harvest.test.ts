@@ -26,7 +26,7 @@ const { registry, errors } = compileContent(CORE_CONTENT.map((d): Def => {
 if (!registry) throw new Error(errors.join("\n"));
 const WOOD: CreatureHarvestFacet = { materials: ["wood"], power: 1, damage: 1 };
 
-function setup(server: string[] = [], mode: string[] = [], kind = "core:tree") {
+function setup(server: string[] = [], mode: string[] = [], kind = "core:tree", species = "core:parasaur") {
   const config = loadConfig({ gus: ["[ServerSettings]", ...server].join("\n"), game: ["[/script/shootergame.shootergamemode]", "DinoHarvestingDamageMultiplier=1", ...mode].join("\n") });
   expect([config.report.refused, config.report.unknown]).toEqual([[], []]);
   const h = new Harness({}, 1, 30, { dev: true, config: config.rules }, registry!);
@@ -36,7 +36,7 @@ function setup(server: string[] = [], mode: string[] = [], kind = "core:tree") {
   const node = nodesOf(h, kind, 256, 256).find((n) => standFacing(h, s, h.pilots[0]!, n, 5))!;
   expect(node).toBeDefined();
   const me = h.host.records.byPid.get(h.client(s)!.pid)!;
-  const e = h.host.spawnCreature("core:parasaur", h.world.ents.x[h.ent(s)]! + 4, h.world.ents.z[h.ent(s)]!, 1);
+  const e = h.host.spawnCreature(species, h.world.ents.x[h.ent(s)]! + 4, h.world.ents.z[h.ent(s)]!, 1);
   expect(e).toBeGreaterThanOrEqual(0);
   const rec = h.host.records.byPid.get(h.world.ents.pid[e]!)!;
   rec.team = me.team;
@@ -148,4 +148,24 @@ test("a depleted node is saved once and repeated strikes cannot mint or award ex
   expect(fresh.host.harvest!.regrowsAt(node.chunk, node.index)).toBe(until);
   expect(fresh.host.harvest!.field.standing(node.chunk, node.index)).toBe(0);
   expect(items.audit()).toEqual([]);
+});
+
+test("the beaver wood bonus multiplies a whole tree without spending more hits", () => {
+  const { h, rec, hp, strike, total, harvest, node, s } = setup(
+    ["CastoroidesWoodHarvestMultiplier=6", "HarvestAmountMultiplier=2"], ["DinoHarvestingDamageMultiplier=3.2"], "core:tree", "core:castoroides",
+  );
+  try {
+    const profile = () => h.world.reg.combat[rec.kind]!.primary!.harvest!;
+    expect(s.registry.combat[rec.kind]!.primary!.harvest).toEqual(profile());
+    const hits = hp();
+    for (let i = 0; i < hits && harvest.field.standing(node.chunk, node.index); i++) expect(strike(profile())).toBe(true);
+    expect(harvest.hits).toBe(Math.ceil(hits / 2));
+    expect(total("wood")).toBe(hits * 6 * 2);
+    expect(total("thatch")).toBe(hits * 2);
+    expect(strike(profile())).toBe(false);
+    expect(h.host.setSetting("CastoroidesWoodHarvestMultiplier", "1")).toBe("");
+    h.run(300);
+    expect(profile().yields!.find(y => y.item === "core:wood")!.mult).toBe(1);
+    expect(h.world.reg.combat[rec.kind]!.weight).toEqual(h.reg.combat[rec.kind]!.weight);
+  } finally { h.host.shutdown(); }
 });

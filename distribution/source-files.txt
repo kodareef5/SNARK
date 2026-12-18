@@ -1657,6 +1657,9 @@ assets/source/core/creatures/carno/sound/takes/hurt/moss-pt-7810-06025.wav
 assets/source/core/creatures/carno/sound/takes/startled/moss-pt-7800-02440.wav
 assets/source/core/creatures/carno/sound/takes/startled/moss-pt-7800-04480.wav
 assets/source/core/creatures/carno/sound/takes/step/moss-pt-7840-01087.wav
+assets/source/core/creatures/castoroides/CREDIT.txt
+assets/source/core/creatures/castoroides/body.glb
+assets/source/core/creatures/castoroides/castoroides.snpk
 assets/source/core/creatures/castoroides/sound/takes/attack/moss-pt-9090-00000.wav
 assets/source/core/creatures/castoroides/sound/takes/attack/moss-pt-9090-05955.wav
 assets/source/core/creatures/castoroides/sound/takes/call/moss-pt-9050-00135.wav
@@ -1671,6 +1674,15 @@ assets/source/core/creatures/castoroides/sound/takes/hurt/moss-pt-9070-05775.wav
 assets/source/core/creatures/castoroides/sound/takes/startled/moss-pt-9060-00020.wav
 assets/source/core/creatures/castoroides/sound/takes/startled/moss-pt-9060-02730.wav
 assets/source/core/creatures/castoroides/sound/takes/step/moss-pt-9100-03887.wav
+assets/source/core/creatures/castoroides/tex/castoroides_base.png
+assets/source/core/creatures/castoroides/tex/castoroides_decay.png
+assets/source/core/creatures/castoroides/tex/castoroides_hurt.png
+assets/source/core/creatures/castoroides/tex/castoroides_mask.png
+assets/source/core/creatures/castoroides/tex/castoroides_normal.png
+assets/source/core/creatures/castoroides/tex/castoroides_packed.png
+assets/source/core/creatures/castoroides/tex/tack_base.png
+assets/source/core/creatures/castoroides/tex/tack_normal.png
+assets/source/core/creatures/castoroides/tex/tack_packed.png
 assets/source/core/creatures/compy/sound/takes/attack/moss-pt-3360-01680.wav
 assets/source/core/creatures/compy/sound/takes/attack/moss-pt-3360-04840.wav
 assets/source/core/creatures/compy/sound/takes/attack/moss-pt-6170-03975.wav
@@ -5109,6 +5121,7 @@ assets/source/core/nodes/trees/tex/stump_cuts/stump_cuts_height.png
 assets/source/core/nodes/trees/tex/stump_cuts/stump_cuts_normal.png
 assets/source/core/nodes/trees/tex/stump_cuts/stump_cuts_orm.png
 assets/source/core/nodes/trees/trees.snpk
+assets/source/core/props/beaver-dam/beaver-dam.snpk
 assets/source/core/props/eggs/eggs.snpk
 assets/source/core/props/eggs/tex/shell_band_mask.png
 assets/source/core/props/eggs/tex/shell_band_mask2.png

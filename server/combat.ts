@@ -401,7 +401,7 @@ export class Combat {
 
   /** Tells the one who struck a sky target of the blow, as a blow on a body is told: no zone, and a shield's stop as armor's. */
   private skyHit(by: EntityRecord | null, x: number, y: number, z: number, got: SkyTaken): void {
-    const ac = by ? this.clientOf(by.pid) ?? this.controllingRider(by) : null;
+    const ac = this.feedbackFor(by);
     if (!ac) return;
     const w = this.ctx.game.begin(S_EVENT);
     w.u8(EVENT_HIT);
@@ -1566,7 +1566,7 @@ export class Combat {
     const game = this.ctx.game;
     const shown = Math.min(65535, Math.max(taken > 0 ? 1 : 0, Math.round(taken)));
     // A mount's owner is told nothing of its hits.
-    const ac = by && !src.mount ? this.clientOf(by.pid) ?? this.controllingRider(by) : null;
+    const ac = src.mount ? null : this.feedbackFor(by);
     if (ac) {
       const w = game.begin(S_EVENT);
       w.u8(EVENT_HIT);
@@ -1757,7 +1757,7 @@ export class Combat {
 
   /** Tells `by`'s client that it did `done` to what is built at (x, y, z), and whether that destroyed any of it (EVENT_HIT). */
   private builtHit(by: EntityRecord | null, x: number, y: number, z: number, done: number, gone: boolean, struck: number, melee = false): void {
-    const ac = by ? this.clientOf(by.pid) ?? this.controllingRider(by) : null;
+    const ac = this.feedbackFor(by);
     if (!ac) return;
     const w = this.ctx.game.begin(S_EVENT);
     w.u8(EVENT_HIT);
@@ -1961,7 +1961,12 @@ export class Combat {
     }
   }
 
-  /** Only the living session actually steering this generation of mount receives its attack feedback. */
+  /** Hits and harvests go to the player or the rider steering this generation of mount. */
+  feedbackFor(by: EntityRecord | null): Client | null {
+    if (!by) return null;
+    return this.clientOf(by.pid) ?? this.controllingRider(by);
+  }
+
   private controllingRider(mount: EntityRecord): Client | null {
     const { records, world } = this.ctx;
     const e = records.entOf.get(mount.pid), rider = this.riderOf?.(mount);

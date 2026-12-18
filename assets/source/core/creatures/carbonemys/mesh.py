@@ -12,7 +12,7 @@ class Surface:
         return len(self.points)-1
     def f(self,ids,uvs,mat):
         self.faces.append(ids);self.uvs.append(uvs);self.mats.append(mat)
-    def done(self):
+    def done(self, rig='carbonemys'):
         mesh=bpy.data.meshes.new(self.name);mesh.from_pydata(self.points,[],self.faces);mesh.update()
         obj=bpy.data.objects.new(self.name,mesh);bpy.context.collection.objects.link(obj)
         for name in self.materials:mesh.materials.append(bpy.data.materials.get(name) or bpy.data.materials.new(name))
@@ -21,7 +21,8 @@ class Surface:
             f.use_smooth=True;f.material_index=mat
             for i,c in zip(f.loop_indices,coords):uv.data[i].uv=c
         bm=bmesh.new();bm.from_mesh(mesh);bmesh.ops.recalc_face_normals(bm,faces=list(bm.faces));bm.to_mesh(mesh);bm.free();mesh.update()
-        arm=bpy.data.objects['carbonemys'];obj.parent=arm
+        arm=bpy.data.objects[rig]
+        obj.parent=arm
         modifier=obj.modifiers.new('Native rig','ARMATURE');modifier.object=arm
         groups={}
         for i,weights in enumerate(self.weights):

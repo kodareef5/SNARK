@@ -11,6 +11,8 @@ import { Inventory } from "../shared/sim/items.ts";
 import { GAME_HOUR_TICKS } from "../shared/sim/lazy.ts";
 import type { DeadlineHeap } from "../shared/sim/schedule.ts";
 import { matches, type Thing } from "../shared/supply/compile.ts";
+import { BeaverDams } from "./beaver-dams.ts";
+import type { Creatures } from "./creatures.ts";
 import type { Containers } from "./containers.ts";
 import type { Death } from "./death.ts";
 import type { Fixtures } from "./fixtures.ts";
@@ -36,6 +38,7 @@ export interface HoldersContext {
   records: Records;
   items: Items;
   fixtures: Fixtures;
+  creatures: Creatures;
   containers: Containers;
   death: Death;
   deadlines: DeadlineHeap;
@@ -52,6 +55,7 @@ export class Holders {
   private readonly searching = new Map<number, { ref: number; at: number }>();
   private readonly ctx: HoldersContext;
   private readonly deadline: number;
+  private readonly dams: BeaverDams;
   readonly saved = { dirty: false, serialize: (): string => JSON.stringify([...this.marks]) };
   /** Things searched and refilled since the world began. */
   searched = 0;
@@ -59,6 +63,14 @@ export class Holders {
 
   constructor(ctx: HoldersContext) {
     this.ctx = ctx;
+    this.dams = new BeaverDams(ctx.world, ctx.creatures);
+    // A dynamic slot can be used for a new structure before the old search expires.
+    ctx.world.structs.onRemove.on(ref => {
+      if (this.marks.has(ref) && (ref & 65535) >= ctx.world.structs.chunks[ref >>> 16]!.mapped) {
+        this.marks.delete(ref);
+        this.saved.dirty = true;
+      }
+    });
     this.deadline = ctx.deadlines.kind("holder", (ref, until) => this.due(ref, until));
     // An emptied one keeps no record: its mark says it was searched.
     ctx.containers.onShut.on((rec) => {
@@ -142,6 +154,7 @@ export class Holders {
     }
     if (!box) return RESULT_SEARCHED;
     if (!game.mayOpen(c, box.pid)) return RESULT_DENIED;
+    if (tag === "beaver_dam") this.dams.tended(box.x, box.z, c.ent);
     c.open = box.pid;
     return RESULT_OK;
   }
@@ -188,8 +201,11 @@ export class Holders {
     if (this.marks.get(ref) !== until) return;
     const t = world.structs.chunks[Math.floor(ref / 65536)];
     const rec = fixtures.find(ref);
-    const standing = t !== undefined && t !== null && (ref & 0xffff) < t.high && t.kind[ref & 0xffff] !== 0;
-    if (standing && ((rec && game.clients.some((c) => c?.open === rec.pid)) || this.near(t.x[ref & 0xffff]!, t.z[ref & 0xffff]!) || this.ctx.held(t.x[ref & 0xffff]!, t.z[ref & 0xffff]!))) {
+    const slot = ref & 0xffff;
+    const standing = t !== undefined && t !== null && slot < t.high && t.kind[slot] !== 0;
+    const dam = standing && world.reg.holds[t.kind[slot]!] === "beaver_dam";
+    const busy = rec && ((dam && rec.inv?.used()) || game.clients.some(c => c?.open === rec.pid));
+    if (standing && (busy || this.near(t.x[slot]!, t.z[slot]!) || this.ctx.held(t.x[slot]!, t.z[slot]!))) {
       const later = world.tick + RETRY;
       this.marks.set(ref, later);
       deadlines.push(later, this.deadline, ref, later);
@@ -199,7 +215,8 @@ export class Holders {
     this.forget(ref);
     this.marks.delete(ref);
     this.saved.dirty = true;
-    this.refilled++;
+    if (dam && !this.dams.tended(t.x[slot]!, t.z[slot]!)) world.structs.remove(ref);
+    else this.refilled++;
   }
 
   /** Whether a survivor is within sight of a thing at (x, z): it does not fill again under their eyes. */

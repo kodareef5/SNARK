@@ -1587,9 +1587,9 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   const voice = new Voice({ game, muted: (listener, speaker) => chat.muted(listener.name, speaker.name), everywhere: () => rules.on("globalVoiceChat") }, (out) => void crypto.getRandomValues(out));
   /** Lingering bodies are not counted. */
   const sessionOf = (pid: number) => game.clients.find((c) => c?.active && !c.closed && c.pid === pid) ?? null;
-  items.onGained = (rec, item, n) => sessionOf(rec.pid)?.gain(item, n);
+  items.onGained = (rec, item, n) => combat.feedbackFor(rec)?.gain(item, n);
   items.onFull = (rec) => {
-    const c = sessionOf(rec.pid);
+    const c = combat.feedbackFor(rec);
     if (c) c.gatherFull = true;
   };
   items.onToolBroke = (rec, item) => {
@@ -2280,7 +2280,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   const loot = new Loot({ world, records, items, rules, bus, compiled: () => supply.compiled(), seed: opts.seed ?? 1 });
   supply.sourced = (book) => loot.sourced(withLoot(book, world.mapId));
   corpses.loot = loot;
-  const holders = new Holders({ world, game, records, items, fixtures, containers, death, deadlines, rules, loot, held: (x, z) => harvest?.held(x, z, 0) ?? false });
+  const holders = new Holders({ world, game, creatures, records, items, fixtures, containers, death, deadlines, rules, loot, held: (x, z) => harvest?.held(x, z, 0) ?? false });
   build.holders = holders;
   combat.city.onFell = (ref) => holders.gone(ref);
   holders.begin(persistence && !loaded!.fresh ? (persistence.store.meta("holders") as string | null) : null);

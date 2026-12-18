@@ -8,6 +8,7 @@ import { BUILDING_CONTENT } from "./building.ts";
 import { CORPSES } from "./corpses.ts";
 import { crafted, crafting, making } from "./craft.ts";
 import { CREATURES } from "./creatures/index.ts";
+import { DAMS } from "./dams.ts";
 import { EGGS } from "./eggs.ts";
 import { FOODS } from "./foods.ts";
 import { CLOUD_GRENADE_PROPS } from "./items/explosives.ts";
@@ -456,6 +457,7 @@ const ALL: readonly Def[] = [
   ...HARBOUR_WRECKS,
   ...DOCKS,
   ...STREET,
+  ...DAMS,
   ...SCREEN_PROPS,
   CIVILIAN,
   ...SPAWNS,

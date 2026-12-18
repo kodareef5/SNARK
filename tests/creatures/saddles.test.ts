@@ -37,7 +37,8 @@ import { corePack, frozenPack } from "../fixtures/pack.ts";
 import { RAPTOR, SADDLE, SADDLED, SADDLE_OBJECT, WORN, saddleAsset, saddleGlb, saddledFrozenPack, type Ways } from "../fixtures/saddles.ts";
 import { block } from "../fixtures/shapes.ts";
 import { tubeGlb, tubePictures, writeGlb } from "../fixtures/textured.ts";
-import { coreRegistry } from "../fixtures/world.ts";
+import { saddlesScene } from "../../tools/snap/saddles.ts";
+import { coreRegistry, flatWorld } from "../fixtures/world.ts";
 
 const built = (): Built => ({ meshes: [], rigs: [], clips: [], lines: [], warnings: [], faults: [] });
 
@@ -587,4 +588,13 @@ artTest("the native Parasaur saddle draws on its walking mount's rig, with a res
     w.remote.gear[mount * GEAR_COUNT + GEAR_WORN] = 0;
     expect(drawn(w.frame(), pack).get(id)!.map((m) => m.mesh)).toEqual([bodyId]);
   }
+});
+
+test("the beaver preview puts the rider in the fitted saddle seat", () => {
+  const { reg, hf } = flatWorld(10), remote = new RemoteSample();
+  remote.gen[0] = 3;
+  saddlesScene({ reg, hf, cam: new Camera(), remote }, "core:castoroides", "core:saddle_castoroides", 200, "ridden");
+  expect(remote.seat[1]).toBe(remote.id[0]! + 1);
+  expect(remote.seatGen[1]).toBe(3);
+  expect(remote.seatSlot[1]).toBe(1);
 });

@@ -8,6 +8,7 @@ import type { Def } from "../shared/content/defs.ts";
 const dodo = "core:dodo";
 const para = "core:parasaur";
 const raptor = "core:raptor";
+const beaver = "core:castoroides";
 const carbonemys = "core:carbonemys";
 const rex = "core:rex";
 const ptera = "core:pteranodon";
@@ -26,11 +27,12 @@ export const SPAWNS: readonly Def[] = [
       { name: "Ptero (1-2)", weight: 0.15, group: [ptera, ptera], chances: [1, 0.5], offsets: [[0, 2.5], [0, -2.5]] },
       { name: "Trike (1-2)", weight: 0.1, group: [trike, trike], chances: [1, 0.5], offsets: [[0, 6.8], [0, -6.8]] },
       { name: "Shore turtles", weight: 0.14, group: [carbonemys, carbonemys], chances: [1, 0.45], offsets: [[0, 0], [5, -3]] },
+      { name: "Giant beavers", weight: .06, group: [beaver, beaver], chances: [1, .5], offsets: [[0, 0], [4, 2]] },
       // ARK keeps trilobites in the sea, five to a group at a weight of 0.38 among what swims (Spawn entries, 2026-11-21).
       // SNARK keeps trilobites on the sand.
       { name: "Trilobite (5)", weight: 0.12, group: [trilobite, trilobite, trilobite, trilobite, trilobite], chances: [1, 1, 1, 1, 1], offsets: [[0, 0], [2, 1.5], [-2, 1.5], [1.5, -2], [-1.5, -2]] },
     ],
-    limits: [{ species: dodo, share: 0.6 }, { species: para, share: 0.2 }, { species: ptera, share: 0.25 }, { species: trike, share: 0.2 }, { species: carbonemys, share: 0.20 }, { species: trilobite, share: 0.15 }],
+    limits: [{ species: dodo, share: 0.6 }, { species: para, share: 0.2 }, { species: ptera, share: 0.25 }, { species: trike, share: 0.2 }, { species: carbonemys, share: 0.20 }, { species: beaver, share: .12 }, { species: trilobite, share: 0.15 }],
   },
   // The jungle species inhabit Miami's hammocks, gardens and ruins.
   {

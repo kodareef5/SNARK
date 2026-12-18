@@ -38,7 +38,7 @@ test("the wiki is of what a player meets: no scenery, no target, no creature wit
   }
   expect(entries.filter((e) => ["creatures", "vehicles", "characters"].includes(e.kind)).map((e) => e.id).sort()).toEqual([
     "core:air_carrier", "core:air_trailer", "core:anglerfish", "core:argentavis",
-    "core:belvedere", "core:berlinetta", "core:boat", "core:boat_police", "core:boat_rescue", "core:brachio", "core:bus", "core:caravan", "core:carbonemys", "core:civilian", "core:compact", "core:concept003", "core:dodo", "core:fastback", "core:grayzer", "core:great_white_shark", "core:griffin", "core:helicopter",
+    "core:belvedere", "core:berlinetta", "core:boat", "core:boat_police", "core:boat_rescue", "core:brachio", "core:bus", "core:caravan", "core:carbonemys", "core:castoroides", "core:civilian", "core:compact", "core:concept003", "core:dodo", "core:fastback", "core:grayzer", "core:great_white_shark", "core:griffin", "core:helicopter",
     "core:helicopter_police", "core:helicopter_rescue", "core:jon_boat", "core:lagoon", "core:manta", "core:meridian", "core:monster_truck", "core:muscle_car", "core:needle",
     "core:panel_van", "core:parasaur", "core:patrol_jeep", "core:patrol_sedan", "core:pitbull", "core:pteranodon", "core:raptor", "core:rex", "core:riptide", "core:semi", "core:solstice", "core:sovereign", "core:spino", "core:stego", "core:survey_drone", "core:survivor", "core:tanker", "core:taxi", "core:tek_anky", "core:tek_parasaur", "core:tek_stego", "core:tek_trike", "core:thunderbolt",
     "core:trike", "core:veloce", "core:zephyr", "core:zzzzzskateboard", ...WYVERNS.map((d) => d.id),
@@ -75,6 +75,16 @@ test("a creature's page has its stats by level, the wiki's taming table, its dro
   expect(raptor.facts.find((f) => f.label === "Maturation")!.value).toEqual([{ rate: "mature", v: "133333", text: "1 d 13 h" }]);
   expect(raptor.console).toBe("spawn core:raptor");
   expect([time(7199), time(59), time(3600)]).toEqual(["1 h 59 min", "59 s", "1 h"]);
+});
+
+test("the Castoroides page explains its load, wood gathering and dam defense", () => {
+  const { facts } = byId("core:castoroides");
+  const value = (name: string) => facts.find(f => f.label === name)!.value;
+  expect(value("Carried weight")).toContainEqual({ id: "core:wood" });
+  expect(value("Carried weight").join("")).toContain("20%");
+  expect(value("Gathering").join("")).toContain("bite");
+  expect(value("Dams").join("")).toContain("alerts");
+  expect(value("Rideable")).toContainEqual({ id: "core:saddle_castoroides" });
 });
 
 test("Grayzer has a summon command and a guide to its collector and deck", () => {

@@ -10,6 +10,7 @@ import { TICK_RATE } from "../../shared/coords.ts";
 import { cooldownTicks } from "../../shared/sim/vehicle.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import { Harness } from "../fixtures/net.ts";
+import { camp, tame } from "../kit/kit.ts";
 import { coreRegistry } from "../fixtures/world.ts";
 
 const base = coreRegistry();
@@ -187,4 +188,29 @@ test("once content is replaced nothing on the server reads the content it replac
   expect([...new Set(read)]).toEqual([]);
   expect(sessions.map((s) => s.state)).toEqual(["active", "active"]);
   h.host.shutdown();
+});
+
+test("the wood rate reweighs a loaded Castoroides without changing the stacks", () => {
+  const key = "CastoroidesWoodWeightMultiplier";
+  const { h, ada, me } = camp({ rules: { [key]: .5 }, items: { wood: 100 } });
+  try {
+    const { rec } = tame(h, ada, "castoroides");
+    h.host.items.mint(rec, id("wood"), 100);
+    h.host.items.mint(rec, id("stone"), 20);
+    h.run(300);
+    expect(rec.carryWeight![0]).toBeCloseTo(35);
+    const change = (rate: number) => {
+      expect(h.host.setSetting(key, String(rate))).toBe("");
+      h.run(300);
+      expect(ada.registry.combat[rec.kind]!.weight!.find(w => w.item === "core:wood")!.mult).toBe(rate);
+      expect(rec.carryWeight![0]).toBeCloseTo(10 + rate * 50);
+      expect(me.carryWeight![0]).toBeCloseTo(50);
+    };
+    change(1);
+    change(0);
+    change(.2);
+    expect(h.host.setSetting(key, "1.1")).not.toBe("");
+    expect(rec.inv!.total(id("wood"))).toBe(100);
+    expect(h.host.items.audit()).toEqual([]);
+  } finally { h.host.shutdown(); }
 });

@@ -277,7 +277,10 @@ export function tuningOf(rules: Rules, lists: Lists, reg: Registry): { tuning: T
   const burns: Record<string, Record<string, number>> = elementHours !== rowOf("TekGeneratorElementHours")!.def ? { [TEK_GENERATOR]: element, [`${TEK_GENERATOR}_lit`]: element } : {};
   const uplinkHours = rules.num("UplinkElementHours");
   if (uplinkHours !== rowOf("UplinkElementHours")!.def) burns[UPLINK] = burns[`${UPLINK}_lit`] = { [ELEMENT]: uplinkHours * 3600 };
+  const weight = rules.num("CastoroidesWoodWeightMultiplier"), wood = rules.num("CastoroidesWoodHarvestMultiplier");
+  const changeWood = weight !== rowOf("CastoroidesWoodWeightMultiplier")!.def || wood !== rowOf("CastoroidesWoodHarvestMultiplier")!.def;
   const tuning: Tuning = {
+    ...(changeWood ? { gathering: { "core:castoroides": { item: "core:wood", weight, yield: wood } } } : {}),
     stack: rules.num("ItemStackSizeMultiplier"),
     stacks,
     costs,

@@ -290,6 +290,11 @@ export function buildCatalogue(input: CatalogueInput = {}): Entry[] {
         if (d.seats?.length) rides.push(`Without a saddle (${d.seats.length} ${d.seats.length === 1 ? "seat" : "seats"})`);
         for (const s of saddles) rides.push(rides.length ? " or a " : "With a ", { id: s.id });
         fact("Rideable", ...(rides.length ? rides : ["No"]));
+        for (const { item, mult } of d.combat?.weight ?? []) fact("Carried weight", { id: item }, " weighs ", pct(mult), " of normal in its inventory.");
+        if (d.id === "core:castoroides") {
+          fact("Gathering", "Ride up to a tree and hold the primary attack. Each bite puts wood in the beaver’s bag.");
+          fact("Dams", "Look for stick dams near wild beavers on the beach. Opening a dam alerts nearby wild beavers.");
+        }
         if (d.id === GRAYZER_ID) {
           fact("Availability", "Admin summon or shop where offered. No wild spawns.");
           fact("Collector", "One ", { id: COLLECT_POWER }, " per successful pulse");

@@ -18,6 +18,8 @@ export interface Tuning {
   readonly stack?: number;
   /** One item's stack. `plain` leaves the multiplier out. */
   readonly stacks?: Readonly<Record<string, { readonly n: number; readonly plain?: boolean }>>;
+  /** One resource per species, with its weight in the bag and yield from the primary attack. */
+  readonly gathering?: Readonly<Record<string, { readonly item: string; readonly weight: number; readonly yield: number }>>;
   /** Ingredients by the item made, in place of its own. */
   readonly costs?: Readonly<Record<string, readonly { readonly item: string; readonly count: number }[]>>;
   /** Per engram: its level and cost, whether it is hidden, and the level at which it is learned automatically. */
@@ -380,6 +382,7 @@ export function applyTuning(defs: readonly Def[], t: Tuning): Def[] {
   const stamina = factor(t.stamina);
   const record = <T>(v: unknown): Readonly<Record<string, T>> => (v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, T>) : {});
   const stacks = record<{ n?: unknown; plain?: unknown }>(t.stacks);
+  const gathering = record<{ item: string; weight: number; yield: number }>(t.gathering);
   const costs = record<unknown>(t.costs);
   const engrams = record<{ level?: unknown; cost?: unknown; hidden?: unknown; auto?: unknown }>(t.engrams);
   const staminaOf = record<unknown>(t.staminaOf);
@@ -497,8 +500,16 @@ export function applyTuning(defs: readonly Def[], t: Tuning): Def[] {
     if (d.type === "species") {
       const tuned = tunedSuit(tunedHandling(tunedThrusters(tunedVehicles.get(d.id) ?? d, t.thrusters), Object.hasOwn(vehicles, d.id) ? vehicles[d.id] : undefined, handling), t.suit);
       const mobile = tuned.breach && t.breach ? { ...tuned, breach: { ...tuned.breach, ...t.breach } } : tuned;
-      const sp = isSkateboard(mobile.vehicle) && t.skate && typeof t.skate === "object"
+      let sp = isSkateboard(mobile.vehicle) && t.skate && typeof t.skate === "object"
         ? { ...mobile, vehicle: { ...mobile.vehicle, skate: skateParams(t.skate) } } : mobile;
+      const rate = Object.hasOwn(gathering, sp.id) ? gathering[sp.id] : undefined;
+      if (rate && sp.combat) {
+        const primary = sp.combat.primary, harvest = primary?.harvest;
+        const weight = sp.combat.weight?.map(w => w.item === rate.item && isNumber(rate.weight) ? { ...w, mult: within(rate.weight, 0, 1) } : w);
+        const yields = harvest?.yields?.map(y => y.item === rate.item && isNumber(rate.yield) ? { ...y, mult: within(rate.yield, 0, 1000) } : y);
+        sp = { ...sp, combat: { ...sp.combat, ...(weight ? { weight } : {}),
+          ...(primary && harvest && yields ? { primary: { ...primary, harvest: { ...harvest, yields } } } : {}) } };
+      }
       const own = Object.hasOwn(staminaOf, sp.id) ? staminaOf[sp.id] : undefined;
       const m = isNumber(own) && own >= 0 ? own : stamina;
       const g = record<unknown>(Object.hasOwn(gainsOf, sp.id) ? gainsOf[sp.id] : gains);

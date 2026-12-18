@@ -42,6 +42,8 @@ export const LOOT_SETS: Readonly<Record<string, SetDoc>> = {
       some("chitin", 1, 2, 0.4),
     ],
   },
+  "find.dam": { name: "dam materials", all: true, entries: [some("wood", 160, 360), some("paste", 24, 64)] },
+  "find.pearls": { name: "riverbed pearls", all: true, entries: [some("silica_pearls", 8, 24)] },
   "find.rubbish": {
     name: "rubbish",
     min: 1,
@@ -141,6 +143,7 @@ export const LOOT_SETS: Readonly<Record<string, SetDoc>> = {
 
 export const LOOT_TABLES: Readonly<Record<string, TableDoc>> = {
   "body/scraps": { slots: [{ name: "scraps", from: [{ set: "find.scraps" }] }], note: "What any creature's body may hold." },
+  "wild/dam": { slots: [{ name: "timber", from: [{ set: "find.dam" }] }, { name: "pearls", chance: .4, from: [{ set: "find.pearls" }] }] },
   "street/bin": { slots: [{ name: "rubbish", from: [{ set: "find.rubbish" }] }], note: "A street bin." },
   "street/parcel": { slots: [{ name: "parcel", from: [{ set: "find.parcel" }] }] },
   "hold/case": { slots: [{ name: "case", from: [{ set: "find.case" }] }] },
@@ -172,6 +175,7 @@ export const LOOT_SOURCES: readonly SourceDoc[] = [
   { key: "body/medium", name: "Medium body", on: true, kind: "body", when: { size: ["medium"] }, chance: 0.06, tier: "white", ladder: BY_LEVEL, tables: [prize("provisions"), prize("stable", 0.5)], share: 0.022 },
   { key: "body/large", name: "Large body", on: true, kind: "body", when: { size: ["large"] }, chance: 0.18, tier: "white", ladder: BY_LEVEL, tables: [prize("provisions"), prize("works"), prize("stable")], share: 0.065 },
   { key: "body/apex", name: "Apex body", on: true, kind: "body", when: { size: ["apex"] }, chance: 0.5, tier: "white", ladder: BY_LEVEL, tables: [prize("arms"), prize("armour"), prize("stable"), prize("works")], share: 0.18 },
+  { key: "wild/dam", name: "Beaver dam", on: true, kind: "static", when: { holds: ["beaver_dam"] }, chance: 1, tables: [{ table: "wild/dam" }], refillHours: [12, 18], target: 1170 },
   { key: "street/bin", name: "Street bin", on: true, kind: "static", when: { holds: ["bin"] }, chance: 0.6, tables: [{ table: "street/bin" }], refillHours: [20, 30], target: 5 },
   { key: "street/parcel", name: "Mailbox parcel", on: true, kind: "static", when: { holds: ["mailbox"] }, chance: 0.1, tables: [{ table: "street/parcel" }], refillHours: [40, 60], target: 6.3 },
   { key: "vehicle/case", name: "Car travel case", on: true, kind: "vehicle", when: { species: ROAD_FLEET.map(s => s.id).filter(k => !HAULERS.some(n => id(n) === k)) }, chance: 0.2, tables: [{ table: "hold/case" }], target: 17 },

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { seedDinosaurPreview } from "../../tools/carbonemys-rex/dev.ts";
+import { installDinosaurPreview, seedDinosaurPreview } from "../../tools/carbonemys-rex/dev.ts";
 import { dinosaurCourse } from "../../tools/carbonemys-rex/course.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { Harness } from "../fixtures/net.ts";
@@ -22,6 +22,22 @@ test("new paddock visitors receive separate pairs and returning visitors keep th
         expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThanOrEqual(reach(a.kind) + reach(b.kind));
       }
     }
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("the beaver paddock starts with a saddled mount and a wild colony", () => {
+  const h = new Harness({}, 1, 60, { dev: true, map: writeMap(dinosaurCourse()) });
+  try {
+    installDinosaurPreview(h.host, ["core:castoroides"]);
+    h.join("Ada");
+    h.run(400);
+    const beavers = [...h.host.records.byPid.values()].filter(r => r.kind === h.reg.index.get("core:castoroides"));
+    expect(beavers.find(r => r.team)?.saddle).toBe(h.reg.index.get("core:saddle_castoroides")!);
+    expect(beavers.filter(r => !r.team)).toHaveLength(2);
+    const structs = h.world.structs;
+    expect([...structs.held].some(c => structs.chunks[c]!.kind.includes(h.reg.index.get("core:beaver_dam")!))).toBe(true);
   } finally {
     h.host.shutdown();
   }

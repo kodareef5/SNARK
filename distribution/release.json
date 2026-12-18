@@ -2,7 +2,7 @@
   "repository": "kodareef5/SNARK",
   "art": {
     "release": "art",
-    "id": "ec3358e214b37109",
+    "id": "32d08dacdc1a69c9",
     "files": [
       {"name": "core-creatures-allosaur", "file": "core-creatures-allosaur.5eb2682fdf0a.tar.zst", "bytes": 2833562, "sha256": "5eb2682fdf0abb902fa1807673cf9dc46c3111e728eda23299b3a910d74129e2"},
       {"name": "core-creatures-anglerfish", "file": "core-creatures-anglerfish.c3d84372dc7b.tar.zst", "bytes": 8068639, "sha256": "c3d84372dc7b3c18f5bc47a79a88ec658c8fbe13f43e0fe8bb1fa527fc4e57b4"},
@@ -12,7 +12,7 @@
       {"name": "core-creatures-bronto", "file": "core-creatures-bronto.fab2be2b7b2c.tar.zst", "bytes": 2893421, "sha256": "fab2be2b7b2c9bc1c3305deee00627a6ba27ecee842be7210b07612791cf0d45"},
       {"name": "core-creatures-carbonemys", "file": "core-creatures-carbonemys.d3952345b925.tar.zst", "bytes": 28306481, "sha256": "d3952345b925a20a0090b88492081e230cfd437a6fd80df1ec8d2450a387bf31"},
       {"name": "core-creatures-carno", "file": "core-creatures-carno.8a9fc4ad4e27.tar.zst", "bytes": 2424300, "sha256": "8a9fc4ad4e27511e0d74122c4b223641df15ce0648c43e0fd47a58df33d1cda1"},
-      {"name": "core-creatures-castoroides", "file": "core-creatures-castoroides.a7d41c1340bf.tar.zst", "bytes": 2808538, "sha256": "a7d41c1340bfcf4cd1f6008af42b242cb0619373e660991645ad32db2642889e"},
+      {"name": "core-creatures-castoroides", "file": "core-creatures-castoroides.57a6f248ab8b.tar.zst", "bytes": 17896190, "sha256": "57a6f248ab8b320b7ddcb782dea9c8466b00ac495c6664a085082b0f8234d2fa"},
       {"name": "core-creatures-compy", "file": "core-creatures-compy.f682ff80bdf4.tar.zst", "bytes": 4381534, "sha256": "f682ff80bdf466ba460aa342f80560ffc8ffcd5be8c3073b0a8a72b557c0d5ab"},
       {"name": "core-creatures-dilophosaur", "file": "core-creatures-dilophosaur.eaaa05bdf7a3.tar.zst", "bytes": 7431571, "sha256": "eaaa05bdf7a3c52ea21b9f5ba133f51bbb6b18dbef9883361a086a47233edc1e"},
       {"name": "core-creatures-dimorph", "file": "core-creatures-dimorph.307c36590c3c.tar.zst", "bytes": 2773463, "sha256": "307c36590c3c870bc7c1aee39d93353bdf36256e1835dad0c35914c5e7968ee2"},
@@ -123,6 +123,7 @@
       {"name": "core-nodes-resource-nodes", "file": "core-nodes-resource-nodes.7bae66f6aef5.tar.zst", "bytes": 406379, "sha256": "7bae66f6aef5d4dcad054c81605e4ed2cf84e6605eec74412038249cd37b3b21"},
       {"name": "core-nodes-rocks", "file": "core-nodes-rocks.d477d2e27a55.tar.zst", "bytes": 539753632, "sha256": "d477d2e27a556ef131c1db017cfa51d184a8dd7b45a27e8f5a900ae070a09cb0"},
       {"name": "core-nodes-trees", "file": "core-nodes-trees.4776176bd8a2.tar.zst", "bytes": 590125978, "sha256": "4776176bd8a210f3021d59b1e52ae72883a7c1b090c229453388bfee2033fce3"},
+      {"name": "core-props-beaver-dam", "file": "core-props-beaver-dam.7f9251eec948.tar.zst", "bytes": 39602, "sha256": "7f9251eec948b546b621805c7f562efbf16df3f0e550278b1fd89924cce8ddae"},
       {"name": "core-props-eggs", "file": "core-props-eggs.0a13b9a4c1b4.tar.zst", "bytes": 278955, "sha256": "0a13b9a4c1b466792e380d00db581d0dd806516262120724abea40246c636bf6"},
       {"name": "core-props-screens", "file": "core-props-screens.a36f52e7b6c4.tar.zst", "bytes": 18447969, "sha256": "a36f52e7b6c409572d22f4c5f12f1bdaabbac38a0639cf3f03fb4fd4903c9887"},
       {"name": "core-props-street", "file": "core-props-street.fdd51de712de.tar.zst", "bytes": 37812364, "sha256": "fdd51de712de9b7df09f8eefdd4380ecb4aca6d346694c920bb6e25b9b3acaf6"},

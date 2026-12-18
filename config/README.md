@@ -18,6 +18,13 @@ A test reads every folder here and fails if anything in one is refused, unknown 
 effect (`tests/server/round5.test.ts`). Every setting is in the
 [settings reference](../planning/reference/settings.md), which `bun run settings` writes.
 
+## Castoroides wood gathering
+
+Set both rates under `[ServerSettings]` in `GameUserSettings.ini`. Both can change during play.
+
+- `CastoroidesWoodHarvestMultiplier=4` multiplies the wood from each bite after the server's harvest rates. Set it to 1 for ordinary yield. The tree takes the same number of bites either way.
+- `CastoroidesWoodWeightMultiplier=0.2` makes wood in the animal's bag weigh one fifth of normal. Use 0 for weightless wood, 0.5 for half weight or 1 for full weight. A change reweighs existing stacks.
+
 ## Early building experience
 
 In `GameUserSettings.ini` under `[SnarkSettings]`, `EarlyBuildingXPMultiplier` scales
