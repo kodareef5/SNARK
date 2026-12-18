@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { BREAK_BLOCKS } from "../../content/breaks/kinds.ts";
 import { CITY_MATERIALS } from "../../content/breaks/materials.ts";
 import { CORE_CONTENT } from "../../content/core.ts";
+import { DAMS } from "../../content/dams.ts";
 import { CLOUD_GRENADE_PROPS } from "../../content/items/explosives.ts";
 import { RUIN_BLOCKS } from "../../content/miami-ruins.ts";
 import { SLOPE_BLOCKS, SLOPE_SHAPES } from "../../content/slopes.ts";
@@ -103,8 +104,8 @@ test("the core pack's definitions fall into the classes, each passing its row", 
     // the street furniture, a shape and a static each piece (content/street.ts), and a marina's dock kit and moored
     // hulls, a shape each module and the launch's hull and a static each module and each hull's paint (content/docks.ts),
     // and the TVs and laptops, whole and broken (content/screens.ts).
-    "structure/static": 9 + RUIN_BLOCKS.filter((d) => d.type === "structure").length + TERMINALS.filter((d) => d.type === "structure").length + ORBS.filter((d) => d.type === "structure").length + SLOPE_SHAPES.length + LETTER_BLOCKS.length / 2 + WRECKS.filter((d) => d.type === "structure").length + TANKER_WRECKS.filter((d) => d.type === "structure").length + HARBOUR_WRECKS.filter((d) => d.type === "structure").length + STREET.filter((d) => d.type === "structure").length + SCREEN_PROPS.length + DOCKS.filter((d) => d.type === "structure").length + BREAK_BLOCKS.filter((d) => d.type === "structure").length,
-    shape: 18 + TERMINALS.filter((d) => d.type === "shape").length + ORBS.filter((d) => d.type === "shape").length + RUIN_BLOCKS.filter((d) => d.type === "shape").length + SLOPE_SHAPES.length + LETTER_BLOCKS.length / 2 + WRECKS.filter((d) => d.type === "shape").length + TANKER_WRECKS.filter((d) => d.type === "shape").length + HARBOUR_WRECKS.filter((d) => d.type === "shape").length + STREET.filter((d) => d.type === "shape").length + DOCKS.filter((d) => d.type === "shape").length + BREAK_BLOCKS.filter((d) => d.type === "shape").length,
+    "structure/static": 9 + DAMS.filter(d => d.type === "structure").length + RUIN_BLOCKS.filter((d) => d.type === "structure").length + TERMINALS.filter((d) => d.type === "structure").length + ORBS.filter((d) => d.type === "structure").length + SLOPE_SHAPES.length + LETTER_BLOCKS.length / 2 + WRECKS.filter((d) => d.type === "structure").length + TANKER_WRECKS.filter((d) => d.type === "structure").length + HARBOUR_WRECKS.filter((d) => d.type === "structure").length + STREET.filter((d) => d.type === "structure").length + SCREEN_PROPS.length + DOCKS.filter((d) => d.type === "structure").length + BREAK_BLOCKS.filter((d) => d.type === "structure").length,
+    shape: 18 + DAMS.filter(d => d.type === "shape").length + TERMINALS.filter((d) => d.type === "shape").length + ORBS.filter((d) => d.type === "shape").length + RUIN_BLOCKS.filter((d) => d.type === "shape").length + SLOPE_SHAPES.length + LETTER_BLOCKS.length / 2 + WRECKS.filter((d) => d.type === "shape").length + TANKER_WRECKS.filter((d) => d.type === "shape").length + HARBOUR_WRECKS.filter((d) => d.type === "shape").length + STREET.filter((d) => d.type === "shape").length + DOCKS.filter((d) => d.type === "shape").length + BREAK_BLOCKS.filter((d) => d.type === "shape").length,
     material: 4 + CITY_MATERIALS.length,
     node: 14,
     "prop/container": 2,
@@ -117,7 +118,7 @@ test("the core pack's definitions fall into the classes, each passing its row", 
   });
   // The base includes the supply drop's capsule (content/core.ts), the template hammer and its engram, air support's three vehicles,
   // the map events' two crates, and the jet's six: its species, two weapons, two rounds and its missile in flight.
-  expect(rest.length).toBe(249 + SPAWNS.length + 2 + 3 + 2 + 6 + CLOUD_GRENADE_PROPS.length + FREIGHT_ORDER.length + SKATEBOARDS.length + ROAD_FLEET.length + MARINE_FLEET.length + RUIN_BLOCKS.length + TERMINALS.length + ORBS.length + SLOPE_BLOCKS.length + LETTER_BLOCKS.length + WRECKS.length + TANKER_WRECKS.length + HARBOUR_WRECKS.length + STREET.length + SCREEN_PROPS.length + DOCKS.length + BREAK_BLOCKS.length + CITY_MATERIALS.length);
+  expect(rest.length).toBe(249 + DAMS.length + SPAWNS.length + 2 + 3 + 2 + 6 + CLOUD_GRENADE_PROPS.length + FREIGHT_ORDER.length + SKATEBOARDS.length + ROAD_FLEET.length + MARINE_FLEET.length + RUIN_BLOCKS.length + TERMINALS.length + ORBS.length + SLOPE_BLOCKS.length + LETTER_BLOCKS.length + WRECKS.length + TANKER_WRECKS.length + HARBOUR_WRECKS.length + STREET.length + SCREEN_PROPS.length + DOCKS.length + BREAK_BLOCKS.length + CITY_MATERIALS.length);
   // Each creature file names a species. Its gear can include eggs, saddles and ammunition.
   expect(CORE_CONTENT.length).toBe(rest.length + later.length + CREATURES.length + FEATURES_CONTENT.length);
   const brought: Record<string, number> = {};

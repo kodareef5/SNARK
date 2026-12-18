@@ -11,7 +11,7 @@ import { NO_PIN, STRUCT_USE } from "../../shared/world/upkeep.ts";
 import { ROW_CHOICE } from "../../shared/net/panel.ts";
 import { FIELD_BAR_OUT, FIELD_DRY } from "../../shared/sim/field-flags.ts";
 import { FIELD_DOWN, FIELD_LEAD, FIELD_UP } from "../../shared/sim/fields.ts";
-import type { ClientFields } from "../../client/core/fields-late.ts";
+import { ClientFields } from "../../client/core/fields-late.ts";
 import { setDown, useDevice } from "../fixtures/device-kinds.ts";
 import { start } from "../fixtures/slots.ts";
 import { panelOf } from "../fixtures/teleport.ts";
@@ -332,7 +332,9 @@ test("a vacuum shield switched off floods at the lead's end, told before it", ()
   expect(useDevice(h, ada, ref, TYPE, 1)).toBe(RESULT_OK);
   h.run(500);
   const f = fieldAt(h, ref)!, id = f.id;
+  expect(ada.fields).toBeInstanceOf(ClientFields);
   const server = h.host.combat.fields.table, client = (ada.fields as ClientFields).table!;
+  expect(client.dryAt(f.x, f.y + 1, f.z, h.world.tick)).toBe(true);
   expect(useDevice(h, ada, ref, TOGGLE)).toBe(RESULT_OK);
   // Not freed: standing down from its lead on, and the session holds that change before it takes effect.
   const since = server.since[id]!;

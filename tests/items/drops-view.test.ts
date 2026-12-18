@@ -116,6 +116,7 @@ test("world loot's sources are listed with what each is the loot of, what it rol
     ["body/medium", true, "a medium body", "provisions prize, stable prize"],
     ["body/large", true, "a large body", "provisions prize, works prize, stable prize"],
     ["body/apex", true, "an apex body", "arms prize, armour prize, stable prize, works prize"],
+    ["wild/dam", true, "a beaver dam", "wild/dam"],
     ["street/bin", true, "a bin", "street/bin"],
     ["street/parcel", true, "a mailbox", "street/parcel"],
     ["vehicle/case", true, "a found compact, fastback, veloce, berlinetta, patrol sedan, patrol jeep, tanker, muscle car, taxi, zephyr, concept003", "hold/case"],

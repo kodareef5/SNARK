@@ -50,10 +50,24 @@ test("the pack carries each creature as its asset describes it: a rig that is a 
     else rig.a.rest();
     solve(rig, rig.a, rig.solved);
     for (const foot of spec.feet) {
-      // Where the asset names a foot's contact as a socket below its bone (an ankle, as the Tek Anky's), that point.
-      const named = spec.sockets?.find((s) => s.name === foot && s.bone === foot), contact = named && "offset" in named ? named.offset : [0, 0, 0], sole = [0, 0, 0];
-      boneToModel(rig.solved, rig.names.indexOf(foot), contact[0]!, contact[1]!, contact[2]!, sole);
-      expect([foot, Math.abs(sole[1]!) < rig.mid * 0.2]).toEqual([foot, true]);
+      // A planted leg can name its sole socket separately from its ankle bone.
+      const bone = rig.names.indexOf(foot), leg = spec.ground?.legs.find(l => l.end === foot);
+      const name = leg?.socket ?? foot, contact = rig.sockets.get(name), sole = [0, 0, 0];
+      if (leg) {
+        expect(contact, id + "/" + name).toBeDefined();
+        expect(rig.ground?.legs.find(l => l.end === bone)?.foot).toEqual(contact);
+      }
+      if (contact) {
+        const named = spec.sockets.find(s => s.name === name)!;
+        expect(rig.names[contact.bone]).toBe(named.bone);
+        if ("offset" in named) {
+          expect(contact.x).toBeCloseTo(named.offset[0], 4);
+          expect(contact.y).toBeCloseTo(named.offset[1], 4);
+          expect(contact.z).toBeCloseTo(named.offset[2], 4);
+        }
+        boneToModel(rig.solved, contact.bone, contact.x, contact.y, contact.z, sole);
+      } else boneToModel(rig.solved, bone, 0, 0, 0, sole);
+      expect(Math.abs(sole[1]!), id + "/" + foot).toBeLessThan(rig.mid * 0.2);
       if (/[._]L$/i.test(foot)) expect(at(foot)[0]!).toBeGreaterThan(0);
       if (/[._]R$/i.test(foot)) expect(at(foot)[0]!).toBeLessThan(0);
     }

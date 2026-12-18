@@ -9,6 +9,7 @@ import { lit, shown } from "../../client/core/render/surface.ts";
 import { NODE_BUFFERS, bodySeed, type OwnBody } from "../../client/core/render/scene.ts";
 import { Viewpoint } from "../../client/core/viewpoint.ts";
 import { Pose } from "../../shared/anim/clip.ts";
+import { GRIP_ROWS } from "../../shared/anim/grip.ts";
 import { B_CHEST, B_FOOT_L, B_FOOT_R, B_HAND_L, B_HAND_R, B_HEAD, B_LOWER_LEG_R, B_UPPER_CHEST, HUMAN, HUMAN_BONES } from "../../shared/anim/human.ts";
 import { AnimState, humanPose } from "../../shared/anim/pose.ts";
 import { STANCE_CROUCH } from "../../shared/sim/character.ts";
@@ -31,12 +32,18 @@ const H = 180;
  * What of body `id`, the viewer's own, the last picture shows: whether any of its chest, a hand or a foot, and the
  * nearest any of it comes along the view, in metres, from the depth its own pass keeps (camera.ts NEAR_BODY planes).
  */
-function ownView(raster: Rasterizer, id: number): { chest: boolean; hand: boolean; foot: boolean; nearest: number } {
+function ownView({ raster, scene, pack }: ReturnType<typeof provingView>, id: number): { chest: boolean; hand: boolean; foot: boolean; nearest: number } {
   const seen = new Set<number>();
   let nearest = Infinity;
   for (let i = 0; i < raster.width * raster.height; i++) {
     if (raster.pickKind[i] !== PICK_ENTITY || raster.pickId[i] !== id) continue;
-    seen.add(raster.pickBone[i]! - 1);
+    const mesh = scene.packet.drawMesh[raster.pickDraw[i]!]!;
+    const bone = raster.pickBone[i]! - 1;
+    // Close hands and gloves use a separate rig whose first row on each side is the palm.
+    if (pack.header.meshes[mesh]!.id.endsWith("/hands/grip")) {
+      if (bone === 0) seen.add(B_HAND_R);
+      if (bone === GRIP_ROWS) seen.add(B_HAND_L);
+    } else seen.add(bone);
     const z = raster.depth[i]!;
     nearest = Math.min(nearest, (2 * NEAR_BODY_FAR * NEAR_BODY) / (NEAR_BODY_FAR + NEAR_BODY - z * (NEAR_BODY_FAR - NEAR_BODY)));
   }
@@ -361,8 +368,9 @@ artTest("the viewer's own body is drawn last and in front: headless from its own
   const hidden = ["core:human_m/head", "core:human_m/hair/buzzed"].map((id) => view.pack.meshIndex.get(id)!);
   for (let d = packet.drawCount - 4; d < packet.drawCount; d++) expect(hidden).not.toContain(packet.drawMesh[d]!);
   // Looking down it sees its chest, a hand and its feet below it, and nothing of it comes near the eye.
-  expect(ownView(raster, 7)).toEqual({ chest: true, hand: true, foot: true, nearest: expect.any(Number) });
-  expect(ownView(raster, 7).nearest).toBeGreaterThan(0.3);
+  const seen = ownView(view, 7);
+  expect(seen).toEqual({ chest: true, hand: true, foot: true, nearest: expect.any(Number) });
+  expect(seen.nearest).toBeGreaterThan(0.3);
   own.state.setMotion(0, 0, 0, 0);
   view.cam.pitch = 0;
   view.render();
@@ -390,7 +398,7 @@ artTest("the viewer's own body is drawn last and in front: headless from its own
 
 artTest("in first person a suit keeps out of the eye's way as the body does: looking down, its chest, gloves and boots below and nothing near", () => {
   const view = provingView(W, H);
-  const { raster, reg } = view;
+  const { reg } = view;
   const own: OwnBody = { kind: reg.index.get("core:survivor")!, x: 256, y: view.hf.heightAt(256, 240), z: 240, yaw: 0.4, state: new AnimState(), tick: 0, firstPerson: true, colors: new Uint8Array(6), look: null, gear: new Uint16Array(6), id: 7 };
   view.scene.own = own;
   view.remote.count = 0;
@@ -405,7 +413,7 @@ artTest("in first person a suit keeps out of the eye's way as the body does: loo
       view.cam.pitch = pitch;
       own.state.setMotion(0, 0, 0, pitch);
       view.render();
-      const seen = ownView(raster, 7);
+      const seen = ownView(view, 7);
       // A hide shirt's collar has a flap at the jaw on the head's bone, which a look a little down sees 10 cm off. The
       // suit's breastplate, moved onto the MakeHuman chest, is 24.3 cm off at 63 degrees down.
       if (seen.nearest < (set === "meridian" ? 0.24 : 0.25) && !(set === "hide" && pitch === -0.4)) near.push(`${set} ${pitch}: ${seen.nearest.toFixed(2)} m`);
@@ -421,7 +429,7 @@ artTest("in first person a suit keeps out of the eye's way as the body does: loo
       view.cam.pitch = pitch;
       own.state.setMotion(0, 0, 0, pitch);
       view.render();
-      const seen = ownView(raster, 7);
+      const seen = ownView(view, 7);
       // The hide shirt's shoulder rises to the jaw, where its flap is, 13 cm off at 34 degrees down.
       if (seen.nearest < 0.18 && !(set === "hide" && pitch === -0.6)) near.push(`crouched ${set} ${pitch}: ${seen.nearest.toFixed(2)} m`);
     }
