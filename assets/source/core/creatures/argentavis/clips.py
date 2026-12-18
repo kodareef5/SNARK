@@ -100,6 +100,8 @@ class Body:
                 q, s = mirror(q), s * Vector((-1, 1, 1))
             self.p.turns[f'{name}_{side}'] = chest @ q
             self.p.shifts[f'{name}_{side}'] = chest @ s
+            if f'{name}_l' in mixed.sizes:
+                self.p.sizes[f'{name}_{side}'] = mixed.sizes[f'{name}_l']
 
     def leg(self, side, ankle, toe=(0, -1, -.12), curl=0.):
         """Reach the ankle to `ankle` and lay the toes along `toe`, curled by `curl`."""

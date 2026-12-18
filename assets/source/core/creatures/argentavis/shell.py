@@ -38,6 +38,22 @@ def flight(c):
     return wing | tail
 
 
+# The rump behind the hips: its half-width as the sculpt has it, flared by the sculpt's spread tail, and the half-width
+# it is drawn in to, the folded tail's at the cut. Spread, the tail's feathers fan from under that narrow root.
+RUMP_Y = (.48, .55, .6, .7, .8, .85, .95)
+RUMP_SCULPT = (.30, .275, .28, .34, .41, .46, .50)
+RUMP_DRAWN = (.30, .26, .24, .21, .18, .16, .13)
+
+
+def taper(points):
+    """Draw the rump in from the sculpt's spread-tail flare to the folded tail's root."""
+    y = points[:, 1]
+    k = np.where(y > RUMP_Y[0], np.minimum(1, np.interp(y, RUMP_Y, RUMP_DRAWN) / np.interp(y, RUMP_Y, RUMP_SCULPT)), 1)
+    out = points.copy()
+    out[:, 0] *= k
+    return out
+
+
 def close(mesh):
     """Close the shell: drop faces on edges shared by more than two, then fill every hole and triangulate the fill."""
     bm = bmesh.new()
@@ -121,6 +137,9 @@ def main():
     small = [f for p in pieces[1:] for f in p]
     print(f'shell: cut {int(cut.sum())} faces, {len(pieces)} pieces, dropped {len(small)} faces outside the largest')
     bmesh.ops.delete(bm, geom=small, context='FACES')
+    rump = np.array([v.co[:] for v in bm.verts])
+    for v, p in zip(bm.verts, taper(rump)):
+        v.co = p
     bm.to_mesh(mesh)
     bm.free()
 
