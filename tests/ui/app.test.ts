@@ -20,6 +20,7 @@ import { parsePack } from "../../shared/pack/pack.ts";
 import { corePackBytes } from "../fixtures/pack.ts";
 import { flatGround } from "../fixtures/arena.ts";
 import { Harness } from "../fixtures/net.ts";
+import { NOT_PROVED } from "../../server/creative.ts";
 
 const pack = parsePack(corePackBytes());
 
@@ -580,8 +581,8 @@ test("a page that measures itself plays at a fiftieth of full volume unless its 
   expect(ask({ volume: "0.5" }, false)).toBe(1);
 });
 
-test("the Creative gun cycles on press, inspects live and stows on loss of access", () => {
-  const h = new Harness({}, 1, 30, { map: writeMap(flatMap()) });
+test("the Creative gun asks for the password, cycles on press, inspects live and stows on loss of access", () => {
+  const h = new Harness({}, 1, 30, { map: writeMap(flatMap()), adminPassword: "hunter2" });
   h.host.setSetting("bShowCreativeMode", "True");
   h.host.setSetting("CreativeForAll", "True");
   const app = client(h, "ada"), s = app.session;
@@ -605,6 +606,10 @@ test("the Creative gun cycles on press, inspects live and stows on loss of acces
   click(2);
   run(180);
   expect(s.adminGun?.mode).toBe(GUN_INSPECT);
+  // CreativeForAll gives the role, and the gun asks for more.
+  expect(s.adminGun?.text).toBe(NOT_PROVED);
+  expect(h.say(s, "enablecheats hunter2")).toEqual(["cheats enabled"]);
+  run(300);
   expect(s.adminGun?.text).toContain(`core:wall_wood #${ref}`);
   expect(app.ui.frame.find(KEY_CROSS)?.tint).toBe(gunTint(GUN_INSPECT));
   click(0);
@@ -632,7 +637,7 @@ test("the Creative gun cycles on press, inspects live and stows on loss of acces
   expect(s.adminGun?.mode).toBe(0);
   equip();
   expect(s.adminGun?.mode).toBe(GUN_BLINK);
-  h.host.setSetting("CreativeForAll", "False");
+  h.host.setSetting("bShowCreativeMode", "False");
   run(200);
-  expect([s.admin, s.adminGun, app.ui.frame.find(KEY_GUN_MODE)]).toEqual([false, null, null]);
+  expect([s.creative, s.adminGun, app.ui.frame.find(KEY_GUN_MODE)]).toEqual([false, null, null]);
 });

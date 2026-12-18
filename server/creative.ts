@@ -24,6 +24,8 @@ const COMMAND_RAN = event("command.ran");
 
 /** Ticks a turn of the sundial waits for its last message before it is journalled as it stands, as when a page shuts mid-turn. */
 export const TURN_IDLE = 10 * TICK_RATE;
+/** What the admin gun tells a session that has the role from CreativeForAll alone. */
+export const NOT_PROVED = "Needs the admin password or an admin group";
 
 /** What a session's survivor's groups give it: their highest rank, and whether they hold every cheat (`*`). */
 export interface GroupStanding {
@@ -171,18 +173,24 @@ export class Creative {
       if (this.world.tick - (this.scanned.get(c) ?? -Infinity) < 3) return RESULT_RATE;
       this.scanned.set(c, this.world.tick);
     }
-    // A group on another map may have taken back the role since this connection last used it.
-    if (!this.forAll && !c.passwordCheats && (!host.freshStanding(c) || !this.groups(c).every)) return RESULT_DENIED;
+    // CreativeForAll gives the role to everyone, so the gun asks for the password or a group with every cheat. A group
+    // on another map may have taken back the role since this connection last used it.
+    if (!c.passwordCheats && (!host.freshStanding(c) || !this.groups(c).every)) return this.answer(c, seq, NOT_PROVED, RESULT_DENIED);
     const command = { byPid: c.pid, name: "admin-gun", line: `admin-gun ${gunName(mode).toLowerCase()}`, source: "session" };
     const refused = this.bus.before(COMMAND, { ...command });
     const reply = refused ? { code: RESULT_DENIED, text: refused } : useAdminGun(host, c, mode, yaw, pitch);
     if (reply.log) this.acts.write(sessionActor(c, this.records), reply.log);
     if (!refused) this.bus.after(COMMAND_RAN, command);
+    return this.answer(c, seq, reply.text, reply.code);
+  }
+
+  /** The gun's reply, which only its user sees. */
+  private answer(c: Client, seq: number, text: string, code: number): number {
     const w = this.game.begin(S_ADMIN_GUN);
     w.u16(seq);
-    w.string(fitBytes(reply.text, GUN_TEXT_BYTES));
+    w.string(fitBytes(text, GUN_TEXT_BYTES));
     this.game.endOwn(c);
-    return reply.code;
+    return code;
   }
 
   /** CMD_CLOCK: the hour is set for everyone at once, and a turn is one `settime` to the journal and to modules. */

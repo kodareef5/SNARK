@@ -357,3 +357,20 @@ test("the admin gun checks access and aim before it can affect the world", () =>
   expect(shoot(ada, GUN_BLINK)).toBe(RESULT_DENIED);
   expect(h.world.ents.z[h.ent(ada)]).toBe(at.z);
 });
+
+test("on a CreativeForAll server only a player with the password fires the admin gun", () => {
+  const { h, at } = camp({ cheats: false, rules: { bShowCreativeMode: true, CreativeForAll: true }, host: { dev: false, adminPassword: "hunter2", log: () => {} } });
+  const bob = survivor(h, "bob", { cheats: false, at: { x: at.x + 6, z: at.z } });
+  const cat = survivor(h, "cat", { cheats: false, at: { x: at.x - 6, z: at.z } });
+  const shoot = (s: ClientSession, mode: number) => send(h, s, CMD_ADMIN_GUN, w => { w.u8(mode); w.u16(0); w.sbits(0, 16); });
+  const ref = h.world.structs.add(id("wall_wood"), at.x + 6, 1.5, at.z + 4, 0, 7, 100);
+  const piece = () => h.world.structs.chunks[ref >>> 16]!.kind[ref & 65535];
+  // Both hold the role from CreativeForAll alone: the sundial is theirs, the gun is not.
+  expect([bob.admin, cat.admin]).toEqual([true, true]);
+  const was = h.world.ents.z[h.ent(bob)];
+  for (const mode of [GUN_BLINK, GUN_INSPECT, GUN_DESTROY]) expect(shoot(bob, mode)).toBe(RESULT_DENIED);
+  expect([piece(), h.world.ents.z[h.ent(bob)]]).toEqual([id("wall_wood"), was]);
+  // The map's password proves an admin.
+  expect(h.say(cat, "enablecheats hunter2")).toEqual(["cheats enabled"]);
+  expect(shoot(cat, GUN_INSPECT)).toBe(RESULT_OK);
+});
