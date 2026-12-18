@@ -131,12 +131,15 @@ test("the slice's old meshes and their pieces' states draw what meshes made of w
     }
     const shots = [old, fresh].map((w, k) => {
       [w.cam.x, w.cam.z, w.cam.y, w.cam.yaw, w.cam.pitch] = [x, z, w.hf.heightAt(x, z) + up, yaw, pitch];
+      // Both pictures need the same chunks laid out, however busy the machine.
+      w.scene.layOutMs = Infinity;
       w.scene.near!.pieces = Infinity;
       w.follow(x, z);
       if (k === 1) for (const [chunk, slot] of gone) w.remove(chunk, slot);
       const raster = new Rasterizer(240, 135, farPack(), w.hf);
       raster.depthBits = 24;
       for (let f = 0; f < 4; f++) raster.render(w.frame());
+      expect(w.scene.layStats.left).toBe(0);
       const meshes = [...w.structs.held].map((c) => w.scene.near!.chunk(c)!.mesh);
       if (k === 0) for (const [chunk, slot] of gone) w.remove(chunk, slot);
       const p = w.frame();
