@@ -2,12 +2,12 @@
   "repository": "kodareef5/SNARK",
   "art": {
     "release": "art",
-    "id": "26e89050ce0a0b62",
+    "id": "bf030f2e888e3dd7",
     "files": [
       {"name": "core-creatures-allosaur", "file": "core-creatures-allosaur.5eb2682fdf0a.tar.zst", "bytes": 2833562, "sha256": "5eb2682fdf0abb902fa1807673cf9dc46c3111e728eda23299b3a910d74129e2"},
       {"name": "core-creatures-anglerfish", "file": "core-creatures-anglerfish.d75a50f15638.tar.zst", "bytes": 8068642, "sha256": "d75a50f15638d0dff6f86d9aa41d22c9f0879a0565f82b4876a4c42fe3279732"},
       {"name": "core-creatures-ankylo", "file": "core-creatures-ankylo.d19e9025be7c.tar.zst", "bytes": 1901178, "sha256": "d19e9025be7ccaeb84f4bf80f6554f9e9a6a2971b062a6666ab9f50e8901146b"},
-      {"name": "core-creatures-argentavis", "file": "core-creatures-argentavis.0436899e5111.tar.zst", "bytes": 2862380, "sha256": "0436899e51118c28977329697cfdb0d1739c24e80dc00ce33db9f98463d18e0b"},
+      {"name": "core-creatures-argentavis", "file": "core-creatures-argentavis.9387ef11616a.tar.zst", "bytes": 10838629, "sha256": "9387ef11616a10ef03603334105b8a8102820808e566aab05a0e378bb7568a34"},
       {"name": "core-creatures-brachio", "file": "core-creatures-brachio.1176975de0de.tar.zst", "bytes": 14448791, "sha256": "1176975de0de238f2eabb6dbc0443d0e73fc7778d33b660cac2823e9095e2db1"},
       {"name": "core-creatures-bronto", "file": "core-creatures-bronto.fab2be2b7b2c.tar.zst", "bytes": 2893421, "sha256": "fab2be2b7b2c9bc1c3305deee00627a6ba27ecee842be7210b07612791cf0d45"},
       {"name": "core-creatures-carbonemys", "file": "core-creatures-carbonemys.d3952345b925.tar.zst", "bytes": 28306481, "sha256": "d3952345b925a20a0090b88492081e230cfd437a6fd80df1ec8d2450a387bf31"},

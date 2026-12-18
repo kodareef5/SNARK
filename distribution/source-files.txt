@@ -1509,6 +1509,15 @@ assets/source/core/creatures/ankylo/sound/takes/startled/moss-pt-7680-04180.wav
 assets/source/core/creatures/ankylo/sound/takes/step/moss-pt-7720-00897.wav
 assets/source/core/creatures/ankylo/sound/takes/step/moss-pt-7720-04157.wav
 assets/source/core/creatures/ankylo/sound/takes/step/moss-pt-7720-07097.wav
+assets/source/core/creatures/argentavis/CREDIT.txt
+assets/source/core/creatures/argentavis/argentavis.snpk
+assets/source/core/creatures/argentavis/body.glb
+assets/source/core/creatures/argentavis/tex/argentavis_base.png
+assets/source/core/creatures/argentavis/tex/argentavis_decay.png
+assets/source/core/creatures/argentavis/tex/argentavis_hurt.png
+assets/source/core/creatures/argentavis/tex/argentavis_mask.png
+assets/source/core/creatures/argentavis/tex/argentavis_normal.png
+assets/source/core/creatures/argentavis/tex/argentavis_packed.png
 assets/source/core/creatures/argentavis/sound/takes/attack/moss-pt-8130-00075.wav
 assets/source/core/creatures/argentavis/sound/takes/attack/moss-pt-8130-01045.wav
 assets/source/core/creatures/argentavis/sound/takes/call/moss-pt-8090-00000.wav
