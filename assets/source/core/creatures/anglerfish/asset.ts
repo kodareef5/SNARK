@@ -31,7 +31,8 @@ export default {
     ...(["l", "r"] as const).flatMap(s => [
       fit(s === "l" ? "armL" : "armR", "pectoral_" + s),
       fit(s === "l" ? "armL" : "armR", "pectoral_tip_" + s),
-      fit(s === "l" ? "legL" : "legR", "pelvic_" + s),
+      // The small pelvic fins sit under the belly, inside the body's capsule as the fish rolls: they count as body.
+      fit("torso", "pelvic_" + s),
     ]),
   ],
   sockets: [
