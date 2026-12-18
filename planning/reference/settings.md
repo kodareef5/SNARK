@@ -5,7 +5,7 @@ edit it by hand: change the catalogue and run the tool.
 
 A server is configured as ARK's is ([how](round5-settings.md), and [what the
 values mean](round5-game-ini.md)). Every setting an ARK dedicated server reads
-is listed here, 919 of them: 591 take effect,
+is listed here, 924 of them: 596 take effect,
 139 wait for a feature that is not built yet, and 189 have no meaning in this
 engine. A setting that does not take effect is still read, checked and
 reported when the server starts.
@@ -187,6 +187,7 @@ the admin's settings page may change a setting without a restart.
 | `EarlyBuildingXPMultiplier` | 1 | Experience for making thatch, wood and stone foundations, walls, ceilings and doors. Multiplies XPMultiplier and CraftXPMultiplier. | yes |
 | `StorageBoxSlots` | 15 | Slots in a storage box. Saved boxes keep every occupied slot on restart. | no |
 | `LargeStorageBoxSlots` | 45 | Slots in a large storage box. Saved boxes keep every occupied slot on restart. | no |
+| `TekVaultSlots` | 1750 | Slots in a Tek Vault. Occupied slots survive a reduction. | no |
 | `VaultSlots` | 350 | Slots in a vault. Saved vaults keep every occupied slot on restart. | no |
 | `MaxStructuresPerChunk` | 12000 | Up to 12,000 built pieces by default in each 64 m square, across all tribes. 0 turns this limit off. A chunk has 65,535 slots in total, including those kept for the map. *Ours.* | yes |
 | `HeadMultipliers` | True | Where a hit lands matters: a head counts for more. Off, every part counts once. *Ours. ARK has no key; this is its behaviour.* | yes |
@@ -427,6 +428,10 @@ the admin's settings page may change a setting without a restart.
 | `CityBreaksPerMinute` | 600 | The most pieces of the map one survivor may break in a minute: each change of form, fall or emptied slot counts one, a mount's against its rider. Past it, that survivor's hits on the map do nothing until it refills, evenly through the minute. *Ours.* | yes |
 | `RubbleYieldMultiplier` | 1 | What a heap gives when mined. Higher is more. HarvestAmountMultiplier does not apply to a heap. *Ours.* | yes |
 | `WreckYieldMultiplier` | 1 | What a street's wreck gives when salvaged. Higher is more. HarvestAmountMultiplier does not apply to a wreck. *Ours.* | yes |
+| `TekForgeSpeedMultiplier` | 2 | Tek Forge cycles per industrial forge cycle. A value of 2 halves all three cycle times. | yes |
+| `TekForgeYieldMultiplier` | 2 | Tek Forge output per input relative to the industrial forge. Fractions carry over to the next batch of the same product. | yes |
+| `TekForgeSlots` | 150 | Inventory slots in a Tek Forge. Occupied slots survive a reduction. | no |
+| `TekForgeHealth` | 54000 | Health of a Tek Forge. A damaged forge keeps its fraction of health when this changes. | yes |
 | `TekGeneratorHealth` | 10000 | Health of the Tek Generator supplying power. A damaged generator keeps its fraction of health when this changes. | yes |
 | `TekGeneratorRange` | 60 | Metres a lit Tek Generator reaches along the ground. It powers devices belonging to its tribe or an ally. *Ours, after ARK's generator. A device is told at once when a change brings it in or out of reach.* | yes |
 | `TekGeneratorElementHours` | 18 | Hours one Element burns in a Tek Generator. FuelConsumptionIntervalMultiplier multiplies it. *Ours, after ARK's 18 hours. The Element burning when it changes keeps the time it had left; the next takes the new time.* | yes |

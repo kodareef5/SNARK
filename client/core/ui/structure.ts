@@ -50,7 +50,7 @@ export function actionsOf(reg: Registry, kind: number, companion = false): numbe
   // A desk's chair is sat in first: its box opens as one sits.
   if (reg.seat[kind] != null) out.unshift(STRUCT_SIT);
   if (reg.opens[kind] !== 0 || reg.structSlots[kind] !== 0 || device) out.push(STRUCT_LOCK, STRUCT_UNLOCK, STRUCT_PIN);
-  if ((reg.opens[kind] !== 0 || reg.structSlots[kind] !== 0) && reg.lights[kind] !== 0) out.push(STRUCT_LIGHT);
+  if ((reg.opens[kind] !== 0 || reg.structSlots[kind] !== 0) && reg.lights[kind] !== 0 && !reg.stationGrid[kind]) out.push(STRUCT_LIGHT);
   if (reg.isBed[kind] === 1) {
     const bed = reg.defs[kind] as StructureDef;
     if (bed.sitEdge) out.push(STRUCT_SIT);
@@ -265,7 +265,7 @@ export class StructMenu extends StructBase {
     const slots = reg.structSlots[kind]!;
     const id = reg.ids[kind];
     const state = id === "core:phase_wall_open_tek" ? " · Open" : id === "core:phase_wall_tek" ? " · Closed"
-      : reg.lights[kind] !== 0 ? reg.burning[kind] === 1 ? " · On" : " · Off" : slots > 0 ? ` · ${slots} slots` : "";
+      : reg.lights[kind] !== 0 && !reg.stationGrid[kind] ? reg.burning[kind] === 1 ? " · On" : " · Off" : slots > 0 ? ` · ${slots} slots` : "";
     const health = `Health ${Math.ceil(hp)} of ${max}${state}`;
     f.text(KEY_STRUCT_HEALTH, x + inset, contentY + titleH, titleW, S_LABEL, fitText(health, titleW, S_LABEL));
     const bar = f.add(KEY_STRUCT_BAR, K_BAR, x + inset, contentY + titleH + labelH + 3, titleW, 3, hp < max ? S_HEALTH : S_STAMINA);

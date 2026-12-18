@@ -20,7 +20,7 @@ export interface StationFields {
   readonly burns?: readonly { readonly item: string; readonly seconds: number }[];
   /** Extra automatic recipes. Repeat an existing fired recipe up to `batches` times per cycle, or convert one
    * piece of `from` into what burning it normally leaves, without using it as fuel. */
-  readonly refines?: readonly { readonly item: string; readonly seconds: number; readonly batches: number; readonly from?: string }[];
+  readonly refines?: readonly { readonly item: string; readonly seconds: number; readonly batches: number; readonly makes?: number; readonly from?: string }[];
   /** False for a fire that does not cook what has `cooks` (M1), as the forge and the preserving bin do not. Omitted, it cooks. */
   readonly cooks?: boolean;
   /**
@@ -39,6 +39,8 @@ export interface StationFields {
    * its ticks left (Job.rest) until it is lit again. Both kinds of a lit pair say it.
    */
   readonly powered?: boolean;
+  /** A generator in range runs the station automatically without consuming fuel in its slots. */
+  readonly grid?: boolean;
   /** It is not lit while its foot is below the map's sea level (M8). */
   readonly dry?: boolean;
   /** It lights and burns under water, as the Tek generator does. Any other is not lit there, and goes out when flooded. */
@@ -56,6 +58,7 @@ export const STATION_FIELDS = {
   cooks: f("switch", "whether a lit station cooks raw meat, as a campfire does and a forge does not"),
   keeps: f("number", "GetSpoilingTimeMultiplier of its inventory"),
   charges: f("switch", "a powered cryofridge holding its cryopods' charge"),
+  grid: f("switch", "runs on nearby Tek Generator power"),
   powered: f("switch", "bRequiresPower: its crafting runs only while it is on"),
   dry: f("switch", "not lit, or not working, under water"),
   wet: f("switch", "lit and burning under water, as a Tek generator on the seabed"),
@@ -120,6 +123,8 @@ const columns = (n: number) => ({
   firedAt: u16(n),
   /** Per station base kind, the recipes its fire runs concurrently. */
   stationRefines: list<RefiningRecipe[]>(n),
+  /** A nearby generator starts and stops this station. */
+  stationGrid: u8(n),
   /** S2 and S1, per structure: 1 if its jobs run only while it burns, and 1 if it is not lit below sea level. */
   powered: u8(n),
   dry: u8(n),
@@ -141,15 +146,16 @@ export const stations: Kind<StructureDef, ReturnType<typeof columns>> = {
     reg.structKeeps[i] = d.keeps ?? 1;
     reg.keeps[i] = reg.structKeeps[i]!;
     if (d.charges) reg.charges[i] = 1;
+    if (d.grid) reg.stationGrid[i] = 1;
     if (d.powered) reg.powered[i] = 1;
     if (d.dry) reg.dry[i] = 1;
     if (d.wet) reg.stationWet[i] = 1;
   },
   link(d, i, reg) {
-    if (!d.burns) return;
+    if (!d.burns && !d.grid) return;
     const table = (reg.stationFuel[i] = new Uint32Array(reg.defs.length));
     // At least 1 tick, because 0 means it takes no such fuel.
-    for (const b of d.burns) table[reg.index.get(b.item)!] = Math.max(1, Math.round(b.seconds * TICK_RATE));
+    for (const b of d.burns ?? []) table[reg.index.get(b.item)!] = Math.max(1, Math.round(b.seconds * TICK_RATE));
   },
   finish(reg) {
     const n = reg.defs.length;
@@ -173,7 +179,7 @@ export const stations: Kind<StructureDef, ReturnType<typeof columns>> = {
       for (const r of d.refines) {
         const item = reg.index.get(r.item)!, product = reg.defs[item]!;
         const needs = r.from ? Uint16Array.of(reg.index.get(r.from)!, 1) : reg.recipeOf[item]!;
-        const makes = product.type === "item" && !r.from ? product.craft?.count ?? 1 : 1;
+        const makes = r.makes ?? (product.type === "item" && !r.from ? product.craft?.count ?? 1 : 1);
         (reg.stationRefines[i] ??= []).push({ item, needs, seconds: r.seconds, makes, batches: r.batches });
       }
     }

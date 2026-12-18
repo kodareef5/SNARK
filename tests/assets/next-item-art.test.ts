@@ -27,7 +27,7 @@ const grenades = ["grenade_smoke", "grenade_poison"];
 const rounds = ["round_pistol", "round_rifle", "round_shotgun", "round_advanced", "round_advanced_rifle", "round_advanced_sniper", "rocket"];
 const later = ["scope", "silencer", "flashlight", "pistol_fabricated", "shotgun_pump", "rifle_assault", "laser", "bow_compound", "rifle_sniper"];
 const laterHeld = ["pistol_fabricated", "shotgun_pump", "rifle_assault", "bow_compound", "rifle_sniper"];
-const industrial = ["generator", "refrigerator", "air_conditioner", "grinder", "vault", "forge_industrial", "chemistry_bench", "soul_vault", "cooker_industrial"];
+const industrial = ["generator", "refrigerator", "air_conditioner", "grinder", "vault", "forge_industrial", "chemistry_bench", "cooker_industrial"];
 const bowHolds = new Set(CORE_CONTENT.flatMap(d => d.type === "item" && d.weapon?.hold === "bow" ? [d.id] : []));
 const heldSlots = new Map(slotsOf(CORE_CONTENT).filter(slot => slot.slot === "held").map(slot => [slot.owner, slot.id]));
 
@@ -56,8 +56,13 @@ function expectLevels(mesh: SourceMesh, densityFloor: number): void {
   }
 }
 
+let catalog: ReturnType<typeof findAssets> | undefined;
+function assets() {
+  return catalog ??= findAssets();
+}
+
 async function meshesIn(id: string): Promise<Map<string, SourceMesh>> {
-  const asset = (await findAssets()).find((entry) => entry.id === id);
+  const asset = (await assets()).find((entry) => entry.id === id);
   expect(asset, id).toBeDefined();
   const pack = parsePack(await Bun.file(asset!.file).bytes());
   return new Map(unpackMeshes(pack).map((mesh) => [mesh.id, mesh]));
@@ -113,6 +118,33 @@ async function expectStationArt(pack: string, stations: readonly string[], fires
 
 artTest("camp stations ship centred models, lit variants and inventory icons", async () => {
   await expectStationArt("core:camp", camp, campFires);
+});
+
+artTest("the refining forge recesses its coals and turns only the cowl", async () => {
+  await expectStationArt("core:stations", ["forge"], ["forge"]);
+  const meshes = await meshesIn("core:stations");
+  for (const id of ["core:forge", "core:forge_lit"]) {
+    const forge = meshes.get(id)!;
+    const lit = id.endsWith("_lit");
+    const fuel = forge.materials!.find(m => m.id === (lit ? "core:camp/ember" : "core:camp/coal"))!;
+    expect(fuel.emissive > 0).toBe(lit);
+    const top = forge.lods[0]!, hit = new Float64Array(1);
+    function depth(x: number, height: number): number {
+      expect(nearestTriangle(top.positions, top.indices, x, height - .85, -1, 0, 0, 1, hit)).toBeGreaterThanOrEqual(0);
+      return hit[0]!;
+    }
+    expect(depth(0, .42) - depth(.325, .42)).toBeGreaterThan(.22);
+    expect(depth(0, .42) - depth(0, .84)).toBeGreaterThan(.22);
+    for (const lod of forge.lods) {
+      const [lo, hi] = boundsOf(lod);
+      for (const [axis, radius] of [.6, .85, .6].entries()) {
+        expect(Math.max(-lo[axis]!, hi[axis]!)).toBeLessThanOrEqual(radius + .001);
+      }
+      expect(lod.bones!.includes(1)).toBe(true);
+      expect(lod.bones!.every((joint, i) => joint === Number(lod.positions[3*i+1]! > .596))).toBe(true);
+      expect(lod.indices.every((v, i, ix) => lod.bones![v] === lod.bones![ix[i-i%3]!])).toBe(true);
+    }
+  }
 });
 
 artTest("camp fires keep the glow on their fuel as night falls", async () => {
@@ -179,10 +211,112 @@ artTest("bow holds bind upright to the left prop bone", async () => {
   }
 });
 
-artTest("industrial stations ship centred models and their working state", async () => {
-  await expectStationArt("core:industrial-stations", industrial, ["soul_vault"]);
+artTest("industrial stations ship centred models and inventory icons", async () => {
+  await expectStationArt("core:industrial-stations", industrial, ["forge_industrial"]);
 });
 
+artTest("the industrial forge seats its fire over the coals inside a deep arch", async () => {
+  const meshes = await meshesIn("core:industrial-stations");
+  const cold = meshes.get("core:forge_industrial")!, lit = meshes.get("core:forge_industrial_lit")!;
+  const def = CORE_CONTENT.find(d => d.id === lit.id);
+  if (def?.type !== "structure" || !def.flames?.[0]) throw new Error(lit.id);
+  const [x, y, z, h] = def.flames[0];
+  const foot = y - def.half[1];
+  const hit = new Float64Array(1);
+  expect(cold.materials!.some(m => m.emissive)).toBe(false);
+  for (const [i, lod] of lit.lods.entries()) {
+    const { positions, indices } = lod;
+    expect(positions).toEqual(cold.lods[i]!.positions);
+    const [lo, hi] = boundsOf(lod);
+    for (const [axis, half] of def.half.entries()) {
+      expect(Math.max(-lo[axis]!, hi[axis]!)).toBeLessThanOrEqual(half + .001);
+    }
+    const bed = nearestTriangle(positions, indices, x, 0, z, 0, -1, 0, hit);
+    expect(bed).toBeGreaterThanOrEqual(0);
+    expect(Math.abs(foot + hit[0]!)).toBeLessThan(.05);
+    if (lod.sections) expect(lit.materials![lod.sections[bed / 3]!]!.emissive).toBeGreaterThan(0);
+    function depth(at: number): number {
+      expect(nearestTriangle(positions, indices, at, foot + h * .6, -2, 0, 0, 1, hit)).toBeGreaterThanOrEqual(0);
+      return hit[0]!;
+    }
+    expect(depth(x) - depth(x + .718)).toBeGreaterThan(.55);
+  }
+});
+
+artTest("only the impeller can turn inside the industrial forge blower", async () => {
+  const meshes = await meshesIn("core:industrial-stations");
+  for (const id of ["core:forge_industrial", "core:forge_industrial_lit"]) {
+    for (const lod of meshes.get(id)!.lods) {
+      const { bones, indices, positions } = lod;
+      expect(new Set(bones)).toEqual(new Set([0, 1]));
+      let tip = 0, mixed = false;
+      for (let i = 0; i < indices.length; i++) {
+        const v = indices[i]!;
+        if (bones![v] !== bones![indices[i - i % 3]!]) mixed = true;
+        if (bones![v] === 1) tip = Math.max(tip, Math.hypot(positions[v * 3]!, positions[v * 3 + 1]! - .96));
+      }
+      expect(mixed).toBe(false);
+      expect(tip).toBeGreaterThan(.26);
+      expect(tip).toBeLessThan(.28);
+    }
+  }
+});
+
+artTest("both soul fridges power the optics without moving the housing", async () => {
+  const pack = "core:soul-vault";
+  const fridges = ["soul_vault", "soul_vault_tek"];
+  await expectStationArt(pack, fridges, fridges);
+  const meshes = await meshesIn(pack);
+  for (const name of fridges) {
+    const idle = meshes.get(`core:${name}`)!, active = meshes.get(`core:${name}_lit`)!;
+    expect(idle.materials!.every(m => !m.emissive)).toBe(true);
+    expect(active.materials!.filter(m => m.emissive).map(m => m.id)).toEqual([pack + "/active"]);
+    for (const [i, lod] of active.lods.entries()) {
+      expect(lod.positions).toEqual(idle.lods[i]!.positions);
+      const [lo, hi] = boundsOf(lod);
+      for (const [axis, half] of [.6, 1, .45].entries()) {
+        expect(Math.max(-lo[axis]!, hi[axis]!)).toBeLessThanOrEqual(half + .001);
+      }
+    }
+  }
+});
+
+artTest("the carousel keeps its sockets and the Tek fridge its ten cassettes", async () => {
+  const meshes = await meshesIn("core:soul-vault");
+  const hit = new Float64Array(1);
+  for (const name of ["soul_vault", "soul_vault_tek"]) {
+    for (const lod of meshes.get(`core:${name}`)!.lods) {
+      function depth(x: number, y: number): number {
+        expect(nearestTriangle(lod.positions, lod.indices, x, y, -1, 0, 0, 1, hit)).toBeGreaterThanOrEqual(0);
+        return hit[0]!;
+      }
+      if (name === "soul_vault") {
+        for (const y of [-.294, .034, .362]) {
+          for (const x of [-.236, 0, .236]) expect(depth(x, y + .13) - depth(x, y)).toBeGreaterThan(.12);
+        }
+      } else {
+        for (let i = -2; i <= 2; i++) {
+          const y = i * .263;
+          for (const x of [-.272, .272]) expect(depth(x, y + .13) - depth(x, y)).toBeGreaterThan(.07);
+        }
+      }
+    }
+  }
+});
+
+artTest("the vault keeps an open handwheel and four crossbolts at a distance", async () => {
+  const vault = (await meshesIn("core:industrial-stations")).get("core:vault")!;
+  const hit = new Float64Array(1);
+  for (const lod of vault.lods) {
+    function depth(x: number, y: number): number {
+      expect(nearestTriangle(lod.positions, lod.indices, x, y, -1, 0, 0, 1, hit)).toBeGreaterThanOrEqual(0);
+      return 1 - hit[0]!;
+    }
+    const door = depth(.088, -.05);
+    expect(depth(.139, -.05) - door).toBeGreaterThan(.14);
+    for (const y of [-.714, -.346, .296, .734]) expect(depth(-.339, y) - door).toBeGreaterThan(.06);
+  }
+});
 
 artTest("world loot replaces the grey boxes within their existing bounds", async () => {
   const meshes = await meshesIn("core:world-loot");
@@ -273,7 +407,7 @@ function eggMarkShare(lod: SourceLod): number {
 }
 
 artTest("distance eggs keep the fertile ring without enlarging shell markings", async () => {
-  const asset = (await findAssets()).find(entry => entry.id === "core:eggs")!;
+  const asset = (await assets()).find(entry => entry.id === "core:eggs")!;
   const { cover } = checkMasks(readPicture(`${asset.dir}/tex/shell_mask.png`), readPicture(`${asset.dir}/tex/shell_mask2.png`));
   const painted = cover.slice(1, 5).reduce((sum, region) => sum + region, 0);
   expect(painted).toBeGreaterThan(0);
@@ -393,5 +527,46 @@ artTest("end game pickups ship art and fitted jet equipment ships icons", async 
     expect([picture.width, picture.height, picture.channels, picture.depth], id).toEqual([128, 128, 4, 8]);
     const alpha = picture.data.filter((_, at) => at % 4 === 3);
     expect(alpha.some(opacity => opacity === 0) && alpha.some(opacity => opacity === 255), id).toBe(true);
+  }
+});
+
+artTest("the two soul balls share a profile and light only the occupied lens", async () => {
+  const meshes = await meshesIn("core:soul-ball");
+  const empty = meshes.get("core:soul_ball")!, full = meshes.get("core:soul_ball_full")!;
+  expectLevels(full, 1000);
+  expectLevels(empty, 1000);
+  expect(full.bounds).toEqual(empty.bounds);
+  expect(new Set(full.lods[0]!.bones)).toEqual(new Set([B_PROP_R]));
+  expect(full.lods[0]!.indices.length).toBe(empty.lods[0]!.indices.length);
+  expect(full.materials!.some(m => (m.emissive ?? 0) > 0)).toBe(true);
+  expect(empty.materials!.some(m => (m.emissive ?? 0) > 0)).toBe(false);
+  expect(full.lods.at(-1)!.indices.length / 3).toBeLessThanOrEqual(48);
+});
+
+artTest("the Tek forge keeps the idle charge inside the pole and the race clear", async () => {
+  const meshes = await meshesIn("core:tek-forge");
+  const icons = iconSubjects(CORE_CONTENT, id => meshes.has(id));
+  expect(icons.find(i => i.owner === "core:piece_forge_tek")?.mesh).toBe("core:forge_tek");
+  for (const id of ["core:forge_tek", "core:forge_tek_lit"]) {
+    const mesh = meshes.get(id)!, lit = id.endsWith("_lit");
+    expectLevels(mesh, 200);
+    expect(mesh.materials!.some(m => m.emissive > 0)).toBe(lit);
+    for (const [level, lod] of mesh.lods.entries()) {
+      const [lo, hi] = boundsOf(lod);
+      for (const [axis, radius] of [1.35, 1.55, 1.35].entries()) {
+        expect(Math.max(-lo[axis]!, hi[axis]!)).toBeLessThanOrEqual(radius + .001);
+      }
+      const joints = lod.bones!;
+      expect(joints.includes(1)).toBe(true);
+      expect(joints.includes(2)).toBe(lit && level < 3);
+      expect(lod.indices.every((v, i, ix) => joints[v] === joints[ix[i-i%3]!])).toBe(true);
+      expect(joints.every((joint, i) => {
+        const r = Math.hypot(lod.positions[3*i]!, lod.positions[3*i+2]!);
+        const y = lod.positions[3*i+1]!;
+        if (joint === 2) return Math.abs(y+.62) < .18 && r < .2;
+        if (joint === 1) return r > .58 && r < .81 && Math.abs(y-.07) < .1;
+        return Math.abs(y-.07) > .49 || r > .82;
+      })).toBe(true);
+    }
   }
 });

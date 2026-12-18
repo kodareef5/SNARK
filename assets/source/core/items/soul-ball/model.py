@@ -1,6 +1,6 @@
 # The soul ball (planning/workstreams/soul-ball.md): "ball" (core:soul_ball, empty) and "ball_full" (core:soul_ball_full,
-# with a tame in it). One shape, twice: an ivory ceramic orb in two brass meridian rings that cross at its poles, a dark
-# seam round its equator, a machined collar and a lens at its top, a brass foot, and four small ports round its middle
+# with a tame in it). One shape, twice: an ivory ceramic orb in two inlaid meridian tracks that cross at its poles, a dark
+# seam round its equator, a machined collar and a lens at its top, a brass-soled foot, and four small ports round its middle
 # between the rings. The full one's lens and ports are lit; the empty one's are dark glass. "latch" is a third brass
 # meridian on its own, which the ball's show turns as the ball shuts (client/core/soul-show.ts).
 #
@@ -28,8 +28,8 @@ PADS = 6  # rubber pads; its right fifth is brass
 MACHINED = 14  # dark machined metal
 
 R = 0.044  # the orb
-AROUND = 20  # its facets round
-RINGS = 10  # and from pole to pole
+AROUND = 28  # its facets round
+RINGS = 14  # and from pole to pole
 
 
 def tile(k, a, b):
@@ -42,6 +42,7 @@ def within(k, a0, a1, b0, b1):
     return lambda a, b: tile(k, a0 + (a1 - a0) * a, b0 + (b1 - b0) * b)
 
 
+STEEL = within(7, 0.12, 0.88, 0.12, 0.88)
 BRASS = within(PADS, 0.84, 0.97, 0.05, 0.95)
 DARK = within(MACHINED, 0.06, 0.94, 0.06, 0.94)
 
@@ -131,23 +132,30 @@ def ball(name, lit):
     glass = "lamp" if lit else "shell"
     lens = within(GLOW if lit else COBALT, 0.12, 0.88, 0.12, 0.88)
     orb(part)
-    # The two brass meridians: flat bands 9 mm wide standing 3 mm proud, their seams under the collar.
-    band = [(0.0032, -0.0036), (0.0032, 0.0036), (-0.0014, 0.0045), (-0.0014, -0.0045)]
-    ring(part, (1, 0, 0), (0, 0, 1), R, band, BRASS, start=0.25)
-    ring(part, (0, 1, 0), (0, 0, 1), R, band, BRASS, start=0.25)
+    # Narrow brass rails sit in the centre of each chamfered titanium track.
+    band = [(0.0014, -0.0042), (0.0026, -0.0031), (0.0026, 0.0031), (0.0014, 0.0042), (-0.0014, 0.0042), (-0.0014, -0.0042)]
+    rail = [(0.0031, -0.0014), (0.0031, 0.0014), (0.0016, 0.0018), (0.0016, -0.0018)]
+    for axis in [(1, 0, 0), (0, 1, 0)]:
+        ring(part, axis, (0, 0, 1), R, band, DARK, start=0.25)
+        ring(part, axis, (0, 0, 1), R, rail, BRASS, start=0.25)
     # The seam round the equator, a dark bead the rings and the ports sit over.
     ring(part, (1, 0, 0), (0, 1, 0), R, [(0.0012, 0.0), (-0.0012, 0.0024), (-0.0012, -0.0024)], DARK)
-    # The collar at the top, which the meridians run into, and the lens it holds.
-    lathe(part, (0, 0, 0), (0, 0, 1), (1, 0, 0), [(0.0365, 0.0272), (0.0455, 0.0246), (0.0492, 0.0200)], 12, DARK, DARK)
-    lathe(part, (0, 0, 0), (0, 0, 1), (1, 0, 0), [(0.0482, 0.0168), (0.0530, 0.0148), (0.0564, 0.0076)], 12, lens, lens, glass)
-    # The brass foot it stands on.
-    lathe(part, (0, 0, 0), (0, 0, 1), (1, 0, 0), [(-0.0505, 0.0105), (-0.0485, 0.0158), (-0.0415, 0.0192), (-0.0385, 0.0182)], 12, BRASS, BRASS)
-    # Four ports round the middle, one between each pair of meridians: a brass seat and a small lens.
+    # The lens sits in a stepped bezel. A dark iris separates the annular emitter and the pupil.
+    north = (0, 0, 0), (0, 0, 1), (1, 0, 0)
+    lathe(part, *north, [(0.034, 0.026), (0.041, 0.026), (0.045, 0.024), (0.048, 0.022)], 24, DARK, DARK)
+    lathe(part, *north, [(0.047, 0.0215), (0.049, 0.0215), (0.050, 0.020)], 24, STEEL, STEEL)
+    lathe(part, *north, [(0.049, 0.0188), (0.051, 0.0178)], 24, DARK, DARK)
+    lathe(part, *north, [(0.050, 0.016), (0.052, 0.0151)], 24, lens, lens, glass)
+    lathe(part, *north, [(0.051, 0.0124), (0.053, 0.0116)], 20, DARK, DARK)
+    lathe(part, *north, [(0.052, 0.0086), (0.055, 0.0068), (0.0564, 0.004)], 18, lens, lens, glass)
+    # The foot has a brass sole.
+    lathe(part, (0, 0, 0), (0, 0, 1), (1, 0, 0), [(-0.0505, 0.0105), (-0.0485, 0.0158), (-0.0415, 0.0192), (-0.0385, 0.0182)], 16, DARK, BRASS)
+    # Four steel seats hold the lenses between the tracks.
     for k in range(4):
         lon = math.pi / 4 + k * math.pi / 2
         out, east = (math.cos(lon), math.sin(lon), 0), (-math.sin(lon), math.cos(lon), 0)
-        lathe(part, (0, 0, 0), out, east, [(R - 0.0020, 0.0086), (R + 0.0022, 0.0078)], 6, BRASS, BRASS, smooth=False)
-        lathe(part, (0, 0, 0), out, east, [(R, 0.0056), (R + 0.0038, 0.0048)], 6, lens, lens, glass)
+        lathe(part, (0, 0, 0), out, east, [(R - 0.0020, 0.0086), (R + 0.0022, 0.0078)], 8, STEEL, DARK, smooth=False)
+        lathe(part, (0, 0, 0), out, east, [(R, 0.0056), (R + 0.0038, 0.0048)], 8, lens, lens, glass)
     return part
 
 

@@ -79,17 +79,32 @@ export interface OwnContext {
 
 /** Sends the slots of `inv` changed after version `since`, or every occupied slot if `full`. */
 function sendSlots(ctx: OwnContext, c: Client, box: number, inv: Inventory, since: number, full: boolean): void {
-  const w = ctx.game.beginOwn(OWN_SLOTS);
-  // Sizes and slot numbers are varints, because a vault has more than 255 slots.
-  w.bits(box, 1);
-  w.varint(inv.cap);
-  w.varint(inv.bag);
-  w.bool(full);
-  const at = w.pos;
-  w.u16(0);
-  let n = 0;
+  // Each item takes at most 27 bytes. Only the first message of a full update clears the mirror.
+  const begin = (reset: boolean) => {
+    const w = ctx.game.beginOwn(OWN_SLOTS);
+    w.bits(box, 1);
+    w.varint(inv.cap);
+    w.varint(inv.bag);
+    w.bool(reset);
+    w.u16(0);
+    return w;
+  };
+  let w = begin(full), at = w.pos - 16, n = 0;
+  const flush = () => {
+    const end = w.pos;
+    w.pos = at;
+    w.u16(n);
+    w.pos = end;
+    ctx.game.endOwn(c);
+  };
   for (let s = 0; s < inv.cap; s++) {
     if (full ? inv.item[s] === 0 : inv.mod[s]! <= since) continue;
+    if (n === 512) {
+      flush();
+      w = begin(false);
+      at = w.pos - 16;
+      n = 0;
+    }
     w.varint(s);
     w.u16(inv.item[s]!);
     if (inv.item[s] !== 0) {
@@ -118,11 +133,7 @@ function sendSlots(ctx: OwnContext, c: Client, box: number, inv: Inventory, sinc
     }
     n++;
   }
-  const end = w.pos;
-  w.pos = at;
-  w.u16(n);
-  w.pos = end;
-  ctx.game.endOwn(c);
+  flush();
 }
 
 /** What a session was last told it has open: the box's record id (0 for none), the version of its slots (-1 for none sent), and whether it was told of a kept tame in it. */

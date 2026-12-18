@@ -6,7 +6,7 @@ import { hotbarCell, hotbarLeft, hotbarTop } from "../../client/core/hud/layout.
 import { STRUCT_DEVICE, STRUCT_LIGHT, STRUCT_PULL_AMMO, STRUCT_SPLIT_AMMO } from "../../shared/world/upkeep.ts";
 import { HudModel } from "../../client/core/hud.ts";
 import type { ClientSession } from "../../client/core/session.ts";
-import { BOX_ALL, BOX_HALF, BOX_SEARCH, BOX_SORT, GEAR, STORED, STORE_BAR, STORE_KEYS } from "../../client/core/ui/inventory-pages.ts";
+import { BOX_ALL, BOX_NEXT, BOX_HALF, BOX_SEARCH, BOX_SORT, GEAR, STORED, STORE_BAR, STORE_KEYS } from "../../client/core/ui/inventory-pages.ts";
 import { KEY_INV_ACTION, KEY_INV_HALF, KEY_INV_SLOT, KEY_INV_USE, KEY_OPEN_UNSADDLE, type InventoryScreen } from "../../client/core/ui/inventory.ts";
 import { TAB_ENGRAMS, type CharacterScreen } from "../../client/core/ui/character.ts";
 import { FIGURE_DIAL, FIGURE_KEY } from "../../client/core/ui/figure-box.ts";
@@ -615,4 +615,29 @@ test("where one column shows, a Gear tab has the worn slots, and a tap on one ta
   ui.pointer(0, STORE_KEYS + 3, 0, 0, 0, session, 1);
   ui.build(4 / 3, new HudModel(), session);
   expect([f.find(BOX_SEARCH) !== null, f.find(BOX_ALL)?.text]).toEqual([true, "Store all"]);
+});
+
+test("a paged vault keeps the real slot number for keyboard transfers", () => {
+  const { build, ui, slots, session, sent } = tekBox("tek_vault");
+  slots.add(STONE, 6000, 0, 0, 0, reg);
+  slots.set(1749, WOOD, 10, 0, 0, 0);
+  const f = build();
+  expect(f.find(boxCard(1749))).toBeNull();
+  ui.pointer(0, BOX_NEXT, 0, 0, 0, session);
+  build();
+  expect(f.find(boxCard(0))).toBeNull();
+  expect(f.find(boxCard(1749))).not.toBeNull();
+  ui.pointer(2, boxCard(1749), 0, 0, 0, session);
+  ui.key("KeyT", true, false, session);
+  expect(sent.map(c => move(c.bytes))).toEqual([[BOX, 1749, BAG, MOVE_AUTO, 0, WOOD]]);
+});
+
+test("dedicated storage shows the resource total across pages", () => {
+  const { build, slots, button } = tekBox("tek_dedicated_storage");
+  slots.dedicated = true;
+  build();
+  expect(button("Store one nonperishable resource at a time.")).toBeDefined();
+  slots.add(WOOD, 8200, 0, 0, 0, reg);
+  build();
+  expect(button((8200).toLocaleString() + " stored")).toBeDefined();
 });

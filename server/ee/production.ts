@@ -657,7 +657,10 @@ export class Production {
       // Prefer the bulk forge when ready. With no gasoline to start it, use a regular forge if one is available.
       const recipe = stationRecipe(reg, kind, item);
       let rank = 0;
-      if (recipe && recipe.batches > 1) {
+      if (reg.stationGrid[kind]) {
+        if (!box?.fire) continue;
+        rank = -2;
+      } else if (recipe && recipe.batches > 1) {
         const gas = reg.index.get("core:gasoline")!;
         rank = box?.fire || box?.inv?.total(gas) || me.inv?.total(gas) ? -1 : 1;
       }
@@ -823,6 +826,7 @@ export class Production {
   fuelFor(me: EntityRecord, on: EntityRecord, ticks: number) {
     const { world, items } = this.ctx, { reg } = world;
     const fuel = reg.stationFuel[on.kind] ?? reg.fuelTicks, bag = items.inv(me);
+    if (reg.stationGrid[on.kind]) return;
     const need = ticks - this.fuelLeft(on);
     if (need <= 0) return;
     let item = reg.index.get("core:wood") ?? 0;
@@ -1024,7 +1028,7 @@ export class Production {
     }
     const action = this.open(c, me, task, on);
     if (action) return action;
-    const count = runs * (craft?.count ?? 1);
+    const count = Math.floor(runs * (recipe?.makes ?? craft?.count ?? 1));
     if (on !== me && inv.room(item, 0, items.table) < count) return blocked(`Make room in the station for ${name}`);
     if (on === me && !fired && bp < 0 && !this.lands(bag, item, craft?.count ?? 1, needs.map(n => ({ item: n.item, count: n.count / runs })))) {
       // A finished piece waits in the hands until a slot opens, and nothing else would open one.

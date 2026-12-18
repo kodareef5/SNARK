@@ -37,6 +37,7 @@ export interface SceneEffects {
   readonly blasts: Blasts;
   readonly splashes: Splashes;
   readonly damage: DamageNumbers;
+  readonly readouts: import("./render/tek-readouts.ts").TekReadouts;
   readonly generator: import("./render/generator-motes.ts").GeneratorMotes;
   readonly dust: DustColumns;
   readonly supplyDrops: SupplyDrops;

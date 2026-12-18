@@ -230,10 +230,9 @@ test("a grazing ray meets the field at depth and cannot pass through its rim", (
   }
 });
 
-test("raised jaws and the latch intercept shots on both faces of the field", () => {
+test("corner clamps and the latch intercept shots on both faces of the field", () => {
   const { world, cam, wall, shots, cards } = setup();
   const ref = wall(32), impacts = shots.tekImpacts;
-  const corner = (run: number, cross: number) => [1.415 - (run + cross) * Math.SQRT1_2, 1.415 - (run - cross) * Math.SQRT1_2] as const;
   for (const face of [-1, 1]) {
     cam.z = 32 + 5 * face;
     const z = 32 + 0.1 * face;
@@ -244,23 +243,20 @@ test("raised jaws and the latch intercept shots on both faces of the field", () 
       return n;
     };
     for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
-      const [u, v] = corner(.48, .095);
-      expect(hit(sx * u, sy * v)).toBe(0);
-      expect(hit(sx * v, sy * u)).toBe(0);
+      expect(hit(sx * 1.145, sy * 1.194)).toBe(0);
+      expect(hit(sx * 1.194, sy * 1.145)).toBe(0);
+      expect(hit(sx * 1.137, sy * 1.137)).toBe(1);
     }
-    expect(hit(...corner(.452, 0))).toBe(0);
-    expect(hit(1.14, -.35)).toBe(0);
-    expect(hit(-1.14, -.35)).toBe(1);
-    expect(hit(1.061, -.38)).toBe(1);
-    expect(hit(...corner(.51, 0))).toBe(1);
-    expect(hit(...corner(.63, .07))).toBe(1);
+    expect(hit(1.214, -.35)).toBe(0);
+    expect(hit(-1.214, -.35)).toBe(1);
+    expect(hit(1.165, -.35)).toBe(1);
   }
 });
 
 test("a glancing shot catches the latch before its ray reaches open field", () => {
   const { world, wall, shots, cards } = setup();
-  const ref = wall(32), dz = 1 / Math.sqrt(65);
-  shots.tekImpacts.hit(world.structs, ref, 33.14, 1.15, 31.90, 0, -1, -8 * dz, 0, dz, 0);
+  const ref = wall(32), dz = 1 / Math.sqrt(26);
+  shots.tekImpacts.hit(world.structs, ref, 33.23, 1.15, 31.90, 0, -1, -5 * dz, 0, dz, 0);
   expect(cards(0)).toBeEmpty();
 });
 

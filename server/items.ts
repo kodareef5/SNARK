@@ -68,6 +68,7 @@ export class Items {
   private changed(rec: EntityRecord): void {
     this.records.dirty.add(rec.pid);
     this.onChange?.(rec);
+    if (rec.fire) this.onFireChanged?.(rec);
   }
 
   /** The world's content now: its settings may change it while the server runs. */
@@ -146,6 +147,7 @@ export class Items {
     next.version = inv.version;
     next.keep = inv.keep;
     next.charges = inv.charges;
+    next.dedicated = inv.dedicated;
     for (let s = 0; s < high; s++) {
       if (inv.item[s] === 0) continue;
       next.set(s, inv.item[s]!, inv.count[s]!, inv.quality[s]!, inv.dur[s]!, inv.spoilAt[s]!, inv.flags[s]!);
@@ -168,6 +170,7 @@ export class Items {
     }
     inv.keep = this.reg.keeps[rec.kind]!;
     inv.charges = this.reg.charges[rec.kind] === 1;
+    inv.dedicated = this.reg.dedicated[rec.kind] === 1;
     // A burning fire is worked out first, so cooking happens before the leftovers spoil.
     if (rec.fire && this.onFire) this.onFire(rec);
     this.settle(rec, inv, this.world.tick, this.table);
@@ -211,6 +214,8 @@ export class Items {
 
   /** Called with a record whose fire is burning, before its inventory is settled (server/stations.ts). */
   onFire: ((rec: EntityRecord) => void) | null = null;
+  /** A loaded or emptied forge may need a new deadline after the inventory change. */
+  onFireChanged: ((rec: EntityRecord) => void) | null = null;
 
   /**
    * A save made at spoil multiplier `was` is loaded at `is`. Settles every inventory to this tick with the `old` table, then
@@ -401,6 +406,7 @@ export class Items {
   mintRef(rec: EntityRecord, item: number, ref: number, at = -1, why?: string): number {
     if (this.table.stack[item] !== 1 || ref === 0 || !this.isItem(item)) return -1;
     const inv = this.inv(rec);
+    if (inv.dedicated) return -1;
     const slot = at < 0 ? inv.free() : at < inv.cap && inv.item[at] === 0 && fitsSlot(inv, at, item, this.table) ? at : -1;
     if (slot < 0) return -1;
     if (why !== undefined && this.bus.n[ITEM_GAIN] !== 0) {
@@ -702,7 +708,7 @@ export class Items {
     if (from === to || !(n > 0) || !Number.isInteger(n) || this.reg.takeOnly[to.kind] === 1) return false;
     const src = this.inv(from);
     const dst = this.inv(to);
-    if (src.total(item) < n || !this.fits(src, dst, item, n)) return false;
+    if (!dst.accepts(item, 0, this.table) || src.total(item) < n || !this.fits(src, dst, item, n)) return false;
     // Each stack keeps its spoil time, scaled if the other keeps things longer, and its edition and dye. An unstackable item
     // keeps its rounds and attachment too.
     const tick = this.world.tick;

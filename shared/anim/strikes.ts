@@ -5,7 +5,7 @@
 // Model space: +Z ahead, +X the body's left, +Y up, the ground at 0. Only exactly rounded arithmetic.
 
 import { clamp, detAtan2 } from "../math/scalar.ts";
-import { quatMulConj, quatNlerp, quatRotate } from "../math/quat.ts";
+import { quatAxis, quatMul, quatMulConj, quatNlerp, quatRotate } from "../math/quat.ts";
 import { BALL_CATCH, BALL_OPEN, BALL_OPENED, BALL_RELEASE, BALL_SHUT, BALL_SHUT_DONE, BALL_TICKS } from "../sim/balls.ts";
 import { HOLD_HANDS, HOLD_TOOL } from "../sim/weapon.ts";
 import { clip, type PoseBuilder } from "./pose-builder.ts";
@@ -230,6 +230,9 @@ export interface EyeFrame {
   up: number;
   width: number;
   height: number;
+  separation?: number;
+  carry?: number;
+  lift?: number;
 }
 
 const dir = new Float64Array(9);
@@ -266,6 +269,31 @@ export function reachShoulder(b: PoseBuilder, shoulder: number, upper: number, x
   b.aim(shoulder, ux * need + (ax - ux * along) * side, uy * need + (ay - uy * along) * side, uz * need + (az - uz * along) * side);
 }
 
+/** Share the palm's twist with the forearm. A fully joined hand rolls around the exact elbow-to-wrist axis. */
+export function rollForearm(b: PoseBuilder, side: Side, grip: Float64Array, held = 1, joined = 1, wristRoll?: number): void {
+  const lower = side < 0 ? B_LOWER_ARM_R : B_LOWER_ARM_L;
+  const hand = side < 0 ? B_HAND_R : B_HAND_L;
+  b.rotation(lower, fore, 0);
+  quatMulConj(rel, 0, fore, 0, grip, 0);
+  if (joined) {
+    const h = hand * 3, e = lower * 3, r = b.rest;
+    const ax = r[h]! - r[e]!, ay = r[h + 1]! - r[e + 1]!, az = r[h + 2]! - r[e + 2]!;
+    const scale = side * joined / between(b.rest, lower, hand);
+    const x = 1 - joined + ax * scale, y = ay * scale, z = az * scale;
+    const length = Math.sqrt(x * x + y * y + z * z);
+    const twist = (rel[0]! * x + rel[1]! * y + rel[2]! * z) / length;
+    const angle = 2 * detAtan2(rel[3]! < 0 ? -twist : twist, Math.abs(rel[3]!));
+    // A fixed wrist offset keeps a full turn continuous across the half-turn boundary.
+    const roll = wristRoll === undefined ? angle * (FOREARM_SHARE + .2 * joined) * held : angle + wristRoll;
+    quatAxis(rel, 0, x / length, y / length, z / length, roll);
+    quatMul(fore, 0, fore, 0, rel, 0);
+    b.rotate(lower, fore, 0);
+  } else {
+    const turn = 2 * detAtan2(rel[3]! < 0 ? -rel[0]! : rel[0]!, Math.abs(rel[3]!));
+    b.local(lower, (turn * FOREARM_SHARE * held * 360) / 6.283185307179586, 0, 0);
+  }
+}
+
 /**
  * One arm of `m` as sampled in `s`, onto the pose `b` holds: its wrist reached for, its hand turned and closed. With
  * `eye`, the wrist is where the key's `eye` puts it before that eye, and the tool lies as the look is pitched.
@@ -290,11 +318,15 @@ export function poseArm(b: PoseBuilder, m: Move, s: Float64Array, side: Side, ey
     const forward = m.grip === GRIP_BOTH && side > 0 ? 0.92 * held : 0.35;
     b.aim(shoulder, side * (1 - forward / 2), forward * eye.sin - 0.12, forward * eye.cos);
   }
+  const joined = eye && m.grip === GRIP_BOTH ? clamp(s[S_JOIN]!, 0, 1) : 0;
+  if (joined && side < 0) {
+    reachShoulder(b, B_SHOULDER_R, upper, x, y, z, (armLength + foreLength) * .994 + (1 - joined) * .12);
+  }
   turned(s, o + S_POLE, eye, 0);
   if (eye && side > 0 && m.grip === GRIP_BOTH) {
-    dir[0] = 0.6;
-    dir[1] = -eye.cos + 0.4 * eye.sin;
-    dir[2] = eye.sin + 0.4 * eye.cos;
+    dir[0] = 1;
+    dir[1] = -.45 * eye.cos - .4 * eye.sin;
+    dir[2] = .45 * eye.sin - .4 * eye.cos;
   }
   const pole: [number, number, number] = [dir[0]!, dir[1]!, dir[2]!];
   const roll = s[o + S_ROLL]! * side * (1 - held);
@@ -307,11 +339,17 @@ export function poseArm(b: PoseBuilder, m: Move, s: Float64Array, side: Side, ey
       // where the wrist is, so it is solved a few times over, first with the wrist on the haft itself.
       const p = b.joint(B_PROP_R);
       const hl = Math.sqrt(dir[3]! * dir[3]! + dir[4]! * dir[4]! + dir[5]! * dir[5]!);
-      const separation = eye ? 0.10 : LEFT_UP;
+      const separation = eye ? eye.separation ?? .10 : LEFT_UP;
       const hx = p[0] + (dir[3]! / hl) * separation, hy = p[1] + (dir[4]! / hl) * separation, hz = p[2] + (dir[5]! / hl) * separation;
       const r = b.rest;
       off[0] = off[1] = off[2] = 0;
-      if (eye) gripRotation(side, dir[3]!, dir[4]!, dir[5]!, -0.85, 0.18 * eye.sin, 0.18 * eye.cos, grip);
+      if (eye) {
+        gripRotation(side, dir[3]!, dir[4]!, dir[5]!, -.85, .22 * eye.sin, .22 * eye.cos, grip);
+        if (eye.lift) {
+          quatAxis(rel, 0, 0, 1, 0, -.43 * eye.lift);
+          quatMul(grip, 0, grip, 0, rel, 0);
+        }
+      }
       for (let pass = 0; pass < (eye ? 1 : LEFT_PASSES); pass++) {
         if (eye || pass > 0) {
           quatRotate(grip, 0, r[B_PROP_L * 3]! - r[B_HAND_L * 3]!, r[B_PROP_L * 3 + 1]! - r[B_HAND_L * 3 + 1]!, r[B_PROP_L * 3 + 2]! - r[B_HAND_L * 3 + 2]!, off, 0);
@@ -322,15 +360,22 @@ export function poseArm(b: PoseBuilder, m: Move, s: Float64Array, side: Side, ey
         if (!eye) forearmGrip(b, side, lower, hand);
       }
     } else if (!eye) forearmGrip(b, side, lower, hand);
-    else gripRotation(side, dir[3]!, dir[4]!, dir[5]!, dir[6]!, dir[7]!, dir[8]!, grip);
-    // The forearm takes its share of the hand's turn about its length, and the wrist the rest.
-    b.rotation(lower, fore, 0);
-    quatMulConj(rel, 0, fore, 0, grip, 0);
-    const turn = 2 * detAtan2(rel[3]! < 0 ? -rel[0]! : rel[0]!, Math.abs(rel[3]!));
-    b.local(lower, (turn * FOREARM_SHARE * held * 360) / 6.283185307179586, 0, 0);
+    else {
+      // Carry the handle in line with the forearm. The blade leads as the strike comes through.
+      const carry = eye.carry ?? 0, drive = 1 - carry;
+      const elbow = b.joint(lower), wrist = b.joint(hand);
+      const pull = carry / foreLength;
+      gripRotation(side, dir[3]!, dir[4]!, dir[5]!,
+        drive * dir[6]! + pull * (wrist[0] - elbow[0]) + carry * .35,
+        drive * dir[7]! + pull * (wrist[1] - elbow[1]) - carry * .1 * eye.cos,
+        drive * dir[8]! + pull * (wrist[2] - elbow[2]) + carry * .1 * eye.sin, grip);
+    }
+    if (eye) rollForearm(b, side, grip, 1, 1, side < 0 ? .64 * (eye.carry ?? 0) : 0);
+    else rollForearm(b, side, grip, held, joined);
     b.rotation(hand, fore, 0);
     quatNlerp(grip, 0, fore, 0, grip, 0, held);
     b.rotate(hand, grip, 0);
+    if (eye?.carry && side < 0) b.local(hand, 0, 14 * eye.carry, 0);
   }
   if (eye && m.grip === GRIP_NONE) {
     // Turn the knuckles toward the aim while the wrist still follows the forearm.
@@ -355,10 +400,8 @@ export function poseArm(b: PoseBuilder, m: Move, s: Float64Array, side: Side, ey
   b.local(bones[1], 0, 0, 20 * curl).local(bones[1], 0, (70 - 5 * held) * curl, 0);
   if (side < 0 && hafted) {
     // Turn the tool about the haft in the palm to keep its authored edge through the swing.
-    if (!eye) {
-      gripRotation(side, dir[3]!, dir[4]!, dir[5]!, dir[6]!, dir[7]!, dir[8]!, grip);
-      b.rotate(prop, grip, 0);
-    }
+    gripRotation(side, dir[3]!, dir[4]!, dir[5]!, dir[6]!, dir[7]!, dir[8]!, grip);
+    b.rotate(prop, grip, 0);
     b.local(prop, 0, 0, -side * GRIP_ROLL);
   }
 }
@@ -379,15 +422,15 @@ export function poseMove(b: PoseBuilder, m: Move, tick: number): void {
 // --- The moves -------------------------------------------------------------------------------------------------------
 
 /** A tool carried: the forearm ahead, the head of the tool up. Every tool move starts and ends on it. */
-const CARRY: ArmKey = { at: [-0.25, 1.08, 0.2], eye: [-0.28, -0.3, 0.22], pole: [-0.5, -0.4, -1], haft: [0.1, 0.6, 0.8], edge: [0.42, -0.67, 0.58], curl: 1 };
+const CARRY: ArmKey = { at: [-0.25, 1.08, 0.2], eye: [-.248, -.18, .36], eyeHaft: [.05, .77, .64], eyeEdge: [.77, -.47, .62], pole: [-0.5, -0.4, -1], haft: [0.1, 0.6, 0.8], edge: [0.42, -0.67, 0.58], curl: 1 };
 /** The first-person grips between swings, from a relaxed hand to a tucked or lowered tool. */
 export const TOOL_HOLDS = {
   idle: CARRY,
-  walk: { eye: [-.27, -.30, .235], eyeHaft: [.13, .55, .82], eyeEdge: [.72, -.42, .55] },
-  run: { eye: [-.32, -.36, .26], eyeHaft: [.16, .21, .96], eyeEdge: [.89, .28, -.21] },
-  sprint: { eye: [-.36, -.39, .26], eyeHaft: [-.61, .13, .78], eyeEdge: [.42, .86, -.20] },
-  crouch: { eye: [-.24, -.24, .215], eyeHaft: [.13, .62, .77], eyeEdge: [.4, -.72, .56] },
-  air: { eye: [-.29, -.25, .24], eyeHaft: [.12, .65, .75], eyeEdge: [.72, -.42, .55] },
+  walk: { eye: [-.25, -.178, .326], eyeHaft: [.1, .39, .91], eyeEdge: [.72, -.42, .55] },
+  run: { eye: [-.284, -.246, .308], eyeHaft: [.16, .21, .96], eyeEdge: [.89, .28, -.21] },
+  sprint: { eye: [-.324, -.288, .282], eyeHaft: [-.61, .13, .78], eyeEdge: [.42, .86, -.20] },
+  crouch: { eye: [-.225, -.156, .302], eyeHaft: [.11, .38, .92], eyeEdge: [.4, -.72, .56] },
+  air: { eye: [-.27, -.18, .307], eyeHaft: [.12, .43, .90], eyeEdge: [.72, -.42, .55] },
 } as const satisfies Record<string, ArmKey>;
 /** The free arm beside a one-handed blow, a little forward of hanging. */
 const FREE_L: ArmKey = { at: [0.26, 0.97, 0.06], pole: [0.5, -0.3, -1], roll: 30, curl: 0.5 };
@@ -398,7 +441,7 @@ const GUARD_L: ArmKey = { ...ARM_REST[1], eye: [0.20, -0.15, 0.25], curl: 0.9 };
 const GUARD_R: ArmKey = { ...ARM_REST[-1], eye: [-0.21, -0.15, 0.24], curl: 0.9 };
 
 /** A soul ball carried in the right palm, the forearm ahead. Its cast starts and ends on it. */
-const BALL_CARRY: ArmKey = { at: [-0.24, 1.32, 0.33], eye: [-0.19, -0.13, 0.31], pole: [-1, -0.25, -0.5], roll: -170, curl: 0.55, bend: 20 };
+const BALL_CARRY: ArmKey = { at: [-0.24, 1.32, 0.33], eye: [-.223, -.145, .335], pole: [-1, -0.25, -0.5], roll: -170, curl: 0.55, bend: 20 };
 const BALL_REST_L: ArmKey = { ...ARM_REST[1], eye: [0.24, -0.38, 0.12] };
 const along = (from: number, to: number, share: number): number => from + (to - from) * share;
 
@@ -410,11 +453,11 @@ function ballCast(): Key[] {
   const keys: Key[] = [
     { t: 0, r: BALL_CARRY, l: BALL_REST_L, twist: 0, lean: 0 },
     // The ball back by the shoulder, the other arm out toward the look, the chest turned away.
-    { t: 2.5, r: { at: [-0.30, 1.50, -0.16], eye: [-0.20, -0.065, 0.28], pole: [-0.9, -0.2, -0.4], roll: -125, curl: 0.54, bend: -12 }, l: { at: [0.10, 1.38, 0.36], eye: [0.10, -0.06, 0.34], pole: [0.6, -0.8, 0], roll: 0, curl: 0.2 }, twist: -24, lean: -3 },
-    { t: 5, r: { at: [-0.24, 1.60, 0.10], eye: [-0.17, -0.015, 0.32], pole: [-0.9, -0.3, 0], roll: -112, bend: 6, curl: 0.50 }, l: { at: [0.18, 1.22, 0.20], eye: [0.16, -0.18, 0.26], pole: [0.6, -0.7, -0.4], curl: 0.4 }, twist: -6, lean: 3 },
+    { t: 2.5, r: { at: [-0.30, 1.50, -0.16], eye: [-.255, -.068, .277], pole: [-0.9, -0.2, -0.4], roll: -125, curl: 0.54, bend: -12 }, l: { at: [0.10, 1.38, 0.36], eye: [0.10, -0.06, 0.34], pole: [0.6, -0.8, 0], roll: 0, curl: 0.2 }, twist: -24, lean: -3 },
+    { t: 5, r: { at: [-0.24, 1.60, 0.10], eye: [-.202, .005, .291], pole: [-0.9, -0.3, 0], roll: -112, bend: 6, curl: 0.50 }, l: { at: [0.18, 1.22, 0.20], eye: [0.16, -0.18, 0.26], pole: [0.6, -0.7, -0.4], curl: 0.4 }, twist: -6, lean: 3 },
     // It leaves the hand near full reach, a little right of the look and above it.
-    { t: BALL_RELEASE, r: { at: [-0.12, 1.52, 0.36], eye: [-0.11, 0.04, 0.34], pole: [-0.5, -0.9, 0.15], roll: -100, curl: 0.2, bend: 30 }, l: { at: [0.22, 1.08, 0.08], eye: [0.20, -0.28, 0.22], curl: 0.5 }, twist: 18, lean: 8 },
-    { t: along(BALL_RELEASE, BALL_OPEN, 0.4), r: { at: [-0.05, 1.30, 0.38], eye: [-0.05, -0.12, 0.33], pole: [-0.7, -0.7, 0], curl: 0, bend: -10 }, l: { at: [0.23, 1.04, 0.05], eye: [0.20, -0.30, 0.20] }, twist: 20, lean: 10 },
+    { t: BALL_RELEASE, r: { at: [-0.12, 1.52, 0.36], eye: [-.112, .035, .365], pole: [-0.5, -0.9, 0.15], roll: -100, curl: 0.2, bend: 30 }, l: { at: [0.22, 1.08, 0.08], eye: [0.20, -0.28, 0.22], curl: 0.5 }, twist: 18, lean: 8 },
+    { t: along(BALL_RELEASE, BALL_OPEN, 0.4), r: { at: [-0.05, 1.30, 0.38], eye: [-.039, -.145, .366], pole: [-0.7, -0.7, 0], curl: 0, bend: -10 }, l: { at: [0.23, 1.04, 0.05], eye: [0.20, -0.30, 0.20] }, twist: 20, lean: 10 },
     // The right wrist rolls inward after release. The left hand braces it below the line of sight.
     { t: BALL_OPEN, r: { at: [-0.10, 1.40, 0.38], eye: [-0.18, -0.10, 0.34], pole: [-0.8, -0.6, 0], roll: -118, bend: -20 }, l: { at: [0.06, 1.20, 0.30], eye: [-0.09, -0.19, 0.30], pole: [0.6, -0.8, -0.2], roll: 100, curl: 0.3 }, twist: 8, lean: 5 },
     { t: BALL_OPENED, r: { at: [-0.10, 1.41, 0.38], eye: [-0.18, -0.09, 0.34], bend: -18, curl: 0.08 }, l: { at: [0.0, 1.25, 0.34], eye: [-0.11, -0.16, 0.31], roll: 140, curl: 0.3 }, lean: 6 },
@@ -438,11 +481,11 @@ function ballCast(): Key[] {
     { t: BALL_SHUT, r: { at: [-0.12, 1.38, 0.32], eye: [-0.22, -0.12, 0.27], bend: -12, curl: 0.2 }, twist: 6, lean: 4 },
     { t: BALL_SHUT_DONE, r: { at: [-0.12, 1.38, 0.33], eye: [-0.21, -0.12, 0.28], bend: -8, curl: 0.1 } },
     // The hand opens and rises to meet it, and closes on it.
-    { t: along(BALL_SHUT_DONE, BALL_CATCH, 0.5), r: { at: [-0.12, 1.46, 0.36], eye: [-0.15, -0.01, 0.32], pole: [-0.4, -0.9, 0.3], roll: -95, bend: 22, curl: 0 }, twist: 5, lean: 5 },
-    { t: BALL_CATCH, r: { at: [-0.13, 1.43, 0.33], eye: [-0.15, -0.03, 0.31], bend: 24, curl: 0.50 }, lean: 3 },
+    { t: along(BALL_SHUT_DONE, BALL_CATCH, 0.5), r: { at: [-0.12, 1.46, 0.36], eye: [-.17, -.042, .348], pole: [-0.4, -0.9, 0.3], roll: -95, bend: 22, curl: 0 }, twist: 5, lean: 5 },
+    { t: BALL_CATCH, r: { at: [-0.13, 1.43, 0.33], eye: [-.145, -.035, .36], bend: 24, curl: 0.50 }, lean: 3 },
     // The wrist gives as the ball lands, comes back, and settles to the carry.
-    { t: BALL_CATCH + 1, r: { at: [-0.14, 1.37, 0.32], eye: [-0.16, -0.08, 0.31], bend: 6, curl: 0.54 }, lean: 2 },
-    { t: BALL_CATCH + 2.5, r: { at: [-0.15, 1.41, 0.31], eye: [-0.13, -0.045, 0.30], pole: [-0.65, -0.75, 0.05], roll: -135, bend: 6, curl: 0.55 }, twist: 2, lean: 1 },
+    { t: BALL_CATCH + 1, r: { at: [-0.14, 1.37, 0.32], eye: [-.163, -.101, .296], bend: 6, curl: 0.54 }, lean: 2 },
+    { t: BALL_CATCH + 2.5, r: { at: [-0.15, 1.41, 0.31], eye: [-.184, -.072, .301], pole: [-0.65, -0.75, 0.05], roll: -135, bend: 6, curl: 0.55 }, twist: 2, lean: 1 },
     { t: BALL_TICKS, r: BALL_CARRY, l: BALL_REST_L, twist: 0, lean: 0 },
   );
   return keys;
@@ -499,25 +542,25 @@ const MOVES_: readonly Move[] = [
   // Both hands on the haft, up over the head and straight down.
   compile("human/pick_a", GRIP_BOTH, [
     { t: 0, r: CARRY, l: PICK_L, join: 0 },
-    { t: 1.3, r: { at: [-0.14, 1.42, 0.18], eye: [-0.16, -0.1, 0.23], eyeHaft: [-0.22, 0.93, 0.26], eyeEdge: [0.44, -0.12, 0.89], pole: [-0.9, -0.4, -0.2], haft: [0.05, 0.9, -0.4], edge: [0.25, 0.45, 0.86] }, l: { eye: [0.18, -0.16, 0.27], curl: 1 }, join: 0.35, lean: -3 },
-    { t: 2.6, r: { at: [-0.1, 1.72, 0], eye: [-0.245, 0.05, 0.15], eyeHaft: [-0.32, 0.93, -0.18], eyeEdge: [0.23, 0.25, 0.94], pole: [-1, -0.1, 0.3], haft: [0.05, 0.4, -0.9], edge: [0.23, 0.9, 0.38] }, join: 1, lean: -8 },
-    { t: 3.9, r: { at: [-0.08, 1.66, 0.22], eye: [-0.095, -0.255, 0.021], eyeHaft: [0.14, 0.98, 0.09], eyeEdge: [0.15, -0.25, 0.96], pole: [-1, -0.2, 0.2], haft: [0.03, 0.95, 0.3], edge: [0.13, -0.65, 0.75] }, lean: 0 },
+    { t: 1.3, r: { at: [-0.14, 1.42, 0.18], eye: [-.192, -.145, .272], eyeHaft: [-.105, .91, .39], eyeEdge: [0.44, -0.12, 0.89], pole: [-0.9, -0.4, -0.2], haft: [0.05, 0.9, -0.4], edge: [0.25, 0.45, 0.86] }, l: { eye: [0.18, -0.16, 0.27], curl: 1 }, join: 0.35, lean: -3 },
+    { t: 2.6, r: { at: [-0.1, 1.72, 0], eye: [-.184, -.036, .214], eyeHaft: [-.22, .96, -.09], eyeEdge: [0.23, 0.25, 0.94], pole: [-1, -0.1, 0.3], haft: [0.05, 0.4, -0.9], edge: [0.23, 0.9, 0.38] }, join: 1, lean: -8 },
+    { t: 3.9, r: { at: [-0.08, 1.66, 0.22], eye: [-.105, -.257, .073], eyeHaft: [0.14, 0.98, 0.09], eyeEdge: [0.15, -0.25, 0.96], pole: [-1, -0.2, 0.2], haft: [0.03, 0.95, 0.3], edge: [0.13, -0.65, 0.75] }, lean: 0 },
     { t: 5, r: { at: [-0.06, 1.3, 0.34], eye: [-0.086, -0.281, 0.195], eyeHaft: [0.18, 0.98, 0.035], eyeEdge: [0.03, -0.04, 1], pole: [-0.9, -0.5, 0], haft: [0.04, 0.5, 0.86], edge: [0.12, -0.79, 0.6] }, lean: 16 },
     { t: 5.9, r: { at: [-0.06, 1.22, 0.35], eye: [-0.084, -0.284, 0.263], eyeHaft: [0.18, 0.98, 0.035], eyeEdge: [0.03, -0.04, 1], haft: [0.04, 0.3, 0.95], edge: [0.12, -0.9, 0.42] }, lean: 19 },
-    { t: 8.2, r: { at: [-0.1, 1.22, 0.33], eye: [-0.15, -0.29, 0.28], eyeHaft: [0.42, 0.62, 0.65], eyeEdge: [0.45, -0.75, 0.48], pole: [-0.8, -0.6, -0.3], haft: [0.06, 0.45, 0.89], edge: [0.43, -0.78, 0.5] }, lean: 9 },
-    { t: 11.5, r: { at: [-0.2, 1.12, 0.26], eye: [-0.25, -0.29, 0.23], eyeHaft: [0.15, 0.59, 0.8], eyeEdge: [0.43, -0.68, 0.57], pole: TUCK, haft: [0.1, 0.56, 0.82], edge: [0.43, -0.68, 0.57] }, join: 1, lean: 3 },
+    { t: 8.2, r: { at: [-0.1, 1.22, 0.33], eye: [-.111, -.324, .303], eyeHaft: [.29, .68, .68], eyeEdge: [.25, -.75, .63], pole: [-0.8, -0.6, -0.3], haft: [0.06, 0.45, 0.89], edge: [0.43, -0.78, 0.5] }, lean: 9 },
+    { t: 11.5, r: { at: [-0.2, 1.12, 0.26], eye: [-.225, -.27, .244], eyeHaft: [.18, .68, .71], eyeEdge: [0.43, -0.68, 0.57], pole: TUCK, haft: [0.1, 0.56, 0.82], edge: [0.43, -0.68, 0.57] }, join: 1, lean: 3 },
     { t: 15, r: CARRY, l: PICK_L, join: 0, lean: 0 },
   ]),
   // The same from over the right shoulder, the chest turning into it.
   compile("human/pick_b", GRIP_BOTH, [
     { t: 0, r: CARRY, l: PICK_L, join: 0 },
-    { t: 1.3, r: { at: [-0.24, 1.4, 0.14], eye: [-0.16, -0.1, 0.23], eyeHaft: [-0.22, 0.93, 0.26], eyeEdge: [0.44, -0.12, 0.89], pole: [-0.9, -0.4, -0.2], haft: [-0.2, 0.85, -0.45], edge: [0.25, 0.45, 0.86] }, l: { eye: [0.18, -0.16, 0.27], curl: 1 }, join: 0.35, twist: -8, lean: -2 },
-    { t: 2.6, r: { at: [-0.26, 1.68, -0.02], eye: [-0.32, 0.05, 0.15], eyeHaft: [-0.68, 0.7, -0.18], eyeEdge: [0.64, 0.48, 0.74], pole: [-1, -0.1, 0.2], haft: [-0.3, 0.4, -0.85], edge: [0.58, 0.44, 0.71] }, join: 1, twist: -20, lean: -6 },
-    { t: 3.9, r: { at: [-0.2, 1.62, 0.2], eye: [-0.151, -0.265, 0.021], eyeHaft: [0.28, 0.98, 0.09], eyeEdge: [0.15, -0.25, 0.96], pole: [-1, -0.2, 0.1], haft: [-0.15, 0.93, 0.3], edge: [0.94, -0.1, 0.33] }, twist: -8, lean: 0 },
+    { t: 1.3, r: { at: [-0.24, 1.4, 0.14], eye: [-.192, -.145, .272], eyeHaft: [-.105, .91, .39], eyeEdge: [0.44, -0.12, 0.89], pole: [-0.9, -0.4, -0.2], haft: [-0.2, 0.85, -0.45], edge: [0.25, 0.45, 0.86] }, l: { eye: [0.18, -0.16, 0.27], curl: 1 }, join: 0.35, twist: -8, lean: -2 },
+    { t: 2.6, r: { at: [-0.26, 1.68, -0.02], eye: [-.25, -.048, .238], eyeHaft: [-.44, .89, -.085], eyeEdge: [0.64, 0.48, 0.74], pole: [-1, -0.1, 0.2], haft: [-0.3, 0.4, -0.85], edge: [0.58, 0.44, 0.71] }, join: 1, twist: -20, lean: -6 },
+    { t: 3.9, r: { at: [-0.2, 1.62, 0.2], eye: [-.145, -.263, .073], eyeHaft: [0.28, 0.98, 0.09], eyeEdge: [0.15, -0.25, 0.96], pole: [-1, -0.2, 0.1], haft: [-0.15, 0.93, 0.3], edge: [0.94, -0.1, 0.33] }, twist: -8, lean: 0 },
     { t: 5, r: { at: [-0.06, 1.3, 0.34], eye: [-0.129, -0.281, 0.195], eyeHaft: [0.32, 0.98, 0.035], eyeEdge: [0.03, -0.04, 1], pole: [-0.9, -0.5, 0], haft: [0.12, 0.5, 0.85], edge: [0.84, -0.27, 0.47] }, twist: 12, lean: 15 },
     { t: 5.9, r: { at: [-0.04, 1.22, 0.35], eye: [-0.127, -0.284, 0.263], eyeHaft: [0.32, 0.98, 0.035], eyeEdge: [0.03, -0.04, 1], haft: [0.16, 0.3, 0.94], edge: [0.82, -0.36, 0.44] }, twist: 15, lean: 18 },
-    { t: 8.2, r: { at: [-0.1, 1.22, 0.33], eye: [-0.15, -0.29, 0.28], eyeHaft: [0.42, 0.62, 0.65], eyeEdge: [0.45, -0.75, 0.48], pole: [-0.8, -0.6, -0.3], haft: [0.1, 0.45, 0.89], edge: [0.43, -0.78, 0.5] }, twist: 8, lean: 8 },
-    { t: 11.5, r: { at: [-0.2, 1.12, 0.26], eye: [-0.25, -0.29, 0.23], eyeHaft: [0.15, 0.59, 0.8], eyeEdge: [0.43, -0.68, 0.57], pole: TUCK, haft: [0.1, 0.56, 0.82], edge: [0.43, -0.68, 0.57] }, join: 1, twist: 2, lean: 3 },
+    { t: 8.2, r: { at: [-0.1, 1.22, 0.33], eye: [-.111, -.324, .303], eyeHaft: [.29, .68, .68], eyeEdge: [.25, -.75, .63], pole: [-0.8, -0.6, -0.3], haft: [0.1, 0.45, 0.89], edge: [0.43, -0.78, 0.5] }, twist: 8, lean: 8 },
+    { t: 11.5, r: { at: [-0.2, 1.12, 0.26], eye: [-.225, -.27, .244], eyeHaft: [.18, .68, .71], eyeEdge: [0.43, -0.68, 0.57], pole: TUCK, haft: [0.1, 0.56, 0.82], edge: [0.43, -0.68, 0.57] }, join: 1, twist: 2, lean: 3 },
     { t: 15, r: CARRY, l: PICK_L, join: 0, twist: 0, lean: 0 },
   ]),
   compile("human/ball_carry", GRIP_PALM, [{ t: 0, r: BALL_CARRY }]),

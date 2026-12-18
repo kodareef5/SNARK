@@ -1396,7 +1396,8 @@ export class Scene {
     cards?.tireContacts.marks.build(cam, this.now);
     const blasts = fx?.blasts;
     if (fx) {
-      fx.generator.build(this.eye || this.optic.feed ? null : this.listener, cam, this.now, p.tier.lit);
+      const listener = this.eye || this.optic.feed ? null : this.listener;
+      fx.generator.build(listener, cam, this.now, p.tier.lit);
       fx.damage.build(cam, this.now);
       fx.dust.build(cam, this.now);
       fx.blasts.viewHeight = this.viewHeight;
@@ -1406,6 +1407,8 @@ export class Scene {
     }
     this.soulShow?.light(fireLights, p.tier, cam);
     if (p.tier.post?.mirage) blasts?.waver(mirage, cam, this.now);
+    deckPoses(f, this.characters, this.carrierKind);
+    this.nearStore.rotors?.decks(fireLights, fires.mirage);
     fireLights.write(p.frame, p.tier.lit ? p.tier.fires.lights : 0, this.now, lampsOn(p.frame));
     const roadLenses = this.roadLighting.lenses;
     const beacons = fx?.supplyDrops.beacons, teleports = this.teleportPass?.cards;
@@ -1413,10 +1416,13 @@ export class Scene {
       fx.splashes.frame(this.now, this.assets.tier);
       this.splashPasses(fx.splashes);
     }
-    deckPoses(f,this.characters,this.carrierKind);
+    if (fx) {
+      const listener = this.eye || this.optic.feed ? null : this.listener;
+      fx.readouts.build(this.world.structs, listener?.tekStorage, listener?.tekStorageVersion ?? 0, cam, this.now, this.viewHeight, p);
+    }
     this.collector?.prepare(f, this.characters);
     this.wyvernLight?.prepare(f);
-    const cut = this.details.frame(p, cam, remote, this.characters.fallen, this.shots?.ends ?? NO_SHOTS, this.own, this.world.hf, this.assets.tier, this.now, this.world, (beacons?.count ?? 0) + (cards ? cards.tireContacts.count + cards.tireContacts.marks.count + cards.rotorBlur.count + cards.patrolLights.count + cards.thrusterPlumes.count : 0) + windscreens.count + roadLenses.count + streetLamps.count + streetWires.count + (this.eeLane?.count ?? 0) + (fx?.damage.count ?? 0) + fires.count + (soulStream?.count ?? 0) + mirage.count + (this.ionPass?.count ?? 0) + (this.swordArcs?.count ?? 0) + (this.drones?.count ?? 0) + (this.collector?.count ?? 0) + (this.wyvernLight?.count ?? 0) + (fx?.dust.count ?? 0) + (blasts?.count ?? 0) + (orbCards?.count ?? 0) + (fields?.count ?? 0) + (teleports?.count ?? 0) + (fx?.generator.count ?? 0));
+    const cut = this.details.frame(p, cam, remote, this.characters.fallen, this.shots?.ends ?? NO_SHOTS, this.own, this.world.hf, this.assets.tier, this.now, this.world, (beacons?.count ?? 0) + (cards ? cards.tireContacts.count + cards.tireContacts.marks.count + cards.rotorBlur.count + cards.patrolLights.count + cards.thrusterPlumes.count : 0) + windscreens.count + roadLenses.count + streetLamps.count + streetWires.count + (this.eeLane?.count ?? 0) + (fx?.damage.count ?? 0) + fires.count + (soulStream?.count ?? 0) + mirage.count + (this.ionPass?.count ?? 0) + (this.swordArcs?.count ?? 0) + (this.drones?.count ?? 0) + (this.collector?.count ?? 0) + (this.wyvernLight?.count ?? 0) + (fx?.dust.count ?? 0) + (blasts?.count ?? 0) + (orbCards?.count ?? 0) + (fields?.count ?? 0) + (teleports?.count ?? 0) + (fx?.generator.count ?? 0) + (fx?.readouts.count ?? 0));
     const particles = p.detailCount;
     // An orb's halo first of the cards, so what is nearer is drawn over it.
     orbCards?.write(p);
@@ -1453,6 +1459,7 @@ export class Scene {
     fields?.write(p);
     teleports?.write(p);
     fx?.generator.write(p);
+    fx?.readouts.write(p);
     // The damage numbers' cards, drawn last of all below, over the clouds too.
     const numbers = p.detailCount;
     fx?.damage.write(p);
@@ -1493,7 +1500,7 @@ export class Scene {
     }
     // The room kept for the teleports' light is theirs now, in this draw (TeleportPass.update).
     this.put.release(this.teleportPass?.held ?? 0);
-    this.put.drawDetails(wheelsAndGlass, numbers - wheelsAndGlass, DRAW_BLEND, (cards ? cards.tireContacts.marks.passes(cam) | cards.tireContacts.passes(cam) : 0) | windscreens.passes(cam) | (fields?.count ? fields.passes(cam) : 0) | (teleports?.count ? teleports.passes(cam) : 0) | (fx?.generator.count ? NEAR : 0));
+    this.put.drawDetails(wheelsAndGlass, numbers - wheelsAndGlass, DRAW_BLEND, (cards ? cards.tireContacts.marks.passes(cam) | cards.tireContacts.passes(cam) : 0) | windscreens.passes(cam) | (fields?.count ? fields.passes(cam) : 0) | (teleports?.count ? teleports.passes(cam) : 0) | (fx?.generator.count || fx?.readouts.count ? NEAR : 0));
     this.put.drawDetails(seen, solid, DRAW_CUTOUT, far);
     this.put.drawDetails(seen + solid, p.detailCount - seen - solid, DRAW_BLEND, far);
     veil.numbers = numbers;

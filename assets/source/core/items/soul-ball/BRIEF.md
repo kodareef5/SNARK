@@ -6,9 +6,8 @@ used are in [the note](../../../../../planning/workstreams/soul-ball.md).
 ## What it is
 
 A thing of the Meridian programme's making, as the suit every survivor wakes in is: an ivory ceramic orb a hand closes
-round, in two brass rings that cross at its poles as meridians do on a globe. A dark seam runs round its middle. At its
-top a machined collar holds a lens; under it is a brass foot; and four small ports sit on the seam, one between each
-pair of rings.
+round, in two titanium tracks with brass inlays that cross at its poles as meridians do on a globe. A dark seam runs round its middle. At its
+top a stepped steel bezel holds the iris. Four small ports sit on the seam between the tracks.
 
 It keeps one tamed creature. Empty, its lens and ports are dark blue glass. With a tame in it they are lit, the suit's
 lamp blue, and that is the whole difference between the two: one look across a camp says which balls are full.
@@ -23,8 +22,7 @@ marks, the same brass, the same blue.
 - Two materials at most, and no picture of its own: both are the suit's finish
   (`../../humans/human-bodies/meridian/`), a sheet of sixteen tiles. Every face lies inside one tile, so nothing
   repeats. `lamp` is the same pictures drawn glowing, and only the full ball's lens and ports wear it.
-- 1,188 triangles at its finest, within the held item's budget. It is seen in the hand at arm's length, and in its
-  inventory picture.
+- The closest view uses 3,056 triangles. The ports and iris simplify first as the ball moves away.
 
 ## What to look at
 

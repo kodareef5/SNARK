@@ -1,3 +1,4 @@
+import { closeHands } from "./grip.ts";
 // Builds the core asset pack: grayboxes made from the content, every pack found under assets/source, and each loose .glb
 // outside those packs as "<folder>:<file name>". `bun run build` splits it into the files a client fetches.
 
@@ -268,7 +269,7 @@ export function buildCorePack(extra: SourceMesh[] = [], landmarks: readonly Land
     available.add(d.mesh);
   }
   const meshes = (flatMeshes?.size ? art.meshes.map(m => flatMeshes.has(m.id) ? { ...m, flat: 0 } : m) : art.meshes).map(withDeskChair);
-  return buildPack([...withArt(made, meshes), ...(HAS_SURFACES ? worldSurfaceMeshes() : []), ...(HAS_FACADES ? facadeMeshes() : []), ...extra], defaultPalette(), coreClips(), [...rigs.values()], art.details, landmarks);
+  return buildPack([...withArt(made, meshes), ...closeHands(meshes, art.rigs), ...(HAS_SURFACES ? worldSurfaceMeshes() : []), ...(HAS_FACADES ? facadeMeshes() : []), ...extra], defaultPalette(), coreClips(), [...rigs.values()], art.details, landmarks);
 }
 
 /** Loose models under assets/source, outside authored asset packs. What the import had to say of each is printed. */

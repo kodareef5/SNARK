@@ -199,6 +199,7 @@ function copy(into: Inventory | null, src: Inventory): Inventory {
   dst.attach.set(src.attach);
   dst.keep = src.keep;
   dst.charges = src.charges;
+  dst.dedicated = src.dedicated;
   if (src.ref) (dst.ref ??= new Float64Array(src.cap)).set(src.ref);
   else dst.ref?.fill(0);
   if (src.edition) (dst.edition ??= new Uint32Array(src.cap)).set(src.edition);

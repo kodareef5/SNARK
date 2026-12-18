@@ -1,5 +1,5 @@
 import { STRUCT_PULL_AMMO, STRUCT_SPLIT_AMMO } from "../../../shared/world/upkeep.ts";
-import { PULL_AMMO, SPLIT_AMMO, elementSlot, generatorOpen, GENERATOR_RANGE, GENERATOR_SWITCH, LOAD_ELEMENT, SHIELD_CONTROLS, BAG, BOX_ALL, BOX_HALF, BOX_SEARCH, BOX_SORT, BOX_USE, DETAILS, EMPTY, GEAR, InventoryPages, SOURCE, STORE_END, STORED, TRANSFER, storedSlot, type TameView } from "./inventory-pages.ts";
+import { BOX_BACK, BOX_NEXT, PULL_AMMO, SPLIT_AMMO, elementSlot, generatorOpen, GENERATOR_RANGE, GENERATOR_SWITCH, LOAD_ELEMENT, SHIELD_CONTROLS, BAG, BOX_ALL, BOX_HALF, BOX_SEARCH, BOX_SORT, BOX_USE, DETAILS, EMPTY, GEAR, InventoryPages, SOURCE, STORE_END, STORED, TRANSFER, storedSlot, type TameView } from "./inventory-pages.ts";
 import { toggleRange } from "../range-guide.ts";
 import { PACK_ARRANGE, PACK_BAG, PACK_BELT, PACK_GEAR, PACK_GHOST, PACK_KEYS, PACK_SEARCH, PACK_SORT, PACK_STORE, PACK_STORE_ALL, PACK_TRANSFER, SurvivorPack } from "./survivor-pack.ts";
 import { SORTS } from "./stack-tools.ts";
@@ -8,7 +8,7 @@ import { characterDock } from "./bag-dock.ts";
 import { panelBox } from "./panel-layout.ts";
 import { RAIL_BAND } from "./rail-band.ts";
 import { fitBytes } from "./tame.ts";
-import { ANY_SLOT, DropMap, ON_MAIN, ON_MID, ON_SCREEN, ON_SIDE, SADDLE_SLOT } from "./drop-map.ts";
+import { SLOT_STRIDE, ANY_SLOT, DropMap, ON_MAIN, ON_MID, ON_SCREEN, ON_SIDE, SADDLE_SLOT } from "./drop-map.ts";
 import { hotbarCell, hotbarLeft, hotbarTop } from "../hud/layout.ts";
 // Every action is a command, and the grids show what the server last said, so nothing here can get out of step with it.
 // A click picks a stack up or puts it down, a middle click picks up half, and a right click eats, uses or puts on.
@@ -251,7 +251,7 @@ export class InventoryScreen implements Screen {
     if (!this.open) return false;
     if (key === PACK_SEARCH) this.pack.filter = value;
     else if (key === BOX_SEARCH && this.scope.side === BOX_SELF) this.pack.filter = value;
-    else if (key === BOX_SEARCH) this.scope.filter = value;
+    else if (key === BOX_SEARCH) { this.scope.filter = value; this.scope.page = 0; }
     else if (key === SHEET_BAG + SHEET_NAME_INPUT && this.typed !== null) this.typed = fitBytes(value, MAX_NAME_BYTES);
     else return false;
     return true;
@@ -335,11 +335,11 @@ export class InventoryScreen implements Screen {
     session.command(CMD_SADDLE, (w) => (w.bits(box, 1), w.varint(slot), w.u16(item)));
   }
 
-  /** A worn slot or the open tame's saddle slot under `key` that holds something, as box * 1000 + slot, or -1. */
+  /** A worn slot or the open tame's saddle slot under `key` that holds something, as box * SLOT_STRIDE + slot, or -1. */
   private wornAt(key: number, session: ClientSession): number {
     const at = this.wornSlot(key, session), subject = session.subject;
-    if (at >= 0) return session.inventory!.item[at] ? BOX_SELF * 1000 + at : -1;
-    return key === KEY_OPEN_UNSADDLE && subject?.owned && subject.saddled && this.visit.visible(session.open) ? BOX_OPEN * 1000 + SADDLE_SLOT : -1;
+    if (at >= 0) return session.inventory!.item[at] ? BOX_SELF * SLOT_STRIDE + at : -1;
+    return key === KEY_OPEN_UNSADDLE && subject?.owned && subject.saddled && this.visit.visible(session.open) ? BOX_OPEN * SLOT_STRIDE + SADDLE_SLOT : -1;
   }
 
   pointer(kind: number, key: number, x: number, y: number, button: number, c: ScreenCtx): boolean {
@@ -403,16 +403,21 @@ export class InventoryScreen implements Screen {
         return true;
       }
       const self = this.scope.side === BOX_SELF;
+      if (key === BOX_BACK || key === BOX_NEXT) {
+        this.scope.page += key === BOX_BACK ? -1 : 1;
+        this.held = -1;
+        return true;
+      }
       if (key === BOX_SORT) {
         if (self) this.pack.sort = (this.pack.sort + 1) % SORTS.length;
-        else this.scope.sort = (this.scope.sort + 1) % SORTS.length;
+        else { this.scope.sort = (this.scope.sort + 1) % SORTS.length; this.scope.page = 0; }
         return true;
       }
       if (key === BOX_ALL && c.registry) {
         this.moveAll(c.session, self ? BOX_SELF : BOX_OPEN, this.scope.listed(c.registry, self ? c.session.inventory! : box.inventory, self));
         return true;
       }
-      if (key === EMPTY) { this.scope.empty = !this.scope.empty; return true; }
+      if (key === EMPTY) { this.scope.page = 0; this.scope.empty = !this.scope.empty; return true; }
       if (key === BOX_HALF) { if (this.held >= 0) this.half = !this.half; return true; }
       if (key === BOX_USE) {
         const inv = this.box(c.session, this.heldBox);
@@ -531,11 +536,11 @@ export class InventoryScreen implements Screen {
     if (worn >= 0) {
       if (!this.frame(key)?.grab) return false;
       const on = this.slotPages.get(key) ?? ON_MAIN, sy = y - this.drops.scroll(on);
-      this.drag = { box: Math.floor(worn / 1000), slot: worn % 1000, on, x, y: sy, sx: x, sy, moved: false, worn: true };
+      this.drag = { box: Math.floor(worn / SLOT_STRIDE), slot: worn % SLOT_STRIDE, on, x, y: sy, sx: x, sy, moved: false, worn: true };
       this.lastPress = { at: -1, t: 0 };
       return true;
     }
-    const at = this.where(key, session), box = Math.floor(at / 1000), slot = at % 1000;
+    const at = this.where(key, session), box = Math.floor(at / SLOT_STRIDE), slot = at % SLOT_STRIDE;
     const inv = at < 0 ? null : this.box(session, box);
     if (!inv?.item[slot]) return false;
     // A press that ends a Move or puts a picked-up stack down elsewhere is not the first of a double-click.
@@ -575,7 +580,7 @@ export class InventoryScreen implements Screen {
    */
   private drop(fromBox: number, from: number, target: number, session: ClientSession): void {
     if (target < 0) return;
-    const box = Math.floor(target / 1000), slot = target % 1000;
+    const box = Math.floor(target / SLOT_STRIDE), slot = target % SLOT_STRIDE;
     if (from === SADDLE_SLOT) {
       if (slot === SADDLE_SLOT) return;
       this.heard("slot/drop");
@@ -629,12 +634,12 @@ export class InventoryScreen implements Screen {
     session.command(CMD_MOVE, (w) => (w.bits(box, 1), w.varint(slot), w.bits(to, 1), w.varint(MOVE_AUTO), w.u16(count), w.u16(item)));
   }
 
-  /** The stack the keys act on: the card under the pointer, else the chosen one. Box * 1000 + slot, or -1. */
+  /** The stack the keys act on: the card under the pointer, else the chosen one. Box * SLOT_STRIDE + slot, or -1. */
   private keyTarget(session: ClientSession): number {
-    if (this.hover >= 0 && this.box(session, this.hoverBox)?.item[this.hover]) return this.hoverBox * 1000 + this.hover;
-    if (this.held >= 0 && this.box(session, this.heldBox)?.item[this.held]) return this.heldBox * 1000 + this.held;
+    if (this.hover >= 0 && this.box(session, this.hoverBox)?.item[this.hover]) return this.hoverBox * SLOT_STRIDE + this.hover;
+    if (this.held >= 0 && this.box(session, this.heldBox)?.item[this.held]) return this.heldBox * SLOT_STRIDE + this.held;
     const packShown = !this.card.depth && this.pack.tab !== PACK_GEAR && (this.beside || !this.visit.visible(session.open));
-    return packShown && this.pack.valid(session) ? BOX_SELF * 1000 + this.pack.selected : -1;
+    return packShown && this.pack.valid(session) ? BOX_SELF * SLOT_STRIDE + this.pack.selected : -1;
   }
 
   /**
@@ -651,7 +656,7 @@ export class InventoryScreen implements Screen {
       return at >= 0;
     }
     if (code !== "KeyE" && code !== "KeyT" && code !== "KeyQ" && code !== "KeyO" && digit < 0) return false;
-    const at = this.keyTarget(session), box = Math.floor(at / 1000), slot = at % 1000, inv = at < 0 ? null : this.box(session, box);
+    const at = this.keyTarget(session), box = Math.floor(at / SLOT_STRIDE), slot = at % SLOT_STRIDE, inv = at < 0 ? null : this.box(session, box);
     if (!inv) return false;
     if (code === "KeyE") this.use(box, slot, inv, session);
     else if (code === "KeyT") {
@@ -710,23 +715,23 @@ export class InventoryScreen implements Screen {
     return which === BOX_OPEN ? (this.visit.visible(session.open)?.inventory ?? null) : session.inventory;
   }
 
-  /** The box and slot a node key names, as box * 1000 + slot, or -1. */
+  /** The box and slot a node key names, as box * SLOT_STRIDE + slot, or -1. */
   private where(key: number, session: ClientSession): number {
     const own = session.inventory;
     const direct = storedSlot(key);
     if (direct) {
       const [which, slot] = direct, inv = this.box(session, which);
-      return inv && slot < inv.cap ? which * 1000 + slot : -1;
+      return inv && slot < inv.cap ? which * SLOT_STRIDE + slot : -1;
     }
     const s = (key - KEY_INV_SLOT) / 3;
-    if (own && key < KEY_OPEN_SLOT && Number.isInteger(s) && s >= 0 && s < own.cap) return BOX_SELF * 1000 + s;
+    if (own && key < KEY_OPEN_SLOT && Number.isInteger(s) && s >= 0 && s < own.cap) return BOX_SELF * SLOT_STRIDE + s;
     // A worn slot on a sheet, so the keys act on the piece under the pointer.
     const worn = this.wornSlot(key, session);
-    if (worn >= 0) return BOX_SELF * 1000 + worn;
+    if (worn >= 0) return BOX_SELF * SLOT_STRIDE + worn;
     // An open container's key gives the place on the page, and the page gives the slot.
     const other = this.box(session, BOX_OPEN);
     const i = (key - KEY_OPEN_SLOT) / 3;
-    if (other && Number.isInteger(i) && i >= 0 && i < this.pageSize && this.page * this.pageSize + i < other.cap) return BOX_OPEN * 1000 + this.page * this.pageSize + i;
+    if (other && Number.isInteger(i) && i >= 0 && i < this.pageSize && this.page * this.pageSize + i < other.cap) return BOX_OPEN * SLOT_STRIDE + this.page * this.pageSize + i;
     return -1;
   }
 
@@ -758,8 +763,8 @@ export class InventoryScreen implements Screen {
       return;
     }
     const at = this.where(key, session);
-    const box = at < 0 ? BOX_SELF : Math.floor(at / 1000);
-    let slot = at < 0 ? -1 : at % 1000;
+    const box = at < 0 ? BOX_SELF : Math.floor(at / SLOT_STRIDE);
+    let slot = at < 0 ? -1 : at % SLOT_STRIDE;
     if (box === BOX_SELF && slot >= 0 && session.inventory?.item[slot]) this.lastItem = slot;
     if (kind === 2) {
       this.hoverBox = box;

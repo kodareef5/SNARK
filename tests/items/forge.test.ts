@@ -14,6 +14,8 @@ import { FLAG_BLUEPRINT } from "../../shared/sim/items.ts";
 import type { BitWriter } from "../../shared/net/codec.ts";
 import { CMD_CRAFT, CMD_CRAFT_AT, CMD_STRUCT, RESULT_DENIED, RESULT_INVALID, RESULT_OK, RESULT_SHORT } from "../../shared/net/protocol.ts";
 import { NO_PIN, STRUCT_LIGHT, STRUCT_USE } from "../../shared/world/upkeep.ts";
+import { setDown } from "../fixtures/device-kinds.ts";
+import { camp, restart, survivor, type CampOptions } from "../kit/kit.ts";
 import { flatGround } from "../fixtures/arena.ts";
 import { Harness } from "../fixtures/net.ts";
 import { coreRegistry } from "../fixtures/world.ts";
@@ -51,6 +53,135 @@ function send(h: Harness, s: ClientSession, cmd: number, write: (w: BitWriter) =
   h.run(150);
   return code;
 }
+
+function foundry(o: CampOptions = {}) {
+  const { h, ada, me } = camp({ ...o, items: { piece_forge_tek: 1, piece_tek_generator: 1 } });
+  const ref = setDown(h, ada, "core:piece_forge_tek", 0, 3);
+  const gen = setDown(h, ada, "core:piece_tek_generator", -3, 0);
+  const { fixtures, items } = h.host;
+  const rec = fixtures.ensure(ref);
+  items.mint(fixtures.ensure(gen), id("element"), 1);
+  return { h, ada, me, ref, gen, rec, items };
+}
+
+test("a Tek Forge doubles all three yields and speeds, including short batches", () => {
+  const { h, ada, me, ref, gen, rec, items } = foundry();
+  try {
+    const working = () => ada.world?.structs.chunks[ref >>> 16]?.mountOnline?.has(ref & 65535) ?? false;
+    expect(items.inv(rec).cap).toBe(150);
+    expect(h.host.stations.toggle(ref)).toBe(RESULT_INVALID);
+    expect(h.host.stations.toggle(gen)).toBe(RESULT_OK);
+    h.run(200);
+    expect([rec.kind, working()]).toEqual([id("forge_tek_lit"), false]);
+    expect(send(h, ada, CMD_STRUCT, w => (w.u32(ref), w.u8(STRUCT_USE), w.u16(NO_PIN)))).toBe(RESULT_OK);
+    expect(ada.station?.out).toBe(0);
+    const started = h.world.tick;
+    for (const [name, n] of [["ore", 47], ["oil", 139], ["hide", 112], ["wood", 25], ["meat", 1]] as const) items.mint(rec, id(name), n);
+    const counts = () => ["ingot", "gasoline", "charcoal", "ore", "oil", "hide", "wood", "meat"].map(name => rec.inv!.total(id(name)));
+    h.run(200);
+    expect(working()).toBe(true);
+    expect(ada.station?.lanes.map(l => l.doneAt - started)).toEqual([10 * SECOND, 10 * SECOND, SECOND / 2]);
+    for (const name of ["ingot", "gasoline", "charcoal"]) expect(h.host.progression.craftAt(me, rec, id(name), 1)).toBe(RESULT_INVALID);
+    h.run(9600);
+    expect(counts()).toEqual([0, 0, 38, 47, 139, 112, 6, 1]);
+    h.run(400);
+    expect(counts()).toEqual([40, 200, 40, 7, 19, 12, 5, 1]);
+    h.run(10000);
+    expect(counts()).toEqual([46, 220, 50, 1, 7, 2, 0, 1]);
+    expect([rec.kind, working()]).toEqual([id("forge_tek_lit"), false]);
+    expect(h.host.stations.toggle(gen)).toBe(RESULT_OK);
+    h.run(200);
+    expect([rec.kind, ada.station?.kind, rec.fire]).toEqual([id("forge_tek"), id("forge_tek"), null]);
+    expect(items.audit()).toEqual([]);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("Tek Forge settings survive restart with lane progress and fractional yield", () => {
+  const { h, ref, gen, rec, items } = foundry({ save: true, rules: {
+    TekForgeSlots: 180, TekForgeHealth: 64000, TekForgeSpeedMultiplier: 4, TekForgeYieldMultiplier: 1.5,
+  } });
+  expect([items.inv(rec).cap, h.world.reg.maxHp[rec.kind]]).toEqual([180, 64000]);
+  items.mint(rec, id("ore"), 6);
+  items.mint(rec, id("wood"), 1);
+  expect(h.host.stations.toggle(gen)).toBe(RESULT_OK);
+  h.run(2200);
+  expect([items.inv(rec).total(id("charcoal")), rec.inv!.total(id("ingot"))]).toEqual([1, 0]);
+  const next = restart(h);
+  try {
+    survivor(next, "ada");
+    const saved = next.host.fixtures.ensure(ref);
+    next.host.items.mint(saved, id("wood"), 1);
+    next.run(2800);
+    expect([saved.kind, saved.inv!.total(id("charcoal")), saved.inv!.total(id("ingot"))]).toEqual([id("forge_tek_lit"), 3, 4]);
+    expect(next.host.stations.toggle(gen)).toBe(RESULT_OK);
+    next.run(200);
+    next.host.items.mint(saved, id("ore"), 2);
+    next.run(5200);
+    expect(saved.inv!.total(id("ingot"))).toBe(4);
+    next.host.items.mint(next.host.fixtures.ensure(gen), id("element"), 1);
+    expect(next.host.stations.toggle(gen)).toBe(RESULT_OK);
+    next.run(5200);
+    expect(saved.inv!.total(id("ingot"))).toBe(6);
+    expect(next.host.items.audit()).toEqual([]);
+  } finally {
+    next.host.shutdown();
+  }
+});
+
+test("live speed and yield changes preserve the fraction of a Tek Forge cycle", () => {
+  const { h, rec, items, gen } = foundry();
+  try {
+    items.mint(rec, id("ore"), 40);
+    expect(h.host.stations.toggle(gen)).toBe(RESULT_OK);
+    h.run(4000);
+    expect(h.host.setSetting("TekForgeSpeedMultiplier", "4")).toBe("");
+    expect(h.host.setSetting("TekForgeYieldMultiplier", "3")).toBe("");
+    h.run(2700);
+    expect([rec.inv!.total(id("ingot")), rec.inv!.total(id("ore"))]).toEqual([0, 40]);
+    h.run(600);
+    expect([rec.inv!.total(id("ingot")), rec.inv!.total(id("ore"))]).toEqual([60, 0]);
+    expect(items.audit()).toEqual([]);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("a full Tek Forge waits for both ingots to fit before spending the ore", () => {
+  const { h, gen, rec, items } = foundry({ rules: { TekForgeSlots: 2 } });
+  try {
+    const ore = id("ore"), ingot = id("ingot"), cap = reg.stack[ingot]!;
+    items.mint(rec, ore, 4);
+    items.mint(rec, ingot, cap - 1);
+    expect(h.host.stations.toggle(gen)).toBe(RESULT_OK);
+    h.run(10500);
+    expect([rec.inv!.total(ore), rec.inv!.total(ingot)]).toEqual([4, cap - 1]);
+    items.burnItem(rec, ingot, 1);
+    h.run(200);
+    expect([rec.inv!.total(ore), rec.inv!.total(ingot)]).toEqual([2, cap]);
+    expect(items.audit()).toEqual([]);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("the workstation upgrades an industrial forge using Element", () => {
+  const { h, ada, me } = camp({ items: { piece_workstation: 1 } });
+  try {
+    const desk = h.host.fixtures.ensure(setDown(h, ada, "core:piece_workstation", 0, 3));
+    const piece = id("piece_forge_tek"), engram = id("engram-piece_forge_tek");
+    expect(reg.defs[engram]).toMatchObject({ level: 95, cost: 0, label: "Tek Forge" });
+    const recipe = reg.recipeOf[piece]!;
+    expect([...recipe.slice(0, 2), ...recipe.slice(-2)]).toEqual([id("piece_forge_industrial"), 1, id("element"), 100]);
+    for (let i = 0; i < recipe.length; i += 2) expect(h.host.items.mint(desk, recipe[i]!, recipe[i + 1]!)).toBe(recipe[i + 1]!);
+    me.engrams.push(engram);
+    expect(h.host.progression.craftAt(me, desk, piece, 1)).toBe(RESULT_OK);
+    expect(h.host.items.audit()).toEqual([]);
+  } finally {
+    h.host.shutdown();
+  }
+});
 
 test("industrial forge needs dry footing and gasoline, runs three automatic recipes and handles short batches", () => {
   const { h, me, s, ref, rec, at } = smithy({}, INDUSTRIAL);

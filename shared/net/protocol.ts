@@ -869,8 +869,8 @@ export const OWN_OVERHEAD = ownKind();
  */
 export const OWN_STATION = ownKind();
 /**
- * Protocol 40. The tames kept in the soul balls of a box (server/balls.ts), sent whole after that box's slots whenever a
- * ball in it changed: box 1 bit, count varint, then per full ball: slot varint, species content index u16, level u16, name
+ * Protocol 40. The tames kept in the soul balls of a box (server/balls.ts), sent in pages after the slots.
+ * Box 1 bit, reset list 1 bit, count varint, then per ball slot varint, species content index u16, level u16, name
  * string (empty for one not named). A session is told only of balls in its own inventory and in the box it has open.
  */
 export const OWN_KEPT = ownKind();
@@ -949,6 +949,8 @@ export const OWN_EE = ownKind();
 export const OWN_TEK_HUM = ownKind();
 /** A driven carrier is free, blocked ahead, blocked astern or parked. */
 export const OWN_PLATFORM_BRAKE = ownKind();
+/** Nearby Tek storage screens the survivor may read, by changed or withdrawn ref (shared/net/tek-storage.ts). */
+export const OWN_TEK_STORAGE = ownKind();
 /** How a lead ended: by the player's own doing, by arriving, or stopped for a reason. */
 export const EE_END_OWN = 0, EE_END_ARRIVED = 1, EE_END_STOPPED = 2;
 /** Bytes of what he is doing and of why he stopped, at the most. */

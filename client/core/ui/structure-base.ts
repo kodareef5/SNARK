@@ -38,6 +38,10 @@ export const STRUCT_REASONS: Readonly<Record<number, string>> = {
 /** The item's label. For another form of the piece, the form's name replaces the label's last word. */
 export function structName(reg: Registry, kind: number): string {
   const id = reg.ids[kind] ?? "";
+  if (id === "core:forge_tek") return "Tek Forge · Needs power";
+  if (id === "core:forge_tek_lit") return "Tek Forge · Powered";
+  if (id === "core:soul_vault_tek") return "Tek Soul Fridge · Needs power";
+  if (id === "core:soul_vault_tek_lit") return "Tek Soul Fridge · Charging";
   if (id === "core:phase_wall_tek" || id === "core:phase_wall_open_tek") return "Tek wall · door mode";
   const item = reg.pieceItem[kind]!;
   const label = item !== 0 ? ((reg.defs[item] as ItemDef).label ?? "") : "";

@@ -1,7 +1,5 @@
 """Industrial process stations in the centers of their placement boxes."""
 
-from math import cos, pi, sin
-
 from hand_geometry import X, Y, Z, rounded_outline
 
 
@@ -110,90 +108,6 @@ def grinder(prop):
             _block(prop, (x - .06, -.348, -.457), (x + .06, .156, -.421), "iron", .022)
         _block(prop, (.766, -.412, .257), (1.057, -.270, .462), "iron", .03)
         _block(prop, (.78, -.285, .281), (1.04, -.240, .435), "steel", .016)
-
-
-def _forge_mouth(prop):
-    level = prop.level
-    divisions = (20, 14, 8, 6)[level]
-    angles = [pi * i / divisions for i in range(divisions + 1)]
-    spring = -.155
-    sections = (
-        ((-1.102, 1.020, -.951, .820), (-1.157, 1.002, -.972, .808),
-         (-1.211, .936, -.920, .782), (-1.245, .886, -.885, .756),
-         (-1.367, .872, -.868, .749), (-1.418, .839, -.841, .708),
-         (-1.449, .690, -.752, .565), (-1.423, .637, -.709, .520),
-         (-1.312, .586, -.661, .471), (-1.139, .545, -.643, .449)),
-        ((-1.102, 1.020, -.951, .820), (-1.187, .988, -.970, .809),
-         (-1.253, .882, -.884, .752), (-1.414, .839, -.841, .708),
-         (-1.449, .690, -.752, .565), (-1.356, .622, -.694, .505),
-         (-1.139, .545, -.643, .449)),
-        ((-1.102, 1.020, -.955, .824), (-1.254, .882, -.887, .759),
-         (-1.426, .839, -.843, .708), (-1.449, .690, -.751, .565),
-         (-1.139, .545, -.646, .449)),
-        ((-1.102, 1.020, -.955, .824), (-1.420, .839, -.846, .713),
-         (-1.449, .690, -.753, .566), (-1.139, .545, -.648, .449)),
-    )[level]
-    rings = [[(-width, foot, z),
-              *[(width * cos(a), spring + (crown - spring) * sin(a), z) for a in reversed(angles)],
-              (width, foot, z)]
-             for z, width, foot, crown in sections]
-    bands = (
-        ("iron", "iron", "iron", "cream", "cream", "cream", "cream", "iron", "iron"),
-        ("iron", "iron", "cream", "cream", "iron", "iron"),
-        ("iron", "cream", "cream", "iron"),
-        ("iron", "cream", "iron"),
-    )[level]
-    prop.shell(rings, "iron", band_surfaces=bands)
-
-
-def forge_industrial(prop):
-    level = prop.level
-    profile_level = max(0, level - 1)
-    _block(prop, (-1.37, -2, -1.32), (1.37, -1.76, 1.31), "iron", .079)
-    body = (
-        ((-1.83, 2.32, 2.25), (-1.74, 2.48, 2.36), (-1.45, 2.48, 2.36),
-         (-1.41, 2.42, 2.30), (1.102, 2.42, 2.30), (1.193, 2.35, 2.25)),
-        ((-1.83, 2.39, 2.32), (-1.42, 2.45, 2.34), (1.193, 2.39, 2.30)),
-        ((-1.83, 2.46, 2.33), (1.183, 2.41, 2.30)),
-    )[profile_level]
-    _panels(prop, (0, .047), body, "enamel", (.106, .106, .073, 0)[level])
-    _block(prop, (-1.28, 1.112, -1.172), (1.28, 1.268, 1.285), "iron", .053)
-    _forge_mouth(prop)
-    _block(prop, (-.87, -.966, -1.48), (.87, -.843, -1.096), "iron", .035)
-
-    # An offset rectangular stack and overhanging cowl identify the forge from the back.
-    flue = (
-        ((1.21, 1.05, .78), (1.31, 1.03, .77), (1.45, .76, .60), (1.73, .73, .56),
-         (1.81, .82, .68), (1.92, 1.04, .91), (1.994, .98, .84)),
-        ((1.21, 1.02, .78), (1.46, .75, .58), (1.80, .75, .58), (1.994, 1.00, .86)),
-        ((1.21, 1.02, .78), (1.48, .73, .57), (1.80, .73, .57), (1.994, 1.02, .88)),
-    )[profile_level]
-    flue_bands = (
-        ("iron", "iron", "enamel", "enamel", "iron", "iron"),
-        ("iron", "enamel", "iron"),
-        ("iron", "enamel", "iron"),
-    )[profile_level]
-    _panels(prop, (.42, .64), flue, "iron", (.080, .080, .058, 0)[level], flue_bands)
-    if level < 3:
-        _block(prop, (-.79, -1.55, -1.169), (.79, -1.19, -1.074), "iron", .048)
-        for x in (-1.108, 1.108):
-            _block(prop, (x - .068, -1.56, -1.163), (x + .068, .969, -1.079), "iron", .031)
-    if level < 2:
-        for x in (-1.15, 1.15):
-            x0, x1 = sorted((x, x * 1.112))
-            for y in (-1.42, .55):
-                _block(prop, (x0, y, -.82), (x1, y + .21, 1.09), "iron", .047)
-        _block(prop, (-.40, .910, -1.160), (.405, 1.012, -1.083), "iron", .025)
-        for z in (.226, 1.054):
-            for y in (1.89, 1.932):
-                _block(prop, (.054, y, z - .026), (.784, y + .018, z + .026), "enamel")
-        for x in (-1.068, -.811, -.554, -.297, -.040, .217, .474, .731, .988):
-            _block(prop, (x - .042, -.991, 1.174), (x + .042, .761, 1.268), "iron", .019 if level == 0 else 0)
-        for z in (-.81, -.54, -.27, 0, .27, .54, .81):
-            _block(prop, (1.188, -.894, z - .05), (1.255, .480, z + .05), "enamel", .02 if level == 0 else 0)
-    if level == 0:
-        for x in (-.715, .715):
-            _block(prop, (x - .09, -.894, -1.456), (x + .09, -.745, -1.324), "cream", .023)
 
 
 def cooker_industrial(prop):

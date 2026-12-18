@@ -14,6 +14,7 @@ import { CUT_LOW, CUT_STEP, SIZE_UNITS, cutHeight, cutSlopeX, cutSlopeZ, cutWord
 import type { ChunkTable, StructureStore } from "../../../../shared/world/structures.ts";
 import type { Assets } from "../../assets/assets.ts";
 import { BASES_CODE, DOOR_FRONTIER, DOOR_OPEN, PLATE_NONE, askBases, type BasesCode } from "../base-load.ts";
+import type { GeneratorRotors } from "../generator-rotor.ts";
 import type { BaseMeshes } from "../base-mesh.ts";
 import type { BasePlates } from "../base-occluders.ts";
 import { coverScale, crownScale, leavesAt, thinning, type FrameBudget } from "../budget.ts";
@@ -383,6 +384,7 @@ export class NearStore implements Pass {
   readonly pieces: PieceLooks;
   baseMesh = true;
   private bases: BaseMeshes | null = null;
+  rotors: GeneratorRotors | null = null;
   /** The bases' code once it has come; the chunks laid out before it, to lay out again; and the store's draws before it. */
   private code: BasesCode | null = null;
   private readonly relay: number[] = [];
@@ -470,6 +472,7 @@ export class NearStore implements Pass {
   private come(code: BasesCode): void {
     const reg = this.reg, table = this.assets.table;
     this.code = code;
+    this.rotors = new code.GeneratorRotors(id => table.find(id), reg.maxHp);
     this.finder = new code.RoomFinder(reg, this.meshOfKind, this.bounds, table.error);
     this.bases = new code.BaseMeshes(this.assets, this.packet, this.put, this.casting, reg, this.pieces, this.meshOfKind, this.tekWalls.kinds, this.missing);
     this.plates = new code.BasePlates(reg);
@@ -535,6 +538,7 @@ export class NearStore implements Pass {
       else if (++this.draws > 1) askBases().catch(quiet);
     }
     const t0 = probe ? probe.now() : 0;
+    this.rotors?.begin(f);
     this.bases?.begin(f.now, world.city?.maker ?? world.tops?.maker ?? this.city?.bandMaker ?? null, this.baseMesh);
     this.structures(f.cam, world.structs, 0, this.meshOfKind, this.colorOfKind, null);
     this.bases?.end();
@@ -632,6 +636,13 @@ export class NearStore implements Pass {
   }
 
   private drawSpan(cam: Camera, mesh: number, level: number, id: number, first: number, count: number, ox: number, oy: number, oz: number, flags: number, passes: number, hand: number, crown: number, leaves: number): void {
+    const r = this.rotors;
+    if (r && r.has(mesh) && level < 3) {
+      let n = 0;
+      while (n < this.litN && this.lit[n * 2]! < first) n++;
+      if ((n === this.litN || this.lit[n * 2]! >= first + count) &&
+          r.draw(mesh, level, id, this.batches.get(id)!.slots, first, count, passes)) return;
+    }
     let from = first;
     const end = first + count;
     for (let n = 0; n < this.thinN; n++) {
@@ -1457,7 +1468,11 @@ export class NearStore implements Pass {
       const next = this.baseJumps[i] ?? end;
       const stop = Math.min(end, Math.abs(next));
       const to = next > 0 && this.packet.deckSlots.size ? deckEnd(this.packet,id,i,stop) : stop;
-      if (next > 0) this.casting.cast(mesh, level, id, i, to - i, ox, oy, oz, flags, bits);
+      const r = this.rotors;
+      if (next > 0 && !(r && r.has(mesh) &&
+          r.cast(mesh, level, id, this.batches.get(id)!.slots, i, to - i, bits))) {
+        this.casting.cast(mesh, level, id, i, to - i, ox, oy, oz, flags, bits);
+      }
       i = to;
     }
   }

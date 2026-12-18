@@ -10,7 +10,7 @@ import { STRUCT_LIGHT } from "../../../shared/world/upkeep.ts";
 import type { ClientSession } from "../session.ts";
 import { ingredientLabel, itemLabel } from "./item-words.ts";
 import { finishPanel, panelBox, panelButton, panelField, panelWords } from "./panel-layout.ts";
-import { burnsIn, clockWords, MAX_MAKE, type StationRow } from "./station.ts";
+import { burnsIn, clockWords, cycleWords, gridWords, MAX_MAKE, type StationRow } from "./station.ts";
 import type { TakeAll } from "./take-all.ts";
 import { fitText, wrapText, K_PANEL, type UiFrame } from "./nodes.ts";
 import { S_HUD_HIT, S_LABEL, S_PANEL } from "./style.ts";
@@ -253,7 +253,10 @@ export class StationWork {
     }
     const body = panelField(f, WORK + 14, x, y + headerH, w, 1);
     let cy = y + headerH + 13 * u;
-    if (lights) {
+    if (reg.stationGrid[kind]) {
+      text(left, cy, inner, gridWords(lit));
+      cy += 33 * u;
+    } else if (lights) {
       const fuel = this.fuelled(session, reg);
       const seconds = station.out > tick ? clockWords((station.out - tick) / TICK_RATE) : "";
       text(
@@ -342,7 +345,7 @@ export class StationWork {
       const name = heading(recipeX + 12 * u, ry + 34 * u, recipeW * 0.51, upper(itemLabel(reg, shown.item)));
       name.panelClass = "panel-label station-product";
       const auto = shown.auto;
-      const rate = auto && auto.batches > 1 ? `Up to ${auto.batches * auto.makes} / ${clockWords(auto.seconds)}` :
+      const rate = auto && (auto.batches > 1 || reg.stationGrid[kind]) ? `Up to ${auto.batches * auto.makes} / ${cycleWords(auto.seconds)}` :
         clockWords(auto?.seconds ?? def.craft!.seconds) + " / unit";
       text(recipeX + 12 * u, ry + 86 * u, recipeW * 0.48, rate, true);
       f.picture(
@@ -357,7 +360,7 @@ export class StationWork {
       ry += 125 * u;
       const needX = recipeX + recipeW * 0.56,
         haveX = recipeX + recipeW * 0.78;
-      text(recipeX + 4 * u, ry, recipeW * 0.54, "Materials", true);
+      text(recipeX + 4 * u, ry, recipeW * 0.54, auto && reg.stationGrid[kind] ? `To make ${auto.makes}` : "Materials", true);
       text(needX, ry, recipeW * 0.18, "Need", true);
       text(haveX, ry, recipeW * 0.22, "In stock", true);
       ry += 23 * u;
@@ -486,7 +489,7 @@ export class StationWork {
       return true;
     }
     if (key === LIGHT) {
-      if (reg.lights[station.kind] && (reg.burning[station.kind] || this.fuelled(session, reg))) lightStation(session, station.ref);
+      if (!reg.stationGrid[station.kind] && reg.lights[station.kind] && (reg.burning[station.kind] || this.fuelled(session, reg))) lightStation(session, station.ref);
       return true;
     }
     if (key === MATERIALS) {

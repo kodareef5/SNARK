@@ -108,6 +108,8 @@ export function extendModules(defs: readonly ModuleDef[]): void {
 export const AT_START: Readonly<Record<string, string>> = {
   StorageBoxSlots: "The server sizes each storage box as it loads the save.",
   LargeStorageBoxSlots: "The server sizes each large storage box as it loads the save.",
+  TekForgeSlots: "The server sizes each Tek Forge as it loads the save.",
+  TekVaultSlots: "The server sizes each Tek Vault as it loads the save.",
   VaultSlots: "The server sizes each vault as it loads the save.",
   Port: "It is the address survivors and the cluster hold for this server.",
   "-port": "It is the address survivors and the cluster hold for this server.",

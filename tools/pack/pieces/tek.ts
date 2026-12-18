@@ -1,4 +1,4 @@
-import { TEK_INLAY_COLOUR, TEK_JAW, TEK_LATCH, TEK_RAIL_COLOUR, TEK_WALL, jawContact, jawDepth, latchDepth } from "../../../content/building/tek-wall.ts";
+import { TEK_CLAMP, TEK_INLAY_COLOUR, TEK_LATCH, TEK_RAIL_COLOUR, TEK_WALL } from "../../../content/building/tek-wall.ts";
 import { defaultPalette, nearestColour, REGION_BASE } from "../../../shared/pack/palette.ts";
 import type { FormDef } from "../../../shared/world/lattice/forms.ts";
 import { FACE_PLAIN } from "../../../client/core/render/piece-fit.ts";
@@ -6,7 +6,7 @@ import { tekDeck } from "./tek-decks.ts";
 import { tekOpening } from "./tek-openings.ts";
 import { tekTrims } from "./tek-trims.ts";
 import type { SourceMesh } from "../write.ts";
-import { Shape, clip, place, flatLod, type FaceMap, type Flat, type Vec } from "./kit.ts";
+import { Shape, clip, place, flatLod, tidy, type FaceMap, type Flat, type Vec } from "./kit.ts";
 import { errorOf, levelsOf, type TierRecipe } from "./lod.ts";
 
 const TONES = {
@@ -59,53 +59,49 @@ function lamps(shape: Shape, near: boolean): void {
 }
 
 /** A casting with a bevel rising from its footprint to its smaller face on either side. */
-function casting(shape: Shape, foot: readonly Flat[], face: readonly Flat[], low: number, height: (p: Flat) => number, top: Tone, bevel: Tone): void {
+function casting(shape: Shape, foot: readonly Flat[], face: readonly Flat[], low: number, height: number, top: Tone, bevel: Tone): void {
   const rings = [-1, 1].flatMap(side => {
     const base = foot.map(([x, z]): Vec => [x, side * low, z]);
-    const cap = face.map((p): Vec => [p[0], side * height(p), p[1]]);
+    const cap = face.map((p): Vec => [p[0], side * height, p[1]]);
     return side < 0 ? [cap, base] : [base, cap];
   });
   shape.loft(rings, (_k, i) => [i === 1 ? "socket" : bevel, [0, 0]], () => [top, [0, 0]]);
 }
 
-function toe(shape: Shape, sx: number, sz: number, near: boolean): void {
-  // The first coordinate runs down the diagonal from the corner toward the field.
-  const at = (outline: readonly Flat[], hand = 1): Flat[] => outline.map(([run, across]) =>
-    [sx * (TEK_JAW.origin - (run + hand * across) * Math.SQRT1_2), sz * (TEK_JAW.origin - (run - hand * across) * Math.SQRT1_2)]);
-  const seat: Flat[] = [[.020, -.068], [.143, -.220], [.315, -.251], [.536, -.163], [.773, -.066],
-    [.805, 0], [.773, .066], [.536, .163], [.315, .251], [.143, .220], [.020, .068]];
+/** A single chamfered clamp straddles the glass corner on both faces. */
+function clamp(shape: Shape, sx: number, sz: number, near: boolean): void {
+  const at = (outline: readonly Flat[]): Flat[] => outline.map(([x, z]) => [sx * x, sz * z]);
+  const { foot, cap, low, high } = TEK_CLAMP;
   if (!near) {
-    const outer: Flat[] = [[.026, -.065], [.23, -.236], [.49, -.171], [.785, -.031], [.785, .031], [.49, .171], [.23, .236], [.026, .065]];
-    insert(shape, at(outer), .098, "cover", "socket");
+    insert(shape, at(foot), high, "cover", "bevel");
     return;
   }
-  insert(shape, at(seat), .072, "socket", "gasket");
-  const depth = ([x, z]: Flat): number => jawDepth((2 * TEK_JAW.origin - Math.abs(x) - Math.abs(z)) * Math.SQRT1_2);
-  for (const hand of [-1, 1]) casting(shape, at(TEK_JAW.foot, hand), at(TEK_JAW.cap, hand), TEK_JAW.low, depth, "titanium", "chamfer");
-  // The graphite throat flares between the jaws and ends in a small ceramic aperture.
-  const throat: Flat[] = [[.20, -.028], [.60, -.047], [.747, -.036], [.798, -.018], [.798, .018], [.747, .036], [.60, .047], [.20, .028]];
-  insert(shape, at(throat), .079, "gasket", "socket");
-  for (const run of TEK_JAW.copperRuns) insert(shape, at(jawContact(run)), TEK_JAW.copperZ, "copper", "socket");
-  const tip: Flat[] = [[.638, -.029], [.715, -.026], [.742, -.010], [.742, .010], [.715, .026], [.638, .029]];
-  insert(shape, at(tip), .083, "emitter", "bevel");
-}
-
-function serviceLatch(shape: Shape): void {
-  const seat: Flat[] = [[1.06, -.485], [1.203, -.486], [1.273, -.40], [1.272, -.244],
-    [1.231, -.198], [1.134, -.204], [1.048, -.288], [1.048, -.455]];
-  insert(shape, seat, .063, "gasket", "socket");
-  casting(shape, TEK_LATCH.foot, TEK_LATCH.cap, TEK_LATCH.low, ([x]) => latchDepth(x), "cover", "chamfer");
-  insert(shape, TEK_LATCH.tab, TEK_LATCH.tabZ, "copper", "gasket");
+  casting(shape, at(foot), at(cap), low, high, "cover", "chamfer");
+  const contact = (u: number, half: number, span: number): Flat[] => at([
+    [u - span - half, u + span - half], [u + span - half, u - span - half],
+    [u + span + half, u - span + half], [u - span + half, u + span + half],
+  ]);
+  insert(shape, contact(1.212, .013, .083), .098, "gasket", "socket");
+  insert(shape, contact(1.212, .003, .049), .099, "emitter", "lens");
+  for (const [x, z] of [[1.226, 1.349], [1.337, 1.238]] as const) {
+    const hex = (r: number): Flat[] => at(Array.from({ length: 6 }, (_, i) =>
+      [x + r * Math.cos(i * Math.PI / 3), z + r * Math.sin(i * Math.PI / 3)]));
+    casting(shape, hex(.017), hex(.010), .096, .100, "gasket", "titanium");
+  }
 }
 
 function hardware(shape: Shape, near: boolean): void {
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    toe(shape, sx, sz, near);
-    if (!near) continue;
-    const cap: Flat[] = [[.018, 1.378], [.698, 1.378], [.933, 1.435], [.899, 1.468], [.062, 1.468], [.018, 1.450]];
-    insert(shape, cap.map(([x, z]) => [sx * x, sz * z]), .1, "titanium", "socket");
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) clamp(shape, sx, sz, near);
+  const { foot, cap, low, high } = TEK_LATCH;
+  if (!near) {
+    insert(shape, foot, high, "cover", "bevel");
+    return;
   }
-  if (near) serviceLatch(shape);
+  casting(shape, foot, cap, low, high, "cover", "chamfer");
+  insert(shape, [[1.249, -.409], [1.312, -.409], [1.312, -.291], [1.249, -.291]], .098, "gasket", "socket");
+  for (const y of [-.387, -.356, -.325]) {
+    insert(shape, [[1.264, y], [1.297, y], [1.297, y + .01], [1.264, y + .01]], .100, "titanium", "bevel");
+  }
 }
 
 function wall(name: string, form: FormDef, level: number): Shape | null {
@@ -121,16 +117,18 @@ function wall(name: string, form: FormDef, level: number): Shape | null {
   const face = { outline: contour(w.panelX, w.panelY, w.corner), depth: w.panelZ, outward: "gasket" } as const;
   const edge = { outline: rim, depth: .074, outward: "bevel" } as const;
   if (level === 2) {
-    shell(shape, [face, { outline: contour(1.29, 1.354, .208), depth: .080, outward: "socket", rail: true },
-      { outline: contour(1.31, 1.374, .227), depth: .080, outward: "bevel" }, edge], "socket");
+    shell(shape, [face, { outline: contour(w.railX - w.railHalfWidth, 1.354, .208), depth: .080, outward: "socket", rail: true },
+      { outline: contour(w.railX + w.railHalfWidth, 1.362, .213), depth: .080, outward: "bevel" }, edge], "socket");
     return shape;
   }
   shell(shape, [face,
-    { outline: contour(1.252, 1.307, .170), depth: .058, outward: "chamfer" },
-    { outline: contour(1.268, 1.323, .180), depth: .078, outward: "socket" },
-    { outline: contour(1.336, 1.380, .202), depth: .078, outward: "bevel" },
-    { outline: contour(1.378, 1.430, .152), depth: .097, outward: "titanium" },
-    { outline: contour(1.430, 1.465, .080), depth: .097, outward: "bevel" }, edge], "socket");
+    { outline: contour(1.249, 1.304, .168), depth: .056, outward: "titanium" },
+    { outline: contour(1.264, 1.319, .176), depth: .083, outward: "bevel" },
+    { outline: contour(1.282, 1.337, .184), depth: .083, outward: "gasket" },
+    { outline: contour(1.289, 1.344, .187), depth: .077, outward: "socket" },
+    { outline: contour(1.316, 1.371, .204), depth: .077, outward: "chamfer" },
+    { outline: contour(1.331, 1.386, .212), depth: .094, outward: "cover" },
+    { outline: contour(1.421, 1.446, .113), depth: .094, outward: "bevel" }, edge], "socket");
   lamps(shape, level === 0);
   hardware(shape, level === 0);
   return shape;
@@ -183,6 +181,7 @@ export function joinedTekWall(form: FormDef, mask: number, level: number): Shape
   place(shape, ([x, y, z]) => [edge(x, 1, 2), y, edge(z, 4, 8)]);
   const ends: readonly Vec[] = [[-1, 0, 0], [1, 0, 0], [0, 0, -1], [0, 0, 1]];
   for (let i = 0; i < ends.length; i++) if (mask & (1 << i)) clip(shape, [ends[i]!, 1.5], () => ["socket", [0, 0]]);
+  if (level === 3) tidy(shape);
   return shape;
 }
 

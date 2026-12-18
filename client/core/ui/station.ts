@@ -85,6 +85,15 @@ export function clockWords(seconds: number): string {
   return m < 60 ? `${m}:${two(s % 60)}` : `${Math.floor(m / 60)}:${two(m % 60)}:${two(s % 60)}`;
 }
 
+/** A recipe can finish more than once a second. */
+export function cycleWords(seconds: number): string {
+  return Number.isInteger(seconds) ? clockWords(seconds) : Math.round(seconds * 100) / 100 + " s";
+}
+
+export function gridWords(lit: boolean): string {
+  return lit ? "Powered by Tek Generator" : "Needs a nearby Tek Generator";
+}
+
 /** Units of `item` the slots of `inv` hold the ingredients of, at a blueprint's quality `q` (-1 for the engram's). */
 export function unitsIn(reg: Registry, inv: Inventory, item: number, q = -1, needs = reg.recipeOf[item]): number {
   if (!needs) return 0;
@@ -192,7 +201,7 @@ export class StationPanel {
       const short = can === 0 ? lacking(reg, inv, item, q, auto?.needs) : "";
       const level = def.craft?.level ?? 0;
       let why = "";
-      if (fired) why = !lit ? "made by the fire while it burns" : short !== "" ? `lacks ${short}` : "";
+      if (fired) why = !lit ? reg.stationGrid[kind] ? gridWords(false) : "made by the fire while it burns" : short !== "" ? `lacks ${short}` : "";
       else if (slot < 0 && !known.has(def.id)) why = "engram not known";
       else if (slot < 0 && session.progress.level < level) why = `needs level ${level}`;
       else if (off) why = "must be on, with fuel";
@@ -251,7 +260,10 @@ export class StationPanel {
     }
     let y = y0 + PAD + titleH;
 
-    if (lights) {
+    if (reg.stationGrid[kind]) {
+      f.text(KEY_STATION_FIRE, x + PAD, y + (BUTTON_H - lh) / 2, inner, S_LABEL, gridWords(lit));
+      y += BUTTON_H + 4;
+    } else if (lights) {
       // A fire: whether it burns and for how long, and the button that lights it or puts it out. Out, with nothing in it that
       // it burns, the button is greyed. A powered station is turned on and off.
       const own = reg.stationFuel[kind];
@@ -308,7 +320,7 @@ export class StationPanel {
       const lineW = inner - indent;
       f.text(key, x + PAD + indent, y, lineW, S_LABEL, cut(`${name}${makes > 1 ? ` x${makes}` : ""}: ${cost.join(", ")}`, lineW)).alpha = grey ? GREY : 1;
       const statusW = lineW - (row.fired ? 0 : buttonsW + 6);
-      const status = grey ? row.why : row.auto && row.auto.batches > 1 ? `up to ${row.auto.batches * makes} every ${clockWords(row.auto.seconds)}` :
+      const status = grey ? row.why : row.auto && (row.auto.batches > 1 || reg.stationGrid[kind]) ? `up to ${row.auto.batches * makes} every ${cycleWords(row.auto.seconds)}` :
         row.fired ? "the fire makes it by itself" : `can make ${row.can}${row.can >= MAX_MAKE ? " a job" : ""}`;
       f.text(key + RECIPE_STATUS, x + PAD + indent, y + lh + (BUTTON_H - lh) / 2, statusW, S_LABEL, cut(status, statusW)).alpha = grey ? GREY : 1;
       if (!row.fired) {
@@ -345,7 +357,7 @@ export class StationPanel {
       return true;
     }
     if (key === KEY_STATION_LIGHT) {
-      if (reg.lights[station.kind] === 0 || !this.canLight) return true;
+      if (reg.stationGrid[station.kind] || reg.lights[station.kind] === 0 || !this.canLight) return true;
       session.command(CMD_STRUCT, (w) => (w.u32(station.ref), w.u8(STRUCT_LIGHT)));
       return true;
     }

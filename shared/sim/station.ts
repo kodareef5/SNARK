@@ -61,7 +61,7 @@ function lanesOf(fire: Fire, made: readonly number[]): Lane[] {
 }
 
 /** Returns the tick the fire went out at, or -1 if it still burns at `now`. Fuel is taken the moment it starts to burn. */
-export function burn(fire: Fire, h: Hearth, now: number): number {
+export function burn(fire: Fire, h: Hearth, now: number, grid = false): number {
   let t = fire.at;
   const made = h.lanes?.() ?? [];
   // A fire that makes nothing by itself keeps no lanes.
@@ -89,7 +89,7 @@ export function burn(fire: Fire, h: Hearth, now: number): number {
       }
     }
     if (finished) continue;
-    if (fire.fuel === 0) {
+    if (!grid && fire.fuel === 0) {
       // The next piece is taken, then the one that burnt out leaves what it leaves: "the first only appears when the 2nd
       // fuel is consumed" (ark.wiki.gg Charcoal). So a slot the last piece emptied can hold it.
       const was = fire.piece ?? 0;
@@ -112,14 +112,14 @@ export function burn(fire: Fire, h: Hearth, now: number): number {
     // item or a unit with no room waits. What spoils matters only to cooking and lanes: it may free room for what waits
     // or take what a lane needs, and the fire must see that at its tick, as one read every tick would.
     const toCook = need > 0 && fire.cook < need ? need - fire.cook : Infinity;
-    let step = Math.min(fire.fuel, toCook, now - t);
+    let step = Math.min(grid ? Infinity : fire.fuel, toCook, now - t);
     for (let k = 0; k < lanes.length; k++) if (needs[k]! > 0 && lanes[k]!.ticks < needs[k]!) step = Math.min(step, needs[k]! - lanes[k]!.ticks);
     if (need > 0 || lanes.length > 0) {
       const spoil = h.spoils?.() ?? 0;
       if (spoil > t) step = Math.min(step, spoil - t);
     }
     t += step;
-    fire.fuel -= step;
+    if (!grid) fire.fuel -= step;
     if (need > 0 && fire.cook < need) fire.cook += step;
     for (let k = 0; k < lanes.length; k++) if (needs[k]! > 0 && lanes[k]!.ticks < needs[k]!) lanes[k]!.ticks += step;
   }

@@ -539,6 +539,29 @@ test("The fullest matching stack wins over a nearer box and foreign storage", ()
   h.host.shutdown();
 });
 
+test("a powered Tek Forge fills a short order at its own yield without fuel", () => {
+  const { h, me, c, next, give, make, station, items, production, at } = workshop();
+  try {
+    const forge = station("forge_tek"), regular = station("forge", -2), gen = station("tek_generator", 6);
+    h.host.devices.placed(me.pid, forge.at);
+    const task = make("ingot", 22);
+    expect(production.stationFor(c, at, task.item)?.pid).toBe(regular.pid);
+    items.mint(gen, id("element"), 1);
+    expect(h.host.stations.toggle(gen.at)).toBe(0);
+    h.run(200);
+    expect(production.stationFor(c, at, task.item)?.pid).toBe(forge.pid);
+    give("ore", 22);
+    for (let i = 0; i < 6 && !task.pending; i++) expect(next(task).kind).toBe("wait");
+    expect(task.pending).toMatchObject({ pid: forge.pid, count: 22, until: h.world.tick + 25 * TICK_RATE });
+    h.world.tick += 10 * TICK_RATE;
+    expect(next(task).kind).toBe("done");
+    expect(items.inv(me).total(task.item)).toBe(22);
+    expect(items.audit()).toEqual([]);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
 test("a player order uses an available industrial forge and reuses its fuel for the short final load", () => {
   const { h, me, c, next, give, make, station, items, production, at } = workshop();
   const forge = station("forge_industrial"), regular = station("forge", -1.5), task = make("ingot", 23);

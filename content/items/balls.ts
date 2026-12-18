@@ -2,7 +2,7 @@ import type { Def } from "../../shared/content/defs.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { BALL_RELEASE, BALL_TICKS } from "../../shared/sim/balls.ts";
 import { GAME_HOUR_TICKS } from "../../shared/sim/lazy.ts";
-import { crafting } from "../craft.ts";
+import { crafting, making } from "../craft.ts";
 
 // Soul balls and the soul vault (planning/workstreams/soul-ball.md): ARK's Cryopod and Cryofridge, under names of ours.
 // A ball keeps one tame, saddle and all, and is carried as any item is (server/balls.ts). The numbers are ARK: Survival
@@ -14,15 +14,31 @@ const days = (n: number): number => (n * 86400 * TICK_RATE) / GAME_HOUR_TICKS;
 /** A click's act, the same for both balls: thrown, opened and caught again (shared/sim/balls.ts), once a press. */
 const act = { interval: BALL_TICKS / TICK_RATE, strike: BALL_RELEASE / TICK_RATE, once: true } as const;
 
-/** The vault out and burning: one station (D515), alike but for the colour and the burning kind's holding a charge. */
+/** Both states share a cabinet. Gasoline keeps every stored ball charged. */
 function vaultPair(): Def[] {
-  // "Health 20,000", "item slots 72" (120 is Ascended's), "decay time 40d". ARK's runs on electricity, which is not built:
-  // ours burns gasoline as the fabricator does, a piece an hour as ARK's Electrical Generator burns it (chosen). It crafts
-  // and cooks nothing. Its material and its box are chosen until it has art.
+  // The vault keeps the original 72 slots and burns one gasoline per hour like the generator.
   const both = { type: "structure", class: "station", mesh: "shape", shape: "core:shape_soul_vault", half: [0.6, 1, 0.45], hp: 20000, material: "core:mat_metal", decayDays: 40, slots: 72, burns: [{ item: "core:gasoline", seconds: 3600 }], cooks: false, dry: true } as const;
   return [
     { ...both, id: "core:soul_vault", color: 9, lights: "core:soul_vault_lit" },
     { ...both, id: "core:soul_vault_lit", color: 13, lights: "core:soul_vault", lit: true, charges: true },
+  ];
+}
+
+/** The Tek fridge draws power from the grid, leaving every slot free for a ball. */
+function tekFridge(): Def[] {
+  const both = {
+    type: "structure", class: "container", mesh: "shape", shape: "core:shape_soul_vault", half: [.6, 1, .45],
+    hp: 40000, material: "core:mat_metal", decayDays: 40, slots: 360, locked: true, device: { use: "Check power" },
+  } as const;
+  return [
+    { ...both, id: "core:soul_vault_tek", color: 83 },
+    { ...both, id: "core:soul_vault_tek_lit", color: 13, charges: true, kit: "core:piece_soul_vault_tek" },
+    { type: "item", class: "structure", id: "core:piece_soul_vault_tek", stack: 1, weight: 12, label: "tek soul fridge", color: 83, places: ["core:soul_vault_tek"] },
+    ...making("piece_soul_vault_tek", "Tek Soul Fridge", 90, 0, 1, 20, [
+      ["piece_soul_vault", 1], ["ingot", 1200], ["polymer", 360], ["crystal", 180], ["electronics", 200], ["element", 40],
+    ], 1200, "workstation").map(d => d.type === "engram"
+      ? { ...d, requires: ["core:engram-piece_soul_vault", "core:engram-piece_tek_generator", "core:engram-piece_workstation"] }
+      : d),
   ];
 }
 
@@ -48,6 +64,8 @@ export const BALLS: readonly Def[] = [
   { type: "item", class: "structure", id: "core:piece_soul_vault", stack: 1, weight: 4, label: "soul vault", color: 9, places: ["core:soul_vault"] },
   ...crafting("core:piece_soul_vault", { needs: [{ item: "core:crystal", count: 25 }, { item: "core:polymer", count: 60 }, { item: "core:ingot", count: 240 }, { item: "core:silica_pearls", count: 45 }], seconds: 5, xp: 1168, at: "core:fabricator" }),
   { type: "engram", id: "core:engram-piece_soul_vault", label: "Soul vault", level: 88, cost: 60, item: "core:piece_soul_vault", requires: ["core:engram-piece_fabricator"] },
+
+  ...tekFridge(),
 
   // ARK's Cryo Cooldown and Cryo Sickness. "Cryo Cooldown (player): lasts 5 minutes. Releasing a creature during it applies
   // Cryo Sickness"; "Cryo Sickness (creature): lasts 5 minutes. Takes 10x damage. Knocked unconscious with a full torpor

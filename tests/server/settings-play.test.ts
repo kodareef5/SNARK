@@ -378,3 +378,16 @@ test("Storage sizes change on restart and keep every occupied slot", () => {
   expect(h.host.items.audit()).toEqual([]);
   h.host.shutdown();
 });
+
+test("Tek vault capacity can reach ten standard vaults without resizing them", () => {
+  const config = loadConfig({ gus: "[SnarkSettings]\nTekVaultSlots=3500" }).rules;
+  const h = new Harness({}, 1, 60, { dev: true, config });
+  const ada = survivor(h, "ada"), { x, z } = flatGround(h, 18, 12);
+  const vault = h.host.fixtures.ensure(setBox(h, ada, { x: x + 4, z: z + 6 }, "tek_vault"));
+  expect(ada.registry.structSlots[id("vault")]).toBe(350);
+  expect(ada.registry.structSlots[vault.kind]).toBe(3500);
+  expect(h.host.items.mint(vault, id("stone"), 350000)).toBe(350000);
+  press(h, ada, BTN_USE);
+  expect(ada.open?.inventory.used()).toBe(3500);
+  h.host.shutdown();
+});

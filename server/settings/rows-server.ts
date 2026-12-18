@@ -1,14 +1,14 @@
 // The catalogue rows for GameUserSettings.ini and the command line. Names, defaults and meanings are ARK's, from its server
 // configuration reference (planning/reference/round5-settings.md). Where the reference gives no default, the row's note says so.
 
-import { DRAG_MOST, GRIP_MOST, ROLLING_MOST, STORAGE_SLOTS_MAX } from "../../shared/content/tuning.ts";
+import { DRAG_MOST, GRIP_MOST, ROLLING_MOST, STORAGE_SLOTS_MAX, TEK_VAULT_SLOTS_MAX } from "../../shared/content/tuning.ts";
 import { GONE_RADIUS } from "../../shared/world/gone.ts";
 import { FAR_RADIUS } from "../../shared/world/tactical.ts";
 import { ASPHALT, GRAVEL, MUD, OFFROAD, PAVING, SAND } from "../../shared/world/vehicle-surface.ts";
 import { Sheet, live, none, plan, type Row } from "./row.ts";
 import { JET_ARMS, JET_SPECIES, JET_VEHICLE } from "../../content/vehicles/jet.ts";
 import { CASTOROIDES_WOOD_WEIGHT, CASTOROIDES_WOOD_YIELD } from "../../content/creatures/castoroides.ts";
-import { ELEMENT_HOURS } from "../../content/items/tek-power.ts";
+import { ELEMENT_HOURS, TEK_FORGE } from "../../content/items/tek-power.ts";
 import { UPLINK_HOURS } from "../../content/items/uplink.ts";
 import { LAUNCHER } from "../../content/items/launcher.ts";
 import { MAX_CONE } from "../../shared/sim/aim.ts";
@@ -337,6 +337,7 @@ new Sheet(SERVER_ROWS, "snark", "Structures")
   .f("EarlyBuildingXPMultiplier", 1, "Experience for making thatch, wood and stone foundations, walls, ceilings and doors. Multiplies XPMultiplier and CraftXPMultiplier.", live({ live: true, public: true }))
   .i("StorageBoxSlots", 15, "Slots in a storage box. Saved boxes keep every occupied slot on restart.", live({ public: true, min: 1, max: STORAGE_SLOTS_MAX }))
   .i("LargeStorageBoxSlots", 45, "Slots in a large storage box. Saved boxes keep every occupied slot on restart.", live({ public: true, min: 1, max: STORAGE_SLOTS_MAX }))
+  .i("TekVaultSlots", 1750, "Slots in a Tek Vault. Occupied slots survive a reduction.", live({ public: true, min: 1, max: TEK_VAULT_SLOTS_MAX }))
   .i("VaultSlots", 350, "Slots in a vault. Saved vaults keep every occupied slot on restart.", live({ public: true, min: 1, max: STORAGE_SLOTS_MAX }))
   .i("MaxStructuresPerChunk", 12000, "Up to 12,000 built pieces by default in each 64 m square, across all tribes. 0 turns this limit off. A chunk has 65,535 slots in total, including those kept for the map.", live({ live: true, note: "Ours." }));
 
@@ -575,6 +576,10 @@ new Sheet(SERVER_ROWS, "snark", "City")
   .f("WreckYieldMultiplier", 1, "What a street's wreck gives when salvaged. Higher is more. HarvestAmountMultiplier does not apply to a wreck.", live({ live: true, public: true, note: "Ours." }));
 
 new Sheet(SERVER_ROWS, "snark", "Tek")
+  .f("TekForgeSpeedMultiplier", TEK_FORGE.speed, "Tek Forge cycles per industrial forge cycle. A value of 2 halves all three cycle times.", live({ live: true, public: true, min: 0.1, max: 30 }))
+  .f("TekForgeYieldMultiplier", TEK_FORGE.yield, "Tek Forge output per input relative to the industrial forge. Fractions carry over to the next batch of the same product.", live({ live: true, public: true, min: 1, max: 100 }))
+  .i("TekForgeSlots", TEK_FORGE.slots, "Inventory slots in a Tek Forge. Occupied slots survive a reduction.", live({ public: true, min: 1, max: 300 }))
+  .i("TekForgeHealth", TEK_FORGE.hp, "Health of a Tek Forge. A damaged forge keeps its fraction of health when this changes.", live({ live: true, public: true, min: 1, max: 1e9 }))
   .i("TekGeneratorHealth", 10000, "Health of the Tek Generator supplying power. A damaged generator keeps its fraction of health when this changes.", live({ live: true, public: true, min: 1, max: 1e9 }))
   .f("TekGeneratorRange", 60, "Metres a lit Tek Generator reaches along the ground. It powers devices belonging to its tribe or an ally.", live({ live: true, public: true, min: 1, max: 1000, note: "Ours, after ARK's generator. A device is told at once when a change brings it in or out of reach." }))
   .f("TekGeneratorElementHours", ELEMENT_HOURS, "Hours one Element burns in a Tek Generator. FuelConsumptionIntervalMultiplier multiplies it.", live({ live: true, public: true, min: 0.01, max: 720, note: "Ours, after ARK's 18 hours. The Element burning when it changes keeps the time it had left; the next takes the new time." }))

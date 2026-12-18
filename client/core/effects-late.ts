@@ -13,6 +13,7 @@ import { SupplyDrops } from "./render/passes/supply-drops.ts";
 import { TideEyes } from "./render/passes/tide-eyes.ts";
 import { LATE } from "./render/programs.ts";
 import { FACE_FRAGMENT, FACE_VERTEX } from "./render/screen-shade.ts";
+import { TekReadouts } from "./render/tek-readouts.ts";
 import { GeneratorMotes } from "./render/generator-motes.ts";
 import { Splashes } from "./render/splashes.ts";
 import { BreakEffects } from "./break-effects.ts";
@@ -37,6 +38,7 @@ function sceneEffects(s: SceneParts): SceneEffects {
     splashes: new Splashes(s.details),
     damage: new DamageNumbers(),
     generator: new GeneratorMotes(),
+    readouts: new TekReadouts(s.reg),
     dust,
     supplyDrops: new SupplyDrops(s.reg, s.assets, s.palette, s.details),
     eyes: new TideEyes(s.assets),

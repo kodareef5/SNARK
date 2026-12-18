@@ -277,7 +277,7 @@ ${FELL_LIT}#if defined(FACADE) && defined(LOOK_FADE)
       localLight += tekFieldLight(vOwn.xy, worldPiece >> ${PIECE_SEED}, dot(geometric, v), max(length(dx), length(dy)), fieldRelief, sight.x, sight.y, fieldConductor);
     } else if ((worldPiece & ${PIECE_PLAIN}) != 0) {
       tekGlass(albedo, orm, fieldRelief);
-      worldSharp = false;
+      worldSharp = abs(geometric.y) > 0.98;
       localLight += tekInlayLight(vOwn, ownOf(geometric), sight, worldPiece >> ${PIECE_SEED}, max(length(dx), length(dy)));
     } else {
       worldSharp = tekCasting(albedo, orm, vColor, fieldRelief, false, vOwn, ownOf(geometric), max(length(dx),length(dy)));
@@ -289,7 +289,7 @@ ${FELL_LIT}#if defined(FACADE) && defined(LOOK_FADE)
       if (solid) {
         worldSharp = tekCasting(albedo, orm, vColor, fieldRelief, true);
       } else {
-        tekFrameSurface(albedo, orm, vColor, fieldRelief);
+        tekFrameSurface(albedo, orm, vColor, fieldRelief, vOwn.xy, max(length(dx), length(dy)));
         n = tekFinishNormal(n, vOwn.xy, worldTurn, false, orm.z);
         worldSharp = orm.y < ${f(WORLD_SHARP)};
       }

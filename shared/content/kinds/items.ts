@@ -335,6 +335,7 @@ const heavyProps = (): Map<string, string> => new Map();
 const columns = (n: number) => ({
   /** Item columns, zero for content that is not an item. See shared/sim/items.ts. */
   stack: u16(n),
+  bulkResource: u8(n),
   weight: f32(n),
   spoilTicks: u32(n),
   /** Per item: 1 where its spoil clock is a charge (ItemDef.charge). A structure that holds one full has `charges`. */
@@ -598,6 +599,7 @@ export const items: Kind<ItemDef, ReturnType<typeof columns>> = {
   columns,
   fill(d, i, reg) {
     reg.stack[i] = d.stack;
+    if (d.class === "resource" && d.stack > 1 && !d.spoilHours) reg.bulkResource[i] = 1;
     reg.weight[i] = d.weight ?? 0.1;
     // At least 1 tick, because 0 means the item never spoils.
     reg.spoilTicks[i] = d.spoilHours !== undefined ? Math.max(1, Math.round(d.spoilHours * GAME_HOUR_TICKS)) : 0;

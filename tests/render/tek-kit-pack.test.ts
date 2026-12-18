@@ -4,7 +4,7 @@ import { FACE_PLAIN } from "../../client/core/render/piece-fit.ts";
 import { ALL_FORMS } from "../../content/building/forms.ts";
 import { TEK_INLAY_COLOUR, TEK_RAIL_COLOUR } from "../../content/building/tek-wall.ts";
 import { defaultPalette, REGION_BASE } from "../../shared/pack/palette.ts";
-import { MADE_PIECE_TRIANGLES, TRIM_TRIANGLES } from "../../tools/art/check.ts";
+import { MADE_PIECE_TRIANGLES, measureSurface, TRIM_TRIANGLES } from "../../tools/art/check.ts";
 import { Shape, flatLod } from "../../tools/pack/pieces/kit.ts";
 import { buildPack } from "../../tools/pack/write.ts";
 import { bakeTek } from "../../tools/pack/pieces/tek.ts";
@@ -40,8 +40,10 @@ test("every Tek form and fitted trim bakes its intended opaque finish", () => {
     for (const [i, lod] of mesh.lods.entries()) {
       expect(lod.indices.length / 3).toBeLessThanOrEqual(limits[i]!);
       expect(lod.colors.length).toBeGreaterThan(0);
-      if (wall) expect(lod.bones?.some(v => (v & FACE_PLAIN) !== 0) ?? false).toBe(false);
-      else expect(lod.bones?.every(v => (v & FACE_PLAIN) !== 0)).toBe(true);
+      if (wall) {
+        expect(lod.bones?.some(v => (v & FACE_PLAIN) !== 0) ?? false).toBe(false);
+        expect(measureSurface(lod).collapsed, name).toBe(0);
+      } else expect(lod.bones?.every(v => (v & FACE_PLAIN) !== 0)).toBe(true);
     }
     if (["wall", "door", "ceiling", "foundation", "gate"].includes(name)) {
       expect(mesh.lods[0]!.colors).toContain(REGION_BASE);

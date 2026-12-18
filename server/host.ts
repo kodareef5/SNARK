@@ -90,6 +90,7 @@ import type { PackRig } from "../shared/pack/pack.ts";
 import { Stations, tellStation } from "./stations.ts";
 import { wirePower } from "./power.ts";
 import { TekPower } from "./tekpower.ts";
+import { addTekStorage } from "./tek-storage.ts";
 import { Coverage } from "./coverage.ts";
 import { OpenSky, skyAt } from "./open-sky.ts";
 import { UPLINK_BLOCKED, UPLINK_IDLE, UPLINK_OFF } from "../shared/net/uplink.ts";
@@ -1500,6 +1501,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   build.onPlaced.on((by, ref) => beds.placed(by, ref));
   const devices = new Devices({ world, game, records, fixtures, build, idOf: (pid) => idOfPid(pid), tell: (pid, text) => notice(pid, text), log: say });
   build.devices = devices;
+  balls.bindFridge(devices);
+  stations.bindGrid(devices);
   build.onPlaced.on((by, ref) => devices.placed(by.pid, ref));
   build.onLeaving.on((ref, rec, how, byPid) => devices.leaving(ref, rec, how, byPid));
   build.onLanded.on((rec) => devices.landed(rec));
@@ -2095,6 +2098,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     if (next.reg === null) return void say(`the content settings give content that does not compile, so the content stays as it was: ${next.fault}`);
     contentPassed = next.passed;
     if (next.reg === reg) return;
+    stations.retimeGrid(next.reg);
     const wasMaxHp = reg.maxHp;
     reg = world.reg = next.reg;
     tuning = next.tuning;
@@ -3156,6 +3160,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   progression.onChange = (rec) => refreshBody(rec);
   addOwnCommands(own);
   addOwnState(own);
+  addTekStorage(game, fixtures, items, sight);
   const stores = new Stores({ own, containers, fixtures, build, ee, led });
   const moveForEe: JobsContext["move"] = (c, a, i, b, j, n, k) => moveStack(own, c, a, i, b, j, n, k);
   const jobs = new Jobs({

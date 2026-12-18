@@ -3,6 +3,7 @@
 // Until they come a chunk's pieces are drawn as their instances, every one whether inside rooms or not, and none hides
 // what stands behind it. Once they come the chunks laid out without them are laid out again a few a frame.
 
+import type { GeneratorRotors } from "./generator-rotor.ts";
 import type { BaseMeshes } from "./base-mesh.ts";
 import type { BasePlates } from "./base-occluders.ts";
 import type { RoomFinder, Rooms } from "./rooms.ts";
@@ -16,6 +17,7 @@ export const DOOR_OPEN = 1;
 export const DOOR_FRONTIER = 2;
 
 export interface BasesCode {
+  readonly GeneratorRotors: typeof GeneratorRotors;
   readonly BaseMeshes: typeof BaseMeshes;
   readonly BasePlates: typeof BasePlates;
   readonly RoomFinder: typeof RoomFinder;

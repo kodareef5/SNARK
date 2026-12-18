@@ -4,7 +4,7 @@ import { TEK_FIELD } from "./tek-field.ts";
 const sat = (n: number): number => Math.max(0, Math.min(1, n));
 const ridge = (n: number): number => 1 - Math.abs(2 * (n - Math.floor(n)) - 1);
 
-const ceramic = [.351, .342, .320] as const;
+const ceramic = [.303, .295, .281] as const;
 const titanium = [.060, .069, .083] as const;
 
 /** Interrupted cutter tracks have a dull groove and a narrow burnished lip. Fine lines average away first. */
@@ -45,7 +45,7 @@ export function tekCasting(base: Float64Array, orm: Float64Array, paint: Float64
   const metal = sat((Math.max(paint[0]!, paint[1]!) - .017) * 13);
   const grain = .91 + .18 * height;
   for (let i = 0; i < 3; i++) {
-    const steel = .093 + .30 * paint[i]!;
+    const steel = .041 + .17 * paint[i]!;
     base[i] = (.14 * base[i]! + .86 * paint[i]! + metal * steel) * grain;
   }
   orm[1] = Math.max(.24, Math.min(.81, .75 - .27 * metal - .19 * bright + .32 * (orm[1]! - .40)));
@@ -57,8 +57,41 @@ export function tekGlass(base: Float64Array, orm: Float64Array, height: number):
   base[0] = .008 + .014 * height;
   base[1] = .029 + .033 * height;
   base[2] = .045 + .047 * height;
-  orm[1] = .26 + .10 * height;
+  orm[1] = .16 + .07 * height;
   orm[2] = .46;
+}
+
+/** Two displaced light guides under the flush glass. The registration marks stay on the surface. */
+export function tekDeckLight(light: Float64Array, x: number, z: number, vx: number, vy: number, vz: number,
+  phase: number, footprint: number, exposure: number): void {
+  const gain = 1 / Math.max(.001, exposure);
+  const depth = .119 / (1 + .48 * Math.abs(vy));
+  const u = Math.abs(x - depth * vx), v = Math.abs(z - depth * vz);
+  const spoke = Math.min(u, v), radius = Math.max(u, v, (u + v + .265)*.5);
+  const side = Math.max(Math.abs(x), Math.abs(z));
+  const lip = sat(1 - 9 * Math.abs(side - 1.37));
+  const fade = sat(1 - 12 * footprint);
+  const wave = .5 + .5 * Math.cos(4.6 * radius - phase + .58 * spoke);
+  const halo = 1 / (1 + 190 * (radius - 1.18) ** 2);
+  const deep = .015 + .048 * halo + .023 * wave * wave;
+  let beam = 0, etched = 0, pin = 0;
+  if (fade > 0) {
+    const width = 1 / Math.max(.005, footprint);
+    const guide = sat(1 + (.005 - Math.abs(radius - 1.18)) * width);
+    const repeat = sat(1 + (.002 - Math.abs(radius - 1.145)) * width);
+    const echo = Math.max(Math.abs(x - .034*vx), Math.abs(z - .034*vz));
+    const near = sat(1 + (.002 - Math.abs(echo - 1.296)) * width);
+    const marker = sat(1.4 - Math.abs(radius - 1.23)*48) * sat(1.5 - 5 * ridge(12*spoke));
+    const carrier = Math.max(ridge(2*u + 2*v), ridge(2*u - 2*v));
+    const lattice = sat(1 - (1 - carrier) * 23) * sat(1 - footprint * 34);
+    const glint = wave ** 6;
+    etched = fade * (lattice * (.013 + .056*glint) + marker * .09);
+    beam = fade * ((guide + .3*repeat)*(.16 + .44*glint) + .11*near);
+    pin = fade * sat(1.4 - Math.abs(side - 1.32)*63) * sat(1.3 - ridge(2*Math.min(Math.abs(x), Math.abs(z))) * 36);
+  }
+  light[0]! += (.14*deep + .26*beam + .31*etched + .38*pin) * gain;
+  light[1]! += (.85*deep + .93*beam + .9*etched + .22*pin + .055*lip) * gain;
+  light[2]! += (1.37*deep + beam + etched + .09*pin + .083*lip) * gain;
 }
 
 /** A travelling caustic passes over etched, alternating chevrons underneath the glass. */
@@ -81,8 +114,8 @@ export function tekInlayLight(light: Float64Array, x: number, y: number, z: numb
   const cut = etched * fine * (.18 + .82 * islands);
   const edge = rim * rim, e = 1 / Math.max(.001, exposure);
   light[0]! += (.010 + .23 * focus + .065 * echo + .075 * cut * wake + .037 * edge) * e;
-  light[1]! += (.056 + .19 * wake + .40 * focus + .14 * echo + .33 * cut * (.20 + wake)) * e;
-  light[2]! += (.096 + .32 * wake + .25 * focus + .21 * echo + .40 * cut * (.20 + wake) + .12 * edge) * e;
+  light[1]! += (.022 + .071 * wake + .40 * focus + .14 * echo + .33 * cut * (.20 + wake)) * e;
+  light[2]! += (.036 + .12 * wake + .25 * focus + .21 * echo + .40 * cut * (.20 + wake) + .12 * edge) * e;
 }
 
 export const TEK_INLAY_GLSL = `float tekRidge(float n) { return 1.0 - abs(2.0 * fract(n) - 1.0); }
@@ -111,7 +144,7 @@ bool tekCasting(inout vec3 base, inout vec3 orm, vec3 paint, float height, bool 
   }
   float bright = clamp((paint.g - 0.035) * 3.2, 0.0, 1.0);
   float metal = clamp((max(paint.r, paint.g) - 0.017) * 13.0, 0.0, 1.0);
-  vec3 steel = 0.093 + 0.30 * paint;
+  vec3 steel = 0.041 + 0.17 * paint;
   base = (mix(base, paint, 0.86) + metal * steel) * (0.91 + 0.18 * height);
   orm.yz = vec2(clamp(0.75 - 0.27 * metal - 0.19 * bright + 0.32 * (orm.y - 0.4), 0.24, 0.81), 0.08 + 0.72 * metal);
   return orm.y < 0.38;
@@ -121,9 +154,37 @@ bool tekCasting(inout vec3 base, inout vec3 orm, vec3 paint, float height, bool 
 }
 void tekGlass(inout vec3 base, inout vec3 orm, float height) {
   base = vec3(0.008, 0.029, 0.045) + vec3(0.014, 0.033, 0.047) * height;
-  orm.yz = vec2(0.26 + 0.10 * height, 0.46);
+  orm.yz = vec2(0.16 + 0.07 * height, 0.46);
+}
+vec3 tekDeckLight(vec2 p, vec3 eye, float footprint, float phase) {
+  float depth = 0.119 / (1.0 + 0.48 * abs(eye.y));
+  vec2 q = abs(p - depth * eye.xz);
+  float spoke = min(q.x,q.y), radius = max(max(q.x,q.y), (q.x + q.y + 0.265)*0.5);
+  float side = max(abs(p.x), abs(p.y));
+  float lip = clamp(1.0 - 9.0 * abs(side - 1.37), 0.0, 1.0);
+  float fade = clamp(1.0 - 12.0*footprint, 0.0, 1.0);
+  float wave = 0.5 + 0.5*cos(4.6 * radius - phase + 0.58 * spoke);
+  float dist = radius - 1.18;
+  float deep = 0.015 + 0.048 / (1.0 + 190.0*dist*dist) + 0.023*wave*wave;
+  float beam = 0.0, etched = 0.0, pin = 0.0;
+  if (fade > 0.0) {
+    vec2 upper = abs(p - 0.034*eye.xz);
+    vec3 edges = vec3(radius, radius, max(upper.x,upper.y));
+    vec3 line = clamp(1.0 + (vec3(0.005,0.002,0.002)-abs(edges-vec3(1.18,1.145,1.296))) / max(0.005,footprint), 0.0, 1.0);
+    float marker = clamp(1.4 - abs(radius - 1.23)*48.0, 0.0, 1.0) * clamp(1.5 - 5.0*tekRidge(12.0*spoke), 0.0, 1.0);
+    float carrier = max(tekRidge(2.0*(q.x+q.y)), tekRidge(2.0*(q.x-q.y)));
+    float lattice = clamp(1.0-(1.0-carrier)*23.0,0.0,1.0)*clamp(1.0-footprint*34.0,0.0,1.0);
+    float glint = wave*wave*wave;
+    glint *= glint;
+    etched = fade * (lattice * (0.013 + 0.056*glint) + marker * 0.09);
+    beam = fade * ((line.x + 0.3*line.y)*(0.16 + 0.44*glint) + 0.11*line.z);
+    pin = fade * clamp(1.4-abs(side-1.32)*63.0,0.0,1.0)*clamp(1.3-tekRidge(2.0*min(abs(p.x),abs(p.y)))*36.0,0.0,1.0);
+  }
+  return (vec3(0.14,0.85,1.37)*deep + vec3(0.26,0.93,1.0)*beam + vec3(0.31,0.9,1.0)*etched
+        + vec3(0.38,0.22,0.09)*pin + vec3(0.0,0.055,0.083)*lip) / max(0.001,fSunColor.w);
 }
 vec3 tekInlayLight(vec3 p, vec3 n, vec3 v, int seed, float footprint) {
+  if (abs(n.y) > 0.98) return tekDeckLight(p.xz, v, footprint, fMade[${(TEK_FIELD - 1) * 2}].z);
   vec3 a = abs(n);
   bool horizontal = a.y >= max(a.x, a.z);
   vec2 st = horizontal ? p.xz : a.x > a.z ? p.zy : p.xy;
@@ -139,7 +200,7 @@ vec3 tekInlayLight(vec3 p, vec3 n, vec3 v, int seed, float footprint) {
   float etched = max(0.0, 6.0 * tekRidge(5.5 * st.y + 0.44 * tekRidge(4.0 * st.x)) - 5.0);
   float islands = clamp(3.2 * tekRidge(dot(st, vec2(1.7, -1.1))) - 1.0, 0.0, 1.0);
   float cut = etched * fine * (0.18 + 0.82 * islands);
-  vec3 glow = vec3(0.010, 0.056, 0.096) + vec3(0.0, 0.19, 0.32) * wake;
+  vec3 glow = vec3(0.010, 0.022, 0.036) + vec3(0.0, 0.071, 0.12) * wake;
   glow += vec3(0.23, 0.40, 0.25) * focus + vec3(0.065, 0.14, 0.21) * echo;
   glow += vec3(0.075 * wake, 0.33 * (0.20 + wake), 0.40 * (0.20 + wake)) * cut + vec3(0.037, 0.0, 0.12) * rim * rim;
   return glow / max(0.001, fSunColor.w);

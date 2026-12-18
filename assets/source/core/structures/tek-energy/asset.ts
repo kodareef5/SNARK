@@ -4,9 +4,16 @@ const swatch = (id: string, tiles: number, flat: [number, number, number]): Mate
   base: `tex/${id}_base.png`, height: `tex/${id}_height.png`, normal: `tex/${id}_normal.png`,
   packed: `tex/${id}_orm.png`, tiles, flat,
 });
+const atlas = (id: string, span: number, flat: [number, number, number]): MaterialSpec => ({
+  base: `tex/${id}_base.png`, height: `tex/${id}_height.png`, normal: `tex/${id}_normal.png`,
+  packed: `tex/${id}_orm.png`, span, flat,
+});
 const arch = { around: 0.48, above: 0.25 };
 const projector = { around: 0.51, above: 0.50 };
+// The rotor clears the magnet shoes by 10 mm.
+const joint = (x: number, y: number, z: number) => Math.abs(z) < .18 && Math.hypot(x, y-.063) < .462 ? 1 : 0;
 const device = (object: string, icon: typeof arch) => ({
+  ...(icon === arch ? { joint } : {}),
   object, id: "core:" + object, icon, errors: [.0035, .009, .020],
 });
 const mineral = (object: string, around: number) => ({
@@ -22,10 +29,11 @@ export default {
     mineral("element", 0.43), mineral("element_shard", 0.86),
   ],
   materials: {
-    graphite: swatch("graphite", 0.48, [35, 45, 60]),
-    alloy: swatch("alloy", 0.42, [170, 190, 203]),
-    cold: { ...swatch("cold", 0.26, [17, 95, 95]), tops: { normal: 128 } },
-    current: { ...swatch("current", 0.26, [43, 218, 218]), emissive: 2.6, tops: { normal: 128 } },
+    machined: { ...atlas("machined", 2.5, [66, 72, 76]), tops: { normal: 512 } },
+    graphite: swatch("graphite", 0.48, [40, 51, 65]),
+    alloy: swatch("alloy", 0.42, [158, 166, 174]),
+    cold: { ...swatch("cold", 0.26, [17, 70, 84]), tops: { base: 128, normal: 64 } },
+    current: { ...swatch("current", 0.26, [109, 229, 233]), emissive: 1.55, tops: { base: 128, normal: 64 } },
   },
-  budgets: { triangles: [4800, 2100, 860, 340], texture: { top: 256, megabytes: 3 } },
+  budgets: { triangles: [8500, 3950, 1800, 800], texture: { top: 1024, megabytes: 10 } },
 } satisfies PiecesAsset;

@@ -31,7 +31,8 @@ import type { Seat } from "../../../shared/sim/seats.ts";
 import { isAircraft, isSkateboard, isBoatVehicle, isWheelVehicle, type VehicleDefinition } from "../../../shared/sim/vehicle.ts";
 import { quatAxis, quatMul, quatNlerp, quatRotate } from "../../../shared/math/quat.ts";
 import { TAU } from "../../../shared/math/scalar.ts";
-import { B_FINGERS_R, B_HEAD, B_HIPS, B_NECK, B_PROP_L, B_PROP_R, B_SHOULDER_L, B_SHOULDER_R, B_UPPER_CHEST, SOCKET_EYE, HUMAN, HUMAN_BONES, HUMAN_PLANT, SLOT_COUNT, SLOT_HEAD, SLOT_FEET, SLOT_HANDS, SLOT_LEGS, SLOT_NAMES, SLOT_TORSO } from "../../../shared/anim/human.ts";
+import { GRIP_ROWS } from "../../../shared/anim/grip.ts";
+import { B_FINGERS_R, B_HAND_R, B_HEAD, B_HIPS, B_NECK, B_PROP_L, B_PROP_R, B_SHOULDER_L, B_SHOULDER_R, B_UPPER_CHEST, SOCKET_EYE, HUMAN, HUMAN_BONES, HUMAN_PLANT, SLOT_COUNT, SLOT_HEAD, SLOT_FEET, SLOT_HANDS, SLOT_LEGS, SLOT_NAMES, SLOT_TORSO } from "../../../shared/anim/human.ts";
 import { WARDROBE_SLOTS } from "../../../shared/sim/items.ts";
 import { cutMesh } from "../../../shared/people/cuts.ts";
 import type { RiderSoles } from "../../../shared/anim/rider-soles.ts";
@@ -270,6 +271,8 @@ interface BodySet {
   grips: Map<number, PackGrip>;
   /** Pack mesh per body slot, -1 where there is none. */
   slots: Int32Array;
+  closeHands: number;
+  closeGloves: Int32Array;
   /** How far each level of the body lies from the finest, in metres. */
   error: readonly number[];
   /**
@@ -907,6 +910,8 @@ export class Characters {
       for (const grip of pack.header.rigs[rig]?.grips ?? []) { const mesh = table.find(grip.mesh); if (mesh >= 0) grips.set(mesh, grip); }
       return {
         solePoints, grips,
+        closeHands: human(table.find(`${d.mesh}_${sex}/hands/grip`)),
+        closeGloves: Int32Array.from(sets, set => human(table.find(`${d.mesh}_${sex}/armor/${set}/hands/grip`))),
         slots,
         error,
         hair: Int32Array.from(HAIR_STYLES.flatMap((s) => HAIR_STAGES.map((_, g) => human(g === 0 ? bind.own(d.id, "hair", `${sex}/${s.id}`) : table.find(stageMesh(`${d.mesh}_${sex}/hair/${s.id}`, g)))))),
@@ -2707,6 +2712,8 @@ export class Characters {
       return false;
     }
     if (view) lookColors(view, this.lookColor);
+    // The viewer's own body in first person, up on its feet or swimming: its eye does not bend over with its back.
+    const eyeOwn = !rigid && own && headless && !seat && !vehicleSeat && !impaled && st.stance !== STANCE_PRONE && !st.out && !st.dead && !fallen && !emoteOf(st.emote)?.chain;
     if (rigid) {
       if (seat) {
         writeRigid(p.bones, first * BONE_FLOATS, 0, 0, 0, 0, 1);
@@ -2739,8 +2746,6 @@ export class Characters {
       if (g.riderProfile !== (rider?.profile ?? 0)) { g.form = -1; g.riderProfile = rider?.profile ?? 0; }
       const form = kind * 8 + at * 4 + (seat ? 1 : 0) + (impaled ? 2 : 0);
       const over = this.override !== null && this.override.id === id ? this.override : null;
-      // The viewer's own body in first person, up on its feet or swimming: its eye does not bend over with its back.
-      const eyeOwn = own && headless && !seat && !vehicleSeat && !impaled && st.stance !== STANCE_PRONE && !st.out && !st.dead && !fallen && !emoteOf(st.emote)?.chain;
       // A body reeling moves at least as fast as one walking; one toppling or getting up moves whole, so is posed each frame.
       const moving = seat || !st.grounded ? 0 : st.react !== 0 ? Math.max(g.speed, REACTING_SPEED) : Math.max(g.speed, turning(g)), whole = reactKind(st.react) >= REACT_FALL;
       if (this.due(g, form, id, Math.sqrt(x * x + y * y + z * z), unseen, moving, own || vehicleSeat !== undefined || over !== null || fallen !== undefined || whole || this.springs.active(id))) {
@@ -2859,7 +2864,7 @@ export class Characters {
     const hide = unseen ? 0 : this.hideOf(id, gear, gearAt);
     const tint = view ? this.lookColor : colors;
     const tintAt = view ? 0 : colorAt;
-    let sealed = false, trail = false;
+    let sealed = false, trail = false, grip = -1;
     for (let slot = 0; slot < SLOT_COUNT; slot++) {
       const worn = gear ? this.worn[gear[gearAt + GEAR_WORN + slot]!] : null;
       const cut = worn && worn.slot === slot ? (set.armor[worn.set]?.[slot] ?? -1) : -1;
@@ -2878,6 +2883,18 @@ export class Characters {
         if (slot === SLOT_HEAD) sealed = worn!.sealed;
         continue;
       }
+      let close = -1;
+      if (slot === SLOT_HANDS && eyeOwn && !unseen && part.lod === 0 && ARM_POSES.code && !seatMoveOf(st.react)) {
+        close = this.paged(piece >= 0 ? set.closeGloves[worn!.set]! : set.closeHands);
+        if (close >= 0) {
+          this.assets.wantTextured(close, 0, 0);
+          if (this.assets.held(close) !== 0) grip = this.room(p, 2 * GRIP_ROWS, 1, false);
+          if (grip >= 0) {
+            ARM_POSES.code.closeGrip(p.bones, first, grip, set.rest, st);
+            part.first = grip;
+          } else close = -1;
+        }
+      }
       if (piece >= 0) {
         // The piece uses its own three colours or its slot's dye, and the body's colours for the other regions.
         const c = this.wornColor, dye = this.armorDye?.(id, slot) ?? 0;
@@ -2891,7 +2908,7 @@ export class Characters {
           this.lastHeavy.set(id, level);
           part.lod = level;
         }
-        this.queuePart(piece, c, 0, -1, unseen || hidden);
+        this.queuePart(close >= 0 ? close : piece, c, 0, -1, unseen || hidden);
         part.lod = this.slotLod[slot]!;
         if (worn!.vented && (slot !== SLOT_FEET || st.bootJets) && st.jet && !st.grounded && st.mode !== MODE_SWIM && !seat && !vehicleSeat && !st.dead && !st.out) {
           if (slot !== SLOT_FEET) trail = st.jetMode === JET_BOOST && !unseen && !hidden;
@@ -2910,9 +2927,10 @@ export class Characters {
       if (body >= 0 && (piece < 0 || (slot === SLOT_HEAD && !sealed))) {
         // A head with face rows draws its own made head at its finest level, which reads them; any other the pack's.
         part.made = slot === SLOT_HEAD && faced && part.lod === 0 && !(unseen || hidden) && this.madeHead ? this.madeHead.slot : 0;
-        this.queuePart(body, tint, tintAt, -1, unseen || hidden, hide);
+        this.queuePart(close >= 0 ? close : body, tint, tintAt, -1, unseen || hidden, hide);
         part.made = 0;
       }
+      if (close >= 0) part.first = first;
     }
     if (trail) this.cards?.thrusterPlumes.addSuit(p, first, set.rest, st.bootJets, tick, id, 1);
     this.queueGarments(tint, tintAt);
@@ -2943,6 +2961,15 @@ export class Characters {
       this.ballGrip[0] = set.rest[knuckle]! + 0.04;
       this.ballGrip[1] = set.rest[knuckle + 1]! - 0.02 - shell.half[1];
       this.ballGrip[2] = set.rest[knuckle + 2]! - 0.006;
+      if (eyeOwn) {
+        // Rotate around the shell centre and keep the palm's position even on scaled hands.
+        const center = this.ballGrip, m = p.bones;
+        for (let axis = 0; axis < 3; axis++) {
+          const h = (grip >= 0 ? grip : first + B_HAND_R) * BONE_FLOATS + axis * 4;
+          const b = (first + B_PROP_R) * BONE_FLOATS + axis * 4;
+          m[b + 3] = m[h + 3]! + (m[h]! - m[b]!) * center[0]! + (m[h + 1]! - m[b + 1]!) * center[1]! + (m[h + 2]! - m[b + 2]!) * center[2]!;
+        }
+      }
     }
     if (inHand && !(st.sportGrip && (st.action & 7) === ACT_COOL) && !(ball && castAway(st, tick) && this.ballFlown?.(id) === true)) {
       this.queuePart(inHand.mesh, tint, tintAt, inHand.bone, unseen, 0, ball ? this.ballGrip : undefined, id === this.ownBodyId ? this.ownTool?.tint : 0);
@@ -3166,7 +3193,10 @@ export class Characters {
       const guard = g.punchGuard ??= new arms.PunchGuard();
       const tool = st.action >>> 3 === HOLD_TOOL ? g.toolCarry ??= new arms.ToolCarry() : undefined;
       tool?.step(st, tick, g.speed, yaw, this.eye.pitch, this.eye.verticalSpeed);
-      if (arms.ownArms(this.pose, st, tick, -this.eyeDrop, ahead, this.eye.pitch, g.phase, g.speed, guard, g.armRest.pos, this.eye.half, this.eye.aspect, tool, this.eye, this.ownTool?.move)) solve(HUMAN, this.pose, solved, set.rest, scales, this.joints);
+      if (arms.ownArms(this.pose, st, tick, -this.eyeDrop, ahead, this.eye.pitch, g.phase, g.speed, guard, g.armRest.pos, this.eye.half, this.eye.aspect, tool, this.eye, this.ownTool?.move) ||
+          arms.weaponGrip(this.pose, st, tick, -this.eyeDrop, ahead, this.eye.pitch, g.phase, g.speed, g.armRest.pos, this.eye.half, this.eye.aspect, this.joints)) {
+        solve(HUMAN, this.pose, solved, set.rest, scales, this.joints);
+      }
     } else g.punchGuard?.lower();
     if (st.sportGrip && onFoot && st.stance !== STANCE_PRONE && !st.dead && !st.out && !st.emote) {
       const eye = upright ? { y: -this.eyeDrop, ahead: this.eyeRoom(solved, set.rest, this.eyeDrop), pitch: this.eye.pitch } : undefined;

@@ -13,6 +13,7 @@ import { soundView } from "../../client/core/sound/view.ts";
 import { generatorNear } from "../../client/core/tek-near.ts";
 import type { ClientSession } from "../../client/core/session.ts";
 import { starterBook } from "../../content/supply/starter.ts";
+import { lodVertices, VERTEX_BYTES } from "../../shared/pack/pack.ts";
 import { TICK_RATE, STRUCT_UNITS as U } from "../../shared/coords.ts";
 import type { ItemDef, StructureDef } from "../../shared/content/defs.ts";
 import { BOX_OPEN, BOX_SELF, CMD_MOVE, CMD_PLACE, CMD_STRUCT, MOVE_AUTO, OWN_TEK_HUM, RESULT_INVALID, RESULT_OK, RESULT_SHORT, S_OWN } from "../../shared/net/protocol.ts";
@@ -368,11 +369,25 @@ artTest("Tek machines and fuel keep their shape and use powered finishes up clos
     expect(mesh.lods.length).toBe(4);
     for (const [level, lod] of mesh.lods.entries()) {
       if (level) expect(lod.indexCount).toBeLessThan(mesh.lods[level - 1]!.indexCount);
+      if (id.startsWith("tek_")) expect(lod.vertexCount).toBeLessThanOrEqual([12000, 5600, 2700, 1200][level]!);
+      if (id.startsWith("tek_generator")) {
+        const bytes = lodVertices(corePack(), lod);
+        const joints = new Set<number>();
+        for (let v = 7; v < bytes.length; v += VERTEX_BYTES) joints.add(bytes[v]!);
+        expect(joints).toEqual(new Set([0, 1]));
+      }
       if (level >= mesh.flat!) expect(lod.sections).toBeUndefined();
       else {
         const passes = lod.sections!.filter((_, i) => i % 3 === 0).map(i => materials![i]!);
         expect(passes.every(m => m.base >= 0 && m.normal >= 0 && m.mro >= 0)).toBe(true);
         expect(passes.some(m => m.emissive > 0)).toBe(lit);
+        if (id.startsWith("tek_")) {
+          expect(passes.length).toBeLessThanOrEqual(2);
+          expect(passes.some(m => m.id === "core:tek-energy/machined")).toBe(true);
+          const lens = passes.find(m => m.id === "core:tek-energy/" + (lit ? "current" : "cold"))!;
+          expect(lens.emissive).toBeLessThanOrEqual(2);
+          expect(passes.filter(m => m !== lens).every(m => !m.emissive)).toBe(true);
+        }
       }
     }
   };

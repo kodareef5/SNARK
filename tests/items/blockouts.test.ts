@@ -126,7 +126,7 @@ test("held items and placed shapes use their declared asset slots", () => {
     ["cooker_industrial", "station", "shape", 13000, 80, 48],
   ]);
   const hearths = new Set(["core:standing_torch", "core:cooking_pot", "core:fireplace", "core:forge_industrial"]);
-  expect(byId.get("core:forge_industrial_lit")).toMatchObject({ mesh: "core:forge_industrial", lit: true });
+  expect(byId.get("core:forge_industrial_lit")).toMatchObject({ mesh: "shape", lit: true });
   expect(reg.flames[reg.index.get("core:forge_industrial_lit")!]?.length).toBe(5);
   for (const d of things) {
     const s = body(d);

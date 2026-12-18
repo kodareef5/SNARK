@@ -1,3 +1,4 @@
+import { readTekStorage, type TekStorageSummary } from "../../shared/net/tek-storage.ts";
 import { StrikeRing } from "./strike-ring.ts";
 import { STAT_COUNT } from "../../shared/sim/genome.ts";
 import { skateClock, skateWordMotion } from "../../shared/sim/skate-state.ts";
@@ -104,6 +105,7 @@ import {
   OWN_WEIGHT,
   OWN_COMPANION,
   OWN_TEK_HUM,
+  OWN_TEK_STORAGE,
   OWN_STRUCTURES,
   OWN_RESPAWN,
   CHOOSE_ARRIVED,
@@ -1069,6 +1071,8 @@ export class ClientSession {
   carryWeight: [number, number] | null = null;
   hasCompanion = false;
   tekHum = false;
+  tekStorage: ReadonlyMap<number, TekStorageSummary> = new Map();
+  tekStorageVersion = 0;
   /** `spent` is the points spent per stat in STAT_NAMES order; melee, speed and crafting are multiples of the base. */
   readonly progress = { xp: 0, level: 1, statPoints: 0, spent: [] as number[], melee: 1, speed: 1, crafting: 1, engramPoints: 0, engrams: [] as number[], jobs: [] as { item: number; left: number; doneAt: number }[], version: 0 };
   /** Resource nodes around the body, filled from the map minus those the server reports used up. */
@@ -1275,6 +1279,7 @@ export class ClientSession {
     opts.held?.onSet(() => (this.readWaiting(), this.askAgain()));
     if (opts.held) opts.held.keep = (part) => this.holdsSector(part);
     conn.onClose = () => {
+      this.clearTekStorage();
       if (this.state !== "closed") {
         const was = this.state;
         if (was === "active") this.prediction.closed(this, "the socket closed");
@@ -2546,6 +2551,7 @@ export class ClientSession {
           if (!s.open) return;
           if (s.open.inventory.cap !== cap || s.open.inventory.bag !== bag || full) s.open.inventory = new Inventory(cap, bag);
           inv = s.open.inventory;
+          inv.dedicated = s.registry.dedicated[s.open.kind ?? 0] === 1;
         }
         for (let k = 0; k < count; k++) {
           const slot = r.varint();
@@ -2574,12 +2580,13 @@ export class ClientSession {
       kind: OWN_KEPT,
       read(s, r) {
         const box = r.bits(1);
+        const first = r.bool();
         const count = r.varint();
         const got: [number, Kept][] = [];
         for (let k = 0; k < count && !r.overflow; k++) got.push([r.varint(), { kind: r.u16(), level: r.u16(), name: r.string(MAX_NAME_BYTES * 3) }]);
         if (r.overflow) return;
         const kept = s.kept[box === BOX_SELF ? 0 : 1]!;
-        kept.clear();
+        if (first) kept.clear();
         for (const [slot, tame] of got) kept.set(slot, tame);
       },
     });
@@ -2821,6 +2828,16 @@ export class ClientSession {
         if (preview) {
           s.buildPreview = preview;
           s.buildLimitsVersion++;
+        }
+      },
+    });
+    ownKinds.add({
+      kind: OWN_TEK_STORAGE,
+      read(s, r) {
+        const rows = readTekStorage(r, s.tekStorage);
+        if (rows) {
+          s.tekStorage = rows;
+          s.tekStorageVersion++;
         }
       },
     });
@@ -3131,7 +3148,15 @@ export class ClientSession {
     if (first > 0) events.splice(0, first);
   }
 
+  private clearTekStorage(): void {
+    if (this.tekStorage.size) {
+      this.tekStorage = new Map();
+      this.tekStorageVersion++;
+    }
+  }
+
   private welcome(r: BitReader): void {
+    this.clearTekStorage();
     // A new connection is told its weapons and warnings afresh, and only when it has some.
     this.arms.now = null; this.arms.warned = 0;
     this.play.reset();

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { materialRead } from "../../client/core/texgen/materials.ts";
 import { TEK_FIELD } from "../../client/core/render/tek-field.ts";
-import { tekCasting, tekGlass, tekInlayLight } from "../../client/core/render/tek-inlay.ts";
+import { tekCasting, tekDeckLight, tekGlass, tekInlayLight } from "../../client/core/render/tek-inlay.ts";
 import { TEK_INLAY_COLOUR } from "../../content/building/tek-wall.ts";
 import { defaultPalette } from "../../shared/pack/palette.ts";
 import { tekTrims } from "../../tools/pack/pieces/tek-trims.ts";
@@ -126,4 +126,19 @@ test("the fascia, footing and ridge keep optical strips inside the folded metal"
     }
     expect(trims[name]!.at(-1)!.faces.some(f => f.mat === "membrane")).toBe(false);
   }
+});
+
+test("the submerged guide shifts under the fixed glass and fades at distance", () => {
+  function light(x: number, view: number, phase = 0, footprint = .001) {
+    const a = new Float64Array(3);
+    tekDeckLight(a, x, 0, view, .6, 0, phase, footprint, 1);
+    return a;
+  }
+  const shifted = 1.18 + .119 * .8 / (1 + .48 * .6);
+  const beam = light(shifted, .8);
+  expect(beam[1]!).toBeGreaterThan(light(shifted, -.8)[1]! + .1);
+  expect(beam[1]!).toBeGreaterThan(light(shifted, .8, 0, .1)[1]! + .1);
+  expect(light(1.32, .8)[0]!).toBeGreaterThan(.3);
+  expect(light(1.32, -.8)[0]!).toBeGreaterThan(.3);
+  expect(light(shifted, .8, Math.PI)[1]).not.toBeCloseTo(beam[1]!, 2);
 });

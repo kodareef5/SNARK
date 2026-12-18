@@ -85,25 +85,31 @@ test("each close stair tread and the ramp meet the walkable surface", () => {
   }
 });
 
-test("the foundation treads and powered keel stand above the graphite channel", () => {
-  const deck = meshes.get("foundation")![0]!;
-  const top = (x: number, z: number, colour?: number) => Math.max(...floors(deck, x, z, colour));
-  const optical = top(.06, .12);
-  expect(top(.06, .12, TEK_INLAY_COLOUR)).toBe(optical);
-  for (const hand of [-1, 1]) {
-    const tread = top(hand * 1.05, .085);
-    expect(top(hand * 1.05, .085, REGION_BASE)).toBe(tread);
-    expect(tread - optical).toBeGreaterThan(.009);
-    expect(tread - top(hand * .603, .085)).toBeGreaterThan(.047);
-    expect(top(hand * .378, .11, TEK_RAIL_COLOUR)).toBe(top(hand * .378, .11));
+test("one flush pane spans the walking surface and underside of each Tek deck", () => {
+  for (const name of ["foundation", "ceiling", "triangle_foundation", "triangle_ceiling", "quarter_foundation"]) {
+    const { at, outline, thick } = forms[name]!;
+    const cx = outline.reduce((sum, [x]) => sum + x, 0) / outline.length;
+    const cz = outline.reduce((sum, [, z]) => sum + z, 0) / outline.length;
+    for (const level of meshes.get(name)!.slice(0, 3)) {
+      for (const [x, z] of outline) for (const t of [.04, .45, .78]) {
+        const u = cx + (x - cx) * t - at[0], v = cz + (z - cz) * t - at[2];
+        const hits = floors(level, u, v);
+        expect(floors(level, u, v, TEK_INLAY_COLOUR), name).toEqual(hits);
+        expect(Math.max(...hits), name).toBeCloseTo(-at[1] - .002, 4);
+        expect(Math.min(...hits), name).toBeCloseTo(-at[1] - thick + .002, 4);
+      }
+    }
   }
 });
 
-test("the ceiling's optical coffer faces the room beneath its walking armor", () => {
-  for (const level of meshes.get("ceiling")!.slice(0, 3)) {
-    const under = Math.min(...floors(level, .054, -.082));
-    expect(Math.min(...floors(level, .054, -.082, TEK_INLAY_COLOUR))).toBe(under);
-    expect(Math.max(...floors(level, .28, .22, REGION_BASE))).toBe(Math.max(...floors(level, .28, .22)));
+test("the deck lights sit in the seal below the load-bearing rail", () => {
+  const deck = meshes.get("foundation")![0]!;
+  for (const hand of [-1, 1]) {
+    const rail = Math.max(...floors(deck, 1.443 * hand, .059, REGION_BASE));
+    const lamp = Math.max(...floors(deck, 1.379 * hand, .059, TEK_RAIL_COLOUR));
+    expect(rail).toBeCloseTo(-forms.foundation!.at[1], 4);
+    expect(rail - lamp).toBeCloseTo(.003, 4);
+    expect(lamp).toBeGreaterThan(Math.max(...floors(deck, 1.379 * hand, .32)));
   }
 });
 

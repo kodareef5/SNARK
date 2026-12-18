@@ -1,8 +1,11 @@
+import { GRIP_ROWS, THUMB_WEB, WRIST_BLEND } from "../../shared/anim/grip.ts";
+import { closeHands } from "../../tools/pack/grip.ts";
+
 import {expect,test} from "bun:test";
 import {artTest,fromArt} from "../fixtures/needs-art.ts";
 import {readFileSync} from "node:fs";
 import {Pose,sampleClip} from "../../shared/anim/clip.ts";
-import {B_FINGERS_L,B_FINGERS_R,B_FINGERTIPS_L,B_FINGERTIPS_R,HUMAN,HUMAN_BONES,SLOT_HANDS} from "../../shared/anim/human.ts";
+import { B_FINGERS_L, B_FINGERS_R, B_FINGERTIPS_L, B_FINGERTIPS_R, B_HAND_L, B_HAND_R, B_LOWER_ARM_L, B_LOWER_ARM_R, B_THUMB_L, B_THUMB_R, HUMAN, HUMAN_BONES, SLOT_HANDS } from "../../shared/anim/human.ts";
 import {createMountMotion,mountPose} from "../../shared/anim/mount.ts";
 import {AnimState,HumanAnim,humanPose} from "../../shared/anim/pose.ts";
 import {solve,Solved} from "../../shared/anim/skeleton.ts";
@@ -65,4 +68,37 @@ artTest("cooked bodies keep vertices on the distal finger bones in the two fines
   expect(n).toBeGreaterThan(0);tips+=n;
  }
  expect(tips).toBeGreaterThan(1000);
+});
+
+artTest("both close hands meet the wrist and leave the thumb free to turn", () => {
+  const meshes = unpackMeshes(fresh);
+  const grip = closeHands(meshes, fresh.header.rigs).filter(m => !m.id.includes("/armor/"));
+  expect(grip.map(m => m.rig).sort()).toEqual(["human_f", "human_m"]);
+  for (const m of grip) {
+    const l = m.lods[0]!, source = meshes.find(q => q.id + "/grip" === m.id)!.lods[0]!;
+    const torso = meshes.find(q => q.id === m.id.replace("hands/grip", "torso"))!.lods[0]!;
+    const skin = new Set<string>();
+    for (let i = 0; i < torso.positions.length; i += 3) skin.add(torso.positions.subarray(i, i + 3).join(","));
+    expect(l.indices).toBe(source.indices);
+    expect(l.positions.length).toBe(source.positions.length);
+    const seam = new Set<number>();
+    let blends = 0;
+    for (let i = 0; i < l.bones!.length; i++) {
+      const b = l.bones![i]!, old = source.bones![i]!;
+      if (b >= GRIP_ROWS * 2) throw new Error("grip outside the palette");
+      if (l.weights![4 * i + 1]! > 0 && l.weights![4 * i]! > 0) blends++;
+      if (!skin.has(source.positions.subarray(i * 3, i * 3 + 3).join(","))) continue;
+      expect(l.positions.subarray(i * 3, i * 3 + 3)).toEqual(source.positions.subarray(i * 3, i * 3 + 3));
+      const base = [B_HAND_L, B_THUMB_L, B_LOWER_ARM_L].includes(old) ? GRIP_ROWS : 0;
+      const palm = old === B_HAND_L || old === B_HAND_R;
+      const thumb = old === B_THUMB_L || old === B_THUMB_R;
+      expect(l.joints![4 * i]).toBe(base + (thumb ? THUMB_WEB : 2));
+      expect(l.weights![4 * i]).toBeCloseTo(palm ? 1 - WRIST_BLEND : 1);
+      if (palm) expect(l.joints![4 * i + 1]).toBe(base);
+      seam.add(old);
+    }
+    expect(seam).toEqual(new Set([B_HAND_L, B_HAND_R, B_THUMB_L, B_THUMB_R, B_LOWER_ARM_L, B_LOWER_ARM_R]));
+    expect(blends).toBeGreaterThan(100);
+    expect(new Set(l.bones).size).toBe(2 * GRIP_ROWS);
+  }
 });

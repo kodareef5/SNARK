@@ -50,6 +50,9 @@ export const STORAGE_ROWS = {
   "core:storage_box": "StorageBoxSlots",
   "core:storage_large": "LargeStorageBoxSlots",
   "core:vault": "VaultSlots",
+  "core:tek_vault": "TekVaultSlots",
+  "core:forge_tek": "TekForgeSlots",
+  "core:forge_tek_lit": "TekForgeSlots",
 } as const;
 
 /** ConfigOverrideVehicle's fields and what each tunes. */
@@ -247,6 +250,15 @@ export function tuningOf(rules: Rules, lists: Lists, reg: Registry): { tuning: T
     if (hp !== undefined) own.hp = hp;
     if (turn !== undefined) own.turn = turn === 0 ? TURN_AT_ONCE : (turn * Math.PI) / 180;
     if (Object.keys(own).length > 0) pieces[id] = own;
+  }
+  const speed = changed("TekForgeSpeedMultiplier"), output = changed("TekForgeYieldMultiplier"), forgeHp = changed("TekForgeHealth");
+  if (speed !== undefined || output !== undefined || forgeHp !== undefined) {
+    for (const id of ["core:forge_tek", "core:forge_tek_lit"]) {
+      const own = pieces[id] ??= {};
+      if (speed !== undefined) own.refiningSpeed = speed / Number(rowOf("TekForgeSpeedMultiplier")!.def);
+      if (output !== undefined) own.refiningYield = output / Number(rowOf("TekForgeYieldMultiplier")!.def);
+      if (forgeHp !== undefined) own.hp = forgeHp;
+    }
   }
   const emitter = changed("TekShieldGeneratorHealth");
   if (emitter !== undefined) for (const id of SHIELD_GENERATORS) pieces[id] = { hp: emitter };

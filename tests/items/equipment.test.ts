@@ -631,7 +631,7 @@ artTest("the client draws what is worn and held, and the hotbar and inventory sc
   expect(f.find(KEY_HOTBAR + 2)!.text).toBe("0");
   // In first person the head and the hat are not drawn.
   const meshes = (): string[] => [...packet!.drawMesh.subarray(0, packet!.drawCount)].filter((_, d) => (packet!.drawFlags[d]! & DRAW_NEAR) !== 0).map((m) => pack.header.meshes[m]!.id);
-  expect(meshes().sort()).toEqual(["core:human_m/armor/hide/torso", "core:human_m/feet", "core:human_m/hands", "core:human_m/legs", "core:rifle"]);
+  expect(meshes().sort()).toEqual(["core:human_m/armor/hide/torso", "core:human_m/feet", "core:human_m/hands/grip", "core:human_m/legs", "core:rifle"]);
   app.key("Digit2", true);
   run(150);
   expect(s.held).toBe(1);
@@ -679,7 +679,15 @@ artTest("the client draws what is worn and held, and the hotbar and inventory sc
   for (const name of ["hat", "shirt", "gloves", "pants", "boots"]) click(cell(slotOf("meridian_" + name)), 2);
   app.key("KeyI", true);
   run(180);
-  expect([...new Set(meshes())].sort()).toEqual(["core:bow", ...["feet", "hands", "legs", "torso"].map(slot => "core:human_m/armor/meridian/" + slot)]);
+  expect([...new Set(meshes())].sort()).toEqual(["core:bow", ...["feet", "hands/grip", "legs", "torso"].map(slot => "core:human_m/armor/meridian/" + slot)]);
+
+  app.key("Digit1", true);
+  run(180);
+  expect(meshes()).toContain("core:human_m/armor/meridian/hands/grip");
+  expect(meshes()).not.toContain("core:human_m/hands/grip");
+  expect(meshes()).not.toContain("core:human_m/armor/meridian/hands");
+  app.key("Digit2", true);
+  run(180);
 
   // Seen by another: close by the suit is drawn; from farther its levels come sooner than the body's would; and from far
   // off the body's own parts stand in for it, since nobody can tell plates from paint there.

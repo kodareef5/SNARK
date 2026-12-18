@@ -4,15 +4,12 @@
 # here for the stations content does not have yet: BOXES). Built to the concept views in ref/concept-a/ and
 # ref/concept-b/, in the station's frame of kit.py: R right, U up, F out of the front, metres from the box's middle.
 #
-# Materials, three at most on a station (asset.ts names their pictures): the stone tools' "stone", "lashing" and the
-# weapons' "hide"; the wood tier's "boards"; the stone tier's "iron"; this asset's own "kiln" and "plate". A fire is a
-# material with no pictures, drawn in its palette colour: "ash" where a station is out and "ember" where it burns, the
-# fabricator's lamps "glass" off and "lamp" on (the renderer has no emissive light, D436, so a fire is its shape and its
-# colour). The coarser levels are made from the finest by the build (asset.ts: flat, budgets).
+# The forge shares the campfire's emissive coals. The fabricator and preserving bin use palette colours.
 
 import math
 import random
 
+from hearth import forge, forge_far
 from kit import BANDS, F, Part, R, U, V, at, box, cylinder_between, loft, material, place, prism, ring
 
 # Content's half extents, R, U, F, and the ones chosen for the stations to come (stations-plan.md S1 to S3 adopt them).
@@ -199,77 +196,6 @@ def smithy():
     return p.build()
 
 
-# ---- the refining forge ----------------------------------------------------------------------------------------------
-
-
-def forge(lit):
-    p = Part("forge_lit" if lit else "forge")
-    hx, hy, hz = BOXES["forge"]
-    g = -hy
-    fire = "ember" if lit else "ash"
-    rng = random.Random(11)
-    eight = math.pi / 8
-    # The furnace: eight faces of stone in clay, straight to 0.8 and closing in like a hive to its flat top.
-    shoulder, crown = g + 0.80, g + 1.15
-    body = [(g, 0.51), (g + 0.12, 0.515), (shoulder, 0.495), (g + 0.98, 0.42), (crown, 0.30)]
-    loft(p, [ring((0, 0), r, 8, y, eight) for y, r in body], "kiln", band="stone", cap_bands=("stone", "clay"))
-    # A course of bigger stones round its foot, standing proud.
-    loft(p, [ring((0, 0), 0.535, 8, g, eight), ring((0, 0), 0.54, 8, g + 0.1, eight), ring((0, 0), 0.52, 8, g + 0.13, eight)], "kiln", band="stone")
-    # The mouth, low in front: clay jambs and sill, a big lintel stone, and in it a hearth of ash or of coals.
-    flat = 0.495 * math.cos(eight)
-    m0, m1, mh0, mh1 = -0.2, 0.2, g + 0.2, g + 0.58
-    fz = flat + 0.11
-    for a, b in ((-0.31, m0), (m1, 0.31)):
-        box(p, (a, g + 0.1, flat - 0.12), (b, mh1, fz), "kiln", band="clay")
-    box(p, (-0.31, g + 0.1, flat - 0.12), (0.31, mh0, fz + 0.02), "kiln", band="clay")
-    box(p, (-0.36, mh1, flat - 0.12), (0.36, mh1 + 0.13, fz + 0.015), "kiln", band="stone")
-    # Its upper corners filled in, so the mouth reads as an arch.
-    for side in (-1, 1):
-        x = m0 if side < 0 else m1
-        tri = [(x, mh1), (x - side * 0.1, mh1), (x, mh1 - 0.1)]
-        loft(p, [[V(px, py, f) for px, py in tri] for f in (flat - 0.12, fz)], "kiln", band="clay")
-    # The back of the mouth: soot when out, a glowing bed when lit.
-    box(p, (m0 - 0.01, mh0, flat + 0.02), (m1 + 0.01, mh1, flat + 0.034), fire)
-    if lit:
-        heap = [(0.0, 0.07, 0.0, 0.085), (-0.1, 0.05, 0.03, 0.06), (0.1, 0.05, 0.02, 0.065), (-0.05, 0.13, 0.0, 0.06), (0.06, 0.12, -0.02, 0.055), (0.0, 0.19, -0.03, 0.05), (-0.13, 0.08, -0.03, 0.05), (0.13, 0.09, -0.03, 0.05), (0.03, 0.03, 0.08, 0.05), (-0.08, 0.03, 0.08, 0.045)]
-    else:
-        heap = [(-0.06, 0.03, 0.02, 0.05), (0.07, 0.025, 0.04, 0.045), (0.0, 0.025, -0.04, 0.05), (0.12, 0.02, -0.05, 0.035)]
-    for x, y, f, r in heap:
-        nugget(p, (x * 1.1, mh0 + y, flat + 0.05 + f * 0.8), r * 1.1, rng, fire, flat=0.8)
-    # The chimney, leaning a little to the back left, and its clay cap.
-    cx, cf = -0.08, -0.08
-    lean = V(-0.035, 0, -0.03)
-    base = [V(cx + x, crown - 0.04, cf + f) for x, f in ((-0.14, -0.14), (0.14, -0.14), (0.14, 0.14), (-0.14, 0.14))]
-    tip = [q + lean + V(0, hy - 0.05 - (crown - 0.04), 0) - V(math.copysign(0.01, q.x - cx), 0, math.copysign(0.01, q.z - cf)) for q in base]
-    loft(p, [base, tip], "kiln", band="stone")
-    capc = sum(tip, V(0, 0, 0)) / 4
-    box(p, (capc.x - 0.17, hy - 0.055, capc.z - 0.17), (capc.x + 0.17, hy - 0.002, capc.z + 0.17), "kiln", band="clay")
-    # The crucible at the front right of the top, in a clay collar, with a spout to the right.
-    kx, kf = 0.12, 0.12
-    prism(p, (kx, kf), 0.165, 8, crown - 0.05, crown + 0.05, "kiln", band="clay")
-    outer = [ring((kx, kf), r, 8, y) for y, r in ((crown + 0.03, 0.10), (crown + 0.1, 0.135), (crown + 0.2, 0.13))]
-    inner = [ring((kx, kf), r, 8, y) for y, r in ((crown + 0.2, 0.1), (crown + 0.17 if lit else crown + 0.09, 0.098))]
-    # The spout: the rim's right corner drawn out and up.
-    for r in (outer[-1], inner[0]):
-        k = 2  # the corner toward +R
-        r[k] = r[k] + V(0.05, 0.02, 0)
-    loft(p, outer + inner, "kiln", bands=["clay"] * 3 + ["clay"], cap_bands=("clay", "clay"))
-    # Molten metal to the lip when lit; when out, a dark crust low in it.
-    prism(p, (kx, kf), 0.096 if lit else 0.09, 8, crown + (0.165 if lit else 0.085), crown + (0.172 if lit else 0.092), fire)
-    # Split firewood stood on end against its right side, held in a plank frame.
-    for k, f in enumerate((-0.26, -0.15, -0.04, 0.07, 0.18)):
-        h = 0.62 + rng.uniform(-0.06, 0.05)
-        lean_x = rng.uniform(0.0, 0.03)
-        a = V(0.535, g, f + rng.uniform(-0.01, 0.01))
-        b = a + V(-0.03 - lean_x, h, rng.uniform(-0.02, 0.02))
-        cylinder_between(p, a, b, 0.05, 5, "boards", phase=rng.uniform(0, 1), turn=True)
-    for y in (g + 0.12, g + 0.45):
-        rod(p, (0.59, y, -0.33), (0.59, y, 0.27), 0.022, "boards", h=0.07, turn=False)
-    for f in (-0.33, 0.27):
-        rod(p, (0.58, g, f), (0.555, g + 0.55, f), 0.05, "boards")
-    return p.build()
-
-
 # ---- the fabricator --------------------------------------------------------------------------------------------------
 
 
@@ -430,22 +356,6 @@ def smithy_far():
     box(p, (0.33, g + 0.6, -0.08), (0.79, g + 0.95, 0.08), "far_iron")
     box(p, (-hx + 0.015, g, -0.37), (-hx + 0.085, hy - 0.005, -0.29), "far_wood")
     box(p, (-hx + 0.005, top - 0.03, -0.3), (-hx + 0.03, hy - 0.07, -0.02), "far_wood")
-    return p.build(uv=False)
-
-
-def forge_far(lit):
-    p = Part("forge_lit_LOD1" if lit else "forge_LOD1")
-    hx, hy, hz = BOXES["forge"]
-    g = -hy
-    eight = math.pi / 8
-    crown = g + 1.15
-    loft(p, [ring((0, 0), r, 8, y, eight) for y, r in ((g, 0.53), (g + 0.8, 0.5), (g + 0.98, 0.42), (crown, 0.3))], "far_stone")
-    flat = 0.515 * math.cos(eight)
-    box(p, (-0.34, g + 0.1, flat - 0.1), (0.34, g + 0.71, flat + 0.12), "far_clay")
-    box(p, (-0.2, g + 0.2, flat + 0.12), (0.2, g + 0.58, flat + 0.125), "ember" if lit else "ash")
-    box(p, (-0.27, crown - 0.04, -0.27), (0.09, hy - 0.002, 0.09), "far_stone")
-    box(p, (-0.02, crown - 0.05, -0.02), (0.27, crown + 0.2, 0.26), "far_clay")
-    box(p, (0.47, g, -0.33), (0.6, g + 0.62, 0.27), "far_wood")
     return p.build(uv=False)
 
 

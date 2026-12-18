@@ -337,8 +337,6 @@ const SET_DOWN: Def[] = THINGS.flatMap((t): Def[] => {
     structure,
     ...(t.fire ? [{
       ...structure, id: id(`${t.name}_lit`), color: 8, lights: structure.id, lit: true,
-      // Both industrial states use the same model. The lit one adds the fire at its mouth.
-      mesh: t.name === "forge_industrial" ? structure.id : structure.mesh,
       ...(FLAMES[t.name] ? { flames: FLAMES[t.name] } : {}),
     }] : []),
     { type: "item", class: "structure", id: id(`piece_${t.name}`), stack: t.stack, weight: t.weight, label: t.label, color: t.color, places: [structure.id] },

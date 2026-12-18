@@ -643,6 +643,7 @@ export class Build {
     else if (lastPhase !== undefined && this.phaseWalls.accepts(to)) table.setPhaseTick(slot, lastPhase);
     const state = fixtures.find(ref);
     if (state) {
+      if (world.reg.charges[from] !== world.reg.charges[to]) this.ctx.items.rekeep(state, world.tick, from, to);
       state.kind = to;
       records.dirty.add(state.pid);
     }

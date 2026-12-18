@@ -7,10 +7,10 @@ export const FIELD_PHASE = (TEK_FIELD - 1) * MADE_FLOATS + 2;
 export const FIELD_PERIOD = 12500;
 export const fieldPhase = (ms: number): number => ((ms % FIELD_PERIOD) / FIELD_PERIOD) * 2 * Math.PI;
 
-export const RAIL_LIGHT = [0.44, 0.96, 1.30] as const;
-const idle = [0.002, 0.007, 0.012];
+export const RAIL_LIGHT = [0.33, 0.94, 1.07] as const;
+const idle = [0.001, 0.003, 0.005];
 const teal = [0.016, 0.48, 0.55];
-const violet = [0.21, 0.038, 0.27];
+const violet = [0.06, 0.022, 0.13];
 const pearl = [0.60, 0.88, 0.92];
 const pitch = 0.105;
 const clearance = TEK_WALL.fieldZ - TEK_WALL.panelZ;
@@ -69,9 +69,10 @@ export function tekFieldLight(light: Float64Array, x: number, y: number, seed: n
       facet = litCells * bevel * (0.26 + 0.74 * catchLight);
       glint = litCells * bevel * catchLight;
     }
-    const cyanLight = 0.56 * feed + under + reach * crest * (0.14 + 0.12 * brush) + 0.32 * facet + 0.07 * pickup + 0.91 * trace;
-    const violetLight = skin * wake * (0.045 + 0.21 * feed + 0.25 * rim) * (1 - 0.65 * core) + 0.18 * under * rim;
-    const whiteLight = 0.08 * feed + reach * (0.033 * core + 0.65 * core * glint) + 0.22 * feed * glint + 0.39 * trace * pulse;
+    const fringe = skin * smooth(0.998, 1.0, wave) * (1.0 - smooth(0.006, 0.021, footprint));
+    const cyanLight = 0.29 * feed + 0.32 * under + reach * crest * (0.067 + 0.055 * brush) + 0.24 * facet + 0.03 * pickup + 0.91 * trace;
+    const violetLight = skin * wake * (0.093 + 0.21 * feed + 0.25 * rim) * (1 - 0.65 * core) + 0.18 * under * rim;
+    const whiteLight = 0.025 * feed + reach * (0.015 * core + 0.33 * core * glint + 0.125 * fringe) + 0.11 * feed * glint + 0.39 * trace * pulse;
     green += resolved * (cyanLight - green);
     purple += resolved * (violetLight - purple);
     white += resolved * (whiteLight - white);
@@ -121,9 +122,10 @@ vec3 tekFieldLight(vec2 p, int seed, float facing, float footprint, float relief
       facet = litCells * bevel * (0.26 + 0.74 * catchLight);
       glint = litCells * bevel * catchLight;
     }
-    float cyanLight = 0.56 * feed + under + reach * crest * (0.14 + 0.12 * brush) + 0.32 * facet + 0.07 * pickup + 0.91 * trace;
-    float violetLight = skin * wake * (0.045 + 0.21 * feed + 0.25 * rim) * (1.0 - 0.65 * core) + 0.18 * under * rim;
-    float whiteLight = 0.08 * feed + reach * (0.033 * core + 0.65 * core * glint) + 0.22 * feed * glint + 0.39 * trace * pulse;
+    float fringe = skin * smoothstep(0.998, 1.0, wave) * (1.0 - smoothstep(0.006, 0.021, footprint));
+    float cyanLight = 0.29 * feed + 0.32 * under + reach * crest * (0.067 + 0.055 * brush) + 0.24 * facet + 0.03 * pickup + 0.91 * trace;
+    float violetLight = skin * wake * (0.093 + 0.21 * feed + 0.25 * rim) * (1.0 - 0.65 * core) + 0.18 * under * rim;
+    float whiteLight = 0.025 * feed + reach * (0.015 * core + 0.33 * core * glint + 0.125 * fringe) + 0.11 * feed * glint + 0.39 * trace * pulse;
     bands = mix(bands, vec3(cyanLight, violetLight, whiteLight), resolved);
   }
   return (${rgb(idle)} + ${rgb(teal)} * bands.x + ${rgb(violet)} * bands.y + ${rgb(pearl)} * bands.z) / max(fSunColor.w, 0.001);

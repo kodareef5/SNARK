@@ -75,6 +75,7 @@ export function craftedQuality(q: number, skill: number, draw: number, scale = 1
 export interface ItemTable {
   /** Largest stack. 0 for content that is not an item. */
   readonly stack: Uint16Array;
+  readonly bulkResource?: Uint8Array;
   /** Kilograms each. */
   readonly weight: Float32Array;
   /** Ticks one item lasts. 0 for items that do not spoil. */
@@ -127,6 +128,7 @@ export class Inventory {
   keep = 1;
   /** Whether a charge (ItemTable.charge) is held full here, as in a burning soul vault. Set as `keep` is. */
   charges = false;
+  dedicated = false;
   /**
    * For an item that is one of a kind (a fertilised egg): the record it stands for, by pid, or 0. Such an item stacks to 1,
    * moves with its slot and is never sent. Null until a slot has one.
@@ -292,8 +294,21 @@ export class Inventory {
     return kg;
   }
 
+  /** The contents are the lock, including after a reload or partial withdrawal. */
+  resource(): number {
+    return this.item.find(item => item !== 0) ?? 0;
+  }
+
+  accepts(item: number, flags: number, t: ItemTable): boolean {
+    if (!this.dedicated) return true;
+    if (flags || !t.bulkResource?.[item]) return false;
+    const held = this.resource();
+    return held === 0 || held === item;
+  }
+
   /** Counts the bag only. A stack joins only its like: the same quality, flags, edition and dye. */
   room(item: number, quality: number, t: ItemTable, flags = 0, edition = 0, dye = 0): number {
+    if (!this.accepts(item, flags, t)) return 0;
     const stack = stackOf(item, flags, t);
     let n = 0;
     for (let s = 0; s < this.bag; s++) {
@@ -311,7 +326,7 @@ export class Inventory {
    * its own and never spoils.
    */
   add(item: number, n: number, quality: number, dur: number, now: number, t: ItemTable, spoilAt = 0, flags = 0, edition = 0, dye = 0): number {
-    if (t.stack[item] === 0 || (t.heavyProp?.[item] ?? 0) !== 0) return n;
+    if (!this.accepts(item, flags, t) || t.stack[item] === 0 || (t.heavyProp?.[item] ?? 0) !== 0) return n;
     const stack = stackOf(item, flags, t);
     const spoil = flags !== 0 ? 0 : t.spoilTicks[item]!;
     const clock = spoil === 0 ? 0 : t.charge?.[item] === 1 ? this.chargeFrom(spoilAt, now, spoil) : spoilAt > 0 ? spoilAt : clock32(now + Math.round(spoil * this.keep));
@@ -401,7 +416,7 @@ function clock32(at: number): number {
  * use but crafting from it.
  */
 export function fitsSlot(inv: Inventory, slot: number, item: number, t: ItemTable, flags = 0): boolean {
-  if ((t.heavyProp?.[item] ?? 0) !== 0) return false;
+  if (!inv.accepts(item, flags, t) || (t.heavyProp?.[item] ?? 0) !== 0) return false;
   if ((flags & FLAG_BLUEPRINT) !== 0 && slot >= inv.bag) return false;
   const armor = inv.armor;
   if (armor < 0 || slot < armor) return true;

@@ -6,13 +6,15 @@
 
 import { TICK_RATE } from "../../../shared/coords.ts";
 import { clamp } from "../../../shared/math/scalar.ts";
+import { closeGrip } from "./grip.ts";
+import { weaponGrip } from "./weapon-grip.ts";
 import { ARM_POSES } from "./arm-poses.ts";
 import { caughtStrikeTick, hasContact, strikeBounce, type StrikeContact } from "./strike-contact.ts";
 import { toward } from "../../../shared/anim/ik.ts";
 import { reach } from "../../../shared/anim/limb-pose.ts";
 import { PoseBuilder } from "../../../shared/anim/pose-builder.ts";
 import { blendPose, type Pose } from "../../../shared/anim/clip.ts";
-import { B_FINGERS_L, B_FINGERS_R, B_FINGERTIPS_L, B_FINGERTIPS_R, B_HAND_L, B_HAND_R, B_LOWER_ARM_L, B_LOWER_ARM_R, B_PROP_L, B_PROP_R, B_SHOULDER_L, B_SHOULDER_R, B_UPPER_ARM_L, B_UPPER_ARM_R, B_UPPER_LEG_L, HUMAN } from "../../../shared/anim/human.ts";
+import { B_FINGERS_L, B_FINGERS_R, B_FINGERTIPS_L, B_FINGERTIPS_R, B_HAND_L, B_HAND_R, B_LOWER_ARM_L, B_LOWER_ARM_R, B_PROP_L, B_PROP_R, B_SHOULDER_L, B_SHOULDER_R, B_THUMB_R, B_UPPER_ARM_L, B_UPPER_ARM_R, B_UPPER_LEG_L, HUMAN } from "../../../shared/anim/human.ts";
 import { WIND_TICKS, actElapsed, castShare, castTick, holdsBall, smooth, swingShare, type AnimState } from "../../../shared/anim/pose.ts";
 import { poseSportArms } from "../../../shared/anim/sport-throw.ts";
 import { BALL_CARRY_MOVE, BALL_CAST_MOVE, CARRY_MOVE, SAMPLE, S_AT, S_BEND, S_CURL, S_EYE, S_EYE_HAFT, S_EYE_EDGE, TOOL_HOLDS, S_JOIN, S_LEFT, S_POLE, S_RIGHT, S_ROLL, gripRotation, poseArm, sampleMove, strikeMove, type ArmKey, type EyeFrame, type Move } from "../../../shared/anim/strikes.ts";
@@ -22,6 +24,7 @@ import { seatMovePhase } from "../../../shared/anim/seat-phase.ts";
 import { quatAxis, quatMul, quatNormalize, quatRotate, quatUnrotate } from "../../../shared/math/quat.ts";
 import type { Camera } from "./camera.ts";
 import { JET_FIST, MODE_WALK, STANCE_CROUCH } from "../../../shared/sim/character.ts";
+import { BALL_CATCH, BALL_RELEASE } from "../../../shared/sim/balls.ts";
 import { ACT_EQUIP, ACT_SWING, EQUIP_TICKS, HOLD_HANDS, HOLD_TOOL, SWING_TICKS } from "../../../shared/sim/weapon.ts";
 
 /** Metres a carried hand rides up and down, and side to side, with a full stride; and the speed it rides that far at. */
@@ -241,8 +244,8 @@ function downwardBallArm(b: PoseBuilder, move: Move, pitch: number): void {
   quatRotate(forearm, 0, rest[h]! - rest[e]!, rest[h + 1]! - rest[e + 1]!, rest[h + 2]! - rest[e + 2]!, along, 0);
   toward(swing, 0, along[0]!, along[1]!, along[2]!, hand[0] - elbow[0], hand[1] - elbow[1], hand[2] - elbow[2]);
   quatMul(forearm, 0, swing, 0, forearm, 0);
-  // The wrist takes half the reach correction so the palm keeps its cup as the elbow moves.
-  swing[3]! += 1;
+  // The wrist takes a third of the reach correction so the palm keeps its cup as the elbow moves.
+  swing[3]! += 2;
   quatNormalize(swing, 0);
   quatMul(palm, 0, swing, 0, palm, 0);
   b.rotate(B_LOWER_ARM_R, forearm, 0).rotate(B_HAND_R, palm, 0);
@@ -278,11 +281,53 @@ export function ownArms(pose: Pose, st: AnimState, tick: number, eyeY: number, a
   if (right <= 0 && left <= 0) return false;
   const move = grip ?? swing ?? (fist ? strikeMove(HOLD_HANDS, false, false)! : ball ? BALL_CARRY_MOVE : CARRY_MOVE);
   sampleMove(move, swing ? at : 0, sample);
+  eye.separation = .10;
+  eye.carry = eye.lift = 0;
+  if (ball) {
+    // Breathe at rest, squeeze on the backswing and close the fingers just after landing.
+    const breath = Math.sin(tick * Math.PI / (2 * TICK_RATE)) * (1 - k) * (1 - Math.min(1, speed / RIDE_SPEED));
+    sample[S_EYE + 1]! += .004 * breath;
+    sample[S_ROLL]! += 1.7 * breath - 27 * (1 - k);
+    sample[S_BEND]! -= 6 * (1 - k);
+    const load = smooth(at / 2.5) * smooth((BALL_RELEASE - at) / 2);
+    const catchAge = at - BALL_CATCH;
+    const close = smooth(catchAge / .9) * smooth((4 - catchAge) / 3);
+    sample[S_CURL]! += .055 * load + .05 * close;
+  }
   if (hold === HOLD_TOOL) {
     tool?.apply(sample, phase, 1 - k);
+    if (st.pick) {
+      // The guide hand slides down to the lower hand as the bit accelerates.
+      const lift = smooth(e / 2.6) * smooth((5 - e) / 2.4);
+      // Move the guide hand through the bottom of the view before turning it onto the handle.
+      sample[S_LEFT + S_EYE + 1]! -= .47 * (1 - k);
+      eye.lift = lift;
+      eye.separation += .03 + .043 * lift;
+      const drive = smooth((e - 2.5) / 2.3) * smooth((10 - e) / 4);
+      sample[S_CURL] = .94 + .06 * drive;
+      sample[S_LEFT + S_CURL] = .29 + clamp(sample[S_JOIN]!, 0, 1) * (.63 + .08 * drive);
+    } else if (!grip) sample[S_CURL] = .94 + .06 * k;
+    if (!grip) {
+      // Bring the elbow out as the bit clears the target so the wrist can unwind.
+      const recover = smooth((e - 5.8) / 1.8);
+      eye.carry = Math.max(1 - k, recover);
+      const out = smooth((e - 4.3) / 3.6) * k;
+      sample[S_POLE] = -.67 + .47 * k;
+      sample[S_POLE + 1] = -.28 - .17 * k;
+      sample[S_POLE + 2] = -.96 - .04 * k;
+      sample[S_POLE]! += (-1.4 - sample[S_POLE]!) * out;
+      sample[S_POLE + 1]! += (-.15 - sample[S_POLE + 1]!) * out;
+      sample[S_POLE + 2]! += (-.55 - sample[S_POLE + 2]!) * out;
+    }
     if (hit) {
       const reach = clamp(hit.strikeDistance, .35, .65) - .46;
       sample[S_EYE + 2]! += reach * smooth((8.2 - e) / 2.3);
+      if (st.pick && hit.strikeMaterial === "stone") {
+        const age = tick - hit.strikeAt;
+        const kick = Math.sin(age * 4) * Math.exp(-age * 1.8);
+        sample[S_EYE + 1]! += .015 * kick;
+        sample[S_EYE + 2]! -= .026 * kick;
+      }
       const angle = strikeBounce(tick, hit), c = Math.cos(angle), s = Math.sin(angle);
       for (let i = 1; i < HOLD_FIELDS.length; i++) {
         const j = HOLD_FIELDS[i]!, up = sample[j + 1]!, ahead = sample[j + 2]!;
@@ -312,9 +357,16 @@ export function ownArms(pose: Pose, st: AnimState, tick: number, eyeY: number, a
   const b = builder.from(pose, rest);
   if (ball && pitch < BALL_PITCH) downwardBallArm(b, move, pitch);
   else poseArm(b, move, sample, -1, eye);
+  if (ball && Math.abs(rest[3 * B_FINGERS_R]! - rest[3 * B_HAND_R]!) < .097) {
+    const curl = sample[S_RIGHT + S_CURL]!;
+    // The shorter hand pivots its thumb at the wrist, so roll the pad onto the side of the shell.
+    b.straighten(B_THUMB_R).local(B_THUMB_R, -60 * curl, -40 * curl, 0);
+  }
+  // Turn the lens out of the palm. The ball stays centred on the pads in Characters.
+  if (ball) b.local(B_PROP_R, 0, 118).local(B_PROP_R, 32 + 10 * k);
   if (left > 0) poseArm(b, move, sample, 1, eye);
   arm(pose, b.pose, right, B_SHOULDER_R, B_UPPER_LEG_L, B_FINGERS_R, B_PROP_R, B_FINGERTIPS_R);
-  arm(pose, b.pose, left, B_SHOULDER_L, B_SHOULDER_R, B_FINGERS_L, B_PROP_L, B_FINGERTIPS_L);
+  arm(pose, b.pose, st.pick ? smooth(left / .12) : left, B_SHOULDER_L, B_SHOULDER_R, B_FINGERS_L, B_PROP_L, B_FINGERTIPS_L);
   return true;
 }
 
@@ -327,4 +379,4 @@ function arm(pose: Pose, from: Pose, share: number, first: number, to: number, f
   blendPose(pose, pose, from, share, tips, tips + 1);
 }
 
-ARM_POSES.code = { ownArms, ownSeatArms, PunchGuard, ToolCarry };
+ARM_POSES.code = { closeGrip, weaponGrip, ownArms, ownSeatArms, PunchGuard, ToolCarry };

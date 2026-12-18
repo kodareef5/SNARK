@@ -61,3 +61,10 @@ test("structural indicator lenses keep the same cyan across a wide panel", () =>
   expect(tekIndicator(Math.PI, 0, 8)).toBe(tekIndicator(0, 0, 0));
   expect(middle[1]!).toBeGreaterThan(middle[0]! * 2);
 });
+
+test("pilot lights stay below bloom even at the peak of the travelling highlight", () => {
+  const pilot = new Float64Array(3);
+  tekRailLight(pilot, .2, 0, true, 1, tekIndicator(Math.PI, 0, 0));
+  expect(Math.max(...pilot)).toBeLessThan(BLOOM_FROM);
+  expect(frameSpill(TEK_WALL.railX, 0)).toBeLessThan(.35);
+});

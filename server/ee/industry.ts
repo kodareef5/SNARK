@@ -10,6 +10,7 @@ import { observeGoals, goals as recordsOfGoals, reserveFor } from "./goals.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { surveyHome } from "./settlement.ts";
 import { resourceSource } from "../../shared/resource-hints.ts";
+import { stationRecipe } from "../../shared/content/kinds/stations.ts";
 import type { ItemDef } from "../../shared/content/defs.ts";
 import { EE_DEFAULTS } from "../../shared/net/ee.ts";
 import { RESULT_OK } from "../../shared/net/protocol.ts";
@@ -273,22 +274,25 @@ export class Industry {
   /** His tribe's stations round a place that he works, by base kind: its forges, and those a recipe names. */
   private stations(c: Client, me: EntityRecord, anchor: Spot): Map<number, EntityRecord[]> {
     const { world, fixtures } = this.ctx, { structs, reg } = world, forge = reg.index.get("core:forge")!;
+    const bulk = reg.index.get("core:forge_industrial") ?? -1, tek = reg.index.get("core:forge_tek_lit") ?? -1;
+    const vault = reg.index.get("core:soul_vault") ?? -1, fridge = reg.index.get("core:piece_soul_vault_tek") ?? -1;
     if (!this.benches) {
-      this.benches = new Set([forge, reg.index.get("core:forge_industrial") ?? -1, reg.index.get("core:soul_vault") ?? -1]);
+      this.benches = new Set([forge, bulk, vault]);
       for (let i = 1; i < reg.defs.length; i++) if (reg.craftAt[i]) this.benches.add(reg.craftAt[i]!);
     }
     const { x, z } = anchor, out = new Map<number, EntityRecord[]>();
     const n = structs.query(x - WORKSHOP_RADIUS, z - WORKSHOP_RADIUS, x + WORKSHOP_RADIUS, z + WORKSHOP_RADIUS, this.found);
     for (let i = 0; i < n; i++) {
-      const ref = this.found.refs[i]!, s = ref & 0xffff, t = structs.chunks[ref >>> 16]!, base = reg.stationBase[t.kind[s]!] ?? 0;
-      if (!this.benches.has(base) || !world.trust.sameTribe(me.team, t.owner[s]!) || Math.hypot(t.x[s]! - x, t.z[s]! - z) > (reg.ids[base] === "core:forge_industrial" ? WORKSHOP_RADIUS : RADIUS)) continue;
+      const ref = this.found.refs[i]!, s = ref & 0xffff, t = structs.chunks[ref >>> 16]!, kind = t.kind[s]!;
+      const base = kind === tek ? bulk : reg.pieceItem[kind] === fridge ? vault : reg.stationBase[kind] ?? 0;
+      if (!this.benches.has(base) || !world.trust.sameTribe(me.team, t.owner[s]!) || Math.hypot(t.x[s]! - x, t.z[s]! - z) > (base === bulk ? WORKSHOP_RADIUS : RADIUS)) continue;
       const station = fixtures.ensure(ref);
       if (!this.shop.owns(c, me, station)) continue;
       const list = out.get(base);
       if (list) list.push(station);
       else out.set(base, [station]);
     }
-    for (const list of out.values()) list.sort((a, b) => a.pid - b.pid);
+    for (const list of out.values()) list.sort((a, b) => reg.charges[b.kind]! - reg.charges[a.kind]! || a.pid - b.pid);
     return out;
   }
 
@@ -370,6 +374,8 @@ export class Industry {
     const boxes = stores.forHome(c, stores.list(c, anchor)), stations = look.stations = this.stations(c, me, anchor), taken = this.taken(st);
     const bulk = id("core:forge_industrial"), gasoline = id("core:gasoline");
     const large = (stations.get(bulk) ?? []).filter(f => !taken.has(f.pid));
+    large.sort((a, b) => reg.stationGrid[b.kind]! - reg.stationGrid[a.kind]!);
+    const output = (kind: number, product: number) => stationRecipe(reg, kind, product)?.makes ?? 1;
     const forges = (stations.get(forge) ?? []).filter(f => !taken.has(f.pid));
 
     // What lies loose and who holds it, and what the stations will make of what is in them.
@@ -398,8 +404,8 @@ export class Industry {
       if (taken.has(station.pid) || reg.ids[base] === "core:soul_vault") continue;
       if (base === forge || base === bulk) {
         const inv = items.inv(station);
-        add(coming, ingot, Math.floor(inv.total(ore) / 2));
-        add(coming, charcoal, inv.total(wood));
+        add(coming, ingot, Math.floor(Math.floor(inv.total(ore) / 2) * output(station.kind, ingot)));
+        add(coming, charcoal, Math.floor(inv.total(wood) * output(station.kind, charcoal)));
         tally(station, (item, n) => item === ingot || item === charcoal ? n : 0);
         continue;
       }
@@ -493,9 +499,10 @@ export class Industry {
       if (item === ingot) {
         const target = !Number.isFinite(count) && st?.active && site?.finished
           ? Math.max(0, METAL_RESERVE - (have.get(item) ?? 0) - (coming.get(item) ?? 0)) : count;
-        const got = take(left, ore, 2 * target);
+        const raw = 2 * Math.ceil(target / output(large[0]?.kind ?? forge, ingot));
+        const got = take(left, ore, raw);
         smelt += got;
-        if (got < 2 * count && Number.isFinite(count)) add(short, ore, 2 * count - got);
+        if (got < raw && Number.isFinite(count)) add(short, ore, raw - got);
         return true;
       }
       if (item === charcoal) {
@@ -887,6 +894,7 @@ export class Industry {
     // One piece of gasoline sustains 45 bulk loads. Keep the second load in reserve when the first is running.
     for (const f of large) {
       const inv = items.inv(f), raw = inv.total(ore), gas = inv.total(gasoline);
+      if (reg.stationGrid[f.kind] && !f.fire) continue;
       const canFuel = !!f.fire || gas > 0 || (hand.get(gasoline) ?? 0) > 0;
       if (!canFuel) {
         if (smelt >= 40 || raw >= 2) look.scrap.set(gasoline, FUEL_LOAD);
@@ -913,10 +921,10 @@ export class Industry {
       if (!f.fire || inv.total(ore) < 2 || burn < OUT_LEAST || spare < OUT_LEAST) continue;
       const from = nearest(wood, f);
       if (!from) continue;
-      const count = Math.min(burn, spare, loose.get(from)!.get(wood)!, 900 - inv.total(wood), inv.room(wood, 0, items.table));
+      const count = Math.min(Math.ceil(burn / output(f.kind, charcoal)), spare, loose.get(from)!.get(wood)!, 900 - inv.total(wood), inv.room(wood, 0, items.table));
       if (count < OUT_LEAST) continue;
       look.steps.push({ kind: "move", item: wood, count, from, to: f });
-      burn -= count;
+      burn -= Math.floor(count * output(f.kind, charcoal));
       spare -= count;
     }
     const hungry = forges.filter(f => items.inv(f).total(ore) < ORE_LOAD / 2);
@@ -964,7 +972,7 @@ export class Industry {
     for (const v of stations.get(vault) ?? []) {
       const inv = items.inv(v), ball = inv.room(tamed, 0, items.table) > 0 ? nearest(tamed, v) : undefined;
       if (ball) chores.push({ kind: "move", item: tamed, count: loose.get(ball)!.get(tamed)!, from: ball, to: v });
-      if (!ball && !inv.total(tamed) || v.fire) continue;
+      if (!reg.lights[v.kind] || v.fire || (!ball && !inv.total(tamed))) continue;
       const from = inv.total(gasoline) ? undefined : nearest(gasoline, v);
       if (from) chores.push({ kind: "move", item: gasoline, count: Math.min(VAULT_FUEL, loose.get(from)!.get(gasoline)!), from, to: v });
       else if (inv.total(gasoline)) chores.push({ kind: "light", station: v });
@@ -997,7 +1005,7 @@ export class Industry {
     // Last, what the stations hold and have no use for goes to the nearest box with room.
     for (const [holder, held] of loose) {
       if (holder === me || stores.isBox(holder.kind)) continue;
-      const base = reg.stationBase[holder.kind];
+      const base = reg.stationGrid[holder.kind] ? bulk : reg.stationBase[holder.kind];
       const idle = base === forge || base === bulk ? !holder.fire : !holder.jobs.length;
       for (const [item, n] of held) {
         if (n < (base === bulk ? 200 : OUT_LEAST) && !idle) continue;

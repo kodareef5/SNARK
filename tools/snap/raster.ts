@@ -22,7 +22,7 @@ import { FACADE_COLOURS, FACADE_TIERS, KIND, ROOM_OPEN_LEAST, ROOM_OUT, facadeFa
 import { TEK_WALL } from "../../content/building/tek-wall.ts";
 import { rippleOf } from "../../client/core/render/tek-ripple.ts";
 import { TEK_INLAY_COLOUR, TEK_RAIL_COLOUR } from "../../content/building/tek-wall.ts";
-import { tekCasting, tekGlass, tekInlayLight } from "../../client/core/render/tek-inlay.ts";
+import { tekCasting, tekGlass, tekDeckLight, tekInlayLight } from "../../client/core/render/tek-inlay.ts";
 import { tekFinishNormal, tekFrameSurface, tekIndicator, tekPlateSurface, tekRailLight } from "../../client/core/render/tek-frame.ts";
 import { tekPhaseColour, tekPhaseRim, tekSpanLight } from "../../client/core/render/tek-phase.ts";
 import { TEK_WALL_INSTANCE } from "../../client/core/render/tek-wall-view.ts";
@@ -58,7 +58,7 @@ import { fieldSees } from "../../client/core/render/field-line.ts";
 import { drawSplash } from "./splash.ts";
 import { FACE_PLAIN, FACE_WEARS, PIECE_MADE_AT, PIECE_MADE_BITS, PIECE_STAGE, PIECE_STATE_AT, PieceFit } from "../../client/core/render/piece-fit.ts";
 import { WEAR_OVER_MADE, WEAR_STAGE, pieceMade, pieceShown, pieceWear, wearShade } from "../../client/core/render/pieces.ts";
-import { FAR_LOOK_AT, FAR_LOOK_NONE, MADE_AT, DROPS_AT, DROP_STREAKS, ATLAS_REGION, ATLAS_WIDTH, BEND_BUFFERS, BONE_FLOATS, DRAW_BENT, DRAW_HEAT_SHIFT, GLASS_AT, DETAIL, DETAIL_FLOATS, DETAIL_SWEEP, DETAIL_BEACON, DETAIL_TEK, DETAIL_DIGITS, DETAIL_GLOW, DETAIL_SCORCH, DETAIL_SHEET, DETAIL_SMOKE, DETAIL_SPRAY, GLOW_STEPS, SMOKE_STEPS, DRAW_FIELD, DRAW_FIRE, DRAW_SPLASH, DETAIL_GLASS, DETAIL_TIRE, DETAIL_LAMP, DETAIL_LIT, DETAIL_POOL, DETAIL_PUFF, DETAIL_ROTOR, DETAIL_WAKE, DETAIL_WIRE, DRAW_ORB, DRAW_SCREENS, DRAW_BLEND, DRAW_CUTOUT, DRAW_DETAILS, DRAW_EMISSIVE, DRAW_SKYLINE, SKYLINE_MAX_FOG, DRAW_ONE_BONE, DRAW_PIECE, DRAW_PLAIN, DRAW_PRINTED, DRAW_PULLED, DRAW_RANGED, DRAW_SIZED, DRAW_SKINNED, DRAW_TEXTURED, DRAW_TWO_SIDED, FRAME, FramePacket, SIZE_REGION, SOURCE_WINDOW, STEP_BODY, STEP_FAR, STEP_FAR_SEE, TILE_CASTS, TILE_QUADS, TRANSIENT_BUFFER, DRY_AT, DRY_LANES, DRAW_WATER, WORLD_LAYERS, quadIndices, stepOf, type TextureUpload, SHORE_AT, DETAIL_SHADED_POOL, MAX_CONTACTS } from "../../client/core/render/packet.ts";
+import { FAR_LOOK_AT, FAR_LOOK_NONE, MADE_AT, DROPS_AT, DROP_STREAKS, ATLAS_REGION, ATLAS_WIDTH, BEND_BUFFERS, BONE_FLOATS, DRAW_BENT, DRAW_HEAT_SHIFT, GLASS_AT, DETAIL, DETAIL_FLOATS, DETAIL_SWEEP, DETAIL_BEACON, DETAIL_TEK, DETAIL_MATRIX, DETAIL_DIGITS, DETAIL_GLOW, DETAIL_SCORCH, DETAIL_SHEET, DETAIL_SMOKE, DETAIL_SPRAY, GLOW_STEPS, SMOKE_STEPS, DRAW_FIELD, DRAW_FIRE, DRAW_SPLASH, DETAIL_GLASS, DETAIL_TIRE, DETAIL_LAMP, DETAIL_LIT, DETAIL_POOL, DETAIL_PUFF, DETAIL_ROTOR, DETAIL_WAKE, DETAIL_WIRE, DRAW_ORB, DRAW_SCREENS, DRAW_BLEND, DRAW_CUTOUT, DRAW_DETAILS, DRAW_EMISSIVE, DRAW_SKYLINE, SKYLINE_MAX_FOG, DRAW_ONE_BONE, DRAW_PIECE, DRAW_PLAIN, DRAW_PRINTED, DRAW_PULLED, DRAW_RANGED, DRAW_SIZED, DRAW_SKINNED, DRAW_TEXTURED, DRAW_TWO_SIDED, FRAME, FramePacket, SIZE_REGION, SOURCE_WINDOW, STEP_BODY, STEP_FAR, STEP_FAR_SEE, TILE_CASTS, TILE_QUADS, TRANSIENT_BUFFER, DRY_AT, DRY_LANES, DRAW_WATER, WORLD_LAYERS, quadIndices, stepOf, type TextureUpload, SHORE_AT, DETAIL_SHADED_POOL, MAX_CONTACTS } from "../../client/core/render/packet.ts";
 import { HALF_HEIGHT, OUTLINE_RGB, digitsOf, halfWidth } from "../../client/core/render/digits.ts";
 import { WET_DARK, WET_ROUGH, shoreWet } from "../../client/core/render/bank.ts";
 import { AMBIENT, CHECK_COARSE, CHECK_COARSE_FADE, CHECK_COARSE_SIZE, CHECK_FINE, CHECK_FINE_FADE, CHECK_INSET, DIFFUSE, WATER_ALPHA } from "../../client/core/render/shading.ts";
@@ -632,13 +632,14 @@ function litFlat(p: FramePacket, pal: Uint8Array, colorIndex: number, shade: num
       tekPlateSurface(albedo, worldOrm, surfaceHeight, facing, piece[3]! * eye[0]! - piece[4]! * eye[2]!);
     } else if (inlay) {
       tekGlass(albedo, worldOrm, surfaceHeight);
+      castingSharp = Math.abs(ny) > .98;
     } else if (plate || (hardware && !emitter)) {
       for (let c = 0; c < 3; c++) tekPalette[c] = srgbToLinear((pal[colorIndex * 4 + c]! / 255) * dim);
       if (solid) castingSharp = hardware ? tekCasting(albedo, worldOrm, tekPalette, surfaceHeight, true)
         : tekCasting(albedo, worldOrm, tekPalette, surfaceHeight, false, piece[0]!, piece[1]!, piece[2]!,
           piece[3]! * nx - piece[4]! * nz, ny, piece[4]! * nx + piece[3]! * nz, footprint);
       else {
-        tekFrameSurface(albedo, worldOrm, tekPalette, surfaceHeight);
+        tekFrameSurface(albedo, worldOrm, tekPalette, surfaceHeight, piece[0]!, piece[1]!, footprint);
         tekFinishNormal(normal, piece[0]!, piece[1]!, piece[3]!, piece[4]!, false, worldOrm[2]!);
       }
     }
@@ -670,7 +671,9 @@ function litFlat(p: FramePacket, pal: Uint8Array, colorIndex: number, shade: num
       else tekFieldLight(light, piece[0]!, piece[1]!, (piece[5]! & 65535) >> PIECE_SEED, facing, footprint, p.frame[MADE_AT + FIELD_PHASE]!, p.frame[FRAME.exposure]!, surfaceHeight, piece[3]! * eye[0]! - piece[4]! * eye[2]!, eye[1]!, side > 0 ? fieldConductor : 0);
     } else if (inlay) {
       const c = piece[3]!, s = piece[4]!;
-      tekInlayLight(light, piece[0]!, piece[1]!, piece[2]!, c * nx - s * nz, ny, s * nx + c * nz,
+      if (Math.abs(ny) > .98) tekDeckLight(light, piece[0]!, piece[2]!, c * eye[0]! - s * eye[2]!, eye[1]!,
+        s * eye[0]! + c * eye[2]!, p.frame[MADE_AT + FIELD_PHASE]!, footprint, p.frame[FRAME.exposure]!);
+      else tekInlayLight(light, piece[0]!, piece[1]!, piece[2]!, c * nx - s * nz, ny, s * nx + c * nz,
         c * eye[0]! - s * eye[2]!, eye[1]!, s * eye[0]! + c * eye[2]!, p.frame[MADE_AT + FIELD_PHASE]!,
         (piece[5]! & 65535) >> PIECE_SEED, footprint, p.frame[FRAME.exposure]!);
     } else if (hardware && (!solid || emitter)) {
@@ -1815,6 +1818,30 @@ export class Rasterizer {
             corner(fx, fy + 1, below);
             const footprint = (Math.max(Math.hypot(right[0]! - cx, right[1]! - cy), Math.hypot(below[0]! - cx, below[1]! - cy)) * CELL) / 2;
             const level = Math.min(MOST_LOD, Math.max(0, Math.log2(Math.max(footprint, 1e-6))));
+            if (flags === DETAIL_MATRIX) {
+              const packed = f[o + DETAIL.floor]!;
+              let alpha = shows;
+              if (packed >= 0) {
+                const u = cx * 2.5 + 2, v = -cy * 3.5 + 3, x = Math.floor(u), y = Math.floor(v);
+                const dot = (i: number, j: number) => i < 0 || i > 4 || j < 0 || j > 6 ? 0 :
+                  ((i < 3 ? b >>> (8 * i) : packed >>> (7 * (i - 3))) >>> j) & 1;
+                const weight = (t: number, span: number) => Math.min(1, Math.max(0, (t-.5)/Math.min(1, Math.max(.75, span))+.5));
+                const a = weight(u-x, (Math.abs(right[0]!-cx)+Math.abs(below[0]!-cx))*2.5);
+                const b0 = weight(v-y, (Math.abs(right[1]!-cy)+Math.abs(below[1]!-cy))*3.5);
+                alpha *= (1-b0)*((1-a)*dot(x,y)+a*dot(x+1,y)) + b0*((1-a)*dot(x,y+1)+a*dot(x+1,y+1));
+              }
+              if (!alpha) continue;
+              for (let c = 0; c < 3; c++) {
+                rgb[c] = (a >>> (8*c)) & 255;
+                light[c] = srgbToLinear(rgb[c]! / 255) / exposure;
+              }
+              if (p.lit) {
+                shown(rgb, light, Math.hypot(rx, ry, rz), p, rx, ry, rz);
+                for (let c = 0; c < 3; c++) rgb[c]! *= 255;
+              }
+              for (let c = 0; c < 3; c++) this.color[at * 4 + c]! += (rgb[c]! - this.color[at * 4 + c]!) * alpha;
+              continue;
+            }
             if (flags === DETAIL_DIGITS) {
               // A damage number (render/damage-numbers.ts), as both shaders draw it: its own colours, outlined, unlit.
               const pixel = Math.max(Math.hypot((right[0]! - cx) * halfWidth(b & 7), (right[1]! - cy) * HALF_HEIGHT), Math.hypot((below[0]! - cx) * halfWidth(b & 7), (below[1]! - cy) * HALF_HEIGHT));

@@ -100,7 +100,7 @@ export function joins(a: Inventory, sa: number, b: Inventory, sb: number, t: Ite
  * then into the first empty slots. Nothing swaps. Returns how many moved, 0 when nothing fit.
  */
 export function placeAuto(a: Inventory, sa: number, b: Inventory, n: number, t: ItemTable, now = 0): number {
-  if (sa >= a.cap || a.item[sa] === 0) return 0;
+  if (sa >= a.cap || a.item[sa] === 0 || !b.accepts(a.item[sa]!, a.flags[sa]!, t)) return 0;
   if (n === 0 || n > a.count[sa]!) n = a.count[sa]!;
   const stack = stackOf(a.item[sa]!, a.flags[sa]!, t);
   let moved = 0;

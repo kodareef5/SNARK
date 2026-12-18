@@ -473,6 +473,25 @@ test("An order of his that asks for chitin is made from the keratin in his boxes
   h.host.shutdown();
 });
 
+test("automated smelting uses a powered Tek Forge without spending gasoline", () => {
+  const { h, me, box, stock, place, held, items, round } = factory();
+  try {
+    const forge = place("forge_tek", 4), gen = place("tek_generator", 8);
+    h.host.devices.placed(me.pid, forge.at);
+    items.mint(gen, id("element"), 1);
+    expect(h.host.stations.toggle(gen.at)).toBe(0);
+    h.run(200);
+    stock(box, { ore: 120, gasoline: 2 });
+    round();
+    expect(held(forge, "ore", "gasoline")).toEqual([120, 0]);
+    h.run(10200);
+    expect(held(forge, "ingot", "ore")).toEqual([40, 80]);
+    expect(items.audit()).toEqual([]);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
 test("The lit industrial forge processes spare wood alongside ore and leaves the building reserve intact", () => {
   const { h, box, stock, place, held, items, round } = factory();
   const large = place("forge_industrial", 4);
@@ -520,6 +539,18 @@ test("A home that holds a tamed animal in its ball gets a soul vault, and the ba
   expect([!!vault.fire, ...held(vault, "soul_ball_full", "gasoline")]).toEqual([true, 1, 23]);
   // What lies there is let lie.
   expect(look().steps.some(s => s.kind === "move" && (s.from === vault || s.to === vault))).toBe(false);
+  h.host.shutdown();
+});
+
+test("a survivor stores a tame in a Tek Soul Fridge without supplying fuel", () => {
+  const { h, st, box, place, stock, look, round, held, items } = grown();
+  const fridge = place("soul_vault_tek_lit", -5);
+  stock(box, { piece_soul_vault: 1, gasoline: 60 });
+  items.mintRef(box, id("soul_ball_full"), 4242);
+  st.site!.tames = [{ species: "core:trike", level: 90, tick: 1, pid: 4242 }];
+  expect(look().build?.kind).not.toBe(id("soul_vault"));
+  round();
+  expect(held(fridge, "soul_ball_full", "gasoline")).toEqual([1, 0]);
   h.host.shutdown();
 });
 

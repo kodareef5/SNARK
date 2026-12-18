@@ -438,6 +438,27 @@ test("on S2's fabricator: off with no gasoline the button is greyed; turned on f
   }
 });
 
+test("the Tek Forge shows power and batch yields without a fuel switch", () => {
+  const core = coreRegistry(), slots = new Inventory(150);
+  for (const [i, name] of ["ore", "hide", "oil", "wood"].entries()) slots.set(i, id(core, name), 40, 0, 0, 0);
+  const { session } = standIn(core, slots, { kind: id(core, "forge_tek"), out: 0, lanes: [] }, []);
+  const cold = panelOf(session, core);
+  expect(text(cold.f, KEY_STATION_FIRE)).toBe("Needs a nearby Tek Generator");
+  expect(cold.f.find(KEY_STATION_LIGHT)).toBeNull();
+  session.station!.kind = id(core, "forge_tek_lit");
+  const { f, panel } = panelOf(session, core);
+  expect(text(f, KEY_STATION_FIRE)).toBe("Powered by Tek Generator");
+  expect(text(f, row(2))).toBe("charcoal x2: 1 wood");
+  expect([0, 1, 2].map(i => text(f, row(i, RECIPE_STATUS)))).toEqual(["up to 40 every 10 s", "up to 200 every 10 s", "up to 2 every 0.5 s"]);
+  const work = new StationWork();
+  f.begin(16 / 9);
+  work.draw(f, session, core, [panel.rows(session, core)[2]!], false);
+  const labels = f.nodes.slice(0, f.count).map(n => n.text);
+  expect(labels).toContain("Up to 2 / 0.5 s");
+  expect(labels).toContain("Powered by Tek Generator");
+  expect(labels).not.toContain("Put out");
+});
+
 test("industrial forge shows automatic batches, fuel, timers and the wood recipe even without a charcoal engram", () => {
   const core = coreRegistry(), slots = new Inventory(100);
   for (const [i, name] of ["ore", "hide", "oil", "wood"].entries()) slots.set(i, id(core, name), 40, 0, 0, 0);

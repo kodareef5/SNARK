@@ -16,7 +16,7 @@ import { SMOKE_FIRE } from "./fire-lights.ts";
 import { TILED_GLSL, tiled } from "../tiled-noise.ts";
 import { FIELD_COORDS_GLSL, RIPPLE_GLSL } from "./tek-ripple.ts";
 import { DIGITS_GLSL } from "./digits.ts";
-import { DETAIL_SWEEP, DETAIL_BEACON, DETAIL_TEK, DETAIL_DIGITS, DETAIL_GLOW, DETAIL_SCORCH, DETAIL_SHEET, DETAIL_SMOKE, DETAIL_SPRAY, FRAME_BLOCK, GLOW_STEPS, SMOKE_STEPS, DETAIL_TIRE, DETAIL_GLASS, DETAIL_LAMP, DETAIL_LIT, DETAIL_POOL, DETAIL_PUFF, DETAIL_ROTOR, DETAIL_SHADED_POOL, DETAIL_WAKE, DETAIL_WIRE, MAX_CONTACTS } from "./packet.ts";
+import { DETAIL_SWEEP, DETAIL_BEACON, DETAIL_TEK, DETAIL_MATRIX, DETAIL_DIGITS, DETAIL_GLOW, DETAIL_SCORCH, DETAIL_SHEET, DETAIL_SMOKE, DETAIL_SPRAY, FRAME_BLOCK, GLOW_STEPS, SMOKE_STEPS, DETAIL_TIRE, DETAIL_GLASS, DETAIL_LAMP, DETAIL_LIT, DETAIL_POOL, DETAIL_PUFF, DETAIL_ROTOR, DETAIL_SHADED_POOL, DETAIL_WAKE, DETAIL_WIRE, MAX_CONTACTS } from "./packet.ts";
 import { POOL_ACROSS, POOL_UP, poolShadeGlsl } from "./lamp.ts";
 import { AMBIENT, DIFFUSE } from "./shading.ts";
 import { DEPTH_SLACK, SHADOW_GLSL } from "./shadowtext.ts";
@@ -349,6 +349,21 @@ ${WATER_GLSL}vec3 pooled(vec2 c) {
 `;
 
 /** Light from the four jaws catches the edge of the plane most strongly on their axes. */
+const MATRIX = `float matrixDot(ivec2 p) {
+  if (p.x < 0 || p.x > 4 || p.y < 0 || p.y > 6) return 0.0;
+  int bits = p.x < 3 ? int(vB[p.x] * 255.0 + 0.5) : int(vFloor) >> ((p.x - 3) * 7);
+  return float((bits >> p.y) & 1);
+}
+float matrixCoverage() {
+  if (vFloor < 0.0) return 1.0;
+  vec2 p = vCorner * vec2(2.5, -3.5) + vec2(2.0, 3.0);
+  ivec2 cell = ivec2(floor(p));
+  vec2 w = clamp((fract(p) - 0.5) / clamp(fwidth(p), vec2(0.75), vec2(1.0)) + 0.5, 0.0, 1.0);
+  return mix(mix(matrixDot(cell), matrixDot(cell + ivec2(1, 0)), w.x),
+             mix(matrixDot(cell + ivec2(0, 1)), matrixDot(cell + ivec2(1)), w.x), w.y);
+}
+`;
+
 const SWEEP_LIGHT = `  if (vFlags == ${DETAIL_SWEEP}u) {
     float r = length(vCorner), pixel = max(0.002, fwidth(r));
     float axes = abs(vCorner.x * vCorner.x - vCorner.y * vCorner.y);
@@ -367,9 +382,13 @@ ${DETAIL_INS}uniform vec3 uSun, uSky;
 uniform vec2 uFog;
 uniform float uLight;
 out vec4 o;
-${SHAPES}${ROTOR_SHAPE}${LAMP_SHAPE}${POOL_SHAPE}${DETAIL_KEEPS}${RIPPLE_GLSL}${DIGITS_GLSL}${BEACON_LIGHT}void main() {
+${SHAPES}${ROTOR_SHAPE}${LAMP_SHAPE}${POOL_SHAPE}${DETAIL_KEEPS}${RIPPLE_GLSL}${DIGITS_GLSL}${MATRIX}${BEACON_LIGHT}void main() {
 ${SWEEP_LIGHT}  if (vFlags == ${DETAIL_TEK}u) {
     o = rippleOf() * covers(1.0);
+    return;
+  }
+  if (vFlags == ${DETAIL_MATRIX}u) {
+    o = weighed(vA, covers(matrixCoverage()));
     return;
   }
   if (vFlags == ${DETAIL_DIGITS}u) {
@@ -401,7 +420,7 @@ uniform sampler2D uDetails;
 out vec4 o;
 ${LIGHT}${SHADOW_GLSL}${AIR}${STREET_GLSL}${poolShadeGlsl(MAX_CONTACTS)}${ROTOR_SHAPE}${LAMP_SHAPE}#ifdef SMOKE_NOISE
 ${TILED_GLSL}#endif
-${POOL_SHAPE}${DETAIL_KEEPS}${RIPPLE_GLSL}${DIGITS_GLSL}${BEACON_LIGHT}vec3 linear(vec3 c) {
+${POOL_SHAPE}${DETAIL_KEEPS}${RIPPLE_GLSL}${DIGITS_GLSL}${MATRIX}${BEACON_LIGHT}vec3 linear(vec3 c) {
   return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
 }
 void main() {
@@ -414,6 +433,10 @@ ${SWEEP_LIGHT}  if (vFlags == ${DETAIL_TEK}u) {
     wave.rgb = ${UNGRADED("wave.rgb * wave.rgb")};
 #endif
     o = wave * covers(1.0);
+    return;
+  }
+  if (vFlags == ${DETAIL_MATRIX}u) {
+    o = weighed(shown(linear(vA) / fSunColor.w, vRel), covers(matrixCoverage()));
     return;
   }
   // A damage number shows its own colours as the HUD would, whatever the light, and is never fogged: it is 2 m off.

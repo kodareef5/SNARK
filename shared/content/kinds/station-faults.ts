@@ -22,10 +22,14 @@ export function stationFaults(input: readonly Content[]): string[] {
     if (d.type === "structure" && d.lights !== undefined && d.id < d.lights) {
       const other = structures.get(d.lights);
       const same = (a: StructureDef, b: StructureDef): boolean => canonical(a.burns ?? null) === canonical(b.burns ?? null) && (a.cooks ?? true) === (b.cooks ?? true) && (a.powered ?? false) === (b.powered ?? false) && (a.dry ?? false) === (b.dry ?? false) && (a.wet ?? false) === (b.wet ?? false);
+      if (other && !!d.grid !== !!other.grid) out.push(`${d.id}: lit and out must use the same grid power`);
       if (other && !same(d, other)) out.push(`${d.id}: it and ${d.lights}, lit and out, must agree on burns, cooks, powered, dry and wet`);
     if (d.type === "structure" && d.wet && d.dry) out.push(`${d.id}: a station is wet or dry, not both`);
       if (other && canonical(d.makesAs ?? null) !== canonical(other.makesAs ?? null)) out.push(`${d.id}: it and ${d.lights}, lit and out, must make as the same stations`);
       if (other && canonical(d.refines ?? null) !== canonical(other.refines ?? null)) out.push(`${d.id}: lit and out must refine the same recipes`);
+    }
+    if (d.type === "structure" && d.grid && (!d.lights || !d.device || d.burns || !d.refines || d.cooks !== false || !d.wet)) {
+      out.push(`${d.id}: grid power requires a sealed refining device with a lit pair and no local fuel or cooking`);
     }
     if (d.type === "structure" && d.refines !== undefined) {
       const list = Array.isArray(d.refines) ? d.refines : [];
@@ -35,6 +39,8 @@ export function stationFaults(input: readonly Content[]): string[] {
         const craft = items.get(r?.item)?.craft;
         if (!r || !(Number.isFinite(r.seconds) && r.seconds > 0 && r.seconds <= 30 * 86400 && Number.isInteger(r.batches) && r.batches > 0 && r.batches <= 65535)) {
           out.push(`${d.id}: refines needs a positive cycle and batch limit`);
+        } else if (r.makes !== undefined && !(Number.isFinite(r.makes) && r.makes >= 1 && r.makes <= 65535)) {
+          out.push(`${d.id}: refines must yield at least one unit per batch`);
         } else if (r.from !== undefined ? craft || items.get(r.from)?.burnsInto !== r.item : !craft?.fired || craft.at === d.id || craft.at === d.lights) {
           out.push(`${d.id}: refines needs another station's fired recipe or the product of burning its source`);
         }

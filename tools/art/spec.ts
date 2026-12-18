@@ -414,6 +414,8 @@ export interface PieceSpec {
   readonly triangles?: readonly number[];
   /** The first level that may be an open sheet: a trim seen from one side, from so far off that it has two triangles. */
   readonly open?: number;
+  /** The rigid joint each vertex follows when the renderer poses this piece. */
+  readonly joint?: (x: number, y: number, z: number) => number;
   readonly hold?: "prop_r" | "prop_l";
   /** With `hold`: a glider's wing for that hand, which spans as it will from its grip (see `pieces`). */
   readonly wing?: boolean;

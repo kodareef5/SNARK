@@ -71,131 +71,66 @@ function chamfered(x0: number, y0: number, x1: number, y1: number, cx: number, c
     [x1, y1 - cy], [x1 - cx, y1], [x0 + cx, y1], [x0, y1 - cy]];
 }
 
-/** Two cast cheeks retain the cell, with bridge contacts at either end of each conductor. */
-function powerKeel(p: Shape, map: PlanMap, z: Height, level: number): void {
-  const casting = map(chamfered(-.405, -.922, .405, .922, .15, .23));
-  plate(p, casting, raised(z, -.071), raised(z, -.022), .008, "bevel", "titanium");
-  const throat = map(chamfered(-.331, -.821, .331, .821, .115, .16));
-  plate(p, throat, raised(z, -.024), raised(z, -.019), .007, "gasket", "socket");
-  const window = map(chamfered(-.218, -.655, .218, .655, .089, .12));
-  plate(p, window, raised(z, -.021), raised(z, -.013), .005, "membrane", "lens");
-  for (const sign of [-1, 1]) {
-    const rail = (a: number, b: number, y0: number, y1: number): Flat[] =>
-      map([[sign * a, y0 + .05], [sign * b, y0], [sign * b, y1 - .05], [sign * a, y1]]);
-    slab(p, rail(.260, .281, -.645, .645), raised(z, -.011), raised(z, -.020), "emitter", "lens");
-    if (level !== 0) continue;
-    for (const end of [-1, 1]) {
-      const contact = map([[sign * .250, end * .452], [sign * .358, end * .485], [sign * .358, end * .594], [sign * .250, end * .557]]);
-      plate(p, contact, raised(z, -.023), raised(z, -.005), .003, "copper", "socket");
-    }
-    const hood = map(chamfered(-.257, sign < 0 ? -.904 : .712, .257, sign < 0 ? -.712 : .904, .08, .050));
-    plate(p, hood, raised(z, -.026), raised(z, .001), .012, "cover", "chamfer");
-  }
+/** The glazing, seal and metal reveal share edges so the pane stays closed at grazing angles. */
+function glazing(plan: Flat[], height: number, side: number, level: number): Band[] {
+  const edge = (width: number, drop: number, finish: Finish): Band => [inset(plan, width), same(height - side * drop), finish];
+  if (level === 2) return [edge(.133, .002, "alloy"), edge(.02, 0, "bevel"), edge(0, .023, "socket")];
+  const bands = [
+    edge(.133, .002, "lens"),
+    edge(.129, .006, "gasket"),
+    edge(.113, .006, "chamfer"),
+    edge(.107, 0, "alloy"),
+  ];
+  if (level === 0 && side > 0) bands.push(
+    edge(.098, 0, "bevel"),
+    edge(.094, .004, "socket"),
+    edge(.088, .004, "titanium"),
+    edge(.084, 0, "alloy"),
+  );
+  bands.push(edge(.029, 0, "chamfer"), edge(.016, .013, "titanium"), edge(0, .013, "bevel"));
+  return bands;
 }
 
-function treadBanks(p: Shape, map: PlanMap, z: Height, count: number, chevrons: boolean): void {
-  for (const hand of [-1, 1]) for (let k = 0; k < count; k++) {
-    const y0 = -.925 + k * 1.85 / count, y1 = -.925 + (k + 1) * 1.85 / count;
-    const swept = (u: number, v: number): Flat => {
-      const squareEnd = (k === 0 && v === y0) || (k === count - 1 && v === y1);
-      return [hand * u, v + (squareEnd ? 0 : (u - .45) * .17)];
-    };
-    const panel = map([[.458, y0 + .027], [.520, y0], [.940, y0], [.976, y0 + .043],
-      [.976, y1 - .075], [.913, y1 - .023], [.515, y1 - .023], [.458, y1 - .078]].map(([x, y]) => swept(x!, y!)));
-    plate(p, panel, raised(z, -.069), raised(z, -.002), .017, "alloy", "bevel");
-    if (!chevrons) continue;
-    const middle = (y0 + y1) / 2;
-    for (const offset of [-.057, .057]) {
-      const y = middle + offset;
-      const line = map([swept(.575, y - .018), swept(.876, y - .018), swept(.901, y + .016), swept(.596, y + .016)]);
-      slab(p, line, raised(z, .003), raised(z, -.004), "socket", "bevel");
-    }
-  }
-}
-
-/** The recessed perimeter beam bears on pairs of bright, splayed cast shoes. */
-function compressionFeet(p: Shape, plan: Flat[], bottom: number, top: number): void {
+function deckFittings(p: Shape, plan: Flat[], top: number, bottom: number, level: number): void {
   for (let k = 0; k < plan.length; k++) {
-    const a = plan[k]!, b = plan[(k + 1) % plan.length]!, length = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    for (const hand of [-1, 1]) {
-      const at = hand * length * .292, width = Math.min(.31, length * .104);
-      const shoe = (w: number, depth: number, shift: number): Flat[] => onSide(plan, k, [
-        [at + shift - w, depth + .012], [at + shift - w + .038, depth], [at + shift + w - .038, depth], [at + shift + w, depth + .012],
-        [at + shift + w - .018, .116], [at + shift - w + .018, .116]]);
-      casing(p, [[shoe(width, .008, 0), same(bottom + .034), "chamfer"],
-        [shoe(width, .001, 0), same(bottom + .077), "titanium"], [shoe(width * .61, .033, hand * .049), same(bottom + .128), "socket"],
-        [shoe(width * .61, .033, hand * .049), same(top - .135), "chamfer"], [shoe(width * .88, .011, hand * .040), same(top - .071), "cover"]], "socket", "cover");
-    }
-  }
-}
-
-function soffit(p: Shape, plan: Flat[], map: PlanMap, bottom: number, level: number): void {
-  const seat = map(chamfered(-.48, -.70, .48, .70, .20, .15));
-  plate(p, seat, same(bottom + .094), same(bottom + .018), .026, "socket", "titanium");
-  const lens = map(chamfered(-.266, -.587, .266, .587, .102, .10));
-  plate(p, lens, same(bottom + .020), same(bottom + .011), .005, "membrane", "lens");
-  for (const side of [-1, 1]) {
-    const c = centre(plan), outer = inset(plan, .12);
-    for (const q of outer.filter(q => side * (q[0] - c[0]) > .01)) {
-      const target: Flat = [c[0] + (q[0] - c[0]) * .30, c[1] + (q[1] - c[1]) * .36];
-      const dx = q[0] - target[0], dy = q[1] - target[1], len = Math.hypot(dx, dy);
-      const pos = (t: number, across: number): Flat => [target[0] + dx * t - dy / len * across, target[1] + dy * t + dx / len * across];
-      const arm = [pos(0, -.071), pos(.67, -.136), pos(1, -.077), pos(1, .077), pos(.67, .136), pos(0, .071)];
-      plate(p, arm, same(bottom + .10), same(bottom + .003), .022, "cover", "bevel");
-    }
-    if (level === 0) {
-      const lamp = map(rect(side * .314 - .013, -.446, side * .314 + .013, .446));
-      slab(p, lamp, same(bottom + .021), same(bottom + .009), "socket", "lens", "emitter");
-      for (const y of [-.456, .456]) {
-        const clip = map(rect(side * .333 - .035, y - .036, side * .333 + .035, y + .036));
-        plate(p, clip, same(bottom + .021), same(bottom + .005), .005, "copper", "cover");
-      }
+    const a = plan[k]!, b = plan[(k + 1) % plan.length]!, length = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    const at = (points: Flat[]): Flat[] => onSide(plan, k, points);
+    const span = Math.min(.132, length * .066);
+    const optic = at(rect(-span, .117, span, .125));
+    slab(p, optic, same(top - .003), same(top - .008), "emitter", "socket");
+    slab(p, optic, same(bottom + .008), same(bottom + .003), "socket", "socket", "emitter");
+    if (level > 0) continue;
+    const bolt = Array.from({ length: 6 }, (_, i): Flat => [.013 * Math.cos(i * Math.PI / 3), .013 * Math.sin(i * Math.PI / 3)]);
+    for (const sign of [-1, 1]) {
+      const u = sign * (length * .5 - .244);
+      const socket = at(bolt.map(([x, y]) => [u + x, .057 + y]));
+      plate(p, socket, same(top - .002), same(top + .001), .004, "gasket", "chamfer");
     }
   }
 }
 
 function deck(form: FormDef, level: number): Shape {
-  const p = new Shape(), plan = planOf(form), foundation = form.root !== undefined;
-  const top = -form.at[1], bottom = top - form.thick;
+  const p = new Shape(), plan = planOf(form), top = -form.at[1], bottom = top - form.thick;
   if (level >= 3) {
-    if (level === 3 && !foundation) casing(p, [[inset(plan, .06), same(bottom), "bevel"], [plan, same(bottom + .039), "socket"],
-      [plan, same(top - .033), "titanium"], [inset(plan, .044), same(top), "alloy"]], "cover", "alloy");
-    else slab(p, plan, same(top), same(bottom), "alloy", "cover");
+    if (level === 3 && !form.root) {
+      casing(p, [[inset(plan, .13), same(bottom), "bevel"], [plan, same(bottom), "socket"],
+        [plan, same(top), "alloy"], [inset(plan, .13), same(top), "membrane"]], "membrane", "membrane");
+    } else slab(p, plan, same(top), same(bottom), "membrane", "socket");
     return p;
   }
-  const map = deckMap(inset(plan, .105));
-  if (level === 2) {
-    casing(p, [[plan, same(bottom), "socket"], [plan, same(top - .033), "bevel"], [inset(plan, .065), same(top), "cover"]], "cover", "alloy");
-    const stripe = map(chamfered(-.29, -.80, .29, .80, .10, .13));
-    if (foundation) slab(p, stripe, same(top + .002), same(top - .003), "membrane", "socket");
-    else slab(p, stripe, same(bottom + .003), same(bottom - .002), "socket", "socket", "membrane");
-    return p;
+
+  const lower = glazing(plan, bottom, -1, level), upper = glazing(plan, top, 1, level);
+  const bands = [...lower];
+  if (level < 2) {
+    bands.push([plan, same(bottom + .041), "titanium"], [inset(plan, .016), same(bottom + .057), "socket"],
+      [inset(plan, .016), same(top - .057), "titanium"], [plan, same(top - .041), "bevel"]);
   }
-  const bands: Band[] = foundation
- ? [[inset(plan, .052), same(bottom), "bevel"], [plan, same(bottom + .030), "cover"], [plan, same(bottom + .082), "titanium"],
-      [inset(plan, .090), same(bottom + .117), "gasket"], [inset(plan, .090), same(top - .105), "socket"],
-      [plan, same(top - .068), "bevel"]]
-    : [[inset(plan, .32), same(bottom + .093), "gasket"], [inset(plan, .20), same(bottom + .027), "bevel"],
-      [inset(plan, .065), same(bottom), "titanium"], [plan, same(bottom + .034), "socket"], [plan, same(top - .064), "bevel"]];
-  bands.push([plan, same(top - .032), "titanium"], [inset(plan, .044), same(top), "cover"],
-    [inset(plan, .092), same(top), "bevel"], [inset(plan, .115), same(top - .067), "gasket"]);
-  casing(p, bands, "cover", "gasket");
-  if (foundation) {
-    treadBanks(p, map, same(top), level === 0 ? 4 : 2, level === 0);
-    powerKeel(p, map, same(top), level);
-    if (level === 0) compressionFeet(p, plan, bottom, top);
-  } else {
-    for (const hand of [-1, 1]) {
-      const bank = map([[hand * .059, -.868], [hand * .697, -.938], [hand * .967, -.77], [hand * .967, .750],
-        [hand * .710, .94], [hand * .090, .810], [hand * .018, .58], [hand * .018, -.57]]);
-      plate(p, bank, same(top - .069), same(top - .004), .032, "alloy", "bevel");
-      if (level === 0) {
-        const splice = map([[hand * .14, -.48], [hand * .82, -.39], [hand * .89, -.31], [hand * .21, -.396]]);
-        plate(p, splice, same(top - .007), same(top + .001), .012, "cover", "titanium");
-      }
-    }
-    soffit(p, plan, map, bottom, level);
+  for (let i = upper.length - 1; i >= 0; i--) {
+    const [ring, height] = upper[i]!;
+    bands.push([ring, height, upper[i - 1]?.[2] ?? "membrane"]);
   }
+  casing(p, bands, "membrane", "membrane");
+  if (level < 2) deckFittings(p, plan, top, bottom, level);
   return p;
 }
 

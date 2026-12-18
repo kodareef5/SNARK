@@ -3,7 +3,7 @@ import { type StrikeContact } from "../../client/core/render/strike-contact.ts";
 import { STANCE_CROUCH, STANCE_STAND } from "../../shared/sim/character.ts";
 import { ownArms, ToolCarry } from "../../client/core/render/own-arms.ts";
 import { Pose } from "../../shared/anim/clip.ts";
-import { B_PROP_R, HUMAN, HUMAN_BONES } from "../../shared/anim/human.ts";
+import { B_FINGERTIPS_R, B_HAND_R, B_PROP_L, B_PROP_R, HUMAN, HUMAN_BONES } from "../../shared/anim/human.ts";
 import { AnimState } from "../../shared/anim/pose.ts";
 import { boneToModel, solve, Solved } from "../../shared/anim/skeleton.ts";
 import { ACT_NONE, ACT_SWING, HOLD_PICK, HOLD_TOOL } from "../../shared/sim/weapon.ts";
@@ -78,4 +78,33 @@ test("the moving tool stays framed as it goes from walking to sprint and crouch"
     }
   }
   state.stance = STANCE_STAND; state.grounded = true;
+});
+
+test("the pick guide hand slides down the shaft and both grips hold at impact", () => {
+  for (const pitch of [-1.33, 0, 1.27]) {
+    const start = 1000;
+    state.setAction(ACT_SWING, HOLD_TOOL | HOLD_PICK, start);
+    const sample = (age: number) => {
+      const pose = new Pose(HUMAN_BONES);
+      ownArms(pose, state, start + age, eyeY, eyeZ, pitch, 0, 0);
+      solve(HUMAN, pose, solved);
+      const front = Array.from(solved.pos.subarray(B_PROP_L * 3, B_PROP_L * 3 + 3));
+      const back = Array.from(solved.pos.subarray(B_PROP_R * 3, B_PROP_R * 3 + 3));
+      const gap = Math.hypot(...minus(front, back)), target = [0, 0, 0];
+      boneToModel(solved, B_PROP_R, 0, 0, gap, target);
+      return { gap, drift: Math.hypot(...minus(front, target)), curl: Math.abs(pose.rot[B_FINGERTIPS_R * 4 + 2]!) };
+    };
+    const high = sample(3), hit = sample(5);
+    expect(hit.drift).toBeLessThan(.001);
+    expect(high.drift).toBeLessThan(.001);
+    expect(high.gap - hit.gap).toBeGreaterThan(.03);
+    expect(hit.curl).toBeGreaterThan(high.curl);
+  }
+});
+
+test("the tool wrist rests inside the lower edge at a 68 degree field of view", () => {
+  state.setAction(ACT_NONE, HOLD_TOOL, 0);
+  point(0, 68, 16 / 9, 0, 0);
+  const y = solved.pos[B_HAND_R * 3 + 1]! - eyeY, z = solved.pos[B_HAND_R * 3 + 2]! - eyeZ;
+  expect(-y / (z * Math.tan(34 * degree))).toBeLessThan(.85);
 });

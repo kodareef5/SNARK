@@ -35,8 +35,9 @@ export function tekSpanLight(out: Float64Array | Float32Array, x: number, y: num
   const wave = u + 2.6 * y + .91 * Math.sin(v + .77 * y) - phase, crest = Math.sin(wave);
   const lens = Math.max(Math.abs(Math.sin(41 * u + 23 * y)), Math.abs(Math.sin(41 * u - 23 * y))) ** 12 * (1 - smooth(.012, .042, footprint));
   const rail = mask & (localX < 0 ? 1 : 2) ? 0 : 1 / (1 + 75 * (Math.abs(localX) - 1.30) ** 2);
-  const glow = (.18 + .36 * rim) * smooth(.52, .99, crest) + (.21 + .58 * rim) * smooth(.9, 1, crest) * lens + .30 * rail * rail;
-  const wake = .14 * smooth(.68, 1, Math.sin(wave - .51)) * (.30 + rim), fade = 1 - smooth(.04, .14, footprint);
+  const fringe = smooth(.998, 1, crest) * (1 - smooth(.006, .021, footprint));
+  const glow = .12 * fringe + (.18 + .36 * rim) * smooth(.52, .99, crest) + (.21 + .58 * rim) * smooth(.9, 1, crest) * lens + .30 * rail * rail;
+  const wake = .18 * smooth(.68, 1, Math.sin(wave - .51)) * (.30 + rim), fade = 1 - smooth(.04, .14, footprint);
   const brush = (.010 + .009 * Math.sin(6 * v + 17 * y + .82 * Math.sin(u + y))) * (1 - smooth(.024, .09, footprint));
   const scale = 1 / Math.max(exposure, .001);
   out[0]! += (.002 + fade * (.10 * glow + .32 * wake)) * scale;
@@ -92,8 +93,9 @@ export const TEK_SPAN_GLSL = `vec3 tekSpanLight(vec3 at, vec2 local, int seams, 
   float a = sin(41.0*u + 23.0*at.y), b = sin(41.0*u - 23.0*at.y);
   float lens = pow(max(abs(a),abs(b)),12.0)*(1.0-smoothstep(0.012,0.042,footprint));
   float rail = (seams & (local.x < 0.0 ? 1 : 2)) == 0 ? 1.0/(1.0+75.0*pow(abs(abs(local.x)-1.30),2.0)) : 0.0;
-  float glow = (0.18+0.36*rim)*crest + (0.21+0.58*rim)*fire*lens + 0.30*rail*rail;
-  float wake = 0.14*smoothstep(0.68,1.0,sin(wave-0.51))*(0.30+rim);
+  float fringe = smoothstep(.998, 1.0, sin(wave)) * (1.0 - smoothstep(.006, .021, footprint));
+  float glow = .12 * fringe + (0.18+0.36*rim)*crest + (0.21+0.58*rim)*fire*lens + 0.30*rail*rail;
+  float wake = 0.18*smoothstep(0.68,1.0,sin(wave-0.51))*(0.30+rim);
   float fade = 1.0-smoothstep(0.04,0.14,footprint);
   float brush = (0.010+0.009*sin(6.0*v+17.0*at.y+0.82*sin(u+at.y)))*(1.0-smoothstep(0.024,0.09,footprint));
   return (vec3(0.002,0.014+brush,0.017+1.3*brush) + fade*(glow*vec3(0.10,0.68,0.76) + wake*vec3(0.32,0.045,0.43))) / max(fSunColor.w,0.001);

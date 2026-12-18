@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ballInfo, chargeWords, keptName, loosePrompt } from "../../client/core/balls.ts";
+import { structName } from "../../client/core/ui/structure-base.ts";
 import type { ClientSession } from "../../client/core/session.ts";
 import { KEEP_REACH, LOOSE_REACH } from "../../server/balls.ts";
 import { createHost } from "../../server/host.ts";
@@ -21,6 +22,7 @@ import { V_FOOD, V_HEALTH, V_TORPOR } from "../../shared/sim/vitals.ts";
 import { NO_PIN, STRUCT_USE } from "../../shared/world/upkeep.ts";
 import { flatGround } from "../fixtures/arena.ts";
 import { BALL_TAMES, OP_BREAK, OP_KEEP, OP_LOOSE, OP_PASS } from "../fixtures/crash-child.ts";
+import { setDown } from "../fixtures/device-kinds.ts";
 import { takeInHand } from "../fixtures/gather.ts";
 import { Harness } from "../fixtures/net.ts";
 import { coreRegistry } from "../fixtures/world.ts";
@@ -319,6 +321,62 @@ test("the ball's and the vault's numbers are ARK's cryopod's and cryofridge's", 
   expect([reg.stationFuel[VAULT]![GAS], [...reg.places[PIECE]!], [...reg.recipeOf[PIECE]!]]).toEqual([3600 * TICK_RATE, [VAULT], [id("crystal"), 25, id("polymer"), 60, id("ingot"), 240, id("silica_pearls"), 45]]);
   const engram = (name: string) => reg.defs[id(name)] as { level: number; cost: number };
   expect([engram("engram-soul_ball").level, engram("engram-soul_ball").cost, engram("engram-piece_soul_vault").level, engram("engram-piece_soul_vault").cost]).toEqual([51, 20, 88, 60]);
+});
+
+test("a Tek Soul Fridge charges the last slot across restart until power stops", () => {
+  const dbPath = join(dir, "fridge.db");
+  const { h, ada, at, me, pilot } = pen({ dbPath });
+  const { e, rec } = tame(h, me, at.x, at.z + 3);
+  lookAt(h, ada, pilot, e);
+  click(h, pilot);
+  h.say(ada, "give piece_soul_vault_tek 1");
+  h.run(200);
+  const ref = setDown(h, ada, "core:piece_soul_vault_tek", 0, 3);
+  const fridge = h.host.fixtures.ensure(ref), { items } = h.host;
+  const gen = built(h, id("tek_generator"), at.x + 5, at.y, at.z, me.team);
+  const duration = reg.spoilTicks[FULL]!;
+  expect(items.move(me, items.inv(me).item.indexOf(FULL), fridge, 359, 1)).toBe(1);
+  expect(items.inv(fridge).spoilAt[359]).toBe(rec.stored + duration);
+  expect(items.mint(fridge, BALL, 360)).toBe(359);
+  items.mint(gen.rec, id("element"), 1);
+  expect(h.host.stations.toggle(gen.ref)).toBe(RESULT_OK);
+  h.run(200);
+  expect(kindOf(h, ref)).toBe(id("soul_vault_tek_lit"));
+  expect(structName(reg, fridge.kind)).toContain("Charging");
+  expect(items.inv(fridge).spoilAt[359]).toBe(CHARGED);
+  expect(command(h, ada, CMD_STRUCT, w => {
+    w.u32(ref);
+    w.u8(STRUCT_USE);
+    w.u16(NO_PIN);
+  })).toBe(RESULT_OK);
+  expect(ada.open?.inventory.used()).toBe(360);
+  expect(ada.kept[1].get(359)?.name).toBe("Bitey");
+  h.host.shutdown();
+
+  const next = new Harness({}, 1, 60, { dev: true, dbPath, config: h.host.rules });
+  next.join("ada");
+  next.run(500);
+  const saved = next.host.records.byPid.get(fridge.pid)!;
+  const inv = next.host.items.inv(saved);
+  expect([inv.refOf(359), inv.spoilAt[359], inv.total(BALL)]).toEqual([rec.pid, CHARGED, 359]);
+  const lost = next.world.tick;
+  expect(next.host.stations.toggle(gen.ref)).toBe(RESULT_OK);
+  next.run(200);
+  expect(kindOf(next, ref)).toBe(id("soul_vault_tek"));
+  expect(inv.spoilAt[359]).toBeGreaterThanOrEqual(lost + duration);
+  expect(inv.spoilAt[359]).toBeLessThanOrEqual(next.world.tick + duration);
+  expect(structName(reg, saved.kind)).toContain("Needs power");
+  const generator = next.host.records.byPid.get(gen.rec.pid)!;
+  next.host.items.mint(generator, id("element"), 1);
+  expect(next.host.stations.toggle(gen.ref)).toBe(RESULT_OK);
+  next.run(200);
+  expect(inv.spoilAt[359]).toBe(CHARGED);
+  const owner = next.host.records.byPid.get(me.pid)!;
+  expect(next.host.items.move(saved, 359, owner, -1, 1)).toBe(1);
+  const bag = next.host.items.inv(owner);
+  expect(bag.spoilAt[bag.item.indexOf(FULL)]).toBe(next.world.tick + duration);
+  expect(next.host.items.audit()).toEqual([]);
+  next.host.shutdown();
 });
 
 test("a burning vault holds a full ball at full charge; out, or taken out, it runs down from full; a preserving bin does nothing for it", () => {

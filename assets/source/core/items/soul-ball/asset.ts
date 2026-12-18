@@ -14,6 +14,8 @@ import { HELD_TRIANGLES } from "../weapons/materials.ts";
 const SUIT = resolve(import.meta.dir, "../../humans/human-bodies");
 /** The suit's pictures as the suit stores them, so that they are the same textures. Flat, a ball is its ceramic's ivory. */
 const FINISH: MaterialSpec = { base: "meridian/finish.png", normal: "meridian/normal.png", packed: "meridian/orm.png", dir: SUIT, flat: [236, 236, 229] };
+// The small ports and iris become subpixel before the outline needs to simplify.
+const errors = [.0007, .0022, .005];
 /** From a little above its side, so the lens, a meridian and a port all show. */
 const ICON = { around: 0.55, above: 0.5 };
 
@@ -21,8 +23,8 @@ export default {
   kind: "pieces",
   source: { scripts: ["model.py"] },
   pieces: [
-    { id: "core:soul_ball", object: "ball", hold: "prop_r", dropped: "auto", icon: ICON },
-    { id: "core:soul_ball_full", object: "ball_full", hold: "prop_r", dropped: "auto", icon: ICON },
+    { id: "core:soul_ball", object: "ball", hold: "prop_r", errors, dropped: "auto", icon: ICON },
+    { id: "core:soul_ball_full", object: "ball_full", hold: "prop_r", errors, dropped: "auto", icon: ICON },
     // The latch ring the show turns over the flying ball as it shuts (client/core/soul-show.ts): held by nothing.
     { id: "core:soul_ball/latch", object: "latch" },
   ],
@@ -31,7 +33,7 @@ export default {
     // The lamp's blue, lit: as bright as the suit's own indicators by day, and held down by night as they are.
     lamp: { ...FINISH, emissive: 1.6, indicator: true, flat: [119, 229, 255] },
   },
-  // The held item's budget (D416): levels 0 and 1 keep their materials, 2 and on are flat.
+  // The close lens and rails use the extra triangles. The two distant levels keep the weapon budget.
   flat: 2,
-  budgets: { triangles: [...HELD_TRIANGLES], texture: { top: 2048, megabytes: 52 } },
+  budgets: { triangles: [3100, 1050, ...HELD_TRIANGLES.slice(2)], texture: { top: 2048, megabytes: 52 } },
 } satisfies PiecesAsset;

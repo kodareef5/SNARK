@@ -70,6 +70,11 @@ test("station states compile their base, fuel, power and storage columns", () =>
   const forge = [id(reg, "forge"), id(reg, "forge_lit")];
   const fabricator = [id(reg, "fabricator"), id(reg, "fabricator_lit")];
   const industrial = [id(reg, "forge_industrial"), id(reg, "forge_industrial_lit")];
+  const grid = [id(reg, "forge_tek"), id(reg, "forge_tek_lit")];
+  for (const k of grid) {
+    expect([reg.stationBase[k], reg.stationGrid[k], reg.stationFuel[k]!.some(Boolean)]).toEqual([grid[0], 1, false]);
+    expect(stationRecipes(reg, k)).toEqual(["ingot", "gasoline", "charcoal"].map(name => id(reg, name)));
+  }
   const dryStations = [...forge, ...fabricator, ...industrial];
   for (const k of industrial) {
     expect([reg.stationBase[k], reg.stationFuel[k]![id(reg, "gasoline")], reg.stationFuel[k]!.filter(Boolean).length]).toEqual([industrial[0], 900 * TICK_RATE, 1]);
@@ -87,15 +92,15 @@ test("station states compile their base, fuel, power and storage columns", () =>
   // The Tek Uplink burns element as the generator does, cooks nothing and is not lit under water.
   const dish = [id(reg, "uplink"), id(reg, "uplink_lit")];
   expect(reg.stationBase[dish[1]!]).toBe(dish[0]);
-  const litKinds = [...fires.map(pair => pair[1]), forge[1], industrial[1], fabricator[1], bin[1], vault[1], tek[1], dish[1]];
+  const litKinds = [...fires.map(pair => pair[1]), forge[1], industrial[1], grid[1], fabricator[1], bin[1], vault[1], tek[1], dish[1]];
   expect(structures.filter(k => !litKinds.includes(k) && reg.stationBase[k] !== k)).toEqual([]);
   const byIndex = (ks: number[]): number[] => [...ks].sort((a, b) => a - b);
   // S2's fabricator: gasoline alone, powered, not lit under water, and it cooks nothing (stations-plan.md, S2).
   // S3's preserving bin: sparkpowder alone, half an hour a piece (Preserving Bin), and it cooks nothing.
-  expect(reg.stationFuel.flatMap((t, k) => (t === null ? [] : [k]))).toEqual(byIndex([...fabricator, ...industrial, ...bin, ...vault, ...tek, ...dish]));
+  expect(reg.stationFuel.flatMap((t, k) => (t === null ? [] : [k]))).toEqual(byIndex([...fabricator, ...industrial, ...grid, ...bin, ...vault, ...tek, ...dish]));
   expect([reg.stationFuel[vault[0]!]![id(reg, "gasoline")], reg.stationFuel[vault[0]!]!.filter((v) => v !== 0).length]).toEqual([3600 * TICK_RATE, 1]);
   expect(vault.map((k) => [reg.stationBase[k], reg.stationCooks[k], reg.structKeeps[k], reg.keeps[k], reg.powered[k], reg.dry[k], reg.charges[k]])).toEqual([[vault[0], 0, 1, 1, 0, 1, 0], [vault[0], 0, 1, 1, 0, 1, 1]]);
-  expect(structures.filter((k) => reg.charges[k] !== 0)).toEqual([vault[1]!]);
+  expect(structures.filter((k) => reg.charges[k] !== 0)).toEqual(byIndex([vault[1]!, id(reg, "soul_vault_tek_lit")]));
   expect(structures.filter((k) => reg.structKeeps[k] !== 1 || reg.powered[k] !== 0)).toEqual(byIndex([...fabricator, bin[1]!]));
   expect(fabricator.map((k) => [reg.stationBase[k], reg.stationCooks[k], reg.powered[k], reg.dry[k]])).toEqual(fabricator.map(() => [fabricator[0], 0, 1, 1]));
   expect([reg.stationFuel[bin[0]!]![id(reg, "sparkpowder")], reg.stationFuel[bin[0]!]!.filter((v) => v !== 0).length]).toEqual([1800 * TICK_RATE, 1]);
@@ -103,7 +108,7 @@ test("station states compile their base, fuel, power and storage columns", () =>
   expect(bin.map((k) => [reg.stationBase[k], reg.stationCooks[k], reg.structKeeps[k], reg.keeps[k], reg.powered[k], reg.dry[k]])).toEqual([[bin[0], 0, 1, 1, 0, 0], [bin[0], 0, 10, 10, 0, 0]]);
   // S1's forge: it burns every item's own fuel, is not powered, is dry and does not cook; the ingot and gasoline are fired
   // at it, and wood leaves charcoal. Since S6 the preserving bin makes both jerkies (tests/items/ark-stations.test.ts).
-  expect(structures.filter(k => reg.stationCooks[k] !== 1)).toEqual(byIndex([...dryStations, ...bin, ...vault, ...tek, ...dish, ...fires.slice(1).flat()]));
+  expect(structures.filter(k => reg.stationCooks[k] !== 1)).toEqual(byIndex([...dryStations, ...grid, ...bin, ...vault, ...tek, ...dish, ...fires.slice(1).flat()]));
   expect(structures.filter(k => reg.dry[k] !== 0)).toEqual(byIndex([...dryStations, ...vault, ...dish]));
   expect([[...reg.firedAt].flatMap((v, k) => (v === 0 ? [] : [[reg.ids[k], reg.ids[v]]])).sort(), [...reg.burnsInto].flatMap((v, k) => (v === 0 ? [] : [[reg.ids[k], reg.ids[v]]]))]).toEqual([[["core:gasoline", "core:forge"], ["core:ingot", "core:forge"], ["core:jerky", "core:preserving_bin"], ["core:jerky_prime", "core:preserving_bin"]], [["core:wood", "core:charcoal"]]]);
   // Sparkpowder is made at the mortar, as before, and since S6 the narcotic, cementing paste and gunpowder (tests/items/ark-stations.test.ts).
@@ -128,6 +133,8 @@ test("what the registry refuses of the new fields", () => {
   expect(faults(OVEN())).toEqual([]);
   const recipe = { item: "core:ingot", seconds: 20, batches: 20 };
   expect(faults(OVEN({ refines: [recipe] }))).toEqual([]);
+  expect(faults(OVEN({ refines: [{ ...recipe, makes: 0 }] }))).toContain("test:oven: refines must yield at least one unit per batch");
+  expect(faults(OVEN({}, { grid: true }))).toContain("test:oven: lit and out must use the same grid power");
   expect(faults(OVEN({ refines: [{ ...recipe, batches: 0 }] }))).toContain("test:oven: refines needs a positive cycle and batch limit");
   expect(faults(OVEN({ refines: [recipe, recipe] }))).toContain("test:oven: refines names each product once");
   expect(faults(OVEN({ refines: [{ ...recipe, item: "core:charcoal", from: "core:stone" }] }))).toContain("test:oven: refines needs another station's fired recipe or the product of burning its source");

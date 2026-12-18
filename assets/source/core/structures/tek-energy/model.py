@@ -1,5 +1,5 @@
 """Closed, metre-scale Tek machines with hand-authored distance silhouettes."""
-from math import cos, pi, radians, sin, tau
+from math import cos, pi, sin, tau
 from pathlib import Path
 import sys
 
@@ -7,13 +7,15 @@ from mathutils import Matrix, Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent / "items"))
 from hand_geometry import Prop, X, Y, Z, rounded_outline
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from precision import Machine, FINISH
 
 DARK, ARMOR = "graphite", "alloy"
 SWATCHES = {
-    DARK: (0.48, (35, 45, 60)),
-    ARMOR: (0.42, (170, 190, 203)),
-    "current": (0.26, (43, 218, 218)),
-    "cold": (0.26, (17, 95, 95)),
+    DARK: (0.48, (40, 51, 65)),
+    ARMOR: (0.42, (158, 166, 174)),
+    "current": (0.26, (109, 229, 233)),
+    "cold": (0.26, (17, 70, 84)),
 }
 
 
@@ -29,147 +31,318 @@ def plate(p, centre, size, skin, corner=0.18, rim=0, yaw=0, roll=0):
             skin, planar_sides=True)
 
 
-def ribbon(p, centre, inner, outer, depth, start, end, steps, skin, upright=False, chamfer=0):
-    """A section of the field coil or projection crown, swept along its arc."""
-    cross = [(inner,-depth),(outer,-depth),(outer,depth),(inner,depth)]
-    if chamfer:
-        t = min(chamfer, depth*.8, (outer-inner)*.4)
-        cross = [(inner,-depth+t),(inner+t,-depth),(outer-t,-depth),(outer,-depth+t),
-                 (outer,depth-t),(outer-t,depth),(inner+t,depth),(inner,depth-t)]
-    path = []
-    for i in range(steps+1):
-        a = start + (end-start)*i/steps
-        ring = [(r*cos(a), r*sin(a), -z) if upright else (r*cos(a), z, r*sin(a)) for r, z in cross]
-        path.append([Vector(centre) + Vector(pt) for pt in ring])
-    p.shell(path, skin, planar_sides=True)
+STEEL, WIND, SEAL, VENT, GLASS = "silver", "copper", "rubber", "vent", "glass"
 
 
-def foot(p, glow, span):
+def casting(p, centre, size, finish, angle=0, cut=.012):
+    """A uniform edge break on a cast housing."""
+    w,h,d = size
+    if p.level > 0:
+        plate(p,centre,size,finish,.055 if p.level == 1 else 0,roll=angle)
+        return
+    turn = Matrix.Rotation(angle,3,'Z')
+    k = min(cut,w*.17,h*.17,d*.17)
+    stations = [(-h/2,k),(-h/2+k,0),(h/2-k,0),(h/2,k)]
+    rings = [[Vector(centre) + turn @ Vector((x,y,z))
+              for x,z in rounded_outline(w-2*r,d-2*r,2*k-r)] for y,r in stations]
+    p.shell(rings,finish,planar_sides=True)
+
+
+def bolt(p, place, axis, size=.013):
+    p.tube(place,axis,[(-.005,size),(.010,size)],6,STEEL,smooth=False,cap_surface=DARK)
+
+
+def conduit(p, path, radius, surface):
+    """Parallel transport the cross section through the bends to avoid a twisted hose."""
+    rings = []
+    route = [Vector(x) for x in path]
+    if p.level == 0 and radius > .012 and len(route) < 9:
+        corners = [route[i].lerp(route[i+k],.27) for i in range(1,len(route)-1) for k in (-1,1)]
+        route = [route[0], *corners, route[-1]]
+    u = None
+    for i,at in enumerate(route):
+        tangent = (route[min(i+1,len(route)-1)]-route[max(i-1,0)]).normalized()
+        if u is None:
+            u = X if abs(tangent.x)<.8 else Z
+        u = (u-tangent*tangent.dot(u)).normalized()
+        v = tangent.cross(u)
+        n = 7 if p.level == 0 else 5
+        rings.append([at+radius*(u*cos(j*tau/n)+v*sin(j*tau/n)) for j in range(n)])
+    p.shell(rings,surface,smooth=True)
+
+
+def magnet(p, hub, profile):
+    if profile[0][1] >= profile[1][1]:
+        profile = [(z,r,profile[i-1][2]) for i,(z,r,_) in reversed(list(enumerate(profile)))]
+    p.tube(hub,Z,[(z,r) for z,r,_ in profile],[36,28,20,14][p.level],DARK,
+           closed=True,band_surfaces=[surface for _,_,surface in profile])
+
+
+def winding(p, glow):
     l = p.level
-    rim = 0.075 if l < 2 else 0
-    clip = 0.24 if l < 3 else 0.21
-    plate(p, (0, -.643, 0), (span, .214, 1.23), DARK, clip, rim)
-    if l < 3:
-        plate(p, (0, -.535, 0), (span*.96, .062, 1.18), glow, clip)
-    plate(p, (0, -.443, 0), (span*.98, .166, 1.20), ARMOR, clip, rim)
-    if l < 2:
-        for side in (-1, 1):
-            for end in (-1, 1):
-                plate(p, (side*(span/2-.172), -.60, end*.433), (.30,.296,.34), DARK, .15, rim if l==0 else 0, -side*end*.29)
+    hub = Vector((0,.063,0))
+    # Vacuum jacket, recessed copper, return yoke and an optical slit on each face.
+    if l == 0:
+        jacket = [(-.147,.660,DARK),(-.167,.641,ARMOR),(-.167,.605,DARK),
+                  (-.145,.596,WIND),(-.145,.533,DARK),(-.170,.526,STEEL),
+                  (-.170,.507,DARK),(-.153,.493,DARK)]
+    elif l == 1:
+        jacket = [(-.149,.659,ARMOR),(-.161,.603,WIND),(-.156,.531,STEEL),(-.155,.493,DARK)]
+    else:
+        jacket = [(-.155,.656,ARMOR),(-.155,.579,WIND),(-.155,.491,DARK)]
+    reverse = [(-z,r,jacket[i-1][2] if i else DARK) for i,(z,r,_) in reversed(list(enumerate(jacket)))]
+    magnet(p,hub,jacket+reverse)
+    rotor(p, hub, glow)
+    if l == 0:
+        # Two separate pipe runs follow the outside of the toroid.
+        for z in [-.068,.068]:
+            magnet(p,hub,[(z-.019,.666,STEEL),(z,.680,STEEL),(z+.019,.666,SEAL),(z,.651,SEAL)])
+    for i in range(12 if l < 3 else 6):
+        angle = (i+.5)*tau/(12 if l < 3 else 6)
+        ray = Vector((cos(angle),sin(angle),0))
+        plate(p,hub+.506*ray,(.077,.056,.240),DARK,0,roll=angle)
+        if l < 3:
+            centre = hub+.598*ray
+            if l == 0:
+                casting(p,centre,(.178,.084,.369),DARK,angle,.007)
+            else:
+                plate(p,centre,(.178,.084,.369),DARK,0,roll=angle)
+        if l < 2:
+            for s in (-1,1):
+                plate(p,centre+Z*(s*.186),(.152,.055,.016),ARMOR,0,roll=angle)
                 if l == 0:
-                    plate(p, (side*(span/2-.172), -.52, end*.435), (.329,.109,.36), ARMOR, .18, .09, -side*end*.29)
+                    for r in [.543,.654]:
+                        bolt(p,hub+ray*r+Z*(s*.194),Z*s,.014)
+
+
+def rotor(p, hub, glow):
+    l = p.level
+    if l < 2:
+        magnet(p,hub,[(-.137,.457,DARK),(-.154,.441,glow),(-.154,.431,ARMOR),
+                      (-.110,.399,DARK),(.110,.399,ARMOR),(.154,.431,glow),(.154,.441,DARK),(.137,.457,DARK)])
+    else:
+        magnet(p,hub,[(-.135,.455,glow),(-.135,.411,DARK),(.135,.411,glow),(.135,.455,DARK)])
+    # A long index and two shorter followers let the eye read speed and direction.
+    for theta, count in [(0,3), (2.3,2), (4.4,1)]:
+        for i in range(count if l < 2 else 1):
+            a = theta-i*.156
+            ray = Vector((cos(a),sin(a),0))
+            w = .051 if not i else .028
+            if l >= 2:
+                plate(p,hub+ray*.424,(.050,.072,.324),glow if theta == 0 else ARMOR,0,roll=a)
+                continue
+            for end in (-1,1):
+                origin = hub+ray*.424+Z*(.145*end)
+                plate(p,origin,(.052,w,.045),DARK,0,roll=a)
+                plate(p,origin+Z*(.022*end),(.038,w*.62,.008),glow if not i else WIND,0,roll=a)
+                if l == 0 and not i:
+                    plate(p,origin-ray*.026,(.012,w,.042),STEEL,0,roll=a)
+
+
+def plinth(p,glow):
+    l = p.level
+    casting(p,(0,-.665,0),(1.452,.17,1.198),DARK,cut=.021)
+    if l < 3:
+        plate(p,(0,-.596,0),(1.414,.053,1.162),VENT,.052)
+    for side in (-1,1):
+        x = side*.615
+        plate(p,(x,-.682,0),(.147,.118,1.262),ARMOR,.116 if l<2 else 0)
+        if l==0:
+            for z in [-.552,.552]:
+                bolt(p,(x,-.619,z),Y,.026)
+        casting(p,(side*.507,-.365,0),(.146,.543,.440),DARK,-side*.356)
         for end in (-1,1):
-            plate(p, (0,-.587,end*.606), (.593,.18,.045), DARK, 0)
-            for i in range(-2,3):
-                plate(p, (i*.102,-.584,end*.631), (.042,.099,.012), glow, 0, roll=(1 if i<0 else -1)*.38)
+            plate(p,(side*.511,-.358,end*.221),(.101,.482,.019),ARMOR,0,roll=-side*.356)
+            if l == 0:
+                for y in [-.506,-.204]:
+                    bolt(p,(side*(.511+.36*(y+.358)),y,end*.231),Z*end,.018)
+    if l < 2:
+        for end in (-1,1):
+            plate(p,(0,-.664,end*.600),(.853,.119,.017),VENT,.01)
+            if l == 0:
+                for i in range(4):
+                    plate(p,(0,-.707+i*.029,end*.616),(.847,.009,.021),DARK,0)
+    # Individual handles and an isolated breaker identify the service face.
+    if l == 0:
+        for side in (-1,1):
+            x = side*.483
+            conduit(p,[(x-.05,-.657,-.58),(x-.05,-.657,-.643),(x-.035,-.657,-.66),
+                       (x+.035,-.657,-.66),(x+.05,-.657,-.643),(x+.05,-.657,-.58)],.008,STEEL)
+        casting(p,(.232,-.655,-.624),(.199,.115,.062),DARK,cut=.006)
+        plate(p,(.232,-.622,-.658),(.140,.010,.007),glow,0)
+        p.badge((.232,-.668,-.655),.148,"flux")
+
+
+def pump(p):
+    l = p.level
+    # The heat exchanger and circulation pump sit on opposite sides of the manifold.
+    bank = Vector((-.368,-.437,0))
+    x,y = bank.x,bank.y
+    p.tube(bank,Z,[(-.531,.137),(.533,.137)], [18,12,8,6][l],VENT,cap_surface=DARK)
+    for end in (-1,1):
+        if l < 2:
+            for z in [.243,.504]:
+                p.tube(bank,Z*end,[(z-.021,.149),(z+.021,.149)],14,ARMOR)
+        if l == 0:
+            for j in range(4):
+                z = .273+j*.052
+                p.tube(bank,Z*end,[(z,.142),(z+.011,.142)],12,DARK)
+            p.tube(bank,Z*end,[(.526,.100),(.545,.100),(.563,.073)],16,ARMOR,cap_surface=VENT)
+            for i in range(6):
+                a = i*tau/6
+                bolt(p,(x+.084*cos(a),y+.084*sin(a),end*.551),Z*end,.009)
+    casting(p,(.313,-.453,0),(.351,.253,.895),DARK)
+    if l >= 2:
+        plate(p,(.313,-.216,.323),(.286,.239,.108),ARMOR,0)
+        p.tube((.315,-.427,0),-Z,[(.424,.142),(.561,.093)],8,ARMOR,cap_surface=DARK)
+    else:
+        centre = Vector((.315,-.427,0))
+        p.tube(centre,-Z,[(.434,.141),(.495,.141),(.523,.092),(.547,.091),(.565,.050)],
+               16 if l == 0 else 10,ARMOR,band_surfaces=[DARK,ARMOR,SEAL,STEEL],cap_surface=DARK)
+        for i in range(3):
+            x = .213+i*.103
+            p.tube((x,-.329,.323),Y,[(0,.046),(.224,.046),(.244,.036)],10,ARMOR,cap_surface=SEAL)
+            if l == 0:
+                p.tube((x,-.329,.323),Y,[(.158,.049),(.196,.049)],10,WIND)
+                bolt(p,(x,-.084,.323),Y)
+        for side in (-1,1):
+            z = .368*side
+            conduit(p,[(-.366,-.338,z),(-.354,-.227,z),(-.316,-.198,z),(-.276,-.197,z),
+                       (-.228,-.238,z),(-.095,-.416,z),(-.026,-.451,z),(.174,-.451,z)],.026,SEAL)
+            if l == 0:
+                p.tube((-.366,-.320,z),Y,[(-.012,.041),(.042,.041)],8,STEEL)
+                p.tube((.121,-.451,z),X,[(-.024,.041),(.029,.041)],8,STEEL)
+        conduit(p,[(.346,-.363,-.318),(.359,-.193,-.318),(.417,-.135,-.316),
+                   (.487,-.099,-.306),(.559,-.068,-.265),(.585,-.036,-.152)],.021,WIND)
+        if l == 0:
+            conduit(p,[(.292,-.338,-.316),(.303,-.154,-.319),(.33,-.091,-.334),
+                       (.391,-.060,-.334),(.436,-.042,-.295),(.476,-.023,-.131)],.015,STEEL)
+            for z in (-.281,.247):
+                conduit(p,[(-.465,-.425,z),(-.59,-.417,z),(-.654,-.385,z),(-.675,-.293,z),
+                           (-.649,-.176,z),(-.583,-.112,z*.55)],.025,SEAL)
 
 
 def generator(p, glow):
+    plinth(p,glow)
+    winding(p,glow)
+    pump(p)
+
+
+def spindle(p, glow):
     l = p.level
-    foot(p, glow, 1.45)
-    rim = .09 if l < 2 else 0
-    n = [24,16,12,8][l]
-    # The armoured arch is open below, with a second, thinner return conductor.
-    hub = (0,.018,0)
-    a, b = radians(-22), radians(202)
-    if l < 3:
-        ribbon(p,hub,.465,.664,.136,a,b,n,DARK,True,.028 if l < 2 else 0)
-    ribbon(p,hub,.438,.485 if l < 3 else .551,.146,a,b,n,glow,True)
+    n = [34,26,20,12][l]
+    # Annular optical bench, baffles, polished focus ring and a recessed objective.
+    head = [(.316,.162,DARK),(.351,.183,ARMOR),(.367,.231,DARK),(.382,.248,DARK),
+            (.455,.509,ARMOR),(.477,.526,DARK),(.516,.526,SEAL),(.516,.513,glow),
+            (.528,.513,DARK),(.528,.529,DARK),(.551,.529,ARMOR),(.568,.513,VENT),
+            (.568,.447,DARK),(.613,.439,ARMOR),(.619,.431,DARK),(.619,.372,STEEL),
+            (.639,.361,DARK),(.639,.326,DARK),(.628,.315,SEAL),(.618,.304,ARMOR),
+            (.661,.285,ARMOR),(.661,.270,glow),(.658,.261,DARK),(.625,.251,DARK),
+            (.625,.236,STEEL),(.627,.226,GLASS),(.666,.200,GLASS),(.69,.146,GLASS),
+            (.700,.104,ARMOR),(.702,.084,glow),(.730,.064,glow)]
+    if l:
+        indices = [[0,2,4,5,7,9,11,12,14,15,17,19,20,21,22,24,25,27,29,30],
+                   [0,2,4,5,7,9,11,12,14,19,21,22,25,27,29],
+                   [0,4,5,7,9,11,14,19,25,29]][l-1]
+        head = [head[i] for i in indices]
+    p.tube((0,0,0),Y,[(h,r) for h,r,_ in head],n,DARK,cap_surface=glow,
+           band_surfaces=[skin for _,_,skin in head])
+    if l == 0:
+        for i in range(18):
+            angle = i*tau/18
+            bolt(p,(.399*cos(angle),.619,.399*sin(angle)),Y,.011)
+        for i in range(12):
+            angle = i*tau/12
+            turn = Matrix.Rotation(angle,3,'Y')
+            plate(p,turn @ Vector((0,.584,.473)),(.052,.049,.072),DARK,0,yaw=angle)
+            bolt(p,turn @ Vector((0,.609,.473)),Y,.010)
+    post = [(-.575,.365,DARK),(-.414,.281,ARMOR),(-.392,.264,SEAL),(-.379,.259,DARK),
+            (-.335,.210,WIND),(-.297,.209,SEAL),(-.277,.207,VENT),(.189,.172,STEEL),
+            (.213,.187,DARK),(.266,.189,SEAL),(.279,.193,ARMOR),(.294,.192,DARK),(.354,.168,DARK)]
+    if l > 0:
+        post = [post[i] for i in ((0,2,4,6,7,9,11,12) if l == 1 else (0,4,7,12))]
+    p.tube((0,0,0),Y,[(h,r) for h,r,_ in post],n,DARK,band_surfaces=[s for _,_,s in post])
     if l < 2:
-        ribbon(p,hub,.386,.409,.045,radians(-11),radians(191),n,glow,True)
-    count = [9,7,5,1][l]
-    for i in range(count):
-        start = a + (b-a)*i/count
-        end = a + (b-a)*(i+1)/count
-        gap = [.034,.026,.017,0][l]
-        height = .725 if i == count//2 else .704
-        steps = [3,2,2,8][l]
-        ribbon(p,hub,.542,height,.181,start+gap,end-gap,steps,ARMOR,True,.036 if l == 0 else 0)
-        if l == 0:
-            mid = (start+end)/2
-            ribbon(p,hub,.57,height+.007,.194,mid-.052,mid+.052,1,DARK,True)
-            ribbon(p,hub,.602,height+.011,.199,mid-.019,mid+.019,1,glow,True)
-    # Twin jaw plates bracket the suspended core, facing both approaches.
-    for side in (-1, 1):
-        if l < 3:
-            plate(p,(.49*side,-.248,0),(.304,.507,.635),DARK,.21,rim,roll=-side*.46)
-        plate(p,(.52*side,-.205,0),(.257,.384,.717),ARMOR,.2 if l<3 else 0,rim,roll=-side*.46)
-        if l < 3:
-            plate(p,(.51*side,-.19,0),(.058,.283,.731),glow,0,roll=-side*.46)
-        if l == 0:
-            for dent in range(3):
-                plate(p,(.448*side+dent*.038*side,-.288+dent*.072,0),(.177,.027,.743),DARK,0,roll=-side*.46)
-        if l < 2:
-            for end in (-1,1):
-                # Swept wing roots and silver side blades break up the broadside silhouette.
-                plate(p,(.424*side,-.214,end*.38),(.077,.589,.165),ARMOR,.22, .08 if l==0 else 0, roll=-side*.64)
-                plate(p,(.474*side,-.161,end*.47),(.046,.307,.036),glow,0,roll=-side*.64)
-                if l==0:
-                    for k in range(3):
-                        plate(p,((.467-.035*k)*side,-.225+k*.045,end*(.429+.037*k)),(.087,.027,.228), DARK,0,0,-end*side*.44,-side*.47)
-                plate(p,(.335*side,-.29,end*.41),(.16,.235,.317),DARK,.21,rim if l==0 else 0,roll=-side*.5)
-    # The narrow pole is visually separate from the inner arc at every level.
-    p.tube((0,0,0),Y,[(-.41,.35),(-.284,.317),(-.208,.163)],n,DARK,smooth=False)
+        for i in range(24 if l == 0 else 15):
+            angle = i*tau/(24 if l == 0 else 15)
+            turn = Matrix.Rotation(angle,3,'Y') @ Matrix.Rotation(-.065,3,'X')
+            rings = []
+            for h,w in [(-.281,.026),(.213,.016)]:
+                rings.append([turn @ Vector((x,h,.187+z)) for x,z in rounded_outline(w,.041,.003)])
+            p.shell(rings,DARK,planar_sides=True)
+    if l == 0:
+        for h in [-.478,-.43]:
+            r = .288-(h+.414)*.52
+            p.tube((0,h,0),Y,[(0,r),(.011,r)],28,DARK)
+
+
+def fin(p, angle, glow):
+    l = p.level
+    # An offset swept strut leans into the torque of the instrument.
+    curve = [(-.601,.492,.168,.176,-.091),(-.498,.509,.151,.179,-.087),
+             (-.353,.495,.134,.150,-.063),(-.191,.439,.100,.111,-.021),
+             (.036,.351,.075,.101,.043),(.193,.323,.070,.108,.081),
+             (.293,.343,.099,.140,.098),(.390,.396,.129,.166,.106),(.486,.424,.147,.182,.109)]
+    if l:
+        curve = [curve[j] for j in [[0,1,3,5,6,8],[0,2,5,8],[0,5,8]][l-1]]
+    turn = Matrix.Rotation(angle,3,'Y')
+    def blade(t, factor, radius, thick, surface):
+        rings = []
+        for y,r,w,d,shift in curve:
+            width = w*factor
+            depth = d*thick
+            corners = rounded_outline(width,depth,min(width,depth)*.19) if l < 2 else [
+                (-width/2,depth/2),(width/2,depth/2),(width/2,-depth/2),(-width/2,-depth/2)]
+            rings.append([turn @ Vector((shift+w*t+x*(1+.42*z/depth),y,r+d*radius+z)) for x,z in corners])
+        p.shell(rings,surface,planar_sides=True)
+    blade(0,1,0,1,DARK)
     if l < 3:
-        p.tube((0,0,0),Y,[(-.275,.299),(-.235,.236)],n,glow,smooth=False)
-    p.tube((0,0,0),Y,[(-.173,.036),(.055,.164),(.298,.028)],8 if l < 2 else 5,glow,smooth=False)
-    if l < 3:
-        p.tube((0,0,0),Y,[(-.209,.124),(-.134,.158),(-.081,.109)],8,ARMOR,smooth=False)
+        blade(-.13,.79,.139,.792,ARMOR)
     if l < 2:
-        p.tube((0,0,0),Y,[(.193,.109),(.235,.154),(.296,.061)],8,ARMOR,smooth=False)
-        for i in range(8):
-            angle = i*tau/8
-            plate(p,(.199*sin(angle),-.093,.199*cos(angle)),(.064,.199,.05),DARK,0,yaw=angle,roll=.25)
-        if l == 0:
-            for i in range(8):
-                angle = i*tau/8
-                plate(p,(.19*sin(angle),-.05,.19*cos(angle)),(.031,.181,.025),glow,0,yaw=angle,roll=.24)
+        blade(.14,.199,.503,.088,SEAL)
+        # A copper return follows the inside bend with collars at the terminals.
+        path = [turn @ Vector((s+.025,y,r-d*.52)) for y,r,w,d,s in curve]
+        conduit(p,path,.023,WIND)
+        for at in [path[1],path[-2]]:
+            p.tube(at,Y,[(-.023,.034),(.023,.034)],8,STEEL)
+    if l == 0:
+        for y,r,w,d,s in [curve[1],curve[-2]]:
+            bolt(p,turn @ Vector((s-.22*w,y,r+d*.515)),turn @ Z,.013)
+        for k in range(4):
+            plate(p,turn @ Vector((-.09,-.505+k*.023,.606-k*.002)),(.073,.014,.022),DARK,0,yaw=angle)
+    # The outer alignment vanes sit over the three strut roots.
+    plate(p,turn @ Vector((.103,.544,.474)),(.111,.105,.114),DARK,.115 if l<2 else 0,yaw=angle)
+    if l < 2:
+        plate(p,turn @ Vector((.103,.587,.474)),(.087,.051,.097),ARMOR,.077,yaw=angle)
+        plate(p,turn @ Vector((.103,.543,.536)),(.053,.013,.019),glow,0,yaw=angle)
 
 
 def shield(p, glow):
     l = p.level
-    foot(p,glow,1.366)
-    n = [24,16,10,6][l]
-    stem = [(-.397,.489),(-.231,.41),(-.113,.265),(.353,.234),(.489,.401),(.59,.426)]
-    if l >= 2:
-        stem = [stem[i] for i in (0,2,3,5)]
-    p.tube((0,0,0),Y,stem,n,DARK,smooth=False)
-    p.tube((0,0,0),Y,[(-.213,.407),(-.154,.35)],n,glow,smooth=False)
-    # Four swept talons leave a clear bore above the lens.
-    for i in range(4):
-        angle = pi/4+i*pi/2
-        x,z = sin(angle),cos(angle)
-        bevel = .115 if l == 0 else 0
-        plate(p,(.312*x,.099,.312*z),(.242,.72,.13),ARMOR,.24 if l < 2 else 0,bevel,angle)
-        if l < 3:
-            plate(p,(.376*x,.12,.376*z),(.098,.495,.038),DARK,0,0,angle)
-            plate(p,(.396*x,.155,.396*z),(.048,.324,.017),glow,0,0,angle)
+    n = [36,24,16,10][l]
+    base = [(-.75,.597,SEAL),(-.719,.597,ARMOR),(-.706,.630,DARK),(-.675,.630,VENT),
+            (-.612,.624,DARK),(-.607,.635,ARMOR),(-.586,.635,DARK),(-.557,.591,DARK),
+            (-.557,.449,DARK),(-.496,.366,STEEL),(-.495,.340,DARK)]
+    if l:
+        base = [base[i] for i in ([0,2,3,5,7,8,9] if l < 3 else [0,3,7,9])]
+    p.tube((0,0,0),Y,[(h,r) for h,r,_ in base],n,DARK,band_surfaces=[s for _,_,s in base])
+    if l == 0:
+        plate(p,(0,-.637,-.622),(.205,.092,.056),DARK,.06)
+        p.badge((0,-.637,-.650),.166,"optic")
+        for i in range(15):
+            a = i*tau/15
+            bolt(p,(.566*cos(a),-.557,.566*sin(a)),Y,.018)
+    spindle(p, glow)
+    for i in range(3):
+        angle = i*tau/3+pi/6
+        fin(p,angle,glow)
         if l < 2:
-            plate(p,(.44*x,-.253,.44*z),(.347,.32,.236),ARMOR,.19,bevel,angle)
-            plate(p,(.452*x,-.237,.452*z),(.356,.062,.244),DARK,.19,0,angle)
-        if l == 0:
-            for j in range(3):
-                rr = .431 + j*.023
-                plate(p,(rr*x,.075+j*.106,rr*z),(.218,.164,.051),DARK,.16,.11,angle,.4)
-                plate(p,((rr+.02)*x,.064+j*.106,(rr+.02)*z),(.182,.11,.037),ARMOR,.18,.13,angle,.4)
-    if l < 2:
-        for y in (-.03,.098,.226):
-            p.tube((0,y,0),Y,[(-.025,.276),(.025,.276)],12,glow,smooth=False)
-    disk = [(.422,.36),(.485,.527),(.589,.546),(.656,.397)]
-    p.tube((0,0,0),Y,disk if l<2 else [(.441,.374),(.635,.535)],n,DARK,smooth=False)
-    p.tube((0,0,0),Y,[(.51,.55),(.557,.555)],n,glow,smooth=False)
-    p.tube((0,0,0),Y,[(.618,.24),(.664,.243),(.711,.151)],n if l < 2 else 6,glow,smooth=False)
-    petals = [8,8,6,4][l]
-    for i in range(petals):
-        a, b = (i+.052)*tau/petals, (i+.948)*tau/petals
-        ribbon(p,(0,.641,0),.304,.59,.096,a,b,[3,2,2,1][l],ARMOR,False,.034 if l==0 else 0)
-        if l < 2:
-            mid = (a+b)*.5
-            ribbon(p,(0,.663,0),.349,.593,.079,mid-.101,mid+.101,1,DARK)
-            if l==0:
-                ribbon(p,(0,.678,0),.39,.597,.069,mid-.039,mid+.039,1,glow)
-    if l < 2:
-        p.tube((0,0,0),Y,[(.648,.285),(.743,.285),(.743,.25),(.648,.25)],n,glow,closed=True)
+            turn = Matrix.Rotation(angle+pi/3,3,'Y')
+            plate(p,turn @ Vector((0,-.632,.622)),(.182,.123,.063),DARK,.12,yaw=angle+pi/3)
+            if l == 0:
+                for x in [-.053,.053]:
+                    p.tube(turn @ Vector((x,-.628,.653)),turn @ Z,
+                           [(-.008,.032),(.014,.032),(.02,.024)],10,ARMOR,cap_surface=SEAL)
 
 
 def element(p):
@@ -225,7 +398,7 @@ def shard(p):
 
 for name, fn in (("tek_generator",generator), ("tek_generator_lit",generator), ("tek_shield",shield), ("tek_shield_on",shield)):
     for level in range(4):
-        mesh = Prop(level, SWATCHES)
+        mesh = Machine(level, FINISH)
         fn(mesh,"current" if name.endswith(("_lit","_on")) else "cold")
         mesh.build(name)
 for name, fn in (("element",element), ("element_shard",shard)):

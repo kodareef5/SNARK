@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { exhaustLight, exhaustPhase } from "../../client/core/render/suit-finish.ts";
-import { artModule } from "../../tools/art/source.ts";
+import { ART, artModule, readPacks, SOURCE } from "../../tools/art/source.ts";
+import { closeHands } from "../../tools/pack/grip.ts";
 
 const { contour, finish, Surface } = await artModule("core/humans/human-bodies/meridian/surface.ts");
 
@@ -86,4 +87,35 @@ test("the lining keeps the body's weights and stays put while the plates move", 
   const n = out.positions.length / 3;
   expect(out.positions[3 * 3 + 2]! - contour([[0, 0, 0, 0.05, 0.05], [0.1, 0, 0, 0.05, 0.05]])(0, -40, 0)[2]).toBeCloseTo(0.01, 6);
   expect([out.joints![(n - 1) * 4], out.weights![(n - 1) * 4]]).toEqual([5, 1]);
+});
+
+test.skipIf(!ART)("Meridian gloves follow the close hands and share the suit finishes", () => {
+  const { meshes, rigs } = readPacks(SOURCE + "/core/humans/human-bodies");
+  const close = closeHands(meshes, rigs);
+  for (const id of ["human_m", "human_f"]) {
+    const hand = close.find(m => m.id === "core:" + id + "/hands/grip")!;
+    const worn = meshes.find(m => m.id === "core:" + id + "/armor/meridian/hands")!;
+    const glove = close.find(m => m.id === worn.id + "/grip")!;
+    expect(glove.materials).toBe(worn.materials);
+    expect(glove.textures).toBe(worn.textures);
+    const liner = hand.lods[0]!, lod = glove.lods[0]!;
+    expect(lod.indices.length / 3).toBeLessThan(8000);
+    expect(lod.sections!.length * 3).toBe(lod.indices.length);
+    expect(lod.sections!.includes(1)).toBe(true);
+    for (const field of ["positions", "bones", "weights", "joints", "indices"] as const) {
+      const original = liner[field]!;
+      expect(lod[field]!.subarray(0, original.length)).toEqual(original);
+    }
+    expect(lod.normals!.every(Number.isFinite)).toBe(true);
+    expect(lod.uvs!.every(v => v > 0 && v < 1)).toBe(true);
+    const skin = (i: number) => lod.joints!.subarray(4*i, 4*i+4).join() + "/" + lod.weights!.subarray(4*i, 4*i+4).join();
+    const palette = new Set(Array.from(liner.bones!, (_, i) => skin(i)));
+    expect(lod.bones!.every((_, i) => palette.has(skin(i)))).toBe(true);
+    // Flexing the wrist must not shear an indicator across the glass.
+    for (let t = 0; t < lod.sections!.length; t++) {
+      if (lod.sections![t] !== 1) continue;
+      const [a, b, c] = lod.indices.slice(3*t, 3*t+3);
+      expect([skin(b!), skin(c!)]).toEqual([skin(a!), skin(a!)]);
+    }
+  }
 });

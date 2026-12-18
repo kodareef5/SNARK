@@ -76,7 +76,8 @@ export function networkRowOptions(reg: Registry): RowOptions {
   const mountKinds = new Set<number>();
   reg.defs.forEach((def, kind) => {
     if (def?.type === "structure" && def.device && def.screen) screenKinds.add(kind);
-    if (def?.type === "structure" && def.mount) mountKinds.add(kind);
+    // A lit forge carries the same public activity bit as a supplied turret.
+    if (def?.type === "structure" && (def.mount || def.lit && def.id.startsWith("core:forge_"))) mountKinds.add(kind);
   });
   return { attachments:true, phaseKinds: tekWallKinds(reg.index), mountKinds, screenKinds };
 }

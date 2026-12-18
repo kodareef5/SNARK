@@ -48,6 +48,9 @@ export const BOX_SEARCH = STORE_KEYS + 15,
 export const PULL_AMMO = STORE_KEYS + 23, SPLIT_AMMO = STORE_KEYS + 24;
 export const LOAD_ELEMENT = STORE_KEYS + 19, GENERATOR_SWITCH = STORE_KEYS + 20, SHIELD_CONTROLS = STORE_KEYS + 21;
 
+export const BOX_BACK = STORE_KEYS + 25, BOX_NEXT = STORE_KEYS + 26;
+const PAGE_SIZE = 60;
+
 export const GENERATOR_RANGE = STORE_KEYS + 22;
 
 export function generatorOpen(s: ClientSession, reg: Registry): boolean {
@@ -92,6 +95,7 @@ export function found(reg: Registry, item: number, term: string): boolean {
 }
 
 export class InventoryPages {
+  page = 0;
   side = BOX_OPEN;
   details = true;
   empty = false;
@@ -110,6 +114,7 @@ export class InventoryPages {
   bind(source: object | null): void {
     if (this.visit === source) return;
     this.visit = source;
+    this.page = 0;
     this.controlSeq = 0;
     this.controlError = "";
     this.side = BOX_OPEN;
@@ -224,6 +229,14 @@ export class InventoryPages {
       panelButton(f, b, right - cell, cy, cell, 44 * u, bw, be);
       cy += 49 * u;
     };
+    if (source.inventory.dedicated) {
+      const bin = source.inventory, item = bin.resource();
+      if (item) line(readable(itemLabel(reg, item)), bin.total(item).toLocaleString() + " stored");
+      else {
+        label(left, cy, inner, "Store one nonperishable resource at a time.", true);
+        cy += 26 * u;
+      }
+    }
     if (source.turretRef !== undefined && this.side === BOX_OPEN) {
       label(left, cy, inner, this.controlError || "Stored ammo · tribe turrets in sight", true);
       cy += 26 * u;
@@ -326,7 +339,14 @@ export class InventoryPages {
       const cols = compact ? 3 : 4;
       const cell = (inner - (cols - 1) * gap) / cols,
         hh = 98 * u;
-      slots.forEach((slot, i) => {
+      const pages = !self && inv.bag > 512 ? Math.ceil(slots.length / PAGE_SIZE) : 1;
+      let shown = slots;
+      if (!self) this.page = Math.max(0, Math.min(this.page, pages - 1));
+      if (pages > 1) {
+        pair(BOX_BACK, "Previous", BOX_NEXT, `Next · ${this.page + 1}/${pages}`, this.page > 0, this.page + 1 < pages);
+        shown = slots.slice(this.page * PAGE_SIZE, (this.page + 1) * PAGE_SIZE);
+      }
+      shown.forEach((slot, i) => {
         const item = inv.item[slot]!,
           key = (this.side === BOX_SELF ? CARRIED : STORED) + slot * 4;
         const bx = left + (i % cols) * (cell + gap),
@@ -345,7 +365,7 @@ export class InventoryPages {
         panelWords(f, key + 3, bx + 6 * u, by + 2 * u, cell - 12 * u, badge, "muted");
         tileBar(f, STORE_BAR + (self ? 4096 : 0) + slot, bx + 6 * u, by + hh - 5 * u, cell - 12 * u, reg, inv, slot, s.serverTick);
       });
-      cy += Math.max(1, Math.ceil(slots.length / cols)) * (hh + gap);
+      cy += Math.max(1, Math.ceil(shown.length / cols)) * (hh + gap);
       if (!slots.length) label(left, cy - hh, inner, term ? "No matching items." : "No items.", true);
     }
     const bottom = cy + 14 * u;

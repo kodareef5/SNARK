@@ -1,19 +1,8 @@
-// The crafting stations, built by model.py (see it for what each is): the mortar and pestle, the smithy, the refining
-// forge, the fabricator and the preserving bin, and the lit forms of the last three. Each replaces the grey box of the
-// structure with its id (assets/source/README.md); a piece whose structure content does not have yet waits harmlessly
-// until it does, and is then drawn at once.
-//
-// Seven materials, three at most on a station, and a station's fire is one of the three. Five are other assets' own,
-// named by the ids their packs give them and read from their folders, so the game holds one copy of each: the stone
-// tools' stone and lashing, the weapons' hide, the wood tier's boards and the stone tier's iron. Two are new, each a
-// layer set the image model made from the brief beside it: kiln (fire-blackened stone in clay over fired clay, a trim
-// sheet) and plate (a riveted seam, bare steel and green-grey painted steel, a trim sheet). The fire itself, "ash" and
-// "ember", and the fabricator's "glass" and "lamp", have no pictures and are drawn in their palette colours.
-
 import { join } from "node:path";
 import { shared, type MaterialSpec, type PiecesAsset } from "../../../../../tools/art/spec.ts";
 import tools from "../../items/stone-tools/asset.ts";
 import { HIDE } from "../../items/weapons/materials.ts";
+import camp from "../camp/asset.ts";
 import stone from "../stone/asset.ts";
 import wood from "../wood/asset.ts";
 
@@ -37,14 +26,21 @@ function own(name: string, tiles: number): MaterialSpec {
  */
 const ICON = { around: Math.PI - 0.6, above: 0.42, roll: 0 };
 
+// Only the draft cowl turns about the flue.
+const hearth = {
+  joint: (_x: number, y: number) => y > .596 ? 1 : 0,
+  triangles: [6000, 540, 220],
+  errors: [.0036, .017],
+};
+
 export default {
   kind: "pieces",
   source: { scripts: ["model.py"] },
   pieces: [
     { id: "core:mortar", object: "mortar", icon: ICON },
     { id: "core:smithy", object: "smithy", icon: ICON },
-    { id: "core:forge", object: "forge", icon: ICON },
-    { id: "core:forge_lit", object: "forge_lit", icon: ICON },
+    { id: "core:forge", object: "forge", icon: ICON, ...hearth },
+    { id: "core:forge_lit", object: "forge_lit", icon: ICON, ...hearth },
     { id: "core:fabricator", object: "fabricator", icon: ICON },
     { id: "core:fabricator_lit", object: "fabricator_lit", icon: ICON },
     { id: "core:preserving_bin", object: "preserving_bin", icon: ICON },
@@ -58,18 +54,16 @@ export default {
     boards: shared(join(import.meta.dir, "../wood"), "core:wood/boards", wood.materials.boards),
     iron: shared(join(import.meta.dir, "../stone"), "core:stone/iron", { ...stone.materials.iron, tiles: 3 }),
     kiln: own("kiln", 2.0),
+    masonry: { base: "tex/masonry_base.png", normal: "tex/masonry_normal.png",
+      height: "tex/masonry_height.png", packed: "tex/masonry_orm.png", span: .95 },
+    wrought: { ...camp.materials.iron, id: "core:stations/wrought", tint: [.78, .66, .54], flat: [62, 56, 49] },
+    coals: shared(join(import.meta.dir, "../camp"), "core:camp/ember", camp.materials.ember),
+    charcoal: shared(join(import.meta.dir, "../../items/hand-tools"), "core:camp/coal", camp.materials.coal),
     // Under the sky the plate's grey-green reads blue-grey, so it is warmed toward the green its brief asked for, and is
     // drawn flat in that colour.
     plate: { ...own("plate", 1.5), tint: [0.98, 1.08, 0.82], flat: [98, 110, 92] },
   },
-  // Levels 0 and 1 keep their materials, 2 and on are flat. Proposed as a station's budget, the next entry of "asset
-  // budgets per device" after the held item's (D416): triangles 3,000, 1,200, 300, 120 (a station stands alone or in a
-  // few, seen from a step away when opened and among a base's walls from across it, so between a held tool's 1,200 and a
-  // wall's 2,400 to 3,200); its far level within 10 cm of its finest, made by hand where the made one is not (model.py);
-  // at most three materials, a fire one of them; the building tiers' density, about 500 to 700 pixels a metre, on its own
-  // materials; and 80 MB of textures for the asset in the RGBA variant, other assets' shared materials counted in it
-  // though the game holds them once. The pieces today are 450 to 1,000 triangles at their finest, chunky flat-faceted
-  // solids, then 300, then 100 to 120.
+  // The forge keeps a denser first level for the individual voussoirs, fire bed and rotating cowl.
   flat: 2,
   budgets: { triangles: [3000, 1200, 300, 120], texture: { top: 2048, megabytes: 80 } },
 } satisfies PiecesAsset;

@@ -216,6 +216,16 @@ export function convertPieces(asset: Asset & { spec: PiecesAsset }, files: Reado
     out.warnings.push(...report.warnings.map((w) => `${p.id}: ${w}`));
     brought.set(p.id, report.levels - 1);
     if (p.seeThrough) report.mesh.seeThrough = true;
+    const joint = p.joint;
+    if (joint) for (const lod of report.mesh.lods) {
+      const v = lod.positions, ix = lod.indices;
+      const bones = lod.bones = new Uint8Array(v.length / 3);
+      for (let i = 0; i < bones.length; i++) bones[i] = joint(v[3*i]!, v[3*i+1]!, v[3*i+2]!);
+      for (let i = 0; i < ix.length; i += 3) {
+        const b = bones[ix[i]!]!;
+        if (b !== bones[ix[i+1]!] || b !== bones[ix[i+2]!]) throw new Error(`${p.id} triangle ${i/3} crosses a rigid joint`);
+      }
+    }
     if (!report.mesh.flat || pictured.size === 0) {
       out.meshes.push(report.mesh);
       continue;

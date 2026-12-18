@@ -49,7 +49,7 @@ test("Tek wall keeps its two inset field faces and a sealed far silhouette", () 
   }
 });
 
-test("projectors stand off both faces and a single side carries the service latch", () => {
+test("corner clamps leave a clear pane and one jamb carries the latch", () => {
   const [lod] = bakeTekWall(FORMS.wall).lods;
   const points: number[][] = [];
   for (let i = 0; i < lod!.colors.length; i++) {
@@ -58,15 +58,29 @@ test("projectors stand off both faces and a single side carries the service latc
   for (const face of [-1, 1]) {
     const proud = points.filter(([, , z]) => face * z > TEK_WALL.panelZ + .01);
     for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
-      const tip = proud.filter(([x, y]) => sx * x > .80 && sx * x < 1.16 && sy * y > .80 && sy * y < 1.16);
-      const depths = tip.map(([, , z]) => face * z);
-      expect(Math.min(...depths)).toBeLessThan(.078);
-      expect(Math.max(...depths)).toBeGreaterThan(.083);
-      expect(tip.some(([, , , colour]) => colour === TEK_RAIL_COLOUR)).toBe(true);
+      const clamp = proud.filter(([x, y]) => sx * x > 1.06 && sx * x < 1.39 && sy * y > 1.06 && sy * y < 1.40);
+      const light = clamp.filter(([, , z, colour]) => face * z > TEK_WALL.fieldZ && colour === TEK_RAIL_COLOUR);
+      expect(light.length).toBeGreaterThan(0);
+      for (const [x, y] of light) expect(sx * x + sy * y).toBeGreaterThan(TEK_WALL.panelX + TEK_WALL.panelY - TEK_WALL.corner);
     }
-    const latch = proud.filter(([x, y]) => Math.abs(x) > 1.03 && Math.abs(x) < 1.23 && y > -.51 && y < -.15);
+    const latch = proud.filter(([x, y]) => Math.abs(x) > 1.17 && Math.abs(x) < TEK_WALL.panelX && y > -.48 && y < -.22);
     expect(latch.length).toBeGreaterThan(0);
     expect(latch.every(([x]) => x > 0)).toBe(true);
-    expect(proud.some(([x, y]) => Math.abs(x) < .78 && Math.abs(y) < .78)).toBe(false);
+    expect(proud.some(([x, y]) => Math.abs(x) < 1.08 && Math.abs(y) < 1.08)).toBe(false);
+  }
+});
+
+test("each vertical light follows the narrow channel on both faces", () => {
+  const [near] = bakeTekWall(FORMS.wall).lods;
+  const w = TEK_WALL;
+  for (const side of [-1, 1]) for (const face of [-1, 1]) {
+    const rails = Array.from(near!.colors.keys()).filter(i =>
+      near!.colors[i] === TEK_RAIL_COLOUR && side * near!.positions[3 * i]! > 0 &&
+      Math.abs(near!.positions[3 * i + 1]!) < w.railY && face * near!.positions[3 * i + 2]! > 0);
+    expect(rails.length).toBeGreaterThan(0);
+    for (const i of rails) {
+      expect(Math.abs(side * near!.positions[3 * i]! - w.railX)).toBeCloseTo(w.railHalfWidth, 5);
+      expect(face * near!.positions[3 * i + 2]!).toBeCloseTo(w.railZ, 5);
+    }
   }
 });

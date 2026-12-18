@@ -7,7 +7,7 @@ import { ownArms } from "../../client/core/render/own-arms.ts";
 import { castAt, castAway, castFraction } from "../../shared/anim/ball-cast.ts";
 import { Pose, sampleClip, type Clip } from "../../shared/anim/clip.ts";
 import { Gait } from "../../shared/anim/gait.ts";
-import { B_FINGERS_L, B_HAND_L, B_HAND_R, B_PROP_R, B_UPPER_ARM_R, B_UPPER_LEG_L, HUMAN, HUMAN_BONES } from "../../shared/anim/human.ts";
+import { B_FINGERS_L, B_FINGERTIPS_R, B_HAND_L, B_HAND_R, B_PROP_R, B_UPPER_ARM_R, B_UPPER_LEG_L, HUMAN, HUMAN_BONES } from "../../shared/anim/human.ts";
 import { AnimState, HumanAnim, advanceHuman, humanPose } from "../../shared/anim/pose.ts";
 import { Solved, solve } from "../../shared/anim/skeleton.ts";
 import { BALL_CARRY_MOVE, BALL_CAST_MOVE, SAMPLE, S_AT, S_CURL, S_EYE, S_RIGHT, sampleMove } from "../../shared/anim/strikes.ts";
@@ -328,4 +328,26 @@ test("a grenade's throw still plays the library's throw, and it rests as bare ha
   // A ball's act is a long one: it still holds the ball out at a tick past a throw's end.
   const out = posed(state(true), START + 20);
   expect(out.rot.subarray(0, B_UPPER_LEG_L * 4)).not.toEqual(posed(state(false), START + 20).rot.subarray(0, B_UPPER_LEG_L * 4));
+});
+
+test("the fingertips squeeze before release and cushion the returning ball", () => {
+  const eye = { y: 1.62, ahead: .12, pitch: -.65 };
+  const curl = (at: number) => Math.abs(posed(state(true), START + at, eye).rot[B_FINGERTIPS_R * 4 + 2]!);
+  expect(curl(3)).toBeGreaterThan(curl(0));
+  expect(curl(BALL_RELEASE)).toBeLessThan(curl(0) / 2);
+  expect(curl(BALL_CATCH + 1)).toBeGreaterThan(curl(BALL_CATCH));
+  expect(curl(BALL_CATCH + 1)).toBeGreaterThan(curl(BALL_TICKS));
+});
+
+test("the lens turns toward the eye while the ball rests in the palm", () => {
+  const lens = new Float64Array(3);
+  for (const pitch of [-1.2, 0, .75]) {
+    const eye = { y: 1.62, ahead: .12, pitch };
+    solve(HUMAN, posed(state(false), START, eye), solved);
+    quatRotate(solved.rot, B_PROP_R * 4, 0, 0, 1, lens, 0);
+    const at = B_PROP_R * 3;
+    const x = -solved.pos[at]!, y = eye.y - solved.pos[at + 1]!, z = eye.ahead - solved.pos[at + 2]!;
+    const facing = (x * lens[0]! + y * lens[1]! + z * lens[2]!) / Math.hypot(x, y, z);
+    expect(facing).toBeGreaterThan(.25);
+  }
 });

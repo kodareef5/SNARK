@@ -152,7 +152,7 @@ export class ChunkTable {
     else this.screenSource?.delete(slot);
   }
 
-  /** Slots whose turret has power and its owner switch on. */
+  /** Slots with a switched-on, powered turret or a forge actively refining. */
   mountOnline?: Set<number>;
 
   setMountOnline(slot: number, on: boolean): void {
@@ -1288,7 +1288,7 @@ export class StructureStore {
     this.onChunkChanged?.(chunk, true);
   }
 
-  /** Sends a changed turret switch or supply with the next structure rows. */
+  /** Sends a change in turret or forge activity with the next structure rows. */
   setMountOnline(ref: number, on: boolean): void {
     const t = this.chunks[ref >>> 16], slot = ref & 0xffff;
     if (!t || !t.kind[slot] || (t.mountOnline?.has(slot) === true) === on) return;

@@ -17,6 +17,8 @@ import type { Buffs } from "./buffs.ts";
 import type { Carry } from "./carry.ts";
 import type { Creatures } from "./creatures.ts";
 import type { Containers } from "./containers.ts";
+import type { DeviceView } from "./api/device.ts";
+import type { Devices } from "./devices.ts";
 import type { Death } from "./death.ts";
 import type { Client, GameServer } from "./game.ts";
 import type { Items } from "./items.ts";
@@ -78,17 +80,23 @@ export function sendKept(game: GameServer, records: Records, c: Client, box: num
   const slots: number[] = [];
   for (let s = 0; s < inv.cap; s++) if (inv.item[s] !== 0 && reg.ballEmpty[inv.item[s]!] !== 0 && records.byPid.get(inv.refOf(s))?.stored) slots.push(s);
   if (slots.length === 0 && !told) return false;
-  const w = game.beginOwn(OWN_KEPT);
-  w.bits(box, 1);
-  w.varint(slots.length);
-  for (const s of slots) {
-    const kept = records.byPid.get(inv.refOf(s))!;
-    w.varint(s);
-    w.u16(kept.kind);
-    w.u16(kept.genome?.level ?? 1);
-    w.string(kept.name);
+  // Each name can take 72 bytes. Send the empty first page too when the last ball leaves.
+  const page = 192;
+  for (let first = 0; first === 0 || first < slots.length; first += page) {
+    const end = Math.min(first + page, slots.length);
+    const w = game.beginOwn(OWN_KEPT);
+    w.bits(box, 1);
+    w.bool(first === 0);
+    w.varint(end - first);
+    for (let i = first; i < end; i++) {
+      const s = slots[i]!, kept = records.byPid.get(inv.refOf(s))!;
+      w.varint(s);
+      w.u16(kept.kind);
+      w.u16(kept.genome?.level ?? 1);
+      w.string(kept.name);
+    }
+    game.endOwn(c);
   }
-  game.endOwn(c);
   return slots.length > 0;
 }
 
@@ -157,6 +165,21 @@ export class Balls {
     const index = ctx.world.reg.index;
     this.chill = index.get("core:ball_chill") ?? 0;
     this.sick = index.get("core:ball_sick") ?? 0;
+  }
+
+  /** The grid supplies the fridge on placement and after loading a save. */
+  bindFridge(devices: Devices): void {
+    const off = "core:soul_vault_tek", lit = "core:soul_vault_tek_lit";
+    if (!this.ctx.world.reg.index.has(off)) return;
+    const sync = (d: DeviceView) => d.swap(d.powered ? lit : off);
+    devices.define("soul-fridge", {
+      kinds: [off, lit],
+      actions: ["status"],
+      on: {
+        power: sync, resume: sync, placed: sync,
+        used: d => d.powered ? "The fridge keeps soul balls fully charged." : "The fridge needs a nearby Tek Generator.",
+      },
+    });
   }
 
   /** Whether `item` is a soul ball, empty or full. */

@@ -222,13 +222,13 @@ artTest("the striker's own eye sees a blow land in the middle of its view, at an
   }
 });
 
-artTest("a carried tool shows low and to the right of its own view, and bare hands at rest are left alone", () => {
+artTest("a carried tool rises right of the crosshair and bare hands stay at rest", () => {
   const eye = { y: 1.62, ahead: 0.05, pitch: 0 };
   const s = seen(striker(state(HOLD_TOOL, -1), START, eye), eye);
   expect(s.across).toBeGreaterThan(0.15);
   expect(s.across).toBeLessThan(0.7);
-  expect(s.up).toBeGreaterThan(-0.7);
-  expect(s.up).toBeLessThan(-0.05);
+  expect(s.up).toBeGreaterThan(.08);
+  expect(s.up).toBeLessThan(.35);
   humanPose(coreAnim(), state(HOLD_HANDS, -1), START, pose, null, true);
   expect(ownArms(pose, state(HOLD_HANDS, -1), START, eye.y, eye.ahead, eye.pitch, 0, 0)).toBe(false);
 });

@@ -5,8 +5,7 @@
 // Crafting at a station is a job on the station's record (Progression.craftAt): its ingredients come from the station's
 // slots and its product lands there. A session that has a station open is told its queue (tellStation).
 //
-// A station that names its own fuel (StructureDef.burns, Registry.stationFuel) burns only that, at its own times; any other
-// burns every item's own fuel. Whatever must happen when a station is lit or goes out registers on onSwap.
+// A grid station draws generator power. Other stations burn their named fuel or use each item's own fuel.
 //
 // A fire also makes by itself what is `fired` at it (the refining forge's ingots and gasoline), each recipe in its own lane
 // at once, while it burns and the ingredients lie in it: no job, no engram, no experience. A unit's ingredients are spent
@@ -28,7 +27,10 @@ import { burn, type Hearth, type Lane } from "../shared/sim/station.ts";
 import { leftAtPeriod } from "../shared/sim/breeding.ts";
 import type { Fixtures } from "./fixtures.ts";
 import type { Items } from "./items.ts";
-import type { EntityRecord, Records } from "./records.ts";
+import { part, type EntityRecord, type Records } from "./records.ts";
+import { saved } from "./saved.ts";
+import type { Devices } from "./devices.ts";
+import type { DeviceView } from "./api/device.ts";
 import type { Registry } from "../shared/content/registry.ts";
 import type { ServerWorld } from "./world.ts";
 
@@ -37,6 +39,28 @@ import type { ServerWorld } from "./world.ts";
  * or the tick it was lit or put out), and the structure kinds it was and is.
  */
 export type SwapListener = (rec: EntityRecord, t: number, from: number, to: number) => void;
+
+// Fractional yields accumulate by product, including across a power cut or restart.
+const SCALE = 1000;
+const REMAINDERS = part(() => new Map<number, number>());
+saved({
+  name: "refining",
+  has: rec => !!rec.part(REMAINDERS)?.size,
+  write(rec, w, to) {
+    const fractions = rec.part(REMAINDERS)!;
+    w.varint(fractions.size);
+    for (const [item, fraction] of fractions) {
+      w.varint(to.toSaved[item]!);
+      w.varint(fraction);
+    }
+  },
+  read(rec, r, from) {
+    for (let i = r.varint(); i > 0 && !r.overflow; i--) {
+      const item = from.toRuntime[r.varint()], fraction = r.varint();
+      if (item && fraction < SCALE) rec.own(REMAINDERS).set(item, fraction);
+    }
+  },
+});
 
 const NONE: readonly number[] = [];
 const found = new Found(64);
@@ -156,9 +180,14 @@ export class Stations {
         const available = batchesOf(rec, r);
         if (!available) return true;
         // Fit complete batches before spending anything. A full station waits, done, until room opens.
-        const batches = Math.min(available, Math.floor(inv.room(r.item, 0, items.table) / r.makes));
+        const room = inv.room(r.item, 0, items.table);
+        const saved = rec.part(REMAINDERS)?.get(r.item) ?? 0, rate = Math.round(r.makes * SCALE);
+        const batches = Math.min(available, Math.floor(((room + 1) * SCALE - 1 - saved) / rate));
         if (!batches) return false;
-        items.mint(rec, r.item, r.makes * batches, 0, 0, t, "craft");
+        const output = saved + rate * batches, rest = output % SCALE;
+        if (rest) rec.own(REMAINDERS).set(r.item, rest);
+        else if (saved) rec.part(REMAINDERS)!.delete(r.item);
+        items.mint(rec, r.item, Math.floor(output / SCALE), 0, 0, t, "craft");
         for (let i = 0; i < r.needs.length; i += 2) {
           const item = r.needs[i]!;
           let want = r.needs[i + 1]! * batches;
@@ -189,6 +218,9 @@ export class Stations {
       },
     };
     items.onFire = (rec) => this.tend(rec);
+    items.onFireChanged = rec => {
+      if (!this.rec && rec.fire && rec.at >= 0 && this.world.reg.ids[rec.kind]!.startsWith("core:forge_")) this.schedule(rec, true);
+    };
   }
 
   /**
@@ -216,12 +248,62 @@ export class Stations {
     this.stationFuel = this.world.reg.stationFuel;
   }
 
+  /** The generator supplies power on placement, on loading the save and whenever its reach changes. */
+  bindGrid(devices: Devices): void {
+    const reg = this.world.reg;
+    const kinds = reg.ids.filter((_, k) => reg.stationGrid[k]);
+    if (!kinds.length) return;
+    const sync = (d: DeviceView) => {
+      const rec = this.records.byPid.get(d.id);
+      if (!rec || rec.at < 0 || !!rec.fire === d.powered) return;
+      if (d.powered) {
+        this.items.inv(rec);
+        this.light(rec);
+      } else {
+        this.tend(rec);
+        this.quench(rec, this.world.tick);
+      }
+    };
+    devices.define("grid-stations", {
+      kinds, actions: ["status"],
+      on: {
+        placed: sync, resume: sync, power: sync,
+        used: d => d.powered ? "The forge has power." : "The forge needs a nearby Tek Generator.",
+      },
+    });
+  }
+
+  /** Settle the old rates before switching recipes. Each lane keeps its fraction of a cycle. */
+  retimeGrid(next: Registry): void {
+    const reg = this.world.reg;
+    const changed = new Set<number>();
+    for (const [base, recipes] of reg.stationRefines.entries()) {
+      if (!recipes || !reg.stationGrid[base]) continue;
+      if (recipes.some((r, i) => {
+        const after = next.stationRefines[base]?.[i];
+        return after && (r.seconds !== after.seconds || r.makes !== after.makes);
+      })) changed.add(base);
+    }
+    if (!changed.size) return;
+    for (const rec of this.records.byPid.values()) {
+      if (!rec.fire || rec.at < 0 || !changed.has(reg.stationBase[rec.kind]!)) continue;
+      this.tend(rec);
+      for (const lane of rec.fire.lanes ?? []) {
+        const before = stationRecipe(reg, rec.kind, lane.item)!, after = stationRecipe(next, rec.kind, lane.item)!;
+        const oldTicks = Math.round(before.seconds * TICK_RATE), newTicks = Math.round(after.seconds * TICK_RATE);
+        lane.ticks = Math.floor(lane.ticks * newTicks / oldTicks);
+      }
+      this.records.dirty.add(rec.pid);
+      this.schedule(rec, true, next);
+    }
+  }
+
   /** Once fields are back, only fires still dry or allowed under water resume. */
   resume(): void {
     for (const rec of this.records.byPid.values()) {
       if (!rec.fire || rec.at < 0) continue;
       if (this.flooded(rec)) this.quench(rec, this.world.tick);
-      else this.schedule(rec);
+      else this.schedule(rec, true);
     }
   }
 
@@ -244,19 +326,25 @@ export class Stations {
     return ticks;
   }
 
-  private schedule(rec: EntityRecord): void {
+  private schedule(rec: EntityRecord, changed = false, reg = this.world.reg): void {
     const fire = rec.fire!;
-    const out = fire.at + fire.fuel + this.pile(rec);
+    const out = reg.stationGrid[rec.kind] ? 0 : fire.at + fire.fuel + this.pile(rec);
     fire.out = out;
     // A lane's unit ending first comes due first, so a fire nobody opens makes its units and goes out at the right ticks.
-    let due = out;
+    let due = out, working = false;
     for (const lane of fire.lanes ?? []) {
-      const end = laneEnd(this.world.reg, rec, lane);
-      if (end > 0 && end < due) due = end;
+      const end = laneEnd(reg, rec, lane);
+      // A finished batch can wait for space. Retry after the transfer has completed.
+      if (changed && !end && lane.ticks && (!due || due > this.world.tick + 1)) due = this.world.tick + 1;
+      if (end > 0) {
+        working = true;
+        if (!due || end < due) due = end;
+      }
     }
+    if (rec.at >= 0 && this.world.reg.ids[rec.kind]!.startsWith("core:forge_")) this.world.structs.setMountOnline(rec.at, working);
     if (due === fire.due) return;
     fire.due = due;
-    this.deadlines.push(due, this.deadline, rec.pid, due);
+    if (due) this.deadlines.push(due, this.deadline, rec.pid, due);
   }
 
   /** Advances a burning fire to now. If its fuel ran out on the way, it is out as of that tick. */
@@ -264,9 +352,10 @@ export class Stations {
     const fire = rec.fire;
     if (!fire || this.rec !== null || !rec.inv) return;
     const now = this.world.tick;
-    if (fire.at < now || fire.fuel === 0) {
+    const grid = !!this.world.reg.stationGrid[rec.kind];
+    if (fire.at < now || (grid ? !fire.lanes : fire.fuel === 0)) {
       this.rec = rec;
-      const out = burn(fire, this.hearth, now);
+      const out = burn(fire, this.hearth, now, grid);
       this.rec = null;
       this.records.dirty.add(rec.pid);
       if (out >= 0) {
@@ -312,6 +401,7 @@ export class Stations {
     const t = this.world.structs.chunks[Math.floor(rec.at / 65536)];
     const kind = t ? t.kind[rec.at & 0xffff]! : 0;
     if (rec.at >= 0 && reg.burning[kind] === 1) {
+      if (reg.ids[kind]!.startsWith("core:forge_")) this.world.structs.setMountOnline(rec.at, false);
       this.world.structs.swap(rec.at, reg.lights[kind]!);
       rec.kind = reg.lights[kind]!;
       this.swap(rec, at, kind, rec.kind);
@@ -328,7 +418,7 @@ export class Stations {
     const t = this.world.structs.chunks[Math.floor(ref / 65536)];
     const kind = t ? t.kind[ref & 0xffff]! : 0;
     const other = reg.lights[kind]!;
-    if (other === 0) return RESULT_INVALID;
+    if (other === 0 || reg.stationGrid[kind]) return RESULT_INVALID;
     const rec = this.fixtures.ensure(ref);
     const inv = this.items.inv(rec);
     if (rec.fire) {
@@ -345,13 +435,18 @@ export class Stations {
     const slot = ref & 0xffff;
     if (!wet && t!.y[slot]! < this.world.hf.waterTop(t!.x[slot]!, t!.y[slot]!, t!.z[slot]!)) return RESULT_INVALID;
     void inv;
+    this.light(rec);
+    return RESULT_OK;
+  }
+
+  private light(rec: EntityRecord): void {
+    const kind = rec.kind, other = this.world.reg.lights[kind]!;
     rec.fire = { at: this.world.tick, fuel: 0, cook: 0, due: 0, out: 0 };
-    this.world.structs.swap(ref, other);
+    this.world.structs.swap(rec.at, other);
     rec.kind = other;
     this.lit++;
     this.swap(rec, this.world.tick, kind, other);
     this.tend(rec);
-    return RESULT_OK;
   }
 
   /** Whether the station in `slot` of `t` is under water where it burns: its middle, and the foot of one that stays dry. */
@@ -409,7 +504,7 @@ function sendStation(game: GameServer, c: Client, open: EntityRecord | null): vo
   // or for room.
   const ends = lanes.map((l) => laneEnd(game.world.reg, station!, l));
   // What the session was last told: the station's record id, its progVersion, its out tick and its lanes.
-  const now = station ? `${station.pid}:${station.progVersion}:${fire ? fire.out : 0}:${lanes.map((l, k) => `${l.item}/${ends[k]}`).join(",")}` : "";
+  const now = station ? `${station.pid}:${station.kind}:${station.progVersion}:${fire ? fire.out : 0}:${lanes.map((l, k) => `${l.item}/${ends[k]}`).join(",")}` : "";
   if (now === ((c.sent[OWN_STATION] as string | undefined) ?? "")) return;
   c.sent[OWN_STATION] = now;
   const w = game.beginOwn(OWN_STATION);
