@@ -226,10 +226,10 @@ export async function buildSite(site: Site, out: string, wiki?: string): Promise
   const sceneryBundle = await Bun.build({ entrypoints: [join(ROOT, "site/page/scenery.ts")], target: "browser", format: "esm", minify: true });
   if (!sceneryBundle.success) throw new Error(sceneryBundle.logs.map(String).join("\n"));
   const scenery = new TextEncoder().encode(await sceneryBundle.outputs[0]!.text());
-  // The game's own face at the game's own addresses, with its licence beside it.
+  // The game's own face at the game's own addresses, with its licence file beside it but not on the page.
   const faces = hudFaces();
   for (const face of faces) write(face.url, face.bytes);
-  const fontLicence = write("assets/hud-font-license.txt", readFileSync(join(ROOT, "assets/raw/fonts/barlow/OFL.txt")));
+  write("assets/hud-font-license.txt", readFileSync(join(ROOT, "assets/raw/fonts/barlow/OFL.txt")));
   // The package's version is read, not imported, as the title's build reads it.
   const version = (JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { version: string }).version;
   const releases = titleReleases(readFileSync(join(ROOT, "CHANGELOG.txt"), "utf8"), version);
@@ -249,7 +249,6 @@ export async function buildSite(site: Site, out: string, wiki?: string): Promise
     // What the page paints before its stylesheet comes: the face, and the poster by orientation.
     first: `${fontFaces("Barlow", faces, "font-weight: 100 900; font-display: swap;")}\nhtml{background:#0b192c}:root{--poster:url("${pictures.poster}");--poster-tall:url("${pictures.posterTall}")}`,
     font: faces[0]!.url,
-    fontLicence,
     release: esc(releases[0]!.version.slice(1)),
     changelog: changelogBlock(releases),
     clone: esc(source.clone),
