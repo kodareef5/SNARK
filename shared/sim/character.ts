@@ -170,7 +170,7 @@ export const MF_LED = 128;
 export const LADEN_PACE = 0.6;
 
 /** A walker starts swimming when this fraction of its height is under water. */
-const SWIM_ENTER = 0.7;
+export const SWIM_ENTER = 0.7;
 /** A swimmer floats with this fraction under water. */
 const SWIM_FLOAT = 0.75;
 /** A swimmer stands up when less than this fraction is under water. */

@@ -417,6 +417,11 @@ export interface SoarDef {
   readonly slam: { readonly speed: number; readonly radius: number; readonly damage: number };
   /** Idles it does not play with a rider on it. */
   readonly bare?: readonly string[];
+  /**
+   * Metres over deep water it hovers at, where without it water throws its rider off and it settles there. With it, going
+   * down over water it stops this high, rises back to it after a splash, and in water takes wing to it; its rider stays on.
+   */
+  readonly hovers?: number;
 }
 
 /** A wielded move's clips, with the blade out its left and out its right at the start, and their timings. */

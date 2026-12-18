@@ -76,6 +76,8 @@ export const ARGENTAVIS: readonly Def[] = [
         swoop: { damage: 120, stamina: 30, from: 12, lands: 5, through: 12 },
         slam: { speed: 18, radius: 4, damage: 80 },
         bare: ["idle_stretch", "idle_rouse"],
+        // Chosen, unlike ARK's flyers: water does not throw its rider; it hovers 0.5 m over it and rises out of it.
+        hovers: .5,
       } },
     // ARK's claw carry: it lifts bodies of drag weight 150 and lighter, from 5 m.
     grab: { drag: 150, reach: 5 },
