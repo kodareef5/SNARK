@@ -80,6 +80,9 @@ export default {
     at("vent", "pelvis", [0, .55, .85]),
     at("foot_l", "toes_l", [.31, -.12, .02]),
     at("foot_r", "toes_r", [-.31, -.12, .02]),
+    // Where each foot meets the ground: its toes bone starts at the ankle, 19 cm up.
+    at("toes_l", "toes_l", [.31, -.12, 0]),
+    at("toes_r", "toes_r", [-.31, -.12, 0]),
     at("talon_l", "toes_l", [.31, -.2, .02]),
     at("talon_r", "toes_r", [-.31, -.2, .02]),
   ],

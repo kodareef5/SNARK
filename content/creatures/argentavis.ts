@@ -82,7 +82,7 @@ export const ARGENTAVIS: readonly Def[] = [
     // ARK's claw carry: it lifts bodies of drag weight 150 and lighter, from 5 m.
     grab: { drag: 150, reach: 5 },
     playable: true, knockable: true,
-    temper: "hunts", sight: 40, leash: 60, takes: { bullet: .8 },
+    temper: "hunts", sight: 40, leash: 60, takes: { bullet: .7 },
     zones: { head: 1.5, arms: .5 },
     slots: 300, keeps: 4, killXp: 24,
     // Knock-out taming on meat. Chosen near ARK's: the affinity, its rise a level and how fast torpor falls.
