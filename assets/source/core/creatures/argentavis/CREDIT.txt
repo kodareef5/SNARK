@@ -1,0 +1,5 @@
+Argentavis
+
+Tencent HY 3D 3.6 generated the base AI model.
+SNARK rebuilt it as a covert shell and 54 separate flight-feather cards, baked its textures, and gave it a
+79-bone skeleton (one bone for each flight feather) and its animation.

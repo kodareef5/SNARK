@@ -10,7 +10,7 @@ import type { CreatureAttackDef, CreatureGroundActions, SoarDef, TravelDef } fro
 import { TICK_RATE, WORLD_MAX_Y } from "../coords.ts";
 import { TAU, detAtan2, detCos, detSin } from "../math/scalar.ts";
 import { groundUnder, type CollisionWorld } from "../world/collide.ts";
-import { BTN_BRAKE, BTN_JUMP, BTN_PRIMARY, BTN_SECONDARY, BTN_SPRINT, MF_NO_JUMP, MF_NO_SPRINT, MF_OUT, MF_ROOTED, MF_WINDED, MODE_FLYER, MODE_WALK, STAMINA_UNITS, clearStepOut, flyThrough, flyerSetDown, stepBody, stepOut, swimDepth, type Body, type MoveParams } from "./character.ts";
+import { BTN_BRAKE, BTN_JUMP, BTN_PRIMARY, BTN_SECONDARY, BTN_SPRINT, MF_NO_JUMP, MF_NO_SPRINT, MF_OUT, MF_ROOTED, MF_WINDED, MODE_FLYER, MODE_SWIM, MODE_WALK, STAMINA_UNITS, SWIM_ENTER, clearStepOut, flyThrough, flyerSetDown, stepBody, stepOut, swimDepth, type Body, type MoveParams } from "./character.ts";
 import { begin, spend } from "./creature-actions.ts";
 import { BEAK_HIGH, BEAK_LOW, BEAK_MID, BTN_POUNCE, SOAR, SOAR_FLAP, SOAR_GLIDE, SOAR_SINK } from "./soar.ts";
 import { STANCE_STAND } from "./stance.ts";
@@ -25,6 +25,10 @@ const ALIGHT_SPEED = 4;
 /** Sinking, it slows from this many times its height over the ground, and no slower than SINK_LEAST metres a second. */
 const SINK_EASE = 1.5;
 const SINK_LEAST = 1.5;
+/** Below the line it hovers at over water, it rises at this many times its depth under it a second. */
+const RISE_EASE = 3;
+/** Within this many metres of that line it is hovering, not sinking. */
+const HOVER_NEAR = 0.15;
 /** Alighting, it sets down once it is this near the ground, metres. */
 const SET_DOWN = 0.02;
 /** A stoop meets the ground as a slam only when it comes down steeper than this share of its speed. */
@@ -109,6 +113,8 @@ export function stepSoar(w: CollisionWorld, b: Body, mx: number, mz: number, yaw
   const s = c.soar!, m = movesOf(p, c), flags = b.mflags;
   if (b.creatureCooldown > 0) b.creatureCooldown--;
   if (quiet) mx = mz = buttons = pressed = 0;
+  // One that hovers over water takes wing from it as soon as it can.
+  if (s.hovers !== undefined && b.mode === MODE_SWIM && (flags & (MF_OUT | MF_ROOTED | MF_NO_JUMP | MF_WINDED)) === 0) buttons |= BTN_JUMP;
   if (b.mode === MODE_FLYER) return aloft(w, b, mx, mz, yaw, pitch, buttons, pressed, p, c, s, m, dt, paid);
   // Out cold, caught or in water it has no moves: it lies, falls or floats as any flyer does.
   if (b.mode !== MODE_WALK || (flags & (MF_OUT | MF_ROOTED)) !== 0 || b.stance !== STANCE_STAND) return plain(w, b, mx, mz, yaw, pitch, buttons, p, dt);
@@ -312,11 +318,14 @@ function aloft(w: CollisionWorld, b: Body, mx: number, mz: number, yaw: number, 
   spendFlight(b, p, sprint);
   // The velocity it wishes. Hovering, its own goes straight to it. Flying, its path comes round to that way by `steer`
   // at most, and its speed goes to `target` by what it gains and loses.
+  const line = s.hovers === undefined ? -Infinity : hoverLine(w, b, p, s.hovers);
   let wx = 0, wy = 0, wz = 0, hover = p.accelFly, gain = p.accelFly, lose = p.accelFly, target = -1, phase = SOAR_FLAP, straight = true;
   if (down) {
     phase = SOAR_SINK;
-    const h = b.y - groundUnder(hf, b.x, b.z, p.radius);
-    wy = -Math.max(SINK_LEAST, Math.min(s.alight.sink, h * SINK_EASE));
+    const h = b.y - Math.max(groundUnder(hf, b.x, b.z, p.radius), line);
+    wy = h < 0 ? Math.min(s.alight.sink, -h * RISE_EASE) : -Math.max(SINK_LEAST, Math.min(s.alight.sink, h * SINK_EASE));
+    // At its line over water it hovers there, its wings beating.
+    if (line > -Infinity && h < HOVER_NEAR) phase = SOAR_FLAP;
   } else if (stooping || surf) {
     // A committed sprint can tuck. A spread wing or a rake continues to dive without a second take-off.
     if (!stooping) phase = SOAR_GLIDE;
@@ -414,7 +423,7 @@ function aloft(w: CollisionWorld, b: Body, mx: number, mz: number, yaw: number, 
       vy = -sink;
     }
   }
-  flyThrough(w, b, vx, vy, vz, p, dt, down ? swimDepth(p) : 0);
+  flyThrough(w, b, vx, vy, vz, p, dt, !down ? 0 : line > -Infinity ? -s.hovers! : swimDepth(p));
   // Include acceleration during the wind-up. All targets in the hit window share the same power.
   if (slicing && b.actTicks < s.swoop.lands) {
     const now = Math.sqrt(b.vx * b.vx + b.vy * b.vy + b.vz * b.vz);
@@ -443,6 +452,12 @@ function aloft(w: CollisionWorld, b: Body, mx: number, mz: number, yaw: number, 
     const g = groundUnder(hf, b.x, b.z, p.radius), tr = s.alight.travel;
     if (b.y - g <= tr.up[0]! && hf.waterTop(b.x, b.y, b.z) <= g && Math.sqrt(b.vx * b.vx + b.vz * b.vz) <= ALIGHT_SPEED) begin(b, ACT_COOL);
   }
+}
+
+/** The height `hovers` metres over the water under `b` where that water is deep enough to swim in, else -Infinity. */
+function hoverLine(w: CollisionWorld, b: Body, p: MoveParams, hovers: number): number {
+  const sea = w.hf.waterTop(b.x, b.y, b.z);
+  return sea - groundUnder(w.hf, b.x, b.z, p.radius) > swimDepth(p, SWIM_ENTER) ? sea + hovers : -Infinity;
 }
 
 const swoops = new WeakMap<SoarDef, CreatureAttackDef>();

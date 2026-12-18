@@ -25,7 +25,8 @@ const p = reg.tamedMove[PTERA]!;
  * Ada on a link of `latencyMs`, through the whole client or as a pilot, on a saddled pteranodon of her tribe that stood
  * beside her at (x, z), which she has got on. `app` makes her a whole client.
  */
-function ridden(opts: { app?: boolean; x?: number; z?: number; latencyMs?: number } = {}) {
+function ridden(opts: { app?: boolean; x?: number; z?: number; latencyMs?: number; kind?: string } = {}) {
+  const kind = opts.kind ?? "pteranodon";
   const h = new Harness({}, 1, 60, { dev: true });
   const x = opts.x ?? 256;
   const z = opts.z ?? 244;
@@ -44,16 +45,17 @@ function ridden(opts: { app?: boolean; x?: number; z?: number; latencyMs?: numbe
   const ents = h.world.ents;
   const c = h.client(s)!;
   const me = h.host.records.byPid.get(c.pid)!;
-  const e = h.host.spawnCreature("core:pteranodon", x, z + 4, 1);
+  const e = h.host.spawnCreature(`core:${kind}`, x, z + 4, 1);
   const rec = h.host.records.byPid.get(ents.pid[e]!)!;
   rec.team = me.team;
-  rec.saddle = id("saddle_pteranodon");
+  rec.saddle = id(`saddle_${kind}`);
   h.host.refreshBody(rec);
   run(300);
   expect(h.host.riding.mount(c, e)).toBe(RESULT_OK);
   // Its 150 stamina is full in a few seconds.
   run(7000);
-  expect([s.driving, s.own.kind, ents.mode[e], ents.stamina[e]]).toEqual([e, PTERA, MODE_WALK, 150000]);
+  expect([s.driving, s.own.kind, ents.mode[e]]).toEqual([e, id(kind), MODE_WALK]);
+  if (kind === "pteranodon") expect(ents.stamina[e]).toBe(150000);
   const pilot = h.pilots[0]!;
   const ground = (): number => groundUnder(h.world.hf, ents.x[e]!, ents.z[e]!, p.radius);
   const health = (r = rec): number => h.host.survival.value(r, V_HEALTH);
@@ -288,6 +290,49 @@ test("skimming the water throws its rider off, and it floats unhurt there; so do
     ["skim", true, -1, -1, true, MODE_SWIM, MODE_SWIM, true, true],
     ["set down", true, -1, -1, true, MODE_SWIM, MODE_SWIM, true, true],
   ]);
+});
+
+test("an argentavis keeps its rider in water: it hovers 0.5 m over it, rises out of it, and a swimmer gets on it", () => {
+  const probe = new Harness({}, 1, 60, { dev: true });
+  const sea = probe.world.hf.seaLevel;
+  let edge = PROVING_POOL.x;
+  while (probe.world.hf.heightAt(edge, PROVING_POOL.z) < sea + 0.3) edge += 0.25;
+  probe.host.shutdown();
+  const r = ridden({ kind: "argentavis", x: edge + 8, z: PROVING_POOL.z - 4 });
+  const { h, s, c, run, pilot, ents, e } = r;
+  pilot.buttons = BTN_JUMP;
+  run(2500);
+  expect(flyTo(r, PROVING_POOL.x + 8, 4, PROVING_POOL.z, 3)).toBe(true);
+  [pilot.moveZ, pilot.pitch, pilot.yaw, pilot.buttons] = [0, 0, -Math.PI / 2, BTN_JUMP | BTN_BRAKE];
+  run(3000);
+  pilot.buttons = BTN_JUMP;
+  // Nose down west into the deep middle: it splashes at the surface and its rider stays on.
+  pilot.pitch = -1.2;
+  pilot.moveZ = 1;
+  let splashed = false;
+  for (let t = 0; t < 2500 && !splashed; t += 50) run(50, () => void (splashed ||= ents.y[e]! <= sea + 0.3));
+  pilot.moveZ = 0;
+  pilot.buttons = 0;
+  run(4000);
+  const hovered = [splashed, s.driving, ents.mode[e], Math.round((ents.y[e]! - sea) * 10) / 10];
+  // Off over the water, the rider swims; the bird drops in, rises out and hovers, and the swimmer gets back on.
+  h.host.riding.dismount(c);
+  run(5000);
+  const rider = h.ent(s);
+  const off = [s.driving, ents.mode[rider], ents.mode[e], Math.round((ents.y[e]! - sea) * 10) / 10];
+  // Held under in the middle, it comes up and out.
+  ents.x[e] = PROVING_POOL.x;
+  ents.z[e] = PROVING_POOL.z;
+  ents.y[e] = sea - 3;
+  ents.mode[e] = MODE_SWIM;
+  run(4000);
+  const under = [ents.mode[e], Math.round((ents.y[e]! - sea) * 10) / 10];
+  ents.x[rider] = ents.x[e]! + 2;
+  ents.z[rider] = ents.z[e]!;
+  run(500);
+  expect(h.host.riding.mount(c, e)).toBe(RESULT_OK);
+  run(1500);
+  expect([hovered, off, under, s.driving]).toEqual([[true, e, MODE_FLYER, 0.5], [-1, MODE_SWIM, MODE_FLYER, 0.5], [MODE_FLYER, 0.5], e]);
 });
 
 test("a rider's pack weighs 0.85 on it: 135 kg leaves it able to fly but not sprint, 150 kg is too heavy to take off", () => {

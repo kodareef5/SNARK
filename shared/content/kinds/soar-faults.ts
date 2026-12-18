@@ -45,6 +45,7 @@ export function soarFaults(d: SpeciesDef): string[] {
   whole("soar.alight.touch", s.alight?.touch, 1, (s.alight?.ticks ?? 2) - 1);
   travel("soar.alight.travel", s.alight?.travel, s.alight?.ticks ?? 0);
   within("soar.alight.sink", s.alight?.sink, 0.1, 40);
+  if (s.hovers !== undefined) within("soar.hovers", s.hovers, 0.1, 10);
   within("soar.glide.slow", s.glide?.slow, 0, 100);
   within("soar.glide.sink", s.glide?.sink, 0, 40);
   within("soar.strafe", s.strafe, 0, 40);
