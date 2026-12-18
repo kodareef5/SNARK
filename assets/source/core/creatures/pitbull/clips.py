@@ -370,13 +370,15 @@ def perform(arm, legs, take, t):
     drop = value('drop') + (.298 - .17*(1-stature))*sit + .255*lie + .017*bow + .040*brace + .028*reach + .047*sniff + (.243 - .49*(1-stature))*flank - .010*bark
     bank = value('roll') + 64*flank
     curl = value('scratch_curl')
+    # A pup's body is short: the adult's extra hip tilt and full neck swing toward the scratching foot took its head behind its hips.
+    pup_curl = .7 if puppy else 1
     pivot = .040*flank*(1-flank) + (.0072*sit if puppy else .0044*flank)
     if puppy and take.name == 'trick_paw':
         pivot += .0014*sit
     if not take.layer:
         shift('Root', value('lean') - .048*flank,
               (.040*sit - advance)*stature, pivot + .012*curl - drop*stature + (1-stature)*(.35*lie + .24*bow))
-        turn('Pelvis', -48*sit - 11*curl - 8.7*lie + 16*bow + 5*sniff - 5*brace + air_pitch - .32*loin, bank + wave[0] - 15.6*curl, hip_wag + 11*flank - 6*curl)
+        turn('Pelvis', -48*sit - (0 if puppy else 11)*curl - 8.7*lie + 16*bow + 5*sniff - 5*brace + air_pitch - .32*loin, bank + wave[0] - 15.6*curl, hip_wag + 11*flank - 6*curl)
         turn('Lumbar1', -2*sit + 3*bow + 2*lie + 2*sniff + .40*loin, wave[1]-wave[0] - 22*flank - .45*curl, 5.2*curl)
         turn('Lumbar2', 4*sit + 4*bow - 5*brace + .40*loin, wave[2]-wave[1] - 15*flank - .45*curl, 5.5*curl)
         turn('Thoracic', 7*sit + 14.5*curl + 5*bow - 4*brace + 9*reach + 9*sniff - 4*bark - .22*loin, wave[3]-wave[2] - 6*flank - .5*curl, 5.5*curl-.65*hip_wag)
@@ -416,8 +418,8 @@ def perform(arm, legs, take, t):
 
     look = value('look')
     nod = value('nod') + 38*sit - 21*bow + 43*reach + 48*sniff
-    turn('Neck1', nod*.41 + (42.3-100*(1-stature))*lie - 9*curl, wave[5]-wave[4] + 14*flank + 19.5*curl, look*.27 + 38*curl + 15*flank)
-    turn('Neck2', nod*.39 + 16*lie - 15*curl, wave[6]-wave[5] + 13*flank + 5*curl, look*.30 + 45*curl + 19*flank)
+    turn('Neck1', nod*.41 + (42.3-100*(1-stature))*lie - 9*curl, wave[5]-wave[4] + 14*flank + 19.5*curl, look*.27 + 38*pup_curl*curl + 15*flank)
+    turn('Neck2', nod*.39 + 16*lie - 15*curl, wave[6]-wave[5] + 13*flank + 5*curl, look*.30 + 45*pup_curl*curl + 19*flank)
     turn('Head', nod*.20 - 51*lie + 18*reach + 10*sniff, value('skull_roll') + wave[7]-wave[6] + 29*flank, look*.43 + 10*curl + 13*flank)
     if flank:
         rest_cheek(arm, legs, flank)
