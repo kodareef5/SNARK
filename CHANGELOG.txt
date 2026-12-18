@@ -1,3 +1,48 @@
+v0.1.5 — 2026-12-18
+
+New creatures
+- Argentavis: folding wings, a beak that shuts and ARK dye zones. Grabs and carries in flight.
+- The Argentavis hovers over water after a splash and keeps its rider. Swim up to mount it.
+- Added the Anglerfish to the ocean. Knock it out and tame it with meat. Drops Angler Gel.
+- New Pit Bull model with a trot, a canter and a higher jump.
+- Whistle a bonded dog's tricks: paw, stand, play dead and roll over.
+
+Sir. EE
+- Builds homes from plans: storage, metal, turrets, a fabricator and an industrial forge.
+- Feeds and powers the turrets he builds. Keeps his gear repaired.
+- Hunts and tames animals. Collects loot bags and salvages street wrecks.
+- Swims for pearls in clams and wrecks. Links field camps with teleporter pads.
+- Climbs ladders and stairs to upper floors. Flies longer suit legs.
+- Shows his route as a lane and his current choice on a card. Press for details.
+- Keeps orders across saves and resumes after detours.
+
+Admin
+- Added the admin gun to Creative: Blink, Inspect and Destroy.
+- The gun needs the admin password or a group with every cheat.
+
+World
+- Each obelisk drops its own animated supply vault, lit by its loot tier.
+- Climb placed ladders.
+- Keratin counts as chitin. Stegos and trikes give keratin.
+- Recipes show where to find missing materials.
+- New survivors spawn near trees by default.
+- Set `EarlyBuildingXPMultiplier` to scale XP for basic shelter pieces. The 50× preset uses 0.25.
+- The industrial forge's hearth lights while it fires.
+
+Loading
+- The world appears once it is ready, within 10 seconds, with streaming progress.
+- The title and survivor preview draw off the page thread. Red Tide art on entry screens.
+- Phones keep the screen on while Sir. EE is in control.
+
+Performance
+- Steadier 60 fps on 144 Hz and 240 Hz screens. Desktops retry higher quality after 2 minutes.
+- Fewer graphics calls a frame: unchanged values are not sent again, and shadows are grouped.
+
+Fixes
+- Only survivors can grab ladders.
+- Fixed bloom specks and shading at cut-out edges.
+- Moved Sir. EE's stop button clear of the corner map on phones.
+
 v0.1.4 — 2026-12-12
 
 Sir. EE
