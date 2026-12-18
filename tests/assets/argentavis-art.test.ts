@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { ARGENTAVIS } from "../../content/creatures/argentavis.ts";
 import { sampleClip } from "../../shared/anim/clip.ts";
+import { CreatureAnim } from "../../shared/anim/creature.ts";
 import { buildRig } from "../../shared/anim/rigs.ts";
 import { boneToModel, solve } from "../../shared/anim/skeleton.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
@@ -77,5 +78,13 @@ test("no wing bone flips between frames, half-folded or raised", () => {
       }
     }
     expect(worst, name).toBeLessThan(20);
+  }
+});
+
+test("a flinch, a rake, a grab or a meal laid over the body leaves its wings alone", () => {
+  const anim = new CreatureAnim(rig, 0, bird.swimSpeed ?? 2, undefined, true, true);
+  for (const bones of [anim.flinchBones, anim.airBiteBones, anim.grabBones, anim.eatBones]) {
+    expect(bones.length).toBeGreaterThan(0);
+    for (const b of bones) expect(rig.names[b]!).not.toMatch(/^(humerus|forearm|hand|pri|sec)_/);
   }
 });

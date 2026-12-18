@@ -11,7 +11,7 @@ import math
 import bpy
 from mathutils import Quaternion, Vector
 
-from poses import FEATHERS, HEAD, IDENTITY, PARENT, TAIL, Pose, aim, apply, ease, folded, heads, mirror, turn
+from poses import FEATHERS, HEAD, IDENTITY, PARENT, TAIL, Pose, aim, apply, apply_layer, ease, folded, heads, mirror, turn
 
 X, Y, Z = (1, 0, 0), (0, 1, 0), (0, 0, 1)
 TAU = 2 * math.pi
@@ -568,6 +568,13 @@ CLIPS = {
     'release': (20, False, release),
     'torpor_fall': (40, True, limp_air), 'death_air': (40, True, lambda b, t, n: limp_air(b, t, n, spin=1)),
 }
+# Clips the game lays over another, adding each bone's turn to the turn it has: each is keyed as its change from the
+# pose it plays over, and only on the bones it moves. The wings are left out: a folded or beating wing beneath them
+# turned again folded twice, the tips crossing over the head.
+NECK = {'spine', 'chest', 'neck_1', 'neck_2', 'neck_3', 'head', 'jaw', 'tail'}
+LEGS = {f'{b}_{s}' for b in ('thigh', 'shin', 'tarsus', 'toes', 'hallux') for s in 'lr'}
+LAYERS = {'flinch': ('idle', NECK), 'torpor_eat': ('torpor_idle', NECK - {'spine', 'chest', 'tail'}),
+          'attack_air': ('fly', NECK | LEGS), 'grab': ('fly', NECK | LEGS)}
 # Clips that lie on the ground: each frame is lowered or raised until the skin's lowest point meets it.
 GROUNDED = {'torpor_in', 'torpor_idle', 'torpor_eat', 'torpor_out', 'death'}
 
@@ -598,6 +605,10 @@ def build():
         last = n if loop else n - 1
         for t in range(last + 1):
             p = pose_at(name, t % n if loop else t)
+            if name in LAYERS:
+                under, bones = LAYERS[name]
+                apply_layer(arm, p, pose_at(under, 0), bones, t)
+                continue
             if name in GROUNDED:
                 apply(arm, p)
                 drop = floor(arm, body)

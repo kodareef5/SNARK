@@ -108,19 +108,38 @@ class Pose:
         return out
 
 
-def apply(arm, pose, frame=None):
-    """Set the armature's channels to `pose` and key them at `frame` when given."""
+def channels(arm, pose):
+    """Each bone's rotation and location channels for `pose`, in its own frame."""
     world = pose.world()
+    out = {}
     for name, parent, *_ in BONES:
-        pb = arm.pose.bones[name]
         rest = arm.data.bones[name].matrix_local.to_quaternion()
         above = world[parent] if parent else IDENTITY
-        pb.rotation_quaternion = rest.inverted() @ above.inverted() @ world[name] @ rest
-        offset = pose.shifts.get(name, Vector())
-        pb.location = rest.inverted() @ (above.inverted() @ offset)
+        out[name] = (rest.inverted() @ above.inverted() @ world[name] @ rest,
+                     rest.inverted() @ (above.inverted() @ pose.shifts.get(name, Vector())))
+    return out
+
+
+def key(arm, values, frame=None):
+    for name, (rotation, location) in values.items():
+        pb = arm.pose.bones[name]
+        pb.rotation_quaternion, pb.location = rotation, location
         if frame is not None:
             pb.keyframe_insert('rotation_quaternion', frame=frame)
             pb.keyframe_insert('location', frame=frame)
+
+
+def apply(arm, pose, frame=None):
+    """Set the armature's channels to `pose` and key them at `frame` when given."""
+    key(arm, channels(arm, pose), frame)
+
+
+def apply_layer(arm, pose, base, bones, frame):
+    """Key `pose` as the game lays a layer clip over another: each of `bones` turned from its turn in `base`, in its
+    own frame, and every other bone at rest, so it leaves alone what the clip beneath does with them."""
+    over, under = channels(arm, pose), channels(arm, base)
+    key(arm, {n: ((under[n][0].inverted() @ over[n][0], over[n][1] - under[n][1]) if n in bones
+                  else (IDENTITY.copy(), Vector())) for n in over}, frame)
 
 
 def ease(t):
