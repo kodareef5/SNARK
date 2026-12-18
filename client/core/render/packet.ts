@@ -372,6 +372,41 @@ export function markJoins(p: FramePacket): void {
     p.casterJoined[c] = joined && ((flags & DRAW_CUTOUT) === 0 || p.casterMaterial[c] === p.casterMaterial[e]) ? 1 : 0;
   }
 }
+/** A caster's group (groupCasters): whole or cut out, then one-sided or two-sided. */
+export const casterKind = (flags: number): number => ((flags & DRAW_CUTOUT) !== 0 ? 2 : 0) | ((flags & DRAW_TWO_SIDED) !== 0 ? 1 : 0);
+
+const groupFrom = new Uint16Array(MAX_CASTERS);
+const groupCopy = new Float64Array(MAX_CASTERS * FELL_FLOATS);
+
+/**
+ * Puts the casters in four groups by casterKind, each in the order it was listed. A cascade draws them in list order,
+ * and between two of another program or culling the renderer changes it: listed as things were met they changed at
+ * nearly every turn, calls on the card's process, which a desktop measured as its busy part (2026-12-18). Depth comes
+ * out the same in any order. Before markJoins: a joined run's rows have the same flags, so it stays one run.
+ */
+export function groupCasters(p: FramePacket): void {
+  const n = p.casterCount;
+  const starts = [0, 0, 0, 0, 0];
+  let prev = 0, grouped = true;
+  for (let c = 0; c < n; c++) {
+    const k = casterKind(p.casterFlags[c]!);
+    starts[k + 1]!++;
+    if (k < prev) grouped = false;
+    prev = k;
+  }
+  if (grouped) return;
+  for (let k = 1; k < 5; k++) starts[k]! += starts[k - 1]!;
+  for (let c = 0; c < n; c++) groupFrom[starts[casterKind(p.casterFlags[c]!)]!++] = c;
+  const columns: [ArrayLike<number> & { [i: number]: number }, number][] = [
+    [p.casterMesh, 1], [p.casterLod, 1], [p.casterSlot, 1], [p.casterBuffer, 1], [p.casterFirst, 1], [p.casterInstances, 1], [p.casterOffset, 3],
+    [p.casterFlags, 1], [p.casterMaterial, 1], [p.casterFirstIndex, 1], [p.casterIndexCount, 1], [p.casterCascades, 1], [p.casterFell, FELL_FLOATS],
+  ];
+  for (const [a, w] of columns) {
+    for (let i = 0; i < n * w; i++) groupCopy[i] = a[i]!;
+    for (let i = 0; i < n; i++) for (let j = 0; j < w; j++) a[i * w + j] = groupCopy[groupFrom[i]! * w + j]!;
+  }
+}
+
 /** `tilePass` bits: 1 << PASS_NEAR for a tile drawn in the near range, 1 << PASS_FAR in the far, and TILE_CASTS << k casting into cascade k. */
 export const TILE_CASTS = 4;
 /** The pair of textures a tile reads its heights and tints from (`tileSource`): the whole map's, or the window's round the camera. */

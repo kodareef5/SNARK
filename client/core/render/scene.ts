@@ -88,7 +88,7 @@ import { DRY_AT, DRY_LANES, FAR_LOOK_AT, FAR_LOOK_NEAR, FAR_LOOK_NONE, FAR_LOOK_
 import { SLOT_HEAD } from "../../../shared/anim/human.ts";
 import { FACE_ROWS } from "../../../shared/people/faces.ts";
 import { HAIR_ROWS } from "./hair-motion.ts";
-import { BONE_FLOATS, GLASS_AT, DRAW_BENT, DRAW_BLEND, DRAW_EMISSIVE, DRAW_CUTOUT, DRAW_GROUND, DRAW_ONE_BONE, DRAW_PLAIN, DRAW_SKINNED, FRAME, FramePacket, InstanceWriter, MAX_BONES, MAX_TILES, PASS_FAR, PASS_NEAR, TRANSIENT_BUFFER, markJoins, texturedFlags, quadIndexCount, SHORE_AT } from "./packet.ts";
+import { BONE_FLOATS, GLASS_AT, DRAW_BENT, DRAW_BLEND, DRAW_EMISSIVE, DRAW_CUTOUT, DRAW_GROUND, DRAW_ONE_BONE, DRAW_PLAIN, DRAW_SKINNED, FRAME, FramePacket, InstanceWriter, MAX_BONES, MAX_TILES, PASS_FAR, PASS_NEAR, TRANSIENT_BUFFER, groupCasters, markJoins, texturedFlags, quadIndexCount, SHORE_AT } from "./packet.ts";
 import { MADE_MARK, WorldFinishes, citySurface, finishTaps, surfaceCity } from "./world-surfaces.ts";
 import { FIELD_PHASE, fieldPhase } from "./tek-field.ts";
 import { madePhase, materialIndex, noMade, texgenBytes } from "../texgen/layers.ts";
@@ -1051,6 +1051,7 @@ export class Scene {
     FIGURE.code?.flush(this, p);
     this.nodeShakes?.write(this.now, p);
     this.streetDraws.write(p);
+    groupCasters(p);
     markJoins(p);
     FIGURE.code?.close(this, p);
     // The frame's count, from which the next frame's crowns near take their squeeze.

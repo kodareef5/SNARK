@@ -50,6 +50,23 @@ interface Held {
   row: UniformRow;
   at: WebGLUniformLocation;
   slot: number;
+  /** What a keyed row last sent, made at its first send: a new key says its numbers may have changed, these whether they did. */
+  copy: Float64Array | null;
+}
+
+/**
+ * Whether `n` numbers of `from` are those `h` last sent, keeping them as the ones sent where not. A frame's rows are keyed by
+ * its number, so without this each program was sent the sun, sky, fog and city again in every frame (about 80 calls a
+ * frame on a desktop whose card's process was the busy part, 2026-12-18).
+ */
+function sent(h: Held, from: ArrayLike<number>, n: number): boolean {
+  let copy = h.copy, same = copy !== null && copy.length === n;
+  if (!same) copy = h.copy = new Float64Array(n);
+  for (let j = 0; j < n; j++) {
+    if (copy![j] !== from[j]) same = false;
+    copy![j] = from[j]!;
+  }
+  return same;
 }
 
 interface Program {
@@ -68,8 +85,9 @@ interface Program {
   /** The step or cascade, and the frame, whose uniforms it holds. */
   view: number;
   serial: number;
-  /** The bounds uCenter and uHalf were set from: a level's own or its mesh's. */
+  /** The bounds uCenter and uHalf were set from: a level's own or its mesh's; and their six numbers, kept by value too. */
   bounds: object | null;
+  box: Float64Array;
   /** Its name, for the first draws' notes, and the warm draws put in line for it, by bit (WARM_STATES a target). */
   label: string;
   warm: number;
@@ -1287,12 +1305,14 @@ export class GlRenderer {
           const a = row.array(c) as Float32List | null;
           if (a === null) continue;
           last[k] = key;
+          if (sent(h, a, a.length)) continue;
           if (send === SEND_3FV) gl.uniform3fv(h.at, a);
           else gl.uniform4fv(h.at, a);
           continue;
         }
         last[k] = key;
         row.fill!(c, out);
+        if (sent(h, out, SEND_FLOATS[send]!)) continue;
       } else {
         row.fill!(c, out);
         let same = true;
@@ -1319,7 +1339,7 @@ export class GlRenderer {
     for (const row of prog.rows) {
       const at = gl.getUniformLocation(prog.program, row.name);
       if (at === null) continue;
-      const held = { row, at, slot: slots };
+      const held: Held = { row, at, slot: slots, copy: null };
       slots += row.fill !== null && row.key === null ? SEND_FLOATS[row.send]! : 1;
       if (row.start !== null) starts.push(held);
       if (row.at === AT_FRAME) prog.frame.push(held);
@@ -2054,10 +2074,12 @@ export class GlRenderer {
   ): void {
     const gl = this.gl;
     const u = prog.at, last = prog.last, info = lod.bounds ?? this.meshes[mesh]!;
+    // Levels and meshes keep bounds in objects of their own, many of them equal: the numbers say whether to send.
     if (prog.bounds !== info && u[U.center]) {
       prog.bounds = info;
-      gl.uniform3f(u[U.center]!, info.center[0], info.center[1], info.center[2]);
-      gl.uniform3f(u[U.half]!, info.half[0], info.half[1], info.half[2]);
+      const box = prog.box, c = info.center, h = info.half;
+      if (box[0] !== c[0] || box[1] !== c[1] || box[2] !== c[2]) gl.uniform3f(u[U.center]!, (box[0] = c[0]!), (box[1] = c[1]!), (box[2] = c[2]!));
+      if (box[3] !== h[0] || box[4] !== h[1] || box[5] !== h[2]) gl.uniform3f(u[U.half]!, (box[3] = h[0]!), (box[4] = h[1]!), (box[5] = h[2]!));
     }
     const o = i * 3;
     if (moved(last, U.offset, offsets, o, 3)) gl.uniform3f(u[U.offset]!, offsets[o]!, offsets[o + 1]!, offsets[o + 2]!);
@@ -2471,6 +2493,6 @@ export class GlRenderer {
     }
     gl.linkProgram(program);
     const last = new Float64Array(SHELL_UNIFORMS.length + 2).fill(NaN);
-    return { program, text, rows, frame: [], draw: [], tiles: [], held: NO_FLOATS, at: [], last, view: -1, serial: -1, bounds: null, label, warm: 0 };
+    return { program, text, rows, frame: [], draw: [], tiles: [], held: NO_FLOATS, at: [], last, view: -1, serial: -1, bounds: null, box: new Float64Array(6).fill(NaN), label, warm: 0 };
   }
 }
