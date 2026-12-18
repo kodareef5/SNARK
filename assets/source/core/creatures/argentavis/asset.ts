@@ -6,7 +6,7 @@ import type { CreatureAsset, SocketSpec, Vec3, ZoneName, ZoneSpec } from "../../
 
 /** Each socket's bone joint at rest, in the scripts' frame: +x its left, -y forward, +z up (anatomy.py). */
 const JOINTS = {
-  head: [0, -1.07, 1.27], jaw: [0, -1.21, 1.17], chest: [0, -.3, 1], pelvis: [0, .1, .95],
+  head: [0, -1.07, 1.27], jaw: [0, -1.18, 1.28], chest: [0, -.3, 1], pelvis: [0, .1, .95],
   toes_l: [.31, .08, .19], toes_r: [-.31, .08, .19],
 } as const;
 
@@ -66,7 +66,7 @@ export default {
   ],
   sockets: [
     at("beak_tip", "head", [0, -1.62, 1.06]),
-    at("mouth", "jaw", [0, -1.36, 1.12]),
+    at("mouth", "jaw", [0, -1.42, 1.17]),
     at("head", "head", [0, -1.12, 1.36]),
     at("overhead", "chest", [0, -.5, 2.3]),
     at("seat", "chest", [0, -.25, 1.48]),
@@ -95,5 +95,5 @@ export default {
     regions: "tex/argentavis_mask.png", hurt: "tex/argentavis_hurt.png", decay: "tex/argentavis_decay.png",
   } },
   flat: 4,
-  budgets: { triangles: [9600, 4200, 1800, 700, 240, 80], texture: { top: 2048, megabytes: 28, layer: 256 } },
+  budgets: { triangles: [10000, 4200, 1800, 700, 240, 80], texture: { top: 2048, megabytes: 28, layer: 256 } },
 } satisfies CreatureAsset;

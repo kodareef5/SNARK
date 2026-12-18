@@ -8,6 +8,7 @@ is written in the body's own tangent frames (var/argentavis/body.npz), as the ga
 argentavis_{base,normal,packed,mask,hurt,decay}.png beside this file.
 """
 
+import json
 import sys
 from pathlib import Path
 
@@ -23,6 +24,7 @@ from embreex.mesh_construction import TriangleMesh  # noqa: E402
 from embreex.rtcore_scene import EmbreeScene  # noqa: E402
 from paint import Source, linear, ramp, srgb  # noqa: E402
 from sculpt_transfer import raster, sample  # noqa: E402
+from beak import share as beak_share  # noqa: E402
 from frame import place, place_normals  # noqa: E402
 
 ROOT = HERE.parents[5]
@@ -95,34 +97,97 @@ def load_body():
 
 
 def regions(colour, p, feather, n):
-    """Paint the dye regions: 0 body, 1 wing coverts, 2 flight feathers, 3 head and breast, 4 crest and mantle,
-    5 beak and feet, 6 undyed."""
-    lin = colour
-    r, g, b = lin.T
-    hi, lo = lin.max(1), lin.min(1)
+    """Paint the dye regions as ARK's: 0 body, 1 wing tips (the flight and tail feathers), 2 head feathers, 3 crest,
+    4 underside, 5 beak and legs, 6 undyed (eyes, mouth, talons)."""
+    r, g, b = colour.T
+    hi, lo = colour.max(1), colour.min(1)
     sat = (hi - lo) / np.maximum(hi, 1e-6)
-    light = lin @ [.3, .59, .11]
+    light = colour @ [.3, .59, .11]
     x, y, z = p.T
     out = np.zeros(len(p), np.int8)
     wing = (np.abs(x) > .62) & (z > .85)
-    out[wing] = 1
-    cream = (light > .55) & (sat < .4)
+    cream = (light > .5) & (sat < .45)
     orange = (sat > .55) & (r > .45) & (g < .7 * r) & (light > .25)
-    out[(cream) & (y < -.2) & ~wing] = 3
-    out[orange & ~wing] = 4
-    out[orange & wing & (np.abs(x) < 1.3)] = 4
-    beak = (y < -1.32) & (z > .7) & (z < 1.45)
     yellow = (r > .5) & (g > .3) & (b < .35) & (sat > .45)
-    out[beak & yellow] = 5
+    # The underside faces down: breast, belly, under the wings and the thighs' backs.
+    out[(n[:, 2] < -.3) & (z > .3)] = 4
+    out[cream & (y > -1.) & (z < 1.15) & ~wing] = 4
+    head = (y < -.95) & (z > 1.02)
+    out[head | (cream & (y < -.6) & (z > 1.) & ~wing)] = 2
+    # The crest: the orange hackles of the nape and the mantle between the shoulders.
+    nape = (y > -1.25) & (y < -.45) & (z > 1.12) & (np.abs(x) < .5) & (n[:, 2] > -.2)
+    out[nape & (sat > .45) & (r > .35)] = 3
+    beak = (y < -1.32) & (z > .7) & (z < 1.45)
+    out[beak & (yellow | orange | (y < -1.43))] = 5
     legs = z < .46
     out[legs & yellow] = 5
     out[legs & ~yellow & (light < .2)] = 6
-    mouth = (y < -1.2) & (r > .35) & (g < .55 * r) & (b > .35 * r) & (z > .75) & (z < 1.25)
-    out[mouth] = 6
+    # The mouth is what lies between the cutting edges: the part of the jaw's turn it takes is neither all nor none.
+    jaw = beak_share(p)
+    out[(jaw > .06) & (jaw < .94)] = 6
     eye = (y < -1.2) & (z > 1.25) & (z < 1.45) & (np.abs(x) > .06) & (np.abs(x) < .2) & (sat > .6) & (r > .6)
     out[eye] = 6
-    out[feather > 0] = 2
+    out[feather > 0] = 1
     return out
+
+
+# How far along each kind of card the sculpt's coverts lie over it, and how far on the bake reads in their place.
+COVERED = {'sec': (.37, .4), 'pri': (.6, .38), 'tail': (.33, .4)}
+
+
+def card_ends(feather):
+    names = list(np.load(OUT / 'cards.npz')['names'])
+    ends = {f['name']: f for f in json.loads((HERE.parent / 'feathers.json').read_text())}
+    for k in np.unique(feather[feather > 0]):
+        card = ends[names[k - 1]]
+        yield k, card['name'], np.array(card['root']), np.array(card['tip'])
+
+
+def clear_of_coverts(p, feather):
+    """Where each texel reads the sculpt: a card's root lies under the coverts, so it reads further along its feather."""
+    seen = p.copy()
+    for k, name, root, tip in card_ends(feather):
+        at = np.flatnonzero(feather == k)
+        along = (p[at] - root) @ (tip - root) / np.dot(tip - root, tip - root)
+        cut, step = COVERED[name.split('_')[0]]
+        moved = at[along < cut]
+        seen[moved] += step * (tip - root)
+    return seen
+
+
+def shaded_roots(colour, p, feather):
+    """Darkens each feather's inner third: a folded wing shows its roots below the coverts, a spread one hides them."""
+    out = colour.copy()
+    for k, _, root, tip in card_ends(feather):
+        at = feather == k
+        along = (p[at] - root) @ (tip - root) / np.dot(tip - root, tip - root)
+        out[at] *= (.4 + .6 * np.clip(along / .35, 0, 1))[:, None]
+    return out
+
+
+def greyed(colour, region):
+    """The base under the dye: brightness alone where a region dyes, each region levelled to one grey, so the
+    game's dye gives the region's colour and the texture gives only its pattern. Prints each region's colour."""
+    lin = np.where(colour <= .04045, colour / 12.92, ((colour + .055) / 1.055) ** 2.4)
+    lum = lin @ [.2126, .7152, .0722]
+    dyed = region < 6
+    level = lum[dyed].mean()
+    out = lin.copy()
+    for k in range(6):
+        at = region == k
+        if at.any():
+            out[at] = (lum[at] * level / lum[at].mean())[:, None]
+            mean = lin[at].mean(0)
+            srgb = np.where(mean <= .0031308, mean * 12.92, 1.055 * mean ** (1 / 2.4) - .055)
+            print(f'bake: region {k} colour 0x' + ''.join(f'{round(v * 255):02x}' for v in srgb))
+    return np.where(out <= .0031308, out * 12.92, 1.055 * np.clip(out, 0, None) ** (1 / 2.4) - .055)
+
+
+def vote(mask, valid, sigma=2.):
+    """Each texel takes the region most of its neighbours have, so a region is a patch and not a speckle."""
+    from scipy.ndimage import gaussian_filter
+    score = np.stack([gaussian_filter(((mask == k) & valid).astype(np.float32), sigma) for k in range(7)])
+    return np.where(valid, score.argmax(0).astype(np.int8), mask)
 
 
 PALETTE = np.array([(255, 0, 0), (0, 255, 0), (0, 0, 255), (0, 255, 255), (255, 0, 255), (255, 255, 0), (0, 0, 0)], 'u1')
@@ -182,15 +247,18 @@ def main():
     sign[sign == 0] = 1
     bt = np.cross(n, t) * sign[:, None]
     colour, rough, metal, hn = np.zeros((len(p), 3)), np.zeros(len(p)), np.zeros(len(p)), np.zeros((len(p), 3))
+    seen = clear_of_coverts(p, tri_feather[f])
     for k in range(0, len(p), 200000):
         s = slice(k, k + 200000)
-        colour[s], rough[s], metal[s], hn[s] = sculpt.read(p[s], n[s])
+        colour[s], rough[s], metal[s], hn[s] = sculpt.read(seen[s], n[s])
     print(f'bake: {len(p):,} texels, {sculpt.misses:,} took the nearest surface')
     tangent_n = np.stack([np.sum(hn * t, 1), np.sum(hn * bt, 1), np.sum(hn * n, 1)], 1)
     tangent_n[:, 2] = np.maximum(tangent_n[:, 2], .05)
     tangent_n = unit(tangent_n)
 
     feather = tri_feather[f]
+    colour = shaded_roots(colour, p, feather)
+
     region = regions(colour, p, feather, n)
     base = np.zeros((SIZE, SIZE, 3), np.float32)
     normal = np.zeros((SIZE, SIZE, 3), np.float32)
@@ -200,6 +268,8 @@ def main():
     normal[valid] = tangent_n * .5 + .5
     orm[valid] = np.stack([np.ones(len(p)), rough, metal], 1)
     mask[valid] = region
+    mask = vote(mask, valid)
+    base[valid] = greyed(colour, mask[valid])
     for image in (base, normal, orm):
         padded(image, valid, 8)
     padded(mask, valid, 8)

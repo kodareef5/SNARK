@@ -5,6 +5,9 @@ from pathlib import Path
 import bpy
 from mathutils import Matrix
 
+import numpy as np
+
+import beak
 from rig import RIG, build
 from skin import bind
 
@@ -32,7 +35,18 @@ def load():
     material = bpy.data.materials.get('argentavis') or bpy.data.materials.new('argentavis')
     obj.data.materials.clear()
     obj.data.materials.append(material)
+    shut(obj.data)
     return obj
+
+
+def shut(mesh):
+    """Closes the beak and keeps each vertex's share of the jaw for the skin."""
+    points = np.empty(len(mesh.vertices) * 3)
+    mesh.vertices.foreach_get('co', points)
+    t, points = beak.close(points.reshape(-1, 3))
+    mesh.vertices.foreach_set('co', points.ravel())
+    mesh.attributes.new('_JAW', 'FLOAT', 'POINT').data.foreach_set('value', t)
+    mesh.update()
 
 
 def make():

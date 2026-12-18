@@ -18,8 +18,6 @@ TAU = 2 * math.pi
 FOLDED = folded()
 WING = ['humerus', 'forearm', 'hand'] + [f['name'][:-2] for f in FEATHERS if f['name'].endswith('_l')]
 TAIL_FAN = [27 - 54 * i / 9 for i in range(10)]
-# Degrees the jaw turns up from the sculpt's gape to shut the beak.
-JAW_SHUT = 46
 # Where each ankle stands, and the toes' way along the ground.
 STANCE = Vector((.31, .08, .19))
 SHIN = (HEAD['shin_l'] - TAIL['shin_l']).length
@@ -73,7 +71,7 @@ class Body:
             self.p.turns['head'] = turn(Z, math.degrees(yaw_whole) + yaw * .3) @ turn(X, -head) @ turn(Y, -tilt)
         else:
             self.bend('head', turn(Z, yaw * .3) @ turn(X, -head) @ turn(Y, -tilt))
-        self.bend('jaw', turn(X, -JAW_SHUT + gape))
+        self.bend('jaw', turn(X, gape))
 
     def tail(self, lift=0., close=.75, sway=0.):
         self.bend('tail', turn(Z, sway) @ turn(X, lift))

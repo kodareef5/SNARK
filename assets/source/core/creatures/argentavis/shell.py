@@ -20,7 +20,9 @@ ROOT = HERE.parents[4]
 RAW = ROOT / 'assets/raw/generated/argentavis.glb'
 OUT = ROOT / 'var/argentavis'
 VOXEL = .015
-TARGET = int(sys.argv[sys.argv.index('--') + 1]) if '--' in sys.argv and len(sys.argv) > sys.argv.index('--') + 1 else 6150
+# Where the finer beak starts (scripts' y), and how far its vertices are kept from the collapse.
+BEAK_FROM, BEAK_FINE = -1.2, .2
+TARGET = int(sys.argv[sys.argv.index('--') + 1]) if '--' in sys.argv and len(sys.argv) > sys.argv.index('--') + 1 else 6570
 
 
 def covert_edge(x):
@@ -126,9 +128,19 @@ def main():
     obj.select_set(True)
     mesh = obj.data
     before = sum(len(f.vertices) - 2 for f in mesh.polygons)
+    # The beak keeps finer triangles than the rest: its edges and hook are what a player looks at.
+    fine = obj.vertex_groups.new(name='beak')
+    co = np.empty(len(mesh.vertices) * 3)
+    mesh.vertices.foreach_get('co', co)
+    bx, by, bz = co.reshape(-1, 3).T
+    weight = BEAK_FINE * np.clip((BEAK_FROM - by) / .08, 0, 1) * (bz > .7) * (np.abs(bx) < .3)
+    for i in range(len(weight)):
+        fine.add([i], float(weight[i]), 'REPLACE')
     mod = obj.modifiers.new('reduce', 'DECIMATE')
     mod.decimate_type = 'COLLAPSE'
     mod.ratio = TARGET / before
+    mod.vertex_group = fine.name
+    mod.invert_vertex_group = True
     mod.use_symmetry = True
     mod.symmetry_axis = 'X'
     mod.use_collapse_triangulate = True

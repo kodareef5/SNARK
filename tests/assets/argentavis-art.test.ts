@@ -53,3 +53,13 @@ test("the saddle's seat lies on the socket the rider sits on", () => {
   const at = [seat.x, seat.y, seat.z].map((v, i) => v + rig.rest[seat.bone * 3 + i]!);
   for (const i of [0, 1, 2]) expect(Math.abs(at[i]! - anchor[i]!)).toBeLessThan(.06);
 });
+
+test("the beak rests shut and opens on the jaw's hinge alone", () => {
+  const jaw = rig.names.indexOf("jaw") * 4;
+  const turn = (clip: string, frame: number) => {
+    sampleClip(rig.clips.get(clip)!, frame, rig.a);
+    return 2 * Math.acos(Math.min(1, Math.abs(rig.a.rot[jaw + 3]!))) * 180 / Math.PI;
+  };
+  expect(turn("idle", 0)).toBeLessThan(3);
+  expect(Math.max(...[4, 6, 8, 10].map(f => turn("attack", f)))).toBeGreaterThan(20);
+});

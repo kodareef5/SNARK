@@ -2,7 +2,6 @@
 may move it, smoothed over the surface. The lower beak is told from the upper by distance over the surface from each
 tip, so the open mouth parts where its two halves meet."""
 
-import heapq
 
 import bpy
 import numpy as np
@@ -12,7 +11,6 @@ from rig import FEATHERS, all_bones
 # Bones a shell vertex may take, by where it is. Names without a side are the body's.
 WING = ('humerus', 'forearm', 'hand')
 LEG = ('thigh', 'shin', 'tarsus', 'toes', 'hallux')
-JAW_TIP, BEAK_TIP, CROWN = (0, -1.58, .84), (0, -1.47, 1.26), (0, -1.12, 1.46)
 SMOOTHING = 12
 
 
@@ -38,23 +36,6 @@ def neighbours(count, edges):
     return out
 
 
-def geodesic(points, near, seed):
-    dist = np.full(len(points), np.inf)
-    start = int(np.argmin(np.linalg.norm(points - seed, axis=1)))
-    dist[start] = 0
-    heap = [(0., start)]
-    while heap:
-        d, i = heapq.heappop(heap)
-        if d > dist[i]:
-            continue
-        for j in near[i]:
-            nd = d + float(np.linalg.norm(points[i] - points[j]))
-            if nd < dist[j]:
-                dist[j] = nd
-                heapq.heappush(heap, (nd, j))
-    return dist
-
-
 def allowed(name, p):
     """Where on the shell a bone may pull."""
     x, y, z = p.T
@@ -76,22 +57,24 @@ def allowed(name, p):
     return np.abs(x) < .8
 
 
-def shell_weights(points, near, body):
+def shell_weights(points, near, body, share):
     names = [b[0] for b in body]
     weights = np.zeros((len(points), len(names)))
     for k, (name, _, head, tail) in enumerate(body):
         d = segment_distance(points, np.array(head), np.array(tail))
         weights[:, k] = allowed(name, points) / (d ** 4 + 1e-4)
-    jaw = geodesic(points, near, JAW_TIP) < np.minimum(geodesic(points, near, BEAK_TIP), geodesic(points, near, CROWN))
-    jaw &= points[:, 1] < -1.02
-    weights[jaw, names.index('head')] = 0
-    weights[~jaw, names.index('jaw')] = 0
+    # The head and jaw share one weight here; the beak's shut splits it after smoothing.
+    head, jaw = names.index('head'), names.index('jaw')
+    weights[:, head] += weights[:, jaw]
+    weights[:, jaw] = 0
     keep = weights > 0
     weights /= np.maximum(weights.sum(1, keepdims=True), 1e-12)
     for _ in range(SMOOTHING):
         mean = np.array([weights[n].mean(0) if n else weights[i] for i, n in enumerate(near)])
         weights = np.where(keep, .5 * weights + .5 * mean, 0)
         weights /= np.maximum(weights.sum(1, keepdims=True), 1e-12)
+    weights[:, jaw] = weights[:, head] * share
+    weights[:, head] -= weights[:, jaw]
     # Four bones at most, as the game skins.
     order = np.argsort(-weights, axis=1)
     weights[np.arange(len(points))[:, None], order[:, 4:]] = 0
@@ -116,7 +99,9 @@ def bind(obj, arm):
     shell = feather[first] == 0
     near = neighbours(len(first), [e for e in edges if shell[e[0]] and shell[e[1]]])
     body = [b for b in all_bones() if b[0] not in {f['name'] for f in FEATHERS}]
-    names, welded = shell_weights(points[first], near, body)
+    jaw = np.zeros(count)
+    mesh.attributes['_JAW'].data.foreach_get('value', jaw)
+    names, welded = shell_weights(points[first], near, body, jaw[first])
     obj.vertex_groups.clear()
     groups = {name: obj.vertex_groups.new(name=name) for name, *_ in all_bones()}
     for i in range(count):

@@ -1,6 +1,6 @@
 import type { Def } from "../../shared/content/defs.ts";
 import { crafting } from "../craft.ts";
-import { region } from "../creature-traits.ts";
+import { defaultPalette, nearestColour } from "../../shared/pack/palette.ts";
 
 // The Argentavis, with ARK: Survival Evolved's numbers at 1x as its wiki gives them: health 365, stamina 400, weight
 // 400, a 25 bite, a walk of 260 units, a flight of 600 and a flying sprint of 727.5 wild and 1,350 tamed. Metres and
@@ -12,14 +12,22 @@ export const ARGENTAVIS_WALK = 2.6;
 export const ARGENTAVIS_FLY = 6;
 const FLY_SPRINT = 7.275, FLY_SPRINT_TAMED = 13.5;
 
-// Its six dye regions in the order the mask paints them (tex/bake.py). Each first colour is the baked base's own there.
+const palette = defaultPalette();
+/** A dye region: its first colour is the baked bird's own, the rest are wild colours, each a quarter as likely. */
+function region(name: string, ...swatches: number[]) {
+  const colors = swatches.map((rgb, i) => [nearestColour(palette, rgb >> 16, (rgb >> 8) & 255, rgb & 255), i === 0 ? 4 : 1] as const);
+  return { name, colors };
+}
+
+// Its six dye regions, laid out as ARK's, in the order the mask paints them (tex/bake.py). The base under them is
+// brightness alone, so each region shows its colour.
 export const ARGENTAVIS_REGIONS = [
-  region("Body", 0x47251a, 0x351e14, 0x5d2e1f),
-  region("Wing coverts", 0x4c2a1e, 0x311f19, 0xa47655),
-  region("Flight feathers", 0x291f1c, 0x1f1918, 0x472a24),
-  region("Head and breast", 0xc8a382, 0xbf9978, 0xd0ac8d),
-  region("Crest and mantle", 0x873e10, 0x7d370d, 0x92481a),
-  region("Beak and feet", 0x9c5a1f, 0x94541c, 0xa46123),
+  region("Body", 0x73513e, 0x3d3532, 0x8a7356, 0x5b5550, 0x5a3322),
+  region("Wing tips", 0x44342b, 0x221d1b, 0xd9d2c4, 0x7d6a58, 0x3e2a20),
+  region("Head feathers", 0x886650, 0xe6e1d6, 0xb89a74, 0x4a403a, 0x8c8278),
+  region("Crest", 0x7f4120, 0xb7802f, 0x4a2416, 0xcfc2aa, 0x2a2220),
+  region("Underside", 0x6e513f, 0xd8ccb5, 0x9c7a55, 0x4d3c32, 0xa79c90),
+  region("Beak and legs", 0x945420, 0xd2a23a, 0x8c8a86, 0xe3c46a, 0xc98a3a),
 ];
 
 /** The take-off's travel, which the clip leaves out: it springs on tick 22 and climbs on its first beats. */
