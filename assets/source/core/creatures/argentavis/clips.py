@@ -111,7 +111,8 @@ class Body:
         reach = target - hip
         length = min(max(reach.length, abs(SHIN - TARSUS) + .01), SHIN + TARSUS - .005)
         ahead = reach.normalized()
-        back = pelvis @ Vector(Y)
+        # The ankle bends back, and up when the foot swings back behind the hip, where back alone gives no bend.
+        back = pelvis @ Vector((0, 1, .6))
         pole = (back - ahead * ahead.dot(back)).normalized()
         cos = (SHIN ** 2 + length ** 2 - TARSUS ** 2) / (2 * SHIN * length)
         knee = hip + SHIN * (ahead * cos + pole * math.sqrt(max(0., 1 - cos * cos)))
@@ -287,7 +288,7 @@ def flinch(b, t, n):
 
 
 def land(b, t, n):
-    k = 1 - pulse(t, 0, 2, 2, 22)
+    k = 1 - ease(min(1., max(0., (t - 2) / 20)))  # wings open as it lands, folded by tick 22
     absorb = pulse(t, 0, 4, 6, 18)
     stand(b, pitch=8 + 10 * k - 6 * absorb, lift=(0, 0, -.16 * absorb))
     b.neck(lift=-10 * absorb, reach=8 * absorb)
@@ -462,10 +463,22 @@ def alight(b, t, n):
         w = beat((t / 18) % 1, 36 + 14 * flare, 8)
         w['sweep'] -= 22 * flare
     else:
-        w = dict(lift=30 * (1 - fold), elbow=10 * (1 - fold), wrist=20 * (1 - fold))
+        # Out of the last beat, at the top of its upstroke on tick 36, into the folding wings.
+        last, held = beat(0, 50, 8), dict(lift=30 * (1 - fold), elbow=10 * (1 - fold), wrist=20 * (1 - fold))
+        last['sweep'] -= 22
+        k = ease(min(1., (t - 36) / 6))
+        w = {key: mix(last[key], held.get(key, 0.), k) for key in last}
     wings(b, fold=fold, **w)
-    if t < 36:
+    if t < 30:
         b.tuck(curl=.2 * (1 - flare), swing=.7 * flare)
+    elif t < 36:
+        # The feet reach from the tuck down to where they land, so touching down is no snap.
+        reach, pelvis, swing = ease((t - 30) / 6), b.whole('pelvis'), .7 * flare
+        for side, sign in (('l', 1), ('r', -1)):
+            tucked = b.at_pelvis(Vector((sign * .24, mix(.55, -.35, swing), mix(.62, .25, swing))), pelvis)
+            toe = (pelvis @ Vector((0, mix(1, -.4, swing), -.3))).normalized()
+            stand = Vector((sign * STANCE.x, STANCE.y, STANCE.z))
+            b.leg(side, tucked.lerp(stand, reach), toe.lerp(Vector((0, -1, -.12)).normalized(), reach))
     else:
         feet(b)
 

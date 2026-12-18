@@ -63,3 +63,19 @@ test("the beak rests shut and opens on the jaw's hinge alone", () => {
   expect(turn("idle", 0)).toBeLessThan(3);
   expect(Math.max(...[4, 6, 8, 10].map(f => turn("attack", f)))).toBeGreaterThan(20);
 });
+
+test("no wing bone flips between frames, half-folded or raised", () => {
+  const wing = rig.names.flatMap((n, i) => /^(humerus|forearm|hand|pri|sec|tail)_/.test(n) ? [i * 4] : []);
+  for (const [name, clip] of rig.clips) {
+    let worst = 0;
+    const at = (f: number) => { sampleClip(clip, f, rig.a); return Float64Array.from(rig.a.rot); };
+    for (let f = 0; f + 1 < clip.frames; f++) {
+      const a = at(f), h = at(f + .5);
+      for (const k of wing) {
+        const dot = Math.abs(a[k]! * h[k]! + a[k + 1]! * h[k + 1]! + a[k + 2]! * h[k + 2]! + a[k + 3]! * h[k + 3]!) / Math.hypot(h[k]!, h[k + 1]!, h[k + 2]!, h[k + 3]!);
+        worst = Math.max(worst, 2 * Math.acos(Math.min(1, dot)) * 180 / Math.PI);
+      }
+    }
+    expect(worst, name).toBeLessThan(20);
+  }
+});

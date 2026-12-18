@@ -40,6 +40,16 @@ def aim(name, direction, up, rest_up=(0, 0, 1)):
     return (basis(direction, up) @ rest.transposed()).to_quaternion()
 
 
+def arc(a, b, t):
+    """Slerp that keeps the way the signs of `a` and `b` give: mathutils' own takes the short way, which flips."""
+    dot = max(-1., min(1., sum(x * y for x, y in zip(a, b))))
+    angle = math.acos(dot)
+    if math.sin(angle) < 1e-6:
+        return a.copy()
+    wa, wb = math.sin((1 - t) * angle) / math.sin(angle), math.sin(t * angle) / math.sin(angle)
+    return Quaternion([wa * x + wb * y for x, y in zip(a, b)]).normalized()
+
+
 def lerp(a, b, t):
     return a.slerp(b, t) if isinstance(a, Quaternion) else a + (b - a) * t
 
@@ -77,12 +87,24 @@ class Pose:
         return out
 
     def blend(self, other, t):
-        """The pose t of the way to `other`, every bone's whole turn eased."""
+        """The pose t of the way to `other`, each bone eased against its parent as a joint turns.
+
+        Eased against the body instead, a feather's two turns lie near opposite when the arm is raised, and the short
+        way between them flips from frame to frame. Against its parent they are nearly fixed, and each joint takes the
+        way it would turn from rest."""
         a, b = self.world(), other.world()
         out = Pose()
-        out.turns = {n: a[n].slerp(b[n] if a[n].dot(b[n]) >= 0 else -b[n], t) for n in a}
-        for n in set(self.shifts) | set(other.shifts):
-            out.shifts[n] = lerp(self.shifts.get(n, Vector()), other.shifts.get(n, Vector()), t)
+        for name, parent, *_ in BONES:
+            pa, pb = (a[parent], b[parent]) if parent else (IDENTITY, IDENTITY)
+            ra, rb = pa.inverted() @ a[name], pb.inverted() @ b[name]
+            above = out.turns[parent] if parent else IDENTITY
+            # Each joint folds the way it would from the straight wing at rest: decided once, so it never flips.
+            ra, rb = (ra if ra.w >= 0 else -ra), (rb if rb.w >= 0 else -rb)
+            out.turns[name] = above @ arc(ra, rb, t)
+            if name in self.shifts or name in other.shifts:
+                sa = pa.inverted() @ self.shifts.get(name, Vector())
+                sb = pb.inverted() @ other.shifts.get(name, Vector())
+                out.shifts[name] = above @ lerp(sa, sb, t)
         return out
 
 
