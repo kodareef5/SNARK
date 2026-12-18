@@ -397,14 +397,16 @@ export function groupCasters(p: FramePacket): void {
   if (grouped) return;
   for (let k = 1; k < 5; k++) starts[k]! += starts[k - 1]!;
   for (let c = 0; c < n; c++) groupFrom[starts[casterKind(p.casterFlags[c]!)]!++] = c;
-  const columns: [ArrayLike<number> & { [i: number]: number }, number][] = [
-    [p.casterMesh, 1], [p.casterLod, 1], [p.casterSlot, 1], [p.casterBuffer, 1], [p.casterFirst, 1], [p.casterInstances, 1], [p.casterOffset, 3],
-    [p.casterFlags, 1], [p.casterMaterial, 1], [p.casterFirstIndex, 1], [p.casterIndexCount, 1], [p.casterCascades, 1], [p.casterFell, FELL_FLOATS],
-  ];
-  for (const [a, w] of columns) {
-    for (let i = 0; i < n * w; i++) groupCopy[i] = a[i]!;
-    for (let i = 0; i < n; i++) for (let j = 0; j < w; j++) a[i * w + j] = groupCopy[groupFrom[i]! * w + j]!;
-  }
+  regroup(p.casterMesh, 1, n); regroup(p.casterLod, 1, n); regroup(p.casterSlot, 1, n); regroup(p.casterBuffer, 1, n);
+  regroup(p.casterFirst, 1, n); regroup(p.casterInstances, 1, n); regroup(p.casterOffset, 3, n); regroup(p.casterFlags, 1, n);
+  regroup(p.casterMaterial, 1, n); regroup(p.casterFirstIndex, 1, n); regroup(p.casterIndexCount, 1, n);
+  regroup(p.casterCascades, 1, n); regroup(p.casterFell, FELL_FLOATS, n);
+}
+
+/** Puts one caster column, `w` numbers a caster, in groupFrom's order. */
+function regroup(a: { [i: number]: number }, w: number, n: number): void {
+  for (let i = 0; i < n * w; i++) groupCopy[i] = a[i]!;
+  for (let i = 0; i < n; i++) for (let j = 0; j < w; j++) a[i * w + j] = groupCopy[groupFrom[i]! * w + j]!;
 }
 
 /** `tilePass` bits: 1 << PASS_NEAR for a tile drawn in the near range, 1 << PASS_FAR in the far, and TILE_CASTS << k casting into cascade k. */
