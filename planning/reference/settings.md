@@ -5,7 +5,7 @@ edit it by hand: change the catalogue and run the tool.
 
 A server is configured as ARK's is ([how](round5-settings.md), and [what the
 values mean](round5-game-ini.md)). Every setting an ARK dedicated server reads
-is listed here, 924 of them: 596 take effect,
+is listed here, 933 of them: 605 take effect,
 139 wait for a feature that is not built yet, and 189 have no meaning in this
 engine. A setting that does not take effect is still read, checked and
 reported when the server starts.
@@ -55,6 +55,15 @@ the admin's settings page may change a setting without a restart.
 | `DinoCharacterFoodDrainMultiplier` | 1 | How fast creatures hunger, wild and tamed. Higher is faster, and one being tamed eats sooner. | yes |
 | `DinoCharacterStaminaDrainMultiplier` | 1 | How fast creatures tire. Higher is faster. | yes; clients are told |
 | `DinoCharacterHealthRecoveryMultiplier` | 1 | How fast creatures mend. Higher is faster. | yes |
+| `DaeodonHealingRadius` | 25 | Metres a Daeodon can heal around itself. Each pulse helps up to 30 injured allies. *Ours.* | yes |
+| `DaeodonHealingPercent` | 0.5 | Percent of each ally's maximum health restored per second. Set to 0 to disable healing. *Ours.* | yes |
+| `DaeodonHealingMin` | 20 | Minimum health restored per second before the cap. Survivors get half this minimum. *Ours.* | yes |
+| `DaeodonHealingCap` | 400 | Maximum health restored per ally per second. Survivors get three quarters of this limit and the healer gets one quarter. *Ours.* | yes |
+| `DaeodonHealingStartFood` | 100 | Extra food spent on the first successful healing pulse. *Ours.* | yes |
+| `DaeodonHealingFoodPerSecond` | 40 | Food spent each second a Daeodon heals, before the cost per health point. *Ours.* | yes |
+| `DaeodonHealingFoodPerHP` | 1 | Extra food spent for each point of health a Daeodon restores. *Ours.* | yes |
+| `DaeodonStimberryFoodCost` | 25 | Food spent when a tamed Daeodon is fed a Stimberry to produce medium feces. *Ours.* | yes |
+| `DaeodonStimberryCooldown` | 5 | Seconds a Daeodon waits between Stimberries. *Ours.* | yes |
 | `OxygenSwimSpeedStatMultiplier` | 1 | Swimming speed gained by each level of oxygen. Higher is more. | yes |
 | `StructurePreventResourceRadiusMultiplier` | 1 | How far from a foundation or pillar nodes will not grow back. Higher is further. | yes |
 | `MaxTamedDinos` | 5000 | Tamed creatures the whole server may hold. | yes |

@@ -14,6 +14,7 @@ import { TideEyes } from "./render/passes/tide-eyes.ts";
 import { LATE } from "./render/programs.ts";
 import { FACE_FRAGMENT, FACE_VERTEX } from "./render/screen-shade.ts";
 import { TekReadouts } from "./render/tek-readouts.ts";
+import { Healing } from "./render/healing.ts";
 import { GeneratorMotes } from "./render/generator-motes.ts";
 import { Splashes } from "./render/splashes.ts";
 import { BreakEffects } from "./break-effects.ts";
@@ -37,6 +38,7 @@ function sceneEffects(s: SceneParts): SceneEffects {
     blasts,
     splashes: new Splashes(s.details),
     damage: new DamageNumbers(),
+    healing: new Healing(s.reg),
     generator: new GeneratorMotes(),
     readouts: new TekReadouts(s.reg),
     dust,

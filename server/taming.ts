@@ -15,6 +15,7 @@ import { Rng } from "../shared/rng.ts";
 import { MF_DOWN, MODE_WALK, STAMINA_UNITS, stanceEye } from "../shared/sim/character.ts";
 import { STAT_COUNT } from "../shared/sim/genome.ts";
 import { F_ALIVE, F_GROUNDED, F_HELD, F_PROP } from "../shared/sim/entities.ts";
+import { FLAG_BLUEPRINT } from "../shared/sim/items.ts";
 import type { DeadlineHeap } from "../shared/sim/schedule.ts";
 import { bonusLevels, effectiveness, harmCost, pieceCost, pieceWorth, tameNeeded } from "../shared/sim/taming.ts";
 import { V_FOOD, V_HEALTH, V_OXYGEN, V_TORPOR } from "../shared/sim/vitals.ts";
@@ -155,6 +156,8 @@ export class Taming {
   /** The tick each client's last whistle to all was told to others, who are told of at most four a second. */
   private readonly whistledAt = new WeakMap<Client, number>();
   meals = 0;
+  leaveFeces?: (rec: EntityRecord, e: number) => boolean;
+  private readonly lastStimberry = new WeakMap<EntityRecord, number>();
   companionOrder?: (e: number, rec: EntityRecord, owner: EntityRecord, what: number, target: number) => number | undefined;
   /** Breeding hooks. `onMate` gets ORDER_MATE or ORDER_UNMATE and returns a RESULT code. `bred` fills a Subject's breeding fields. */
   onMate: ((rec: EntityRecord, what: number, by: number) => number) | null = null;
@@ -202,6 +205,18 @@ export class Taming {
     else this.meal(rec);
   }
 
+  // An owned Daeodon gets more food from meat than one being tamed.
+  private mealFood(rec: EntityRecord, k: number): number {
+    const reg = this.ctx.world.reg, eats = reg.eats[rec.kind]!;
+    if (reg.ids[rec.kind] === "core:daeodon") {
+      switch (reg.ids[eats[k]!]) {
+        case "core:meat": return 50;
+        case "core:meat_cooked": case "core:meat_prime": case "core:meat_prime_cooked": return 100;
+      }
+    }
+    return eats[k + 1]!;
+  }
+
   /** Sets the tick an owned creature next eats from what it carries. Call it when its inventory may have changed, and after each meal. */
   meal(rec: EntityRecord): void {
     const { world, survival, deadlines } = this.ctx;
@@ -213,7 +228,7 @@ export class Taming {
     }
     survival.value(rec, V_FOOD);
     const v = rec.vitals;
-    const level = v.max[V_FOOD]! - Math.round(world.reg.eats[rec.kind]![k + 1]! * 1e6);
+    const level = v.max[V_FOOD]! - Math.round(this.mealFood(rec, k) * 1e6);
     const rate = v.rate[V_FOOD]!;
     const over = v.value[V_FOOD]! - level;
     if (over > 0 && !(rate < 0)) {
@@ -340,10 +355,10 @@ export class Taming {
       rec.mealDue = 0;
       const k = this.best(rec);
       if (k >= 0 && rec.vitals) {
-        const eats = world.reg.eats[rec.kind]!;
+        const item = world.reg.eats[rec.kind]![k]!, food = this.mealFood(rec, k);
         survival.value(rec, V_FOOD);
-        if (rec.vitals.at(V_FOOD, world.tick) <= rec.vitals.max[V_FOOD]! - Math.round(eats[k + 1]! * 1e6) && items.burnItem(rec, eats[k]!, 1)) {
-          survival.add(rec, V_FOOD, eats[k + 1]!);
+        if (rec.vitals.at(V_FOOD, world.tick) <= rec.vitals.max[V_FOOD]! - Math.round(food * 1e6) && items.burnItem(rec, item, 1)) {
+          survival.add(rec, V_FOOD, food);
           this.meals++;
         }
         this.meal(rec);
@@ -502,11 +517,31 @@ export class Taming {
     const item = inv.item[slot]!;
     if (item !== expect || item === 0) return RESULT_STALE;
     if (world.reg.saddleFits[item] !== 0) return this.fit(c, box, box, slot);
+    if (world.reg.ids[box.kind] === "core:daeodon" && world.reg.ids[item] === "core:stimberry") return this.stimberry(c, box, slot);
     if (!box.out) return RESULT_DENIED;
     if (!(world.reg.doseTorpor[item]! > 0) || this.drugged === 0) return RESULT_INVALID;
     if (!items.burn(box, slot, 1)) return RESULT_STALE;
     this.dose(box, item, c.pid);
     this.doses++;
+    return RESULT_OK;
+  }
+
+  private stimberry(c: Client, rec: EntityRecord, slot: number): number {
+    const { records, tribes, world, items, survival, rules } = this.ctx;
+    const me = records.byPid.get(c.pid), e = records.entOf.get(rec.pid);
+    if (!tribes.may(me, rec.team)) return RESULT_NOT_YOURS;
+    if (!me || me.dead || me.out || rec.dead || rec.out || e === undefined || rec.stored) return RESULT_DENIED;
+    const { ents, tick } = world, ready = F_ALIVE | F_GROUNDED;
+    if ((ents.flags[e]! & (ready | F_HELD)) !== ready || ents.mode[e] !== MODE_WALK) return RESULT_BUSY;
+    if (tick - (this.lastStimberry.get(rec) ?? -Infinity) < rules.num("DaeodonStimberryCooldown") * TICK_RATE) return RESULT_BUSY;
+    const cost = rules.num("DaeodonStimberryFoodCost");
+    if (survival.value(rec, V_FOOD) <= cost || (rec.inv!.flags[slot]! & FLAG_BLUEPRINT)) return RESULT_DENIED;
+    // A full world or a refused drop leaves the berry and food alone.
+    if (!this.leaveFeces?.(rec, e)) return RESULT_FULL;
+    items.burn(rec, slot, 1);
+    survival.add(rec, V_FOOD, -cost);
+    this.lastStimberry.set(rec, tick);
+    this.meal(rec);
     return RESULT_OK;
   }
 

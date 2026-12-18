@@ -128,7 +128,7 @@ import {
   EVENT_DEATH,
   EVENT_CRASH,
   EVENT_HIT,
-  EVENT_BREATH, EVENT_STRIKE, EVENT_GAINED, EVENT_GATHER_NOTICE, EVENT_HAND_PICK, EVENT_CLASH, EVENT_CRESCENT, EVENT_FELL, EVENT_GUARD, EVENT_HORN, EVENT_WHISTLE, GATHER_BROKE,
+  EVENT_BREATH, EVENT_HEAL, HEAL_TARGETS, EVENT_STRIKE, EVENT_GAINED, EVENT_GATHER_NOTICE, EVENT_HAND_PICK, EVENT_CLASH, EVENT_CRESCENT, EVENT_FELL, EVENT_GUARD, EVENT_HORN, EVENT_WHISTLE, GATHER_BROKE,
   EVENT_TAMED,
   OWN_SUBJECT,
   OWN_PLATFORM_BRAKE,
@@ -955,6 +955,8 @@ export class ClientSession {
   readonly events: CombatEvent[] = [];
   /** Blows that landed on bodies near, oldest first (EVENT_IMPACT). The scene takes them each frame. */
   readonly impacts: Impact[] = [];
+  /** Paid healing pulses since the last frame. The scene resolves handles against the bodies in view. */
+  readonly heals: { healer: number; radius: number; targets: number[] }[] = [];
   /** Bodies near that went out cold or came round, oldest first (EVENT_OUT). Sound takes them (sound/people.ts). */
   readonly outs: { id: number; out: boolean }[] = [];
   readonly strikes = new StrikeRing();
@@ -3057,6 +3059,15 @@ export class ClientSession {
       // A survivor near whistled to its creatures: `id` its handle, `reason` the order (client/core/sound/actions.ts).
       ev.id = r.u32();
       ev.reason = r.u8();
+    } else if (kind === EVENT_HEAL) {
+      const healer = r.u32(), radius = r.f32(), n = r.u8();
+      if (!healer || !(radius >= 1 && radius <= 100) || n > HEAL_TARGETS) return;
+      const targets: number[] = [];
+      for (let i = 0; i < n; i++) targets.push(r.u32());
+      if (r.overflow) return;
+      if (this.heals.length >= 8) this.heals.shift();
+      this.heals.push({ healer, radius, targets });
+      return;
     } else if (kind === EVENT_BREATH) {
       ev.id = r.u8(); ev.item = r.u16(); ev.seed = r.u32();
       ev.x = r.f32(); ev.y = r.f32(); ev.z = r.f32();
@@ -3160,6 +3171,7 @@ export class ClientSession {
     // A new connection is told its weapons and warnings afresh, and only when it has some.
     this.arms.now = null; this.arms.warned = 0;
     this.play.reset();
+    this.heals.length = 0;
     this.platformBrake = 0;
     this.adminGun = null;
     this.hasCompanion = false;

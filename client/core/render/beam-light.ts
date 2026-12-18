@@ -1,20 +1,23 @@
-// The two beams and Sir. EE's lane share a late program so ordinary particles pay for none of them.
+// Beams, healing and the route share a late program so ordinary particles pay for none of them.
 import { detailVertex, DETAIL_INS, DETAIL_KEEPS } from "./detailtext.ts";
 import { UNGRADED } from "./fire-light.ts";
 import { LATE } from "./programs.ts";
 import { WYVERN_LIGHT } from "./wyvern-light.ts";
 import { COLLECTOR_LIGHT } from "./collector-light.ts";
 import { LANE_LIGHT } from "./lane-light.ts";
-import { DETAIL_COLLECT, DETAIL_LANE, FRAME_BLOCK } from "./packet.ts";
+import { HEAL_LIGHT } from "./heal-light.ts";
+import { DETAIL_COLLECT, DETAIL_LANE, DETAIL_HEAL, FRAME_BLOCK } from "./packet.ts";
 
-// Narrow the intake end of the fan in both the geometry and its light coordinates.
+// Widen the outer rim of each ring segment and narrow the fan at its intake.
 LATE.wyvern = {
-  vertex: detailVertex(false, `  if (iMisc.y == ${DETAIL_COLLECT}u && iMisc.w == 0u && c.y < 0.0) c.x *= .23;
+  vertex: detailVertex(false, `  if (iMisc.y == ${DETAIL_HEAL}u && iMisc.w < 2u) c.y *= 1.002 + c.x * iB.r;
+  if (iMisc.y == ${DETAIL_COLLECT}u && iMisc.w == 0u && c.y < 0.0) c.x *= .23;
 `),
   fragment: `#version 300 es
 precision highp float;
 ${DETAIL_INS}out vec4 o;
-${FRAME_BLOCK}${DETAIL_KEEPS}${WYVERN_LIGHT}${COLLECTOR_LIGHT}${LANE_LIGHT}void main() {
+${FRAME_BLOCK}${DETAIL_KEEPS}${WYVERN_LIGHT}${COLLECTOR_LIGHT}${LANE_LIGHT}${HEAL_LIGHT}void main() {
+  if (vFlags == ${DETAIL_HEAL}u) { o = healLight(); return; }
   if (vFlags == ${DETAIL_LANE}u) { o = laneLight(); return; }
   if (vFlags == ${DETAIL_COLLECT}u) {
     vec3 d = collectorLight(vCorner, vFloor, vGrey * 255.0, vA.r) * covers(1.0);

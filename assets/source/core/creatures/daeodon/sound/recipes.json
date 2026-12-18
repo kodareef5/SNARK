@@ -1,0 +1,1389 @@
+{
+  "takes": {
+    "takes/call/layer-snort-00000.wav": {
+      "model": "layer",
+      "model_name": "tools/sound/layer.ts: foley voices (tools/pack/foley.ts) and spans of other candidates, summed",
+      "licence": "the repository's own; a model's part keeps its model's licence",
+      "slot": "call",
+      "prompt_id": "snort",
+      "prompt": "creatures/ankylo/sound/takes/call/moss-pt-7670-00740 + creatures/doedicurus/sound/takes/call/moss-pt-9110-04825",
+      "parts": [
+        {
+          "take": "creatures/ankylo/sound/takes/call/moss-pt-7670-00740",
+          "start": 0.05,
+          "end": 0.5,
+          "rate": 0.82,
+          "gain": 0,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.03,
+          "recipe": {
+            "model": "moss",
+            "licence": "Apache License 2.0",
+            "sha256": "9406dad7e3b27f63e3c77cc03318e946855cb4f1d9f796a321689be5f19acecd",
+            "asset": "creatures/ankylo/sound/takes/call/moss-pt-7670-00740.wav"
+          }
+        },
+        {
+          "take": "creatures/doedicurus/sound/takes/call/moss-pt-9110-04825",
+          "start": 0.05,
+          "end": 0.72,
+          "rate": 1.05,
+          "gain": -5,
+          "at": 0.035,
+          "rise": 0.005,
+          "fade": 0.03,
+          "recipe": {
+            "model": "moss",
+            "licence": "Apache License 2.0",
+            "sha256": "59cca97348d978cf9bbf0843e030283f827b117c8308a21aecd5098edce2803d",
+            "asset": "creatures/doedicurus/sound/takes/call/moss-pt-9110-04825.wav"
+          }
+        }
+      ],
+      "gain_db": -1.4,
+      "date": "2026-12-18",
+      "file": "layer-snort.wav",
+      "writer": "tools/pack/sound.ts writeWav: 16-bit PCM, mono",
+      "sha256": "7d8b8ba97d9bd81ae320ac5ac76973ec21764c3505ad11364c9958f816f5fa14",
+      "source_sha256": "7d8b8ba97d9bd81ae320ac5ac76973ec21764c3505ad11364c9958f816f5fa14",
+      "cut": {
+        "source_file": "layer-snort.wav",
+        "source_frames": 32308,
+        "source_channels": 1,
+        "source_subtype": "PCM_16",
+        "frames": [
+          0,
+          32308
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/call/layer-double-00000.wav": {
+      "model": "layer",
+      "model_name": "tools/sound/layer.ts: foley voices (tools/pack/foley.ts) and spans of other candidates, summed",
+      "licence": "the repository's own; a model's part keeps its model's licence",
+      "slot": "call",
+      "prompt_id": "double",
+      "prompt": "creatures/doedicurus/sound/takes/call/moss-pt-9111-05335 + creatures/ankylo/sound/takes/call/moss-pt-7670-07045",
+      "parts": [
+        {
+          "take": "creatures/doedicurus/sound/takes/call/moss-pt-9111-05335",
+          "start": 0.05,
+          "end": 0.48,
+          "rate": 1.29,
+          "gain": 0,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.1,
+          "recipe": {
+            "model": "moss",
+            "licence": "Apache License 2.0",
+            "sha256": "1f78aa772a8b6fda1cb4d81c61d38019461ecc370771514b34a03bb04beb0cf5",
+            "asset": "creatures/doedicurus/sound/takes/call/moss-pt-9111-05335.wav"
+          }
+        },
+        {
+          "take": "creatures/ankylo/sound/takes/call/moss-pt-7670-07045",
+          "start": 0.05,
+          "end": 0.585,
+          "rate": 1.07,
+          "gain": -2,
+          "at": 0.39,
+          "rise": 0.005,
+          "fade": 0.03,
+          "recipe": {
+            "model": "moss",
+            "licence": "Apache License 2.0",
+            "sha256": "eb87ffba9417779b0572466995293f930f5e05313f89a2a0a1a93f1ad6cff8eb",
+            "asset": "creatures/ankylo/sound/takes/call/moss-pt-7670-07045.wav"
+          }
+        }
+      ],
+      "gain_db": -0.7,
+      "date": "2026-12-18",
+      "file": "layer-double.wav",
+      "writer": "tools/pack/sound.ts writeWav: 16-bit PCM, mono",
+      "sha256": "a0724acb52d1ab1940abbd2c6d82eedcb231d8c2374972781a943f65b6064233",
+      "source_sha256": "a0724acb52d1ab1940abbd2c6d82eedcb231d8c2374972781a943f65b6064233",
+      "cut": {
+        "source_file": "layer-double.wav",
+        "source_frames": 42720,
+        "source_channels": 1,
+        "source_subtype": "PCM_16",
+        "frames": [
+          0,
+          42720
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/call/layer-huff-00000.wav": {
+      "model": "layer",
+      "model_name": "tools/sound/layer.ts: foley voices (tools/pack/foley.ts) and spans of other candidates, summed",
+      "licence": "the repository's own; a model's part keeps its model's licence",
+      "slot": "call",
+      "prompt_id": "huff",
+      "prompt": "creatures/ankylo/sound/takes/call/moss-pt-7671-06300 + creatures/doedicurus/sound/takes/call/moss-pt-9111-05335",
+      "parts": [
+        {
+          "take": "creatures/ankylo/sound/takes/call/moss-pt-7671-06300",
+          "start": 0.05,
+          "end": 0.995,
+          "rate": 0.88,
+          "gain": -3,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.03,
+          "recipe": {
+            "model": "moss",
+            "licence": "Apache License 2.0",
+            "sha256": "0cc6dfec50eba19567c278339d47209f3df4ba1d556793e9e1d70798b2760a7f",
+            "asset": "creatures/ankylo/sound/takes/call/moss-pt-7671-06300.wav"
+          }
+        },
+        {
+          "take": "creatures/doedicurus/sound/takes/call/moss-pt-9111-05335",
+          "start": 0.05,
+          "end": 0.945,
+          "rate": 1.04,
+          "gain": 0,
+          "at": 0.07,
+          "rise": 0.005,
+          "fade": 0.03,
+          "recipe": {
+            "model": "moss",
+            "licence": "Apache License 2.0",
+            "sha256": "1f78aa772a8b6fda1cb4d81c61d38019461ecc370771514b34a03bb04beb0cf5",
+            "asset": "creatures/doedicurus/sound/takes/call/moss-pt-9111-05335.wav"
+          }
+        }
+      ],
+      "gain_db": -2.1,
+      "date": "2026-12-18",
+      "file": "layer-huff.wav",
+      "writer": "tools/pack/sound.ts writeWav: 16-bit PCM, mono",
+      "sha256": "dcc7aa071c6c653b2fbcdd57b298162c7f7e3836d82402cbedf4228f427dc60d",
+      "source_sha256": "dcc7aa071c6c653b2fbcdd57b298162c7f7e3836d82402cbedf4228f427dc60d",
+      "cut": {
+        "source_file": "layer-huff.wav",
+        "source_frames": 51545,
+        "source_channels": 1,
+        "source_subtype": "PCM_16",
+        "frames": [
+          0,
+          51545
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/startled/layer-bark-00000.wav": {
+      "model": "layer",
+      "model_name": "tools/sound/layer.ts: foley voices (tools/pack/foley.ts) and spans of other candidates, summed",
+      "licence": "the repository's own; a model's part keeps its model's licence",
+      "slot": "startled",
+      "prompt_id": "bark",
+      "prompt": "sfx/critter/sound/takes/boar/moss-pt-26441-07035 + creatures/ankylo/sound/takes/call/moss-pt-7671-06300",
+      "parts": [
+        {
+          "take": "sfx/critter/sound/takes/boar/moss-pt-26441-07035",
+          "start": 0.05,
+          "end": 0.895,
+          "rate": 0.77,
+          "gain": -5,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.03,
+          "recipe": {
+            "model": "moss",
+            "licence": "Apache License 2.0",
+            "sha256": "dd863bebe0bbe5f9f9c1ad17a071c95beff4dda1b9f2e3a8bf6a05f8465ecf56",
+            "asset": "sfx/critter/sound/takes/boar/moss-pt-26441-07035.wav"
+          }
+        },
+        {
+          "take": "creatures/ankylo/sound/takes/call/moss-pt-7671-06300",
+          "start": 0.05,
+          "end": 0.995,
+          "rate": 0.88,
+          "gain": 0,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.03,
+          "recipe": {
+            "model": "moss",
+            "licence": "Apache License 2.0",
+            "sha256": "0cc6dfec50eba19567c278339d47209f3df4ba1d556793e9e1d70798b2760a7f",
+            "asset": "creatures/ankylo/sound/takes/call/moss-pt-7671-06300.wav"
+          }
+        }
+      ],
+      "gain_db": -3.9,
+      "date": "2026-12-18",
+      "file": "layer-bark.wav",
+      "writer": "tools/pack/sound.ts writeWav: 16-bit PCM, mono",
+      "sha256": "ed6df0e6e7f5d9ae2b444e21b56ef3ff8fd3e3fa849da78cbf8f18ec3a35d020",
+      "source_sha256": "ed6df0e6e7f5d9ae2b444e21b56ef3ff8fd3e3fa849da78cbf8f18ec3a35d020",
+      "cut": {
+        "source_file": "layer-bark.wav",
+        "source_frames": 52675,
+        "source_channels": 1,
+        "source_subtype": "PCM_16",
+        "frames": [
+          0,
+          52675
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/startled/layer-warning-00000.wav": {
+      "model": "layer",
+      "model_name": "tools/sound/layer.ts: foley voices (tools/pack/foley.ts) and spans of other candidates, summed",
+      "licence": "the repository's own; a model's part keeps its model's licence",
+      "slot": "startled",
+      "prompt_id": "warning",
+      "prompt": "sfx/critter/sound/takes/boar/moss-pt-26441-04495 + creatures/doedicurus/sound/takes/call/moss-pt-9111-05335",
+      "parts": [
+        {
+          "take": "sfx/critter/sound/takes/boar/moss-pt-26441-04495",
+          "start": 0.05,
+          "end": 1,
+          "rate": 0.84,
+          "gain": -6,
+          "at": 0.085,
+          "rise": 0.005,
+          "fade": 0.03,
+          "recipe": {
+            "model": "moss",
+            "licence": "Apache License 2.0",
+            "sha256": "6881cc75d648fcdf90919e85f2c70f0612aeac568bb443f7868e963c1ec26cb4",
+            "asset": "sfx/critter/sound/takes/boar/moss-pt-26441-04495.wav"
+          }
+        },
+        {
+          "take": "creatures/doedicurus/sound/takes/call/moss-pt-9111-05335",
+          "start": 0.05,
+          "end": 0.945,
+          "rate": 0.85,
+          "gain": 0,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.03,
+          "recipe": {
+            "model": "moss",
+            "licence": "Apache License 2.0",
+            "sha256": "1f78aa772a8b6fda1cb4d81c61d38019461ecc370771514b34a03bb04beb0cf5",
+            "asset": "creatures/doedicurus/sound/takes/call/moss-pt-9111-05335.wav"
+          }
+        }
+      ],
+      "gain_db": -1.7,
+      "date": "2026-12-18",
+      "file": "layer-warning.wav",
+      "writer": "tools/pack/sound.ts writeWav: 16-bit PCM, mono",
+      "sha256": "2c0629d39f1753f76d0bb65f1404a1a5d0a58e7ee8ebee14e715d4cb76bf8a52",
+      "source_sha256": "2c0629d39f1753f76d0bb65f1404a1a5d0a58e7ee8ebee14e715d4cb76bf8a52",
+      "cut": {
+        "source_file": "layer-warning.wav",
+        "source_frames": 58365,
+        "source_channels": 1,
+        "source_subtype": "PCM_16",
+        "frames": [
+          0,
+          58365
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/hurt/layer-squeal-00000.wav": {
+      "model": "layer",
+      "model_name": "tools/sound/layer.ts: foley voices (tools/pack/foley.ts) and spans of other candidates, summed",
+      "licence": "the repository's own; a model's part keeps its model's licence",
+      "slot": "hurt",
+      "prompt_id": "squeal",
+      "prompt": "sfx/critter/sound/takes/boar/moss-pt-26440-04630 + creatures/ankylo/sound/takes/hurt/moss-pt-7690-05965",
+      "parts": [
+        {
+          "take": "sfx/critter/sound/takes/boar/moss-pt-26440-04630",
+          "start": 0.05,
+          "end": 0.315,
+          "rate": 0.82,
+          "gain": 0,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.03,
+          "recipe": {
+            "model": "moss",
+            "licence": "Apache License 2.0",
+            "sha256": "28987598c74f0d7959f3a9de1dca70ee39707b66744b939b2436f3ba18f44112",
+            "asset": "sfx/critter/sound/takes/boar/moss-pt-26440-04630.wav"
+          }
+        },
+        {
+          "take": "creatures/ankylo/sound/takes/hurt/moss-pt-7690-05965",
+          "start": 0.05,
+          "end": 0.45,
+          "rate": 0.84,
+          "gain": -2,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.03,
+          "recipe": {
+            "model": "moss",
+            "licence": "Apache License 2.0",
+            "sha256": "77920a564ea715bb14eff2db4f3e8dd642b9cd2afe0cfea810d688761f65c850",
+            "asset": "creatures/ankylo/sound/takes/hurt/moss-pt-7690-05965.wav"
+          }
+        }
+      ],
+      "gain_db": -4,
+      "date": "2026-12-18",
+      "file": "layer-squeal.wav",
+      "writer": "tools/pack/sound.ts writeWav: 16-bit PCM, mono",
+      "sha256": "f98040f2b00811d9e80b1a95bfb07be86e8a3505705928530ca85f6859d354fd",
+      "source_sha256": "f98040f2b00811d9e80b1a95bfb07be86e8a3505705928530ca85f6859d354fd",
+      "cut": {
+        "source_file": "layer-squeal.wav",
+        "source_frames": 22857,
+        "source_channels": 1,
+        "source_subtype": "PCM_16",
+        "frames": [
+          0,
+          22857
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/hurt/layer-yelp-00000.wav": {
+      "model": "layer",
+      "model_name": "tools/sound/layer.ts: foley voices (tools/pack/foley.ts) and spans of other candidates, summed",
+      "licence": "the repository's own; a model's part keeps its model's licence",
+      "slot": "hurt",
+      "prompt_id": "yelp",
+      "prompt": "sfx/critter/sound/takes/boar/moss-pt-26440-02480 + creatures/ankylo/sound/takes/hurt/moss-pt-7690-04020",
+      "parts": [
+        {
+          "take": "sfx/critter/sound/takes/boar/moss-pt-26440-02480",
+          "start": 0.05,
+          "end": 0.36,
+          "rate": 0.74,
+          "gain": 0,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.03,
+          "recipe": {
+            "model": "moss",
+            "licence": "Apache License 2.0",
+            "sha256": "a3d14148ac81d7c1f384ed94416aac2aea022a47efddbe1ea1fb3ea50a4815de",
+            "asset": "sfx/critter/sound/takes/boar/moss-pt-26440-02480.wav"
+          }
+        },
+        {
+          "take": "creatures/ankylo/sound/takes/hurt/moss-pt-7690-04020",
+          "start": 0.05,
+          "end": 0.69,
+          "rate": 0.92,
+          "gain": -3,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.03,
+          "recipe": {
+            "model": "moss",
+            "licence": "Apache License 2.0",
+            "sha256": "eee1445cf1f65a694d2ea7a2e2dc768cd61cd63e89917a5660dc3d1d8423852a",
+            "asset": "creatures/ankylo/sound/takes/hurt/moss-pt-7690-04020.wav"
+          }
+        }
+      ],
+      "gain_db": -2.8,
+      "date": "2026-12-18",
+      "file": "layer-yelp.wav",
+      "writer": "tools/pack/sound.ts writeWav: 16-bit PCM, mono",
+      "sha256": "aa45ea28d0b1581eba69be6982b06a74e9b7a96473124be3d8e42ab2e8b5cfa6",
+      "source_sha256": "aa45ea28d0b1581eba69be6982b06a74e9b7a96473124be3d8e42ab2e8b5cfa6",
+      "cut": {
+        "source_file": "layer-yelp.wav",
+        "source_frames": 33391,
+        "source_channels": 1,
+        "source_subtype": "PCM_16",
+        "frames": [
+          0,
+          33391
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/death/layer-collapse-00000.wav": {
+      "model": "layer",
+      "model_name": "tools/sound/layer.ts: foley voices (tools/pack/foley.ts) and spans of other candidates, summed",
+      "licence": "the repository's own; a model's part keeps its model's licence",
+      "slot": "death",
+      "prompt_id": "collapse",
+      "prompt": "sfx/critter/sound/takes/boar/moss-pt-26441-04495 + creatures/grazer/sound/takes/death/moss-pt-10652-00095 + creatures/carbonemys/sound/takes/step/moss-pt-10421-03997",
+      "parts": [
+        {
+          "take": "sfx/critter/sound/takes/boar/moss-pt-26441-04495",
+          "start": 0.05,
+          "end": 1,
+          "rate": 0.53,
+          "gain": -6,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.03,
+          "recipe": {
+            "model": "moss",
+            "licence": "Apache License 2.0",
+            "sha256": "6881cc75d648fcdf90919e85f2c70f0612aeac568bb443f7868e963c1ec26cb4",
+            "asset": "sfx/critter/sound/takes/boar/moss-pt-26441-04495.wav"
+          }
+        },
+        {
+          "take": "creatures/grazer/sound/takes/death/moss-pt-10652-00095",
+          "start": 0.05,
+          "end": 1.68,
+          "rate": 0.72,
+          "gain": 0,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.35,
+          "recipe": {
+            "model": "moss",
+            "licence": "Apache License 2.0",
+            "sha256": "ba141b4fd3bffc766707775c92646eb8abaac78ee2b0124def6c4df03972738e",
+            "asset": "creatures/grazer/sound/takes/death/moss-pt-10652-00095.wav"
+          }
+        },
+        {
+          "take": "creatures/carbonemys/sound/takes/step/moss-pt-10421-03997",
+          "start": 0.05,
+          "end": 0.603,
+          "rate": 0.69,
+          "gain": -4,
+          "at": 1.4,
+          "rise": 0.005,
+          "fade": 0.03,
+          "recipe": {
+            "model": "moss",
+            "licence": "Apache License 2.0",
+            "sha256": "3451f248cc27cebe6e0468897fc7abd7dec5c4045f0338c7cdaa97ce77cd322a",
+            "asset": "creatures/carbonemys/sound/takes/step/moss-pt-10421-03997.wav"
+          }
+        }
+      ],
+      "gain_db": -4.1,
+      "date": "2026-12-18",
+      "file": "layer-collapse.wav",
+      "writer": "tools/pack/sound.ts writeWav: 16-bit PCM, mono",
+      "sha256": "7987aff15eb6cca5c9cdb35ae564c683a1a4566a42da3523143206e30ee4045a",
+      "source_sha256": "7987aff15eb6cca5c9cdb35ae564c683a1a4566a42da3523143206e30ee4045a",
+      "cut": {
+        "source_file": "layer-collapse.wav",
+        "source_frames": 108666,
+        "source_channels": 1,
+        "source_subtype": "PCM_16",
+        "frames": [
+          0,
+          108666
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/attack/layer-gnash-00000.wav": {
+      "model": "layer",
+      "model_name": "tools/sound/layer.ts: foley voices (tools/pack/foley.ts) and spans of other candidates, summed",
+      "licence": "the repository's own; a model's part keeps its model's licence",
+      "slot": "attack",
+      "prompt_id": "gnash",
+      "prompt": "creatures/carbonemys/sound/takes/attack/moss-pt-10280-00975 + creatures/ankylo/sound/takes/call/moss-pt-7670-00740 + sfx/critter/sound/takes/boar/moss-pt-26440-02480",
+      "parts": [
+        {
+          "take": "creatures/carbonemys/sound/takes/attack/moss-pt-10280-00975",
+          "start": 0.05,
+          "end": 0.285,
+          "rate": 0.74,
+          "gain": 0,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.03,
+          "recipe": {
+            "model": "moss",
+            "licence": "Apache License 2.0",
+            "sha256": "82c7ec1c97130ec647effcf546441c919d58eef5bc4ccfcf144c133b6cdfd2d7",
+            "asset": "creatures/carbonemys/sound/takes/attack/moss-pt-10280-00975.wav"
+          }
+        },
+        {
+          "take": "creatures/ankylo/sound/takes/call/moss-pt-7670-00740",
+          "start": 0.05,
+          "end": 0.5,
+          "rate": 1.03,
+          "gain": 0,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.03,
+          "recipe": {
+            "model": "moss",
+            "licence": "Apache License 2.0",
+            "sha256": "9406dad7e3b27f63e3c77cc03318e946855cb4f1d9f796a321689be5f19acecd",
+            "asset": "creatures/ankylo/sound/takes/call/moss-pt-7670-00740.wav"
+          }
+        },
+        {
+          "take": "sfx/critter/sound/takes/boar/moss-pt-26440-02480",
+          "start": 0.05,
+          "end": 0.36,
+          "rate": 0.56,
+          "gain": -10,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.03,
+          "recipe": {
+            "model": "moss",
+            "licence": "Apache License 2.0",
+            "sha256": "a3d14148ac81d7c1f384ed94416aac2aea022a47efddbe1ea1fb3ea50a4815de",
+            "asset": "sfx/critter/sound/takes/boar/moss-pt-26440-02480.wav"
+          }
+        }
+      ],
+      "gain_db": -1.3,
+      "date": "2026-12-18",
+      "file": "layer-gnash.wav",
+      "writer": "tools/pack/sound.ts writeWav: 16-bit PCM, mono",
+      "sha256": "ec24083436809c603334cc3ae9bcb8a05f82fd711217363e2c6e880417d3eff2",
+      "source_sha256": "ec24083436809c603334cc3ae9bcb8a05f82fd711217363e2c6e880417d3eff2",
+      "cut": {
+        "source_file": "layer-gnash.wav",
+        "source_frames": 26571,
+        "source_channels": 1,
+        "source_subtype": "PCM_16",
+        "frames": [
+          0,
+          26571
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/attack/layer-snap-00000.wav": {
+      "model": "layer",
+      "model_name": "tools/sound/layer.ts: foley voices (tools/pack/foley.ts) and spans of other candidates, summed",
+      "licence": "the repository's own; a model's part keeps its model's licence",
+      "slot": "attack",
+      "prompt_id": "snap",
+      "prompt": "creatures/carbonemys/sound/takes/attack/moss-pt-10282-02595 + creatures/ankylo/sound/takes/hurt/moss-pt-7690-05965 + creatures/doedicurus/sound/takes/call/moss-pt-9111-05335",
+      "parts": [
+        {
+          "take": "creatures/carbonemys/sound/takes/attack/moss-pt-10282-02595",
+          "start": 0.05,
+          "end": 0.445,
+          "rate": 0.8,
+          "gain": 0,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.03,
+          "recipe": {
+            "model": "moss",
+            "licence": "Apache License 2.0",
+            "sha256": "8e4578b7880c138b228c3873903de9b7a1bd5f060eb602631dd27a7a66b4c8af",
+            "asset": "creatures/carbonemys/sound/takes/attack/moss-pt-10282-02595.wav"
+          }
+        },
+        {
+          "take": "creatures/ankylo/sound/takes/hurt/moss-pt-7690-05965",
+          "start": 0.05,
+          "end": 0.45,
+          "rate": 0.88,
+          "gain": -1,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.03,
+          "recipe": {
+            "model": "moss",
+            "licence": "Apache License 2.0",
+            "sha256": "77920a564ea715bb14eff2db4f3e8dd642b9cd2afe0cfea810d688761f65c850",
+            "asset": "creatures/ankylo/sound/takes/hurt/moss-pt-7690-05965.wav"
+          }
+        },
+        {
+          "take": "creatures/doedicurus/sound/takes/call/moss-pt-9111-05335",
+          "start": 0.05,
+          "end": 0.945,
+          "rate": 1.43,
+          "gain": -5,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.03,
+          "recipe": {
+            "model": "moss",
+            "licence": "Apache License 2.0",
+            "sha256": "1f78aa772a8b6fda1cb4d81c61d38019461ecc370771514b34a03bb04beb0cf5",
+            "asset": "creatures/doedicurus/sound/takes/call/moss-pt-9111-05335.wav"
+          }
+        }
+      ],
+      "gain_db": -3.4,
+      "date": "2026-12-18",
+      "file": "layer-snap.wav",
+      "writer": "tools/pack/sound.ts writeWav: 16-bit PCM, mono",
+      "sha256": "6ac2393f594262890e1cf6896f32bf5ebceb9c3db43f6616e1357e372c91e894",
+      "source_sha256": "6ac2393f594262890e1cf6896f32bf5ebceb9c3db43f6616e1357e372c91e894",
+      "cut": {
+        "source_file": "layer-snap.wav",
+        "source_frames": 30041,
+        "source_channels": 1,
+        "source_subtype": "PCM_16",
+        "frames": [
+          0,
+          30041
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/chase/layer-puff-00000.wav": {
+      "model": "layer",
+      "model_name": "tools/sound/layer.ts: foley voices (tools/pack/foley.ts) and spans of other candidates, summed",
+      "licence": "the repository's own; a model's part keeps its model's licence",
+      "slot": "chase",
+      "prompt_id": "puff",
+      "prompt": "creatures/ankylo/sound/takes/call/moss-pt-7671-02005 + creatures/ankylo/sound/takes/call/moss-pt-7670-00740",
+      "parts": [
+        {
+          "take": "creatures/ankylo/sound/takes/call/moss-pt-7671-02005",
+          "start": 0.05,
+          "end": 0.865,
+          "rate": 1.2,
+          "gain": -1,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.03,
+          "recipe": {
+            "model": "moss",
+            "licence": "Apache License 2.0",
+            "sha256": "89d7a8618657c7c70bcb3850e974b84052e74159e289bb0600a46936df6c51dc",
+            "asset": "creatures/ankylo/sound/takes/call/moss-pt-7671-02005.wav"
+          }
+        },
+        {
+          "take": "creatures/ankylo/sound/takes/call/moss-pt-7670-00740",
+          "start": 0.05,
+          "end": 0.5,
+          "rate": 1.22,
+          "gain": -6,
+          "at": 0.055,
+          "rise": 0.005,
+          "fade": 0.03,
+          "recipe": {
+            "model": "moss",
+            "licence": "Apache License 2.0",
+            "sha256": "9406dad7e3b27f63e3c77cc03318e946855cb4f1d9f796a321689be5f19acecd",
+            "asset": "creatures/ankylo/sound/takes/call/moss-pt-7670-00740.wav"
+          }
+        }
+      ],
+      "gain_db": 0.3,
+      "date": "2026-12-18",
+      "file": "layer-puff.wav",
+      "writer": "tools/pack/sound.ts writeWav: 16-bit PCM, mono",
+      "sha256": "7a304a2d5d49a234856acb30241cb1dd41210887a73a651abc2e22f8d2002f52",
+      "source_sha256": "7a304a2d5d49a234856acb30241cb1dd41210887a73a651abc2e22f8d2002f52",
+      "cut": {
+        "source_file": "layer-puff.wav",
+        "source_frames": 32600,
+        "source_channels": 1,
+        "source_subtype": "PCM_16",
+        "frames": [
+          0,
+          32600
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/growl/layer-rumble-00000.wav": {
+      "model": "layer",
+      "model_name": "tools/sound/layer.ts: foley voices (tools/pack/foley.ts) and spans of other candidates, summed",
+      "licence": "the repository's own; a model's part keeps its model's licence",
+      "slot": "growl",
+      "prompt_id": "rumble",
+      "prompt": "creatures/kapro/sound/takes/call/moss-pt-9170-00100 + creatures/doedicurus/sound/takes/call/moss-pt-9111-05335",
+      "parts": [
+        {
+          "take": "creatures/kapro/sound/takes/call/moss-pt-9170-00100",
+          "start": 0.05,
+          "end": 0.915,
+          "rate": 0.82,
+          "gain": 0,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.03,
+          "recipe": {
+            "model": "moss",
+            "licence": "Apache License 2.0",
+            "sha256": "c59cb2f24ed66927c779ff0af78d06f02fc292408185ee9378422059597f63f5",
+            "asset": "creatures/kapro/sound/takes/call/moss-pt-9170-00100.wav"
+          }
+        },
+        {
+          "take": "creatures/doedicurus/sound/takes/call/moss-pt-9111-05335",
+          "start": 0.05,
+          "end": 0.945,
+          "rate": 0.93,
+          "gain": -4,
+          "at": 0.04,
+          "rise": 0.005,
+          "fade": 0.03,
+          "recipe": {
+            "model": "moss",
+            "licence": "Apache License 2.0",
+            "sha256": "1f78aa772a8b6fda1cb4d81c61d38019461ecc370771514b34a03bb04beb0cf5",
+            "asset": "creatures/doedicurus/sound/takes/call/moss-pt-9111-05335.wav"
+          }
+        }
+      ],
+      "gain_db": -1.7,
+      "date": "2026-12-18",
+      "file": "layer-rumble.wav",
+      "writer": "tools/pack/sound.ts writeWav: 16-bit PCM, mono",
+      "sha256": "4c927b06c77a4b1fd9c45e21436b3cf5916457fbfb421f0113c2cb0ecbe9bb6f",
+      "source_sha256": "4c927b06c77a4b1fd9c45e21436b3cf5916457fbfb421f0113c2cb0ecbe9bb6f",
+      "cut": {
+        "source_file": "layer-rumble.wav",
+        "source_frames": 50634,
+        "source_channels": 1,
+        "source_subtype": "PCM_16",
+        "frames": [
+          0,
+          50634
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/step/layer-earth-00000.wav": {
+      "model": "layer",
+      "model_name": "tools/sound/layer.ts: foley voices (tools/pack/foley.ts) and spans of other candidates, summed",
+      "licence": "the repository's own; a model's part keeps its model's licence",
+      "slot": "step",
+      "prompt_id": "earth",
+      "prompt": "creatures/carbonemys/sound/takes/step/moss-pt-10423-05987 + voice cloven + voice cloven",
+      "parts": [
+        {
+          "take": "creatures/carbonemys/sound/takes/step/moss-pt-10423-05987",
+          "start": 0.094,
+          "end": 0.414,
+          "rate": 1.4,
+          "gain": 0,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.09,
+          "recipe": {
+            "model": "moss",
+            "licence": "Apache License 2.0",
+            "sha256": "0c2e141e85cd46968b6f697476bd3917fb487be8724bde6784197977c6a4e7cb",
+            "asset": "creatures/carbonemys/sound/takes/step/moss-pt-10423-05987.wav"
+          }
+        },
+        {
+          "voice": "cloven",
+          "at": 0.003,
+          "rate": 0.82,
+          "gain": -4,
+          "foley": {
+            "seconds": 0.115,
+            "attackMs": 0.35,
+            "seed": 79512,
+            "noise": [
+              1.3,
+              13,
+              4800
+            ],
+            "modes": [
+              [
+                185,
+                0.2,
+                34
+              ],
+              [
+                406,
+                0.22,
+                21
+              ],
+              [
+                925,
+                0.29,
+                14
+              ],
+              [
+                1472,
+                0.19,
+                8
+              ]
+            ]
+          }
+        },
+        {
+          "voice": "cloven",
+          "at": 0.024,
+          "rate": 0.77,
+          "gain": -6,
+          "foley": {
+            "seconds": 0.115,
+            "attackMs": 0.35,
+            "seed": 79512,
+            "noise": [
+              1.3,
+              13,
+              4800
+            ],
+            "modes": [
+              [
+                185,
+                0.2,
+                34
+              ],
+              [
+                406,
+                0.22,
+                21
+              ],
+              [
+                925,
+                0.29,
+                14
+              ],
+              [
+                1472,
+                0.19,
+                8
+              ]
+            ]
+          }
+        }
+      ],
+      "gain_db": -4.9,
+      "date": "2026-12-18",
+      "file": "layer-earth.wav",
+      "writer": "tools/pack/sound.ts writeWav: 16-bit PCM, mono",
+      "sha256": "51bb97ee0bca0c572442c6d5792a86da6abedc63226572e28bf85fcb203c1309",
+      "source_sha256": "51bb97ee0bca0c572442c6d5792a86da6abedc63226572e28bf85fcb203c1309",
+      "cut": {
+        "source_file": "layer-earth.wav",
+        "source_frames": 10971,
+        "source_channels": 1,
+        "source_subtype": "PCM_16",
+        "frames": [
+          0,
+          10971
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/step/layer-turf-00000.wav": {
+      "model": "layer",
+      "model_name": "tools/sound/layer.ts: foley voices (tools/pack/foley.ts) and spans of other candidates, summed",
+      "licence": "the repository's own; a model's part keeps its model's licence",
+      "slot": "step",
+      "prompt_id": "turf",
+      "prompt": "creatures/carbonemys/sound/takes/step/moss-pt-10421-03997 + voice cloven + voice cloven",
+      "parts": [
+        {
+          "take": "creatures/carbonemys/sound/takes/step/moss-pt-10421-03997",
+          "start": 0.116,
+          "end": 0.486,
+          "rate": 1.59,
+          "gain": -1,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.095,
+          "recipe": {
+            "model": "moss",
+            "licence": "Apache License 2.0",
+            "sha256": "3451f248cc27cebe6e0468897fc7abd7dec5c4045f0338c7cdaa97ce77cd322a",
+            "asset": "creatures/carbonemys/sound/takes/step/moss-pt-10421-03997.wav"
+          }
+        },
+        {
+          "voice": "cloven",
+          "at": 0.003,
+          "rate": 0.97,
+          "gain": -6,
+          "foley": {
+            "seconds": 0.115,
+            "attackMs": 0.35,
+            "seed": 79512,
+            "noise": [
+              1.3,
+              13,
+              4800
+            ],
+            "modes": [
+              [
+                185,
+                0.2,
+                34
+              ],
+              [
+                406,
+                0.22,
+                21
+              ],
+              [
+                925,
+                0.29,
+                14
+              ],
+              [
+                1472,
+                0.19,
+                8
+              ]
+            ]
+          }
+        },
+        {
+          "voice": "cloven",
+          "at": 0.033,
+          "rate": 0.78,
+          "gain": -4,
+          "foley": {
+            "seconds": 0.115,
+            "attackMs": 0.35,
+            "seed": 79512,
+            "noise": [
+              1.3,
+              13,
+              4800
+            ],
+            "modes": [
+              [
+                185,
+                0.2,
+                34
+              ],
+              [
+                406,
+                0.22,
+                21
+              ],
+              [
+                925,
+                0.29,
+                14
+              ],
+              [
+                1472,
+                0.19,
+                8
+              ]
+            ]
+          }
+        }
+      ],
+      "gain_db": -1.9,
+      "date": "2026-12-18",
+      "file": "layer-turf.wav",
+      "writer": "tools/pack/sound.ts writeWav: 16-bit PCM, mono",
+      "sha256": "25348d26aee4d08b3478f7c67f187ab7de049490e4802dc39ac7f7b880fd95f9",
+      "source_sha256": "25348d26aee4d08b3478f7c67f187ab7de049490e4802dc39ac7f7b880fd95f9",
+      "cut": {
+        "source_file": "layer-turf.wav",
+        "source_frames": 11169,
+        "source_channels": 1,
+        "source_subtype": "PCM_16",
+        "frames": [
+          0,
+          11169
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/step/layer-dirt-00000.wav": {
+      "model": "layer",
+      "model_name": "tools/sound/layer.ts: foley voices (tools/pack/foley.ts) and spans of other candidates, summed",
+      "licence": "the repository's own; a model's part keeps its model's licence",
+      "slot": "step",
+      "prompt_id": "dirt",
+      "prompt": "creatures/carbonemys/sound/takes/step/moss-pt-10431-04587 + voice cloven + voice cloven",
+      "parts": [
+        {
+          "take": "creatures/carbonemys/sound/takes/step/moss-pt-10431-04587",
+          "start": 0.068,
+          "end": 0.338,
+          "rate": 1.23,
+          "gain": 0,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.084,
+          "recipe": {
+            "model": "moss",
+            "licence": "Apache License 2.0",
+            "sha256": "fbd1e5fe408bb40c6687f2de9acf66763cb89662fa6eec680b46f60aee99a3d2",
+            "asset": "creatures/carbonemys/sound/takes/step/moss-pt-10431-04587.wav"
+          }
+        },
+        {
+          "voice": "cloven",
+          "at": 0.002,
+          "rate": 0.87,
+          "gain": -6,
+          "foley": {
+            "seconds": 0.115,
+            "attackMs": 0.35,
+            "seed": 79512,
+            "noise": [
+              1.3,
+              13,
+              4800
+            ],
+            "modes": [
+              [
+                185,
+                0.2,
+                34
+              ],
+              [
+                406,
+                0.22,
+                21
+              ],
+              [
+                925,
+                0.29,
+                14
+              ],
+              [
+                1472,
+                0.19,
+                8
+              ]
+            ]
+          }
+        },
+        {
+          "voice": "cloven",
+          "at": 0.018,
+          "rate": 0.99,
+          "gain": -8,
+          "foley": {
+            "seconds": 0.115,
+            "attackMs": 0.35,
+            "seed": 79512,
+            "noise": [
+              1.3,
+              13,
+              4800
+            ],
+            "modes": [
+              [
+                185,
+                0.2,
+                34
+              ],
+              [
+                406,
+                0.22,
+                21
+              ],
+              [
+                925,
+                0.29,
+                14
+              ],
+              [
+                1472,
+                0.19,
+                8
+              ]
+            ]
+          }
+        }
+      ],
+      "gain_db": -2.2,
+      "date": "2026-12-18",
+      "file": "layer-dirt.wav",
+      "writer": "tools/pack/sound.ts writeWav: 16-bit PCM, mono",
+      "sha256": "b8c898dbc9e03b182c4cfb3f8c35b8290c5de79e05ae64412288c018cc1374e3",
+      "source_sha256": "b8c898dbc9e03b182c4cfb3f8c35b8290c5de79e05ae64412288c018cc1374e3",
+      "cut": {
+        "source_file": "layer-dirt.wav",
+        "source_frames": 10536,
+        "source_channels": 1,
+        "source_subtype": "PCM_16",
+        "frames": [
+          0,
+          10536
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/step/stone/layer-slab-00000.wav": {
+      "model": "layer",
+      "model_name": "tools/sound/layer.ts: foley voices (tools/pack/foley.ts) and spans of other candidates, summed",
+      "licence": "the repository's own; a model's part keeps its model's licence",
+      "slot": "step/stone",
+      "prompt_id": "slab",
+      "prompt": "creatures/carbonemys/sound/takes/step/moss-pt-10422-01530 + voice cloven + voice cloven",
+      "parts": [
+        {
+          "take": "creatures/carbonemys/sound/takes/step/moss-pt-10422-01530",
+          "start": 0.1,
+          "end": 0.355,
+          "rate": 1.52,
+          "gain": 0,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.05,
+          "recipe": {
+            "model": "moss",
+            "licence": "Apache License 2.0",
+            "sha256": "4160184fb8a3b4a38609b890757a79db3d7aa23ee0a4e0397e03ab12de38987d",
+            "asset": "creatures/carbonemys/sound/takes/step/moss-pt-10422-01530.wav"
+          }
+        },
+        {
+          "voice": "cloven",
+          "at": 0.001,
+          "rate": 1.05,
+          "gain": -2,
+          "foley": {
+            "seconds": 0.115,
+            "attackMs": 0.35,
+            "seed": 79512,
+            "noise": [
+              1.3,
+              13,
+              4800
+            ],
+            "modes": [
+              [
+                185,
+                0.2,
+                34
+              ],
+              [
+                406,
+                0.22,
+                21
+              ],
+              [
+                925,
+                0.29,
+                14
+              ],
+              [
+                1472,
+                0.19,
+                8
+              ]
+            ]
+          }
+        },
+        {
+          "voice": "cloven",
+          "at": 0.014,
+          "rate": 0.9,
+          "gain": -4,
+          "foley": {
+            "seconds": 0.115,
+            "attackMs": 0.35,
+            "seed": 79512,
+            "noise": [
+              1.3,
+              13,
+              4800
+            ],
+            "modes": [
+              [
+                185,
+                0.2,
+                34
+              ],
+              [
+                406,
+                0.22,
+                21
+              ],
+              [
+                925,
+                0.29,
+                14
+              ],
+              [
+                1472,
+                0.19,
+                8
+              ]
+            ]
+          }
+        }
+      ],
+      "gain_db": -1.8,
+      "date": "2026-12-18",
+      "file": "layer-slab.wav",
+      "writer": "tools/pack/sound.ts writeWav: 16-bit PCM, mono",
+      "sha256": "c8df9256001bf579d02f4bf751693795ad8535562e7fbe4ff297a2d12ffc69d7",
+      "source_sha256": "c8df9256001bf579d02f4bf751693795ad8535562e7fbe4ff297a2d12ffc69d7",
+      "cut": {
+        "source_file": "layer-slab.wav",
+        "source_frames": 8052,
+        "source_channels": 1,
+        "source_subtype": "PCM_16",
+        "frames": [
+          0,
+          8052
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    },
+    "takes/step/stone/layer-rock-00000.wav": {
+      "model": "layer",
+      "model_name": "tools/sound/layer.ts: foley voices (tools/pack/foley.ts) and spans of other candidates, summed",
+      "licence": "the repository's own; a model's part keeps its model's licence",
+      "slot": "step/stone",
+      "prompt_id": "rock",
+      "prompt": "creatures/carbonemys/sound/takes/step/moss-pt-10431-04587 + voice cloven + voice cloven",
+      "parts": [
+        {
+          "take": "creatures/carbonemys/sound/takes/step/moss-pt-10431-04587",
+          "start": 0.07,
+          "end": 0.37,
+          "rate": 1.39,
+          "gain": -3,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.065,
+          "recipe": {
+            "model": "moss",
+            "licence": "Apache License 2.0",
+            "sha256": "fbd1e5fe408bb40c6687f2de9acf66763cb89662fa6eec680b46f60aee99a3d2",
+            "asset": "creatures/carbonemys/sound/takes/step/moss-pt-10431-04587.wav"
+          }
+        },
+        {
+          "voice": "cloven",
+          "at": 0.001,
+          "rate": 1.2,
+          "gain": 0,
+          "foley": {
+            "seconds": 0.115,
+            "attackMs": 0.35,
+            "seed": 79512,
+            "noise": [
+              1.3,
+              13,
+              4800
+            ],
+            "modes": [
+              [
+                185,
+                0.2,
+                34
+              ],
+              [
+                406,
+                0.22,
+                21
+              ],
+              [
+                925,
+                0.29,
+                14
+              ],
+              [
+                1472,
+                0.19,
+                8
+              ]
+            ]
+          }
+        },
+        {
+          "voice": "cloven",
+          "at": 0.022,
+          "rate": 1.08,
+          "gain": -3,
+          "foley": {
+            "seconds": 0.115,
+            "attackMs": 0.35,
+            "seed": 79512,
+            "noise": [
+              1.3,
+              13,
+              4800
+            ],
+            "modes": [
+              [
+                185,
+                0.2,
+                34
+              ],
+              [
+                406,
+                0.22,
+                21
+              ],
+              [
+                925,
+                0.29,
+                14
+              ],
+              [
+                1472,
+                0.19,
+                8
+              ]
+            ]
+          }
+        }
+      ],
+      "gain_db": -3.8,
+      "date": "2026-12-18",
+      "file": "layer-rock.wav",
+      "writer": "tools/pack/sound.ts writeWav: 16-bit PCM, mono",
+      "sha256": "acf7ea9d0ee75e21e63461e9df78ef243465d507f280d12176df65cdf4842538",
+      "source_sha256": "acf7ea9d0ee75e21e63461e9df78ef243465d507f280d12176df65cdf4842538",
+      "cut": {
+        "source_file": "layer-rock.wav",
+        "source_frames": 10359,
+        "source_channels": 1,
+        "source_subtype": "PCM_16",
+        "frames": [
+          0,
+          10359
+        ],
+        "rate": 48000,
+        "stored_as": "mono PCM_16",
+        "margin_seconds": 0.05
+      }
+    }
+  }
+}

@@ -8,6 +8,7 @@ import type { Def } from "../shared/content/defs.ts";
 const dodo = "core:dodo";
 const para = "core:parasaur";
 const raptor = "core:raptor";
+const daeodon = "core:daeodon";
 const beaver = "core:castoroides";
 const carbonemys = "core:carbonemys";
 const rex = "core:rex";
@@ -50,8 +51,9 @@ export const SPAWNS: readonly Def[] = [
       { name: "Solitary Rex", weight: 0.018, group: [rex] },
       // Chosen: a rare lone Argentavis. ARK puts it on mountains and inland cliffs; the map has no such table yet.
       { name: "Argentavis", weight: 0.02, group: ["core:argentavis"] },
+      { name: "Daeodon pair", weight: .035, group: [daeodon, daeodon], chances: [1, .6], offsets: [[0, 0], [4, -3]] },
     ],
-    limits: [{ species: trike, share: 0.15 }, { species: stego, share: 0.1 }, { species: rex, share: 0.06 }, ...ELEMENTS.map(e => ({ species: "core:wyvern_" + e, share: .025 }))],
+    limits: [{ species: trike, share: 0.15 }, { species: stego, share: 0.1 }, { species: rex, share: 0.06 }, { species: daeodon, share: .1 }, ...ELEMENTS.map(e => ({ species: "core:wyvern_" + e, share: .025 }))],
   },
   { type: "spawns", id: "core:spawns_ocean", entries: [
     { name: "Great white", weight: 1, group: ["core:great_white_shark"] },

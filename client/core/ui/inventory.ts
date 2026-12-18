@@ -1,5 +1,5 @@
 import { STRUCT_PULL_AMMO, STRUCT_SPLIT_AMMO } from "../../../shared/world/upkeep.ts";
-import { BOX_BACK, BOX_NEXT, PULL_AMMO, SPLIT_AMMO, elementSlot, generatorOpen, GENERATOR_RANGE, GENERATOR_SWITCH, LOAD_ELEMENT, SHIELD_CONTROLS, BAG, BOX_ALL, BOX_HALF, BOX_SEARCH, BOX_SORT, BOX_USE, DETAILS, EMPTY, GEAR, InventoryPages, SOURCE, STORE_END, STORED, TRANSFER, storedSlot, type TameView } from "./inventory-pages.ts";
+import { BOX_BACK, BOX_NEXT, PULL_AMMO, SPLIT_AMMO, elementSlot, canFeedStimberry, generatorOpen, GENERATOR_RANGE, GENERATOR_SWITCH, LOAD_ELEMENT, SHIELD_CONTROLS, BAG, BOX_ALL, BOX_HALF, BOX_SEARCH, BOX_SORT, BOX_USE, DETAILS, EMPTY, GEAR, InventoryPages, SOURCE, STORE_END, STORED, TRANSFER, storedSlot, type TameView } from "./inventory-pages.ts";
 import { toggleRange } from "../range-guide.ts";
 import { PACK_ARRANGE, PACK_BAG, PACK_BELT, PACK_GEAR, PACK_GHOST, PACK_KEYS, PACK_SEARCH, PACK_SORT, PACK_STORE, PACK_STORE_ALL, PACK_TRANSFER, SurvivorPack } from "./survivor-pack.ts";
 import { SORTS } from "./stack-tools.ts";
@@ -949,8 +949,7 @@ export class InventoryScreen implements Screen {
   /** Uses what is in `slot` of `box`, as its action button says (useLabel): a right click, or the button itself. */
   private use(box: number, slot: number, inv: Inventory, session: ClientSession): void {
     const reg = this.registry, item = inv.item[slot]!;
-    // Only a carried item can be used, but in an open creature's inventory a torpor dose is fed to it and a saddle put on.
-    const onCreature = (reg?.doseTorpor[item] ?? 0) > 0 || (reg?.saddleFits[item] ?? 0) !== 0;
+    const onCreature = reg && (reg.doseTorpor[item]! > 0 || !!reg.saddleFits[item] || canFeedStimberry(session, reg, item));
     const does = box === BOX_SELF && reg && item !== 0 ? useLabel(reg, inv, slot) : "";
     this.held = -1;
     // A saddle in the bag is fitted to the open tame.

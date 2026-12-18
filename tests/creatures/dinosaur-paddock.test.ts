@@ -1,6 +1,7 @@
+import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import { expect, test } from "bun:test";
 import { installDinosaurPreview, seedDinosaurPreview } from "../../tools/carbonemys-rex/dev.ts";
-import { dinosaurCourse } from "../../tools/carbonemys-rex/course.ts";
+import { DINOSAUR_COURSE, dinosaurCourse } from "../../tools/carbonemys-rex/course.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { Harness } from "../fixtures/net.ts";
 
@@ -41,4 +42,25 @@ test("the beaver paddock starts with a saddled mount and a wild colony", () => {
   } finally {
     h.host.shutdown();
   }
+});
+
+test("the Daeodon paddock supplies berries, cooked meat and two patients", () => {
+  const h = new Harness({}, 1, 60, { dev: true, map: writeMap(dinosaurCourse()) });
+  try {
+    installDinosaurPreview(h.host, ["core:daeodon", "core:carbonemys", "core:castoroides"]);
+    h.join("Ada");
+    h.run(400);
+    const owned = [...h.host.records.byPid.values()].filter(r => r.team && r.saddle);
+    const healer = owned.find(r => r.kind === h.reg.index.get("core:daeodon"))!;
+    expect(healer.x).toBe(DINOSAUR_COURSE.spawn.x);
+    expect(healer.z).toBeGreaterThan(DINOSAUR_COURSE.spawn.z);
+    expect(healer.inv!.total(h.reg.index.get("core:stimberry")!)).toBe(20);
+    expect(healer.inv!.total(h.reg.index.get("core:meat_cooked")!)).toBeGreaterThan(0);
+    const patients = owned.filter(r => r !== healer);
+    expect(patients).toHaveLength(2);
+    for (const patient of patients) {
+      expect(Math.hypot(patient.x - healer.x, patient.z - healer.z)).toBeLessThan(25);
+      expect(patient.vitals!.at(V_HEALTH, h.world.tick)).toBeLessThan(patient.vitals!.max[V_HEALTH]!);
+    }
+  } finally { h.host.shutdown(); }
 });

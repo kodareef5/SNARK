@@ -204,9 +204,8 @@ export function touchControls(f: UiFrame, t: TouchPlay, m: HudModel, situation: 
   const driving = m.vehicle?.active === true, v = driving ? m.vehicle! : null;
   // What a wielder's buttons say (hud/sword.ts): the cut, the second attack, the toss and the guard.
   const sword = !driving && m.sword?.on ? m.sword.touch : null;
-  // What a ridden flyer with moves has its buttons say (hud/soar.ts).
-  const says = situation === "flyer" ? m.mountSays : null;
-  const auxiliary = t.tools || driving || situation !== "foot" || sword !== null;
+  const says = !driving && (situation === "flyer" || situation === "foot") ? m.mountSays : null;
+  const auxiliary = t.tools || driving || situation !== "foot" || sword !== null || !!says;
   // The right wheel's hub keeps its column at the edge.
   const rim = touchDock.actionRimWidth(f.unit) + touchDock.RIM_PADDING;
   const left = f.left + MARGIN, right = f.width - f.right - Math.max(MARGIN + 35, rim / f.unit);
@@ -339,7 +338,8 @@ export function touchControls(f: UiFrame, t: TouchPlay, m: HudModel, situation: 
       } else {
         if (auxiliary) at(T_STANCE, 1, BUTTON, I_CROUCH, "Stance");
         const armed = m.ammo !== "" || m.cone >= 0 || m.scope || m.holo || m.glassHeld;
-        if ((auxiliary && armed && !m.visor) || t.aiming) at(T_AIM, 2, BUTTON, I_AIM, "Aim", t.aiming);
+        if (says?.[1]) at(T_PULSE, 2, BUTTON, I_AIM, says[1], false, true);
+        else if ((auxiliary && armed && !m.visor) || t.aiming) at(T_AIM, 2, BUTTON, I_AIM, "Aim", t.aiming);
         // More keeps its own place when a sight opens.
         if (m.zooming && (auxiliary || m.visor)) {
           at(T_RAISE, 4, BUTTON, I_UP, "Zoom in");

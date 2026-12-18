@@ -38,7 +38,7 @@ test("the wiki is of what a player meets: no scenery, no target, no creature wit
   }
   expect(entries.filter((e) => ["creatures", "vehicles", "characters"].includes(e.kind)).map((e) => e.id).sort()).toEqual([
     "core:air_carrier", "core:air_trailer", "core:anglerfish", "core:argentavis",
-    "core:belvedere", "core:berlinetta", "core:boat", "core:boat_police", "core:boat_rescue", "core:brachio", "core:bus", "core:caravan", "core:carbonemys", "core:castoroides", "core:civilian", "core:compact", "core:concept003", "core:dodo", "core:fastback", "core:grayzer", "core:great_white_shark", "core:griffin", "core:helicopter",
+    "core:belvedere", "core:berlinetta", "core:boat", "core:boat_police", "core:boat_rescue", "core:brachio", "core:bus", "core:caravan", "core:carbonemys", "core:castoroides", "core:civilian", "core:compact", "core:concept003", "core:daeodon", "core:dodo", "core:fastback", "core:grayzer", "core:great_white_shark", "core:griffin", "core:helicopter",
     "core:helicopter_police", "core:helicopter_rescue", "core:jon_boat", "core:lagoon", "core:manta", "core:meridian", "core:monster_truck", "core:muscle_car", "core:needle",
     "core:panel_van", "core:parasaur", "core:patrol_jeep", "core:patrol_sedan", "core:pitbull", "core:pteranodon", "core:raptor", "core:rex", "core:riptide", "core:semi", "core:solstice", "core:sovereign", "core:spino", "core:stego", "core:survey_drone", "core:survivor", "core:tanker", "core:taxi", "core:tek_anky", "core:tek_parasaur", "core:tek_stego", "core:tek_trike", "core:thunderbolt",
     "core:trike", "core:veloce", "core:zephyr", "core:zzzzzskateboard", ...WYVERNS.map((d) => d.id),
@@ -401,4 +401,14 @@ test("a picture in 256 colours keeps its clear pixels clear and its colours near
     if (rgba[p * 4 + 3] === 0) expect(alpha[k]).toBe(0);
     else for (let c = 0; c < 3; c++) expect(Math.abs(palette[k * 3 + c]! - rgba[p * 4 + c]!)).toBeLessThanOrEqual(8);
   }
+});
+
+test("the Daeodon page separates healing fuel from manure production", () => {
+  const { facts } = byId("core:daeodon");
+  const value = (name: string) => facts.find(f => f.label === name)!.value;
+  expect(value("Healing").join("")).toContain("secondary attack");
+  expect(value("Fuel")).toContainEqual({ id: "core:meat_cooked" });
+  expect(value("Manure")).toContainEqual({ id: "core:stimberry" });
+  expect(value("Manure")).toContainEqual({ id: "core:feces_medium" });
+  expect(value("Rideable")).toContainEqual({ id: "core:saddle_daeodon" });
 });

@@ -51,6 +51,11 @@ test("the beach preserves the native species groups, chances, offsets and limits
   expect(beach.entries.find(e => e.kinds[0] === trike)!.offsets).toEqual([[0, 6.8], [0, -6.8]]);
   expect(jungle.entries.find(e => e.kinds[0] === trike)).toEqual({ kinds: [trike, trike], chances: [1, 0.6], offsets: [[0, 0], [0, 6.8]], weight: 0.075 });
   expect(jungle.limits.get(trike)).toBe(0.15);
+  const boar = k("core:daeodon");
+  expect(jungle.entries.find(e => e.kinds[0] === boar)).toEqual({
+    kinds: [boar, boar], chances: [1, .6], offsets: [[0, 0], [4, -3]], weight: .035,
+  });
+  expect(jungle.limits.get(boar)).toBe(.1);
   expect(beach.entries[0]!.offsets).toEqual([[0, 6.8], [0, 0], [0, -6.8], [0, -3.4], [0, 3.4]]);
   expect([...beach.limits].map(([kind, share]) => [reg.ids[kind], share])).toEqual([["core:dodo", 0.6], ["core:parasaur", 0.2], ["core:pteranodon", 0.25], ["core:trike", 0.2], ["core:carbonemys", 0.2], ["core:castoroides", .12], ["core:trilobite", 0.15]]);
 });

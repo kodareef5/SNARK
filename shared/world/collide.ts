@@ -562,6 +562,28 @@ export function capsuleFree(w: CollisionWorld, x: number, y: number, z: number, 
 /** Metres a piece stands, at least, to be a wall to a head: slabs, steps and kerbs are lower. */
 const WALL_TALL = 1.2;
 
+/** A head already inside a wall keeps sliding past a hidden end between flush panels. */
+function resolveWallSeam(structs: StructureStore, ref: number, n: number, x: number, y: number, z: number, r: number): void {
+  const t = structs.chunks[Math.floor(ref / 65536)]!, slot = ref & 0xffff, kind = t.kind[slot]!;
+  const { start, box, hulls } = structs.parts;
+  if (start[kind + 1]! !== start[kind]! + 1 || (hulls && hulls.start[kind] !== hulls.start[kind + 1])) return;
+  const p = start[kind]! * 6;
+  if (box[p + 3]! <= box[p + 5]!) return;
+  const nx = push.x / push.depth, nz = push.z / push.depth;
+  if (Math.abs(nx * frame.cos - nz * frame.sin) < .99) return;
+  const half = box[p + 3]! * frame.stretch;
+  const tx = t.x[slot]! + 2 * half * nx, tz = t.z[slot]! + 2 * half * nz;
+  for (let j = 0; j < n; j++) {
+    const next = found.refs[j]!, u = structs.chunks[Math.floor(next / 65536)]!, k = next & 0xffff;
+    if (u.kind[k] !== kind || u.yaw[k] !== t.yaw[slot] || u.twAt(k) !== t.twAt(slot) || u.y[k] !== t.y[slot]) continue;
+    if (Math.abs(u.x[k]! - tx) > SKIN || Math.abs(u.z[k]! - tz) > SKIN) continue;
+    // Halfway along the panel, the side and top are just as close and the ends are farther away.
+    const shift = half - (push.depth - r);
+    capsuleBox(structs, ref, x - nx * shift, y, z - nz * shift, r, 2 * r, SKIN);
+    return;
+  }
+}
+
 /**
  * How deep the sphere of radius `r` whose bottom is at (x, y, z) is in a wall, 0 where it is clear: a box of a piece at
  * least WALL_TALL high, the deepest of them. Floors, ceilings, roofs and steps (too
@@ -579,7 +601,9 @@ export function wallDepth(w: CollisionWorld, x: number, y: number, z: number, r:
     if (2 * structs.halfY[kind]! < WALL_TALL || t.y[slot]! + structs.low[kind]! >= over) continue;
     // Every way in counts, the top of a wall as its face: a contact that turns from the one to the other as a head moves
     // must not jump from nothing to deep.
-    if (!capsuleBox(structs, ref, x, y, z, r, 2 * r, SKIN) || push.hull || push.depth <= deepest) continue;
+    if (!capsuleBox(structs, ref, x, y, z, r, 2 * r, SKIN) || push.hull) continue;
+    if (n > 1 && push.depth >= r && push.y === 0) resolveWallSeam(structs, ref, n, x, y, z, r);
+    if (push.depth <= deepest) continue;
     deepest = push.depth;
     const l = Math.sqrt(push.x * push.x + push.z * push.z);
     wallOut.x = l > 0 ? push.x / l : 0;

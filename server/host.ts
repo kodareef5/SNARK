@@ -77,6 +77,7 @@ import { Creative, NO_GROUPS } from "./creative.ts";
 import { Balls } from "./balls.ts";
 import { Eggs } from "./eggs.ts";
 import { MountedRoars } from "./creature-roar.ts";
+import { DaeodonHealing } from "./daeodon.ts";
 import { Feces } from "./feces.ts";
 import { Hurt } from "./hurt.ts";
 import { Overhead } from "./overhead.ts";
@@ -1266,8 +1267,10 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   items.onRefGone.on((ref) => balls.gone(ref));
   combat.onBall.on((c, rec, slot) => balls.click(c, rec, slot));
   const feces = new Feces({ world, records, items, deadlines, rules, eggs, woke: creatures.onWake, place: (rec) => death.place(rec) }, (opts.seed ?? 1) + 107);
+  taming.leaveFeces = (rec, e) => feces.go(rec, e, false) !== null;
   const roars = new MountedRoars({ world, records, creatures, feces });
   game.players.onMountSecondary.on(e => roars.use(e));
+  const healing = new DaeodonHealing({ world, records, rules, survival, game, taming, visible: (c, e) => skySight.maySee(c, e) });
   const overhead = new Overhead({ world, records, breeding, game, survival, tribes, claims });
   // A sight's cone widens its session's view and holds what it is on awake (server/gaze.ts, D1079).
   // A look through a sight tells what it is on as far as the sight's gaze reaches (D1082).
@@ -3602,6 +3605,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     // Struggling, and the grace after a bola, once the buffs that came due have ended.
     entangle,
     { step: () => creatureTraits.step(creatures.awake, creatures.awakeCount) },
+    healing,
     containers,
     death,
     supply,

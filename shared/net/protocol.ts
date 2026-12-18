@@ -1448,3 +1448,7 @@ export const CMD_ADMIN_GUN = command();
 /** Only the user sees the reply, command sequence u16 and the lines for the HUD. */
 export const S_ADMIN_GUN = serverKind();
 export const GUN_TEXT_BYTES = 240;
+
+/** One second of healing. Healer handle u32, radius f32 in metres, count u8, then visible target handles u32. */
+export const EVENT_HEAL = eventKind();
+export const HEAL_TARGETS = 30;

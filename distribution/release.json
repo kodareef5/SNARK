@@ -2,7 +2,7 @@
   "repository": "kodareef5/SNARK",
   "art": {
     "release": "art",
-    "id": "6db316b72d2266b7",
+    "id": "950c9edcf2824fe2",
     "files": [
       {"name": "core-creatures-allosaur", "file": "core-creatures-allosaur.5eb2682fdf0a.tar.zst", "bytes": 2833562, "sha256": "5eb2682fdf0abb902fa1807673cf9dc46c3111e728eda23299b3a910d74129e2"},
       {"name": "core-creatures-anglerfish", "file": "core-creatures-anglerfish.c3d84372dc7b.tar.zst", "bytes": 8068639, "sha256": "c3d84372dc7b3c18f5bc47a79a88ec658c8fbe13f43e0fe8bb1fa527fc4e57b4"},
@@ -14,6 +14,7 @@
       {"name": "core-creatures-carno", "file": "core-creatures-carno.8a9fc4ad4e27.tar.zst", "bytes": 2424300, "sha256": "8a9fc4ad4e27511e0d74122c4b223641df15ce0648c43e0fd47a58df33d1cda1"},
       {"name": "core-creatures-castoroides", "file": "core-creatures-castoroides.57a6f248ab8b.tar.zst", "bytes": 17896190, "sha256": "57a6f248ab8b320b7ddcb782dea9c8466b00ac495c6664a085082b0f8234d2fa"},
       {"name": "core-creatures-compy", "file": "core-creatures-compy.f682ff80bdf4.tar.zst", "bytes": 4381534, "sha256": "f682ff80bdf466ba460aa342f80560ffc8ffcd5be8c3073b0a8a72b557c0d5ab"},
+      {"name": "core-creatures-daeodon", "file": "core-creatures-daeodon.aaf275d432a9.tar.zst", "bytes": 16384804, "sha256": "aaf275d432a906c025d0b975513cbc7a2f92c8eeb13cd67296eb1f8fb2f36427"},
       {"name": "core-creatures-dilophosaur", "file": "core-creatures-dilophosaur.eaaa05bdf7a3.tar.zst", "bytes": 7431571, "sha256": "eaaa05bdf7a3c52ea21b9f5ba133f51bbb6b18dbef9883361a086a47233edc1e"},
       {"name": "core-creatures-dimorph", "file": "core-creatures-dimorph.307c36590c3c.tar.zst", "bytes": 2773463, "sha256": "307c36590c3c870bc7c1aee39d93353bdf36256e1835dad0c35914c5e7968ee2"},
       {"name": "core-creatures-direwolf", "file": "core-creatures-direwolf.1416e5534474.tar.zst", "bytes": 6242334, "sha256": "1416e55344742c7311d3a7a226e76b1ada88914821949e598f056de623c58161"},

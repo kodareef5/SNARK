@@ -1,0 +1,66 @@
+{
+  "sounds": {
+    "call": {
+      "range": 60, "level": -20, "vary": 0.75,
+      "takes": [
+        {"file": "takes/call/layer-snort-00000.wav", "from": "layer", "start": 0.0, "end": 0.673},
+        {"file": "takes/call/layer-double-00000.wav", "from": "layer", "start": 0.0, "end": 0.89},
+        {"file": "takes/call/layer-huff-00000.wav", "from": "layer", "start": 0.0, "end": 1.074}
+      ]
+    },
+    "startled": {
+      "range": 75, "level": -17, "vary": 0.6,
+      "takes": [
+        {"file": "takes/startled/layer-bark-00000.wav", "from": "layer", "start": 0.0, "end": 1.097},
+        {"file": "takes/startled/layer-warning-00000.wav", "from": "layer", "start": 0.0, "end": 1.216}
+      ]
+    },
+    "hurt": {
+      "range": 50, "level": -18, "vary": 0.55,
+      "takes": [
+        {"file": "takes/hurt/layer-squeal-00000.wav", "from": "layer", "start": 0.0, "end": 0.476},
+        {"file": "takes/hurt/layer-yelp-00000.wav", "from": "layer", "start": 0.0, "end": 0.696}
+      ]
+    },
+    "death": {
+      "range": 55, "level": -18, "vary": 0.35,
+      "takes": [
+        {"file": "takes/death/layer-collapse-00000.wav", "from": "layer", "start": 0.0, "end": 2.264}
+      ]
+    },
+    "attack": {
+      "range": 46, "level": -18, "vary": 0.65,
+      "takes": [
+        {"file": "takes/attack/layer-gnash-00000.wav", "from": "layer", "start": 0.0, "end": 0.554},
+        {"file": "takes/attack/layer-snap-00000.wav", "from": "layer", "start": 0.0, "end": 0.626}
+      ]
+    },
+    "chase": {
+      "range": 42, "level": -22, "vary": 0.7,
+      "takes": [
+        {"file": "takes/chase/layer-puff-00000.wav", "from": "layer", "start": 0.0, "end": 0.679}
+      ]
+    },
+    "growl": {
+      "range": 38, "level": -21, "vary": 0.6,
+      "takes": [
+        {"file": "takes/growl/layer-rumble-00000.wav", "from": "layer", "start": 0.0, "end": 1.055}
+      ]
+    },
+    "step": {
+      "range": 32, "level": -24, "vary": 1.0,
+      "takes": [
+        {"file": "takes/step/layer-earth-00000.wav", "from": "layer", "start": 0.0, "end": 0.229},
+        {"file": "takes/step/layer-turf-00000.wav", "from": "layer", "start": 0.0, "end": 0.233},
+        {"file": "takes/step/layer-dirt-00000.wav", "from": "layer", "start": 0.0, "end": 0.22}
+      ]
+    },
+    "step/stone": {
+      "range": 36, "level": -24, "vary": 1.0,
+      "takes": [
+        {"file": "takes/step/stone/layer-slab-00000.wav", "from": "layer", "start": 0.0, "end": 0.168},
+        {"file": "takes/step/stone/layer-rock-00000.wav", "from": "layer", "start": 0.0, "end": 0.216}
+      ]
+    }
+  }
+}

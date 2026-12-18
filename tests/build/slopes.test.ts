@@ -9,7 +9,7 @@ import { compileContent, type Registry } from "../../shared/content/registry.ts"
 import { leaning, slopeShape, staticOf, wedge } from "../../shared/content/slopes.ts";
 import { TICK_DT } from "../../shared/coords.ts";
 import { BTN_JUMP, BTN_SPRINT, Body, stepBody, stepOut, type MoveParams } from "../../shared/sim/character.ts";
-import { SKIN, capsuleFree, groundUnder } from "../../shared/world/collide.ts";
+import { SKIN, capsuleFree, groundUnder, wallDepth, wallOut } from "../../shared/world/collide.ts";
 import { Heightfield, TERRAIN_CELL } from "../../shared/world/heightfield.ts";
 import { StructureStore } from "../../shared/world/structures.ts";
 import type { TestWorld } from "../fixtures/world.ts";
@@ -249,6 +249,21 @@ test("from the ground onto a ramp and up a steeper ramp from its top, and two ra
   twice.structs.add(kind("core:slab"), 64, 2.75, 74, 0, 0, 1);
   across(twice, "rubble then rubble", 60, 71, [12], wrong);
   expect(wrong).toEqual([]);
+});
+
+test("a head inside a wall slides past a join and can leave by an open end", () => {
+  const w = world();
+  w.structs.add(kind("core:wall"), 66.1, 1.5, 62.5, 16384, 0, 1);
+  const depth = (z: number) => wallDepth(w, 66.04, 1.4, z, .5);
+  const throughSide = depth(62.5);
+  expect(throughSide).toBeGreaterThan(.53);
+  expect(depth(63.99)).toBeCloseTo(.51, 4);
+  expect(wallOut.z).toBeCloseTo(1, 4);
+  w.structs.add(kind("core:wall"), 66.1, 1.5, 65.5, 16384, 0, 1);
+  for (const z of [63.99, 64, 64.01]) {
+    expect(depth(z)).toBeCloseTo(throughSide, 6);
+    expect(wallOut.x).toBeCloseTo(-1, 4);
+  }
 });
 
 test("up and down a ramp along the wall beside it, pressed into the wall and across the seam between two of its boxes: never caught", () => {

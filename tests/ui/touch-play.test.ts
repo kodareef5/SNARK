@@ -16,7 +16,7 @@ import { C_INPUT, InputBuffer, TEXT_GLOBAL, TEXT_MOTD, readInputs } from "../../
 import { KEY_CONSOLE_INPUT } from "../../client/core/ui/console.ts";
 import { KEY_HOTBAR, KEY_MINIMAP, KEY_PROMPT, KEY_VITAL } from "../../client/core/ui/hud.ts";
 import { KEY_INV_ACTION, KEY_INV_HALF, KEY_INV_INFO, KEY_INV_SLOT, KEY_INV_USE, type InventoryScreen } from "../../client/core/ui/inventory.ts";
-import { V_FOOD } from "../../shared/sim/vitals.ts";
+import { V_FOOD, V_HEALTH } from "../../shared/sim/vitals.ts";
 import { KEY_MENU, KEY_UNMUTE } from "../../client/core/ui/menu.ts";
 import { KEY_MAP_ATLAS, KEY_MAP_IMAGE, KEY_MAP_SURFACE, KEY_MAP_TOOLS } from "../../client/core/ui/screens.ts";
 import { K_HOLD, MIN_WIDTH, SCALE_FLOOR, baseKey, textWidth, type UiFrame } from "../../client/core/ui/nodes.ts";
@@ -24,7 +24,7 @@ import type { Ui } from "../../client/core/ui/ui.ts";
 import { BTN_JUMP, BTN_MELEE, BTN_PRIMARY, BTN_SPRINT } from "../../shared/sim/character.ts";
 import { Harness, asShipped } from "../fixtures/net.ts";
 import { corePack } from "../fixtures/pack.ts";
-import { PHONES, camp, direct, nodes, screen, stood, tap, until, vehicle, type Direct, type Phone, type Stood } from "../kit/kit.ts";
+import { PHONES, camp, direct, nodes, ride, screen, stood, tame, tap, until, vehicle, type Direct, type Phone, type Stood } from "../kit/kit.ts";
 import type { MenuScreen } from "../../client/core/ui/menu-screen.ts";
 import { askHeavy } from "../../client/core/heavy-load.ts";
 import { KEY_SWORD, SWORD_KEYS } from "../../client/core/hud/action.ts";
@@ -824,5 +824,25 @@ test("A thumb starts Sir. EE from the wheel and stops him from the HUD", () => {
     tapLabel(app, "Stop Sir. EE", run);
     run(200);
     expect(host.led.has(c)).toBe(false);
+  } finally { h.host.shutdown(); }
+});
+
+test("the Daeodon rider can start healing with a tap", () => {
+  const { h, ada } = camp({ screen: true }), view = screen(h, ada), { app } = view;
+  try {
+    app.ui.layer = layout;
+    [, view.width, view.height] = PHONES[3]!;
+    const { e, rec } = tame(h, ada, "daeodon", { saddled: true });
+    ride(h, ada, e);
+    tap(h, view, "Escape");
+    h.host.survival.add(rec, V_HEALTH, -200);
+    const food = h.host.survival.value(rec, V_FOOD);
+    app.ui.inputDevice = 2;
+    h.run(200);
+    const heal = app.ui.frame.find(KEY_TOUCH_BUTTON + T_PULSE)!;
+    expect(heal.text).toBe("Heal");
+    for (const kind of [0, 1] as const) app.pointer(kind, heal.key, heal.x + heal.w / 2, heal.y + heal.h / 2, 0, 2);
+    h.run(400);
+    expect(h.host.survival.value(rec, V_FOOD)).toBeLessThan(food - 100);
   } finally { h.host.shutdown(); }
 });

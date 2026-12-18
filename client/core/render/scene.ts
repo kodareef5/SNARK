@@ -1422,7 +1422,8 @@ export class Scene {
     }
     this.collector?.prepare(f, this.characters);
     this.wyvernLight?.prepare(f);
-    const cut = this.details.frame(p, cam, remote, this.characters.fallen, this.shots?.ends ?? NO_SHOTS, this.own, this.world.hf, this.assets.tier, this.now, this.world, (beacons?.count ?? 0) + (cards ? cards.tireContacts.count + cards.tireContacts.marks.count + cards.rotorBlur.count + cards.patrolLights.count + cards.thrusterPlumes.count : 0) + windscreens.count + roadLenses.count + streetLamps.count + streetWires.count + (this.eeLane?.count ?? 0) + (fx?.damage.count ?? 0) + fires.count + (soulStream?.count ?? 0) + mirage.count + (this.ionPass?.count ?? 0) + (this.swordArcs?.count ?? 0) + (this.drones?.count ?? 0) + (this.collector?.count ?? 0) + (this.wyvernLight?.count ?? 0) + (fx?.dust.count ?? 0) + (blasts?.count ?? 0) + (orbCards?.count ?? 0) + (fields?.count ?? 0) + (teleports?.count ?? 0) + (fx?.generator.count ?? 0) + (fx?.readouts.count ?? 0));
+    fx?.healing.prepare(f, this.listener);
+    const cut = this.details.frame(p, cam, remote, this.characters.fallen, this.shots?.ends ?? NO_SHOTS, this.own, this.world.hf, this.assets.tier, this.now, this.world, (beacons?.count ?? 0) + (cards ? cards.tireContacts.count + cards.tireContacts.marks.count + cards.rotorBlur.count + cards.patrolLights.count + cards.thrusterPlumes.count : 0) + windscreens.count + roadLenses.count + streetLamps.count + streetWires.count + (this.eeLane?.count ?? 0) + (fx?.damage.count ?? 0) + fires.count + (soulStream?.count ?? 0) + mirage.count + (this.ionPass?.count ?? 0) + (this.swordArcs?.count ?? 0) + (this.drones?.count ?? 0) + (this.collector?.count ?? 0) + (this.wyvernLight?.count ?? 0) + (fx?.dust.count ?? 0) + (blasts?.count ?? 0) + (orbCards?.count ?? 0) + (fields?.count ?? 0) + (teleports?.count ?? 0) + (fx?.generator.count ?? 0) + (fx?.readouts.count ?? 0) + (fx?.healing.count ?? 0));
     const particles = p.detailCount;
     // An orb's halo first of the cards, so what is nearer is drawn over it.
     orbCards?.write(p);
@@ -1471,6 +1472,7 @@ export class Scene {
     this.swordArcs?.draw(f);
     this.drones?.draw(f);
     this.wyvernLight?.draw(f);
+    fx?.healing.draw(f);
     this.collector?.draw(f);
     // The clouds' puffs after them, in the depth ranges they reach, as they may be seen from far off (clouds.ts).
     const seen = p.detailCount;

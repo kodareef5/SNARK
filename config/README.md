@@ -25,6 +25,15 @@ Set both rates under `[ServerSettings]` in `GameUserSettings.ini`. Both can chan
 - `CastoroidesWoodHarvestMultiplier=4` multiplies the wood from each bite after the server's harvest rates. Set it to 1 for ordinary yield. The tree takes the same number of bites either way.
 - `CastoroidesWoodWeightMultiplier=0.2` makes wood in the animal's bag weigh one fifth of normal. Use 0 for weightless wood, 0.5 for half weight or 1 for full weight. A change reweighs existing stacks.
 
+## Daeodon healing and manure
+
+The Daeodon reads these live rates from `[ServerSettings]` in `GameUserSettings.ini`.
+
+- `DaeodonHealingRadius=25` sets the range in metres. Each second up to 30 injured allies receive `DaeodonHealingPercent=0.5` percent of their maximum health. Zero disables healing.
+- `DaeodonHealingMin=20` and `DaeodonHealingCap=400` bound that amount. Survivors get half the minimum and three quarters of the cap. The healer gets a quarter of the cap.
+- `DaeodonHealingStartFood=100` applies once. Each successful pulse spends `DaeodonHealingFoodPerSecond=40` plus `DaeodonHealingFoodPerHP=1` per point restored.
+- `DaeodonStimberryFoodCost=25` and `DaeodonStimberryCooldown=5` set the food cost and seconds between hand-fed berries. Each leaves one medium pile.
+
 ## Early building experience
 
 In `GameUserSettings.ini` under `[SnarkSettings]`, `EarlyBuildingXPMultiplier` scales

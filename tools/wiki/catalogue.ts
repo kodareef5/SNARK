@@ -291,6 +291,11 @@ export function buildCatalogue(input: CatalogueInput = {}): Entry[] {
         for (const s of saddles) rides.push(rides.length ? " or a " : "With a ", { id: s.id });
         fact("Rideable", ...(rides.length ? rides : ["No"]));
         for (const { item, mult } of d.combat?.weight ?? []) fact("Carried weight", { id: item }, " weighs ", pct(mult), " of normal in its inventory.");
+        if (d.id === "core:daeodon") {
+          fact("Healing", "Use secondary attack while riding to heal nearby allied survivors and tames. The Daeodon keeps healing after dismount until everyone is healthy or food runs low.");
+          fact("Fuel", "Stock its inventory with ", { id: "core:meat_cooked" }, ". A tamed Daeodon gets twice as much food from cooked meat as raw meat.");
+          fact("Manure", "On land, select a ", { id: "core:stimberry" }, " in the Daeodon’s inventory and choose Feed Stimberry. It spends food to leave ", { id: "core:feces_medium" }, ".");
+        }
         if (d.id === "core:castoroides") {
           fact("Gathering", "Ride up to a tree and hold the primary attack. Each bite puts wood in the beaver’s bag.");
           fact("Dams", "Look for stick dams near wild beavers on the beach. Opening a dam alerts nearby wild beavers.");

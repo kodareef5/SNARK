@@ -66,7 +66,7 @@ import type { SoulShow } from "./soul-show.ts";
 import { SupplyView } from "./supply.ts";
 import type { Falling } from "./rubble.ts";
 import { isWheelVehicle, isSkateboard, thrustersOf } from "../../shared/sim/vehicle.ts";
-import { BTN_MELEE, BTN_PRIMARY, BTN_PRONE, BTN_RELOAD } from "../../shared/sim/character.ts";
+import { BTN_MELEE, BTN_PRIMARY, BTN_PRONE, BTN_RELOAD, BTN_SECONDARY } from "../../shared/sim/character.ts";
 import { HOLD_WIELD } from "../../shared/sim/creature-actions.ts";
 import { CUE_HELD } from "../../shared/anim/pose.ts";
 import type { HarvestContact } from "./harvest-contact.ts";
@@ -308,7 +308,7 @@ export class GameApp {
     cancelPrimary: () => {
       if (this.earlySource === 2) this.earlyTap = 0;
       this.builder?.cancel();
-      this.cancelSportInput();
+      this.cancelPulses();
       this.controls.mouseButton(0, false, 2);
     },
     key: (code, down) => { this.key(code, down, false, 2); }, mouse: (button, down) => this.mouseButton(button, down, 2),
@@ -478,6 +478,7 @@ export class GameApp {
   copyText: (text: string) => void = () => {};
   /** A press of the first button while the editor's code was still coming: 1 pressed, 2 pressed and let go. */
   private earlyTap = 0;
+  private healMount = -1;
   private sportPress = false;
   private sportCancel = false;
   private sportCycle = false;
@@ -704,6 +705,8 @@ export class GameApp {
       this.session.command(CMD_CARRY, (w) => w.u8(CARRY_THROW));
       return;
     }
+    // Keep a quick tap until the server can see the rising edge.
+    if (button === 2 && down && this.reg.ids[this.session.bodyKind] === "core:daeodon") this.healMount = this.session.driving;
     if (button === 0 && down && this.reg.sportBall[this.session.own.held]) this.sportPress = true;
     this.controls.mouseButton(button, down, source, source === 2 && button === 0 && this.touch.pendingPrimary);
   }
@@ -768,13 +771,14 @@ export class GameApp {
     return this.sight.zoomBy(notches, alt);
   }
 
-  private cancelSportInput(): void {
+  private cancelPulses(): void {
+    this.healMount = -1;
     if ((this.sportPress || this.session.own.sportGrip) && this.reg.sportBall[this.session.own.held]) this.sportCancel = true;
     this.sportPress = this.sportCycle = false;
   }
 
   blur(): void {
-    this.cancelSportInput();
+    this.cancelPulses();
     if (this.touch.primary) this.touchTarget.cancelPrimary?.();
     this.controls.release();
     this.ui.cancelPresses();
@@ -1185,7 +1189,8 @@ export class GameApp {
     const updating = this.timer ? this.timer.now() : 0;
     const previousTick = session.simTick;
     const sport = this.reg.sportBall[session.own.held];
-    const pulse = sport ? (this.sportCancel ? BTN_MELEE : (this.sportPress ? BTN_PRIMARY : 0) | (this.sportCycle ? BTN_RELOAD : 0)) : 0;
+    const pulse = this.healMount >= 0 && this.healMount === session.driving ? BTN_SECONDARY
+      : sport ? (this.sportCancel ? BTN_MELEE : (this.sportPress ? BTN_PRIMARY : 0) | (this.sportCycle ? BTN_RELOAD : 0)) : 0;
     if (f.steer) {
       const buttons = pulse | this.sight.buttons(this.holding >= 0 ? c.buttons & ~HANDS_FULL : c.buttons);
       const once = (this.touch.pendingPrimary ? c.touchOnly & BTN_PRIMARY : 0) | (pulse & ~c.buttons);
@@ -1193,6 +1198,7 @@ export class GameApp {
     } else session.update(nowMs, 0, 0, c.yaw, c.pitch, sport ? BTN_MELEE : 0);
     if (session.simTick !== previousTick) {
       this.sportPress = this.sportCancel = this.sportCycle = false;
+      this.healMount = -1;
       this.touch.sampled(this.touchTarget);
     }
     this.lap(this.spans.update, updating);

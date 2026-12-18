@@ -1,0 +1,81 @@
+{
+  "asset": "core/creatures/daeodon",
+  "review": "../ref/sound",
+  "about": "A giant hunting pig with cloven hooves and a deep snort.",
+  "bits": 16,
+  "notes": "Run remix.py with the sound Python after installing the source art. Each part names an accepted recording under assets/source/core or the synthesized hoof click. The boar squeal sits above a lower grunt and the split hoof strikes twice. The picks were checked by measurement and await listening.",
+  "slots": {
+    "call": {
+      "kind": "voice",
+      "range": 60,
+      "level": -20,
+      "vary": 0.75,
+      "want": "nasal grunt",
+      "prompts": []
+    },
+    "startled": {
+      "kind": "voice",
+      "range": 75,
+      "level": -17,
+      "vary": 0.6,
+      "want": "warning squeal",
+      "prompts": []
+    },
+    "hurt": {
+      "kind": "voice",
+      "range": 50,
+      "level": -18,
+      "vary": 0.55,
+      "want": "short rising squeal",
+      "prompts": []
+    },
+    "death": {
+      "kind": "voice",
+      "range": 55,
+      "level": -18,
+      "vary": 0.35,
+      "want": "pig cry trailing off into a groan",
+      "prompts": []
+    },
+    "attack": {
+      "kind": "voice",
+      "range": 46,
+      "level": -18,
+      "vary": 0.65,
+      "want": "nasal bark and a jaw snap",
+      "prompts": []
+    },
+    "chase": {
+      "kind": "voice",
+      "range": 42,
+      "level": -22,
+      "vary": 0.7,
+      "want": "short pant",
+      "prompts": []
+    },
+    "growl": {
+      "kind": "voice",
+      "range": 38,
+      "level": -21,
+      "vary": 0.6,
+      "want": "low threatening rumble",
+      "prompts": []
+    },
+    "step": {
+      "kind": "step",
+      "range": 32,
+      "level": -24,
+      "vary": 1.0,
+      "want": "heavy split hoof on soil",
+      "prompts": []
+    },
+    "step/stone": {
+      "kind": "step",
+      "range": 36,
+      "level": -24,
+      "vary": 1.0,
+      "want": "hard double click on stone",
+      "prompts": []
+    }
+  }
+}

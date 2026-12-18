@@ -4,6 +4,7 @@ import { dirname, resolve } from "node:path";
 import { CORE_CONTENT } from "../../content/core.ts";
 import { parseManifest } from "../../shared/pack/manifest.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
+import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import type { Host } from "../../server/host.ts";
 import type { EntityRecord } from "../../server/records.ts";
 import { DEV_CONFIG, liveFileOf, startServer } from "../../server/main.ts";
@@ -13,7 +14,11 @@ import { ART } from "../art/source.ts";
 import { buildClientApart } from "../build-client.ts";
 import { DINOSAUR_COURSE, writeDinosaurCourse } from "./course.ts";
 
+const HEALER = "core:daeodon";
 const BEAVER = "core:castoroides";
+const HEALER_PADS = [
+  { x: 149, z: 119, yaw: 45056 }, { x: 144, z: 131, yaw: 16384 }, { x: 154, z: 129, yaw: 49152 },
+];
 const REVIEW_SPECIES = ["core:carbonemys", "core:rex"];
 
 export async function buildDinosaurReviewClient(options: Parameters<typeof buildClientApart>[0]): Promise<void> {
@@ -77,19 +82,25 @@ export function seedDinosaurPreview(host: Host, owner: EntityRecord, species: re
     let owned = false;
     for (const rec of records.byPid.values()) if (rec.kind === kind && rec.team === owner.team && !rec.dead && rec.corpse === null) { owned = true; break; }
     if (owned) continue;
-    const frontRow = species.length === 1 && id === "core:rex";
-    const pad = frontRow
-      ? { x: DINOSAUR_COURSE.spawn.x, z: DINOSAUR_COURSE.spawn.z + 13, yaw: 45056 }
+    const frontRow = id === HEALER || (species.length === 1 && id === "core:rex");
+    const pad = species.includes(HEALER) && index < HEALER_PADS.length ? HEALER_PADS[index]!
+      : frontRow ? { x: DINOSAUR_COURSE.spawn.x, z: DINOSAUR_COURSE.spawn.z + 13, yaw: 45056 }
       : DINOSAUR_COURSE.pads[index % DINOSAUR_COURSE.pads.length]!;
     const e = placePreviewCreature(host, id, kind, pad, frontRow);
     if (e < 0) continue;
     const rec = records.byPid.get(world.ents.pid[e]!)!;
     if (!host.taming.give(rec, owner, 0, "forced")) throw new Error(`Preview tame refused for ${id}`);
-    rec.name = `${id === "core:rex" ? "T. rex" : id === BEAVER ? "Castoroides" : "Carbonemys"} review`;
+    rec.name = `${id === "core:rex" ? "T. rex" : id === HEALER ? "Daeodon" : id === BEAVER ? "Castoroides" : "Carbonemys"} review`;
     rec.yaw = world.ents.yaw[e] = host.creatures.mind.look[e] = pad.yaw;
     const saddle = reg.saddleFits.indexOf(kind);
     if (saddle > 0) rec.saddle = saddle; // Same out-of-ledger worn gear path as gmsummon.
-    host.items.mint(rec, reg.index.get(id === "core:rex" ? "core:meat" : "core:berry")!, 100);
+    if (id === HEALER) {
+      host.items.mint(rec, reg.index.get("core:meat_cooked")!, 30);
+      host.items.mint(rec, reg.index.get("core:stimberry")!, 20);
+    } else {
+      host.items.mint(rec, reg.index.get(id === "core:rex" ? "core:meat" : "core:berry")!, 100);
+      if (species.includes(HEALER)) host.survival.add(rec, V_HEALTH, -.65 * host.survival.value(rec, V_HEALTH));
+    }
     records.dirty.add(rec.pid); host.refreshBody(rec); made++;
   }
   return made;
@@ -98,7 +109,7 @@ export function seedDinosaurPreview(host: Host, owner: EntityRecord, species: re
 export function installDinosaurPreview(host: Host, species: readonly string[] = REVIEW_SPECIES): void {
   if (!host.dev) throw new Error("Dinosaur review is development-only");
   if (!species.some(id => host.world.reg.index.has(id))) throw new Error("No requested dinosaur is registered in this branch");
-  let colony = species.includes(BEAVER);
+  let colony = species.includes(BEAVER) && !species.includes(HEALER);
   host.game.sessions.onBody.on(client => {
     const owner = host.records.byPid.get(client.pid);
     if (!owner) return;
@@ -120,16 +131,18 @@ if (import.meta.main) {
     if (!existsSync(resolve(dist, "assets/manifest.json")) || !existsSync(resolve(dist, "main.js"))) throw new Error("No prepared client build. Run without --built first.");
   } else await buildDinosaurReviewClient({ quick: true, dist });
   const beavers = args.includes("--castoroides");
-  const species = beavers ? [BEAVER] : args.includes("--rex-only") ? ["core:rex"] : REVIEW_SPECIES;
+  const healer = args.includes("--daeodon");
+  const species = healer ? [HEALER, "core:carbonemys", BEAVER] : beavers ? [BEAVER] : args.includes("--rex-only") ? ["core:rex"] : REVIEW_SPECIES;
   requireDinosaurReviewArt(dist, species);
   const folder = value("--config") ?? DEV_CONFIG, { rules, report } = loadConfigFolder(folder, args);
   for (const line of formatReport(report, rules)) console.log(line);
-  const dbPath = resolve(value("--db") ?? resolve(root, beavers ? "var/castoroides/world.db" : "var/carbonemys-rex/world.db")); mkdirSync(dirname(dbPath), { recursive: true });
+  const dbPath = resolve(value("--db") ?? resolve(root, healer ? "var/daeodon/world.db" : beavers ? "var/castoroides/world.db" : "var/carbonemys-rex/world.db")); mkdirSync(dirname(dbPath), { recursive: true });
   const live = liveFileOf(folder), map = value("--map") ? resolve(value("--map")!) : writeDinosaurCourse(resolve(root, "var/carbonemys-rex/course.snmp"));
   const server = startServer({ dev: true, clientDir: dist, hostname: value("--host") ?? "127.0.0.1", port: Number(value("--port") ?? 8796), dbPath, config: rules, map, ...(live ? { live } : {}) });
   installDinosaurPreview(server.host, species);
   stopOnSignals(() => server.stop());
   console.log(`Dinosaur preview: http://localhost:${server.port}\nIsolated save: ${dbPath}`);
-  if (beavers) console.log("Press E to ride the saddled beaver. Hold the left mouse button to gnaw through a tree. Look for wild beavers and their dam beside the pool.");
+  if (healer) console.log("E to ride the Daeodon. Right-click to heal the injured turtle and beaver. Open its inventory to feed a Stimberry.");
+  else if (beavers) console.log("Press E to ride the saddled beaver. Hold the left mouse button to gnaw through a tree. Look for wild beavers and their dam beside the pool.");
   else console.log("E mount/dismount · W/A/S/D travel · Shift run · LMB bite · Rex RMB roar · aim down to dive with Carbonemys · F inventory and turtle shell orders");
 }

@@ -19,6 +19,7 @@ import { band, type HudLayout, type HudWidget } from "./widget.ts";
 import { sportCharge, sportGripOf } from "../../../shared/sim/sport-action.ts";
 import { SPORT_GRIPS } from "../../../shared/sim/sport-profile.ts";
 
+const HEALER_BUTTONS = ["Bite", "Heal"] as const;
 export const KEY_ACTION = 34;
 /** Sword play's panel under the crosshair (hud/sword.ts), and how many keys it draws with. */
 export const KEY_SWORD = 3570;
@@ -54,7 +55,7 @@ export interface ActionModel {
   playStyle?: string;
   playButton?: string;
   sharkPulse?: boolean;
-  /** What a ridden flyer with moves has its touch buttons say (hud/soar.ts): the attack, the second attack, the crouch key's. */
+  /** A mount names its attack, secondary action and optional crouch action for touch. */
   mountSays?: readonly string[] | null;
   /** An ACTION_ kind, and how far along it is, 0 to 1. */
   actionKind: number;
@@ -80,6 +81,7 @@ export function fillAction(m: ActionModel & { ammo: string; buildSays?: string }
   }
   const b = session.own;
   const moveParams = session.driving >= 0 ? reg.tamedMove[b.kind] : null;
+  if (session.driving >= 0 && reg.ids[b.kind] === "core:daeodon" && !session.play.on) m.mountSays = HEALER_BUTTONS;
   if (moveParams?.breach) {
     m.sharkPulse = session.saddleTrigger !== 0;
     if (b.mode !== MODE_SWIM) m.ammo = b.grounded ? "Beached" : "Airborne";

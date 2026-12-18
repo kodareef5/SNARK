@@ -23,6 +23,10 @@ import { RAIL_BAND } from "./rail-band.ts";
 import { SHEET_BAG, qualityClass, sheetBody, sheetHead, sheetPage, type Sheet } from "./stat-sheet.ts";
 import { SORTS, SORT_SLOT, sortSlots, tileBar } from "./stack-tools.ts";
 
+export function canFeedStimberry(s: ClientSession, reg: Registry, item: number): boolean {
+  return !!s.subject?.owned && reg.ids[s.open?.kind ?? 0] === "core:daeodon" && reg.ids[item] === "core:stimberry";
+}
+
 export const STORED = 12700000,
   CARRIED = 13000000,
   STORE_KEYS = 13300000;
@@ -328,9 +332,10 @@ export class InventoryPages {
         const id = inv.item[held]!,
           saddle = creature && !!reg.saddleFits[id],
           dose = creature && this.side === BOX_OPEN && reg.doseTorpor[id]! > 0,
+          berry = creature && this.side === BOX_OPEN && canFeedStimberry(s, reg, id),
           wear = this.side === BOX_SELF && (reg.wearSlot[id]! >= 0 || reg.garmentSlot[id]! >= 0);
-        if (saddle || dose || wear) {
-          panelButton(f, beside ? BOX_USE : KEY_INV_USE, left, cy, inner, 44 * u, saddle ? "Fit saddle" : dose ? "Feed dose" : "Wear");
+        if (saddle || dose || berry || wear) {
+          panelButton(f, beside ? BOX_USE : KEY_INV_USE, left, cy, inner, 44 * u, saddle ? "Fit saddle" : dose ? "Feed dose" : berry ? "Feed Stimberry" : "Wear");
           cy += 49 * u;
         }
       }
