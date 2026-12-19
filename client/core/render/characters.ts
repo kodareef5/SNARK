@@ -2401,6 +2401,20 @@ export class Characters {
     part.casts = casts;
   }
 
+  /** A coarse torso leaves holes above finer legs. Draw the finest shared level until both arrive. */
+  private joinWaist(set: BodySet, far: number): void {
+    const torso = set.slots[SLOT_TORSO]!, legs = set.slots[SLOT_LEGS]!;
+    if (torso < 0 || legs < 0 || this.pieceAt[SLOT_TORSO]! >= 0 || this.pieceAt[SLOT_LEGS]! >= 0) return;
+    const wanted = this.slotLod[SLOT_TORSO]!, held = this.assets.held(torso) & this.assets.held(legs);
+    if (held & (1 << wanted)) return;
+    for (let l = wanted + 1; l < set.error.length; l++) if (held & (1 << l)) {
+      this.assets.wantTextured(torso, wanted, far);
+      this.assets.wantTextured(legs, wanted, far);
+      this.slotLod[SLOT_TORSO] = this.slotLod[SLOT_LEGS] = l;
+      break;
+    }
+  }
+
   /** The first level from which each of a body set's parts is flat. */
   private flatFrom(set: BodySet): number {
     let at = 0;
@@ -2885,6 +2899,7 @@ export class Characters {
     part.own = own && atDoor !== JACK_WIND && atDoor !== JACK_HAUL;
     part.casts = casts;
     part.rest = set.rest;
+    const local = id >= 0 && id === this.ownBodyId && !unseen;
     for (let slot = 0; slot < SLOT_COUNT; slot++) {
       const worn = gear ? this.worn[gear[gearAt + GEAR_WORN + slot]!] : null;
       // A piece whose page has not come is asked for, and the body's own part stands in until it does.
@@ -2894,11 +2909,16 @@ export class Characters {
       const painted = piece >= 0 && !own && set.heavy[worn!.set] === 1 && lod === set.error.length - 1 && set.slots[slot]! >= 0;
       this.pieceAt[slot] = painted ? -1 : piece;
       this.armorAt[slot] = piece >= 0 ? 1 : 0;
+      if (local && !(headless && slot === SLOT_HEAD)) {
+        const mesh = piece >= 0 && !painted ? piece : set.slots[slot]!;
+        if (mesh >= 0) this.assets.wantFirst(mesh, this.slotLod[slot]!, far);
+      }
     }
     // A body seen only in the shadows wears nothing over its skin: its garments cast none.
     if (unseen) this.garmentAt.fill(-1);
     else this.dress(id, set, headless);
     const hide = unseen ? 0 : this.hideOf(id, gear, gearAt);
+    if (local && !hide) this.joinWaist(set, far);
     const tint = view ? this.lookColor : colors;
     const tintAt = view ? 0 : colorAt;
     let sealed = false, trail = false, grip = -1;

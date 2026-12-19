@@ -4,7 +4,7 @@ import { expect } from "bun:test";
 import { tierOf } from "../../client/core/assets/tiers.ts";
 import { DRAW_SKINNED, TRANSIENT_BUFFER } from "../../client/core/render/packet.ts";
 import type { OwnBody } from "../../client/core/render/scene.ts";
-import { SLOT_COUNT, SLOT_HEAD, SLOT_NAMES } from "../../shared/anim/human.ts";
+import { SLOT_COUNT, SLOT_HEAD, SLOT_LEGS, SLOT_NAMES, SLOT_TORSO } from "../../shared/anim/human.ts";
 import { LOOK_BYTES, defaultLook } from "../../shared/anim/look.ts";
 import { AnimState } from "../../shared/anim/pose.ts";
 import { asTextured } from "../../tools/bench/base.ts";
@@ -98,4 +98,27 @@ test("a body keeps its place among the nearest until another is clearly nearer",
   // Much nearer, it does.
   const swapped = crowd("medium", 9, { view: first.view, order: (n) => (n === 8 ? 0.5 : n) });
   expect(finest(swapped.levels, SLOT_HEAD)).toContain(ID + 8);
+});
+
+test("the local waist stays joined while the torso streams in third person", () => {
+  const view = provingView(320, 180);
+  const { assets } = view.scene;
+  const torso = assets.table.find("core:human_m/torso");
+  const boot = assets.table.flat[torso]!;
+  const held = assets.held.bind(assets), level = assets.level.bind(assets);
+  let waiting = true;
+  assets.held = m => m === torso && waiting ? held(m) & (-1 << boot) : held(m);
+  assets.level = (m, l) => level(m, m === torso && waiting ? Math.max(l, boot) : l);
+  const first = new Map<number, number>(), wantFirst = assets.wantFirst.bind(assets);
+  assets.wantFirst = (m, l, d) => { first.set(m, l); wantFirst(m, l, d); };
+  crowd("medium", 1, { view, frames: 0 });
+  expect(first.has(torso)).toBe(false);
+  const { levels } = crowd("medium", 1, { view, own: true, frames: 0 });
+  const before = levels.get(OWN)!;
+  expect([before[SLOT_TORSO], before[SLOT_LEGS]]).toEqual([boot, boot]);
+  expect(levels.get(ID)![SLOT_LEGS]).toBe(0);
+  expect(first.get(torso)).toBe(0);
+  waiting = false;
+  const after = crowd("medium", 1, { view, own: true, frames: 0 }).levels.get(OWN)!;
+  expect([after[SLOT_TORSO], after[SLOT_LEGS]]).toEqual([0, 0]);
 });
