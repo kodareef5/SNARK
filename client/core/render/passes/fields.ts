@@ -15,8 +15,8 @@ import { STRIKE_FLOATS, type FieldsSeen } from "../../fields-seen.ts";
 import { srgbToLinear } from "../color-space.ts";
 import { DRY_BREAKS, DRY_COUNT, DRY_INSIDE, DRY_LEVEL, DRY_LIGHT, DRY_SHELLS, DRY_SHOWN } from "../dry-path.ts";
 import { FieldCharge } from "../field-charge.ts";
-import { LOOK_RIM, LOOK_SHELL, LOOK_TEK, PHASE_SECONDS, STRIKE_STEP, SHELL_DRY, SHELL_FRIENDLY, SHELL_INSIDE, SHELL_WHOLE, putShell, strikeLife } from "../field-shell.ts";
-import { DRAW_BLEND, DRAW_FIELD, DRAW_PLAIN, DRY_AT, DRY_LANES, DRY_MOST, FIELD_LANES, FIELDS_AT, TRANSIENT_BUFFER, type FramePacket } from "../packet.ts";
+import { LOOK_RIM, LOOK_SHELL, LOOK_TEK, PHASE_SECONDS, STRIKE_STEP, SHELL_DRY, SHELL_FRIENDLY, SHELL_INSIDE, SHELL_WHOLE, putCanopy, putShell, strikeLife } from "../field-shell.ts";
+import { BONE_FLOATS, DRAW_BLEND, DRAW_FIELD, DRAW_PLAIN, DRY_AT, DRY_LANES, DRY_MOST, FIELD_LANES, FIELDS_AT, TRANSIENT_BUFFER, type FramePacket } from "../packet.ts";
 import { skyShown } from "../surface.ts";
 import type { Frame } from "../pass.ts";
 import type { FieldPass } from "../scene.ts";
@@ -90,6 +90,7 @@ export class FieldShells implements FieldPass {
   draws = 0;
   /** The mesh, or -1 while the pack has none. */
   private readonly mesh: number;
+  private readonly canopy: number;
   /** Visible rows by distance to the surface. Each row keeps its signed distance, radius and dissolve. */
   private n = 0;
   private readonly rows = new Int32Array(MOST_DRAWN);
@@ -114,6 +115,7 @@ export class FieldShells implements FieldPass {
   private readonly charge = new FieldCharge();
 
   constructor(assets: Assets) {
+    this.canopy = assets.table.find("core:tek_canopy");
     this.mesh = assets.table.find("core:field_shell");
   }
 
@@ -186,6 +188,31 @@ export class FieldShells implements FieldPass {
     // A full frame keeps room for the shells, each of which may be drawn near and far: a dome left out lets a raider walk into it unseen.
     this.held = 2 * this.n;
     f.put.hold(this.held);
+  }
+
+  canopies(f: Frame, bones: Uint16Array, count: number): void {
+    const mesh = this.canopy;
+    if (mesh < 0) return;
+    const { packet: p, put, cam, assets } = f;
+    p.frame[FIELDS_AT + 10] = (f.now / 1000) % CLOCK_TURN;
+    put.effect.fill(0);
+    put.glow[0] = .048; put.glow[1] = .46; put.glow[2] = 1.38; put.glow[3] = 0;
+    const m = p.bones;
+    for (let i = 0; i < count; i++) {
+      if (p.transientCount >= p.transientIds.length || p.drawCount + put.doubled + 2 > put.limit) break;
+      const at = bones[i]! * BONE_FLOATS;
+      const cx = m[at+3]! + m[at+1]!*3.3, cy = m[at+7]! + m[at+5]!*3.3, cz = m[at+11]! + m[at+9]!*3.3;
+      const r = 1.24, passes = cam.passes(cx-r, cy-r, cz-r, cx+r, cy+r, cz+r);
+      if (!passes) continue;
+      const first = p.transientCount++;
+      assets.want(mesh, 0, Math.max(1, Math.hypot(cx, cy, cz) - r));
+      putCanopy(p.transient, first, m, at);
+      p.transientIds[first] = 0;
+      const from = p.drawCount;
+      put.draw(mesh, 0, TRANSIENT_BUFFER, first, 1, 0, 0, 0, DRAW_FIELD | DRAW_BLEND | DRAW_PLAIN, passes);
+      put.boxRows(from, p.drawCount, cx-r, cy-r, cz-r, cx+r, cy+r, cz+r);
+    }
+    put.glow.fill(0);
   }
 
   draw(f: Frame): void {

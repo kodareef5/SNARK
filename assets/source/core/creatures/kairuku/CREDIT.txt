@@ -1,0 +1,4 @@
+Kairuku
+
+Tencent HY 3D 3.6 generated the original sculpt supplied by the project owner.
+SNARK remeshed it, baked the textures and added a rig, gait and swimming stroke.

@@ -1,0 +1,4 @@
+Equus
+
+Tencent HY 3D 3.6 generated the sculpt supplied by the project owner.
+SNARK remeshed and painted the horse and built its rig, animation and tack.

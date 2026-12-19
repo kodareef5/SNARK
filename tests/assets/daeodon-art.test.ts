@@ -49,6 +49,9 @@ test("both soles rest on the stirrups and the handles surround the hand sockets"
   }
   const seat = saddle.saddle!.seats[0]!, at = point("idle", 0, seat.socket!);
   seat.anchor.forEach((value, i) => expect(at[i]).toBeCloseTo(value, 3));
+  const back = new TriangleGrid(skin.lods[0]!);
+  expect(back.nearest(...seat.anchor)).toBeLessThan(.1);
+  expect(grid.nearest(...seat.anchor)).toBeLessThan(.005);
   const rider = seat.rider!, soles = rider.soles!, grips = rider.grips!;
   for (const side of [0, 1] as const) {
     const [x, y, z] = rest(soles.sockets[side]);

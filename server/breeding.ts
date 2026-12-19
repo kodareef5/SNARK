@@ -99,6 +99,7 @@ export class Breeding {
   readonly deadline: number;
   /** The care the young want, and what it gives them. */
   readonly imprint: Imprint;
+  warm?: (mother: number, team: number) => boolean;
 
   constructor(ctx: BreedingContext, seed: number) {
     this.ctx = ctx;
@@ -276,15 +277,23 @@ export class Breeding {
     this.lay(rec, father, fe);
   }
 
+  nest(a: EntityRecord, b: EntityRecord, e: number): void {
+    const { world } = this.ctx;
+    if (world.ents.room < 2 || a.team || b.team || !a.genome || !b.genome ||
+        a.kind !== b.kind || world.reg.ids[a.kind] !== "core:deinonychus") return;
+    this.lay(a, b, e, true);
+  }
+
   /** The female lays, or carries the young if her species has no egg, and her wait before the next mating starts. */
-  private lay(mother: EntityRecord, father: EntityRecord, e: number): void {
+  private lay(mother: EntityRecord, father: EntityRecord, e: number, wild = false): void {
     const { world, records, rules, deadlines } = this.ctx;
     const reg = world.reg;
     const ents = world.ents;
     const tick = world.tick;
-    const n = litter(this.rng.float());
+    const n = wild ? 1 : litter(this.rng.float());
     const eggKind = reg.breedEgg[mother.kind]!;
-    const span = Math.max(1, Math.ceil(reg.incubateTicks[mother.kind]! / speed(rules.num("EggHatchSpeedMultiplier"))));
+    const warmth = eggKind && this.warm?.(e, mother.team) ? .75 : 1;
+    const span = Math.max(1, Math.ceil(warmth * reg.incubateTicks[mother.kind]! / speed(rules.num("EggHatchSpeedMultiplier"))));
     const hatchAt = tick + span;
     const id = reg.ids[mother.kind]!;
     const what = id.slice(id.indexOf(":") + 1);
@@ -313,6 +322,7 @@ export class Breeding {
       deadlines.push(hatchAt, this.deadline, egg.pid, hatchAt);
       this.laid++;
     }
+    if (wild) return;
     mother.own(BREEDING).mateReadyAt = tick + Math.round(mateWait(this.rng.float()) * TICK_RATE * rules.num("MatingIntervalMultiplier"));
     records.dirty.add(mother.pid);
     this.mated++;

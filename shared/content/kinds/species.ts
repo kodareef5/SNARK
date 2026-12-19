@@ -38,6 +38,11 @@ const TAMED_SLOPE_COS = 0.6;
 /** Default reach of bare hands, in metres. */
 const FIST_REACH = 2.2;
 
+export type BodyPart = {
+  readonly from: number; readonly to: number; readonly up: number; readonly radius: number;
+  readonly side?: number; readonly halfHeight?: number;
+};
+
 export interface SpeciesDef extends Named {
   readonly type: "species";
   readonly class: "survivor" | "creature" | "target" | "vehicle" | "civilian";
@@ -67,6 +72,10 @@ export interface SpeciesDef extends Named {
   readonly prone?: { readonly height: number; readonly eye: number; readonly speed: number };
   /** Degrees per second its body turns toward its look. Omitted, it faces there at once, as a survivor does. */
   readonly turn?: number;
+  /** The smallest arc this creature can trace while crawling, in metres. */
+  readonly turnRadius?: number;
+  /** Adults a metre tall or taller block allies and heavier mounts by default. */
+  readonly solidBody?: boolean;
   /** False for a body that cannot move sideways. */
   readonly strafe?: boolean;
   /** Metres per second in water. Defaults to 60% of the walk speed. */
@@ -75,6 +84,7 @@ export interface SpeciesDef extends Named {
   readonly aquatic?: boolean;
   readonly breach?: Partial<BreachTuning> & { readonly shape: BreachShape };
   /** Metres the origin rests below the surface while swimming. Omitted, 75% of the full collision height. */
+  readonly seabed?: boolean;
   readonly swimDepth?: number;
   /** Measured breathing height in the conscious swimming pose. Omitted, ordinary stance eye height is retained. */
   readonly swimEyeHeight?: number;
@@ -139,8 +149,7 @@ export interface SpeciesDef extends Named {
   readonly wildOnly?: boolean;
   /** A survivor may play as it, thrown from its soul ball in the play throw (server/play.ts). */
   readonly playable?: boolean;
-  /** The species' five parameters for knockout taming (shared/sim/taming.ts). */
-  readonly taming?: { readonly a0: number; readonly a1: number; readonly foodBase: number; readonly proneMult: number; readonly k: number };
+  readonly taming?: TameParams;
   /** What it eats, best liked first. Each entry is an item, the food one piece is worth to it, and its affinity. */
   readonly eats?: readonly { readonly item: string; readonly food: number; readonly affinity: number }[];
   /** Torpor lost per second. Defaults to 1. The maximum is its torpidity stat, and a species without that stat cannot be knocked out. */
@@ -166,6 +175,7 @@ export interface SpeciesDef extends Named {
   /** Base metres per second once tamed, before its speed stat; omitted, the wild value is retained. */
   readonly tamedWalkSpeed?: number;
   readonly tamedSwimSpeed?: number;
+  readonly tamedSwimBackSpeed?: number;
   /** Mounted secondary roar. Range is metres, maxDrag is exclusive, and the three durations are seconds. */
   readonly roar?: { readonly range: number; readonly maxDrag: number; readonly cooldown: number; readonly immunity: number; readonly interrupt: number };
   /** Its sprintMul once tamed. Defaults to its sprintMul. */
@@ -173,10 +183,10 @@ export interface SpeciesDef extends Named {
   /**
    * Its body as others on foot meet it (shared/sim/blockers.ts): along its facing from `back` to `front` metres from its
    * origin, `radius` across, at full size; its height is its collision height. Measured from its rig's torso and legs,
-   * the tail left to the pose. Omitted, a circle of its radius. `head` is a sphere where the head is, `ahead` along its
+   * with narrower horizontal capsules for exposed parts. Omitted, a circle of its radius. `head` is a sphere where the head is, `ahead` along its
    * facing and `up` from where it stands, that it neither walks nor turns into a wall (shared/sim/character.ts).
    */
-  readonly footprint?: { readonly back: number; readonly front: number; readonly radius: number; readonly head?: { readonly ahead: number; readonly up: number; readonly radius: number } };
+  readonly footprint?: { readonly back: number; readonly front: number; readonly radius: number; readonly clearance?: number; readonly parts?: readonly BodyPart[]; readonly head?: { readonly ahead: number; readonly up: number; readonly radius: number } };
   /** What it weighs to a creature that carries or drags it (the reference's drag weight), and its mass. */
   readonly drag?: number;
   readonly mass?: number;
@@ -259,6 +269,12 @@ export interface CreatureAttackDef {
   readonly rate?: number;
   /** A planted strike brakes on entry and holds the body’s stance and heading until recovery ends. */
   readonly braced?: boolean;
+  /** Tick on which a lunging primary jumps from the floor. */
+  readonly leap?: number;
+  /** A swimming secondary lets the primary work in either medium. Only swimmers can take the secondary hit. */
+  readonly waterOnly?: boolean;
+  /** The server selects the pack leader with creatureMode 1. */
+  readonly leaderOnly?: boolean;
   /** Additive action layer on these bones, leaving the planted locomotion below it intact. Omitted, a whole-body clip. */
   readonly bones?: readonly string[];
   readonly socket: string;
@@ -267,6 +283,8 @@ export interface CreatureAttackDef {
   /** Broad-phase extent from the body origin; must enclose the socket throughout its clip. */
   readonly reach: number;
   readonly damage: number;
+  /** Instant torpor per point of damage through armour. */
+  readonly torpor?: number;
   readonly type: DamageType;
   /** Whole action, first and last contact tick, at 30 Hz. */
   readonly ticks: number;
@@ -277,6 +295,10 @@ export interface CreatureAttackDef {
   readonly knockback?: number;
   readonly slow?: { readonly multiplier: number; readonly seconds: number };
   readonly pierce?: number;
+  /** A bite against buildings uses their explosive resistance and this damage multiplier. */
+  readonly siege?: number;
+  /** A secondary attack that launches a projectile from the mouth instead of sweeping the socket. */
+  readonly spit?: import("../../sim/wyvern.ts").Breath;
   readonly harvest?: CreatureHarvestFacet;
   /** A ridden wielder's blade cuts the trees in its way along its plane (shared/world/fell.ts). It gives nothing. */
   readonly fells?: boolean;
@@ -325,6 +347,8 @@ export interface CreatureCombatFacet extends CreatureGroundActions {
 }
 
 export interface CreatureGroundActions {
+  readonly pack?: boolean;
+  readonly burrow?: boolean;
   /** Tactical input layered onto the existing hunt/order/path state; all distances are world metres. */
   readonly ai?: {
     /** Unsigned bearing from forward: primary turns toward the left/negative side, an alternate toward right/positive. */
@@ -578,10 +602,13 @@ const FIELDS = {
   crouch: f("facet"),
   prone: f("facet"),
   turn: f("number"),
+  turnRadius: f("number"),
+  solidBody: f("switch"),
   strafe: f("switch"),
   swimSpeed: f("number"),
   breach: f("facet", "a ridden swimmer's surge and leap"),
   aquatic: f("switch", "moves only in a water column deep enough for its body and breathes through gills"),
+  seabed: f("switch", "walks on the bottom and needs no air"),
   swimDepth: f("number", "the origin's depth below water while floating, independent of tall plates or horns"),
   swimEyeHeight: f("number", "the breathing point's height in the conscious swimming pose"),
   stamina: f("facet"),
@@ -620,6 +647,7 @@ const FIELDS = {
   alarm: f("number", "the herd that flees with a creature when it is hurt"),
   tamedWalkSpeed: f("number", "the tamed base walking speed"),
   tamedSwimSpeed: f("number", "the tamed base swimming speed"),
+  tamedSwimBackSpeed: f("number", "reverse swim speed in metres per second, halved on a shoal"),
   tamedSprintMul: f("number", "the tamed running speed"),
   drag: f("number", "drag weight"),
   mass: f("number", "mass"),
@@ -774,6 +802,7 @@ function moveParams(d: SpeciesDef): MoveParams {
     swimSpeed: d.swimSpeed ?? d.walkSpeed * 0.6,
     aquatic: d.aquatic,
     breachShape: shape && { ...shape, height: d.height, reach: reach! },
+    seabed: d.seabed,
     swimDepth: d.swimDepth,
     swimEyeHeight: d.swimEyeHeight,
     swimSprintMul: d.aquatic ? d.sprintMul : 1.5,
@@ -786,6 +815,7 @@ function moveParams(d: SpeciesDef): MoveParams {
     staminaWalk: d.stamina?.walk ? Math.max(1, Math.round((d.stamina.walk * STAMINA_UNITS) / TICK_RATE)) : 0,
     // Whole units per tick, so both sides turn the same.
     turnRate: d.turn === undefined ? 0 : turnUnits(d.turn),
+    ...(d.turnRadius ? { turnRadius: d.turnRadius } : {}),
     strafe: d.strafe !== false,
     ...(d.footprint?.head ? { headAhead: d.footprint.head.ahead, headUp: d.footprint.head.up, headRadius: d.footprint.head.radius } : {}),
     ...footEnds(d),
@@ -835,9 +865,12 @@ const columns = (n: number) => ({
   move: list<MoveParams>(n),
   vehicle: list<VehicleDefinition>(n),
   /** A species' body as others on foot meet it (SpeciesDef.footprint): back, front and radius. A circle of its radius where not given. */
+  solidBody: u8(n),
+  bodyParts: list<readonly BodyPart[]>(n),
   footBack: f32(n),
   footFront: f32(n),
   footRadius: f32(n),
+  bellyHeight: f32(n),
   /** Per species: the multiplier on each DMG_ type it takes, and on a hit to each zone. Null for everything else. */
   takes: list<Float32Array>(n),
   zoneMul: list<Float32Array>(n),
@@ -920,7 +953,7 @@ export const species: Kind<SpeciesDef, ReturnType<typeof columns>> = {
       ark: "a creature's character, its status component and its entry",
       shelf: "creatures",
       must: [...BODY, "stats"],
-      may: ["skeleton", "turn", "strafe", "swimSpeed", "aquatic", "breach", "swimDepth", "swimEyeHeight", "stamina", "food", "slots", "keeps", "fists", "bite", "roar", "combat", "camera", "drops", "corpse", "takes", "zones", "shotZones", "killXp", "temper", "blood", "sight", "leash", "taming", "wildOnly", "knockable", "playable", "eats", "torporDrain", "breeds", "still", "tag", "regions", "mutations", "alarm", "tamedWalkSpeed", "tamedSwimSpeed", "tamedSprintMul", "drag", "mass", "footprint", "carriable", "feces", "eggChance", "fistsTorpor", "fly", "grab", "defendsEgg", "riderWeight", "seats", "missiles", "structures", "tameBonus", "tamedHealth", "variant", "family", "attacks", "size", "saddle", "buffs", "boss", "wields"],
+      may: ["skeleton", "turn", "turnRadius", "solidBody", "strafe", "swimSpeed", "aquatic", "breach", "seabed", "swimDepth", "swimEyeHeight", "stamina", "food", "slots", "keeps", "fists", "bite", "roar", "combat", "camera", "drops", "corpse", "takes", "zones", "shotZones", "killXp", "temper", "blood", "sight", "leash", "taming", "wildOnly", "knockable", "playable", "eats", "torporDrain", "breeds", "still", "tag", "regions", "mutations", "alarm", "tamedWalkSpeed", "tamedSwimSpeed", "tamedSwimBackSpeed", "tamedSprintMul", "drag", "mass", "footprint", "carriable", "feces", "eggChance", "fistsTorpor", "fly", "grab", "defendsEgg", "riderWeight", "seats", "missiles", "structures", "tameBonus", "tamedHealth", "variant", "family", "attacks", "size", "saddle", "buffs", "boss", "wields"],
       slots: {
         body: mesh("must", "{mesh}", "box"),
         rig: { asset: "rig", need: "must", when: "skeleton", from: "{mesh}", fallback: ["rigid"] },
@@ -973,9 +1006,11 @@ export const species: Kind<SpeciesDef, ReturnType<typeof columns>> = {
       }
     }
     if (d.aquatic && (!(d.swimSpeed! > 0) || !(d.swimDepth! > 0) || d.fly)) errors.push(`${d.id}: an aquatic creature needs swimSpeed and swimDepth and cannot fly`);
+    if (d.seabed && (d.aquatic || d.fly)) errors.push(d.id + ": a seabed walker cannot fly or float");
     if (d.swimDepth !== undefined && !(Number.isFinite(d.swimDepth) && d.swimDepth > 0 && d.swimDepth <= d.height)) errors.push(`${d.id}: swimDepth must be positive and within the body height`);
     if (d.swimEyeHeight !== undefined && !(Number.isFinite(d.swimEyeHeight) && d.swimEyeHeight > 0 && d.swimEyeHeight <= d.height)) errors.push(`${d.id}: swimEyeHeight must be positive and within the body height`);
     if (d.keeps !== undefined) positive(d, "keeps", d.keeps, 1000);
+    if (d.turnRadius !== undefined) positive(d, "turnRadius", d.turnRadius, 100);
     if (d.turn !== undefined) positive(d, "turn", d.turn, 3600);
     // The pack decides which skeletons exist, so only an empty name is an error here.
     if (d.skeleton !== undefined && d.skeleton.length === 0) errors.push(`${d.id}: a skeleton must be named`);
@@ -1019,6 +1054,10 @@ export const species: Kind<SpeciesDef, ReturnType<typeof columns>> = {
     if (d.alarm !== undefined) positive(d, "alarm", d.alarm, 1000);
     if (d.tamedWalkSpeed !== undefined) positive(d, "tamedWalkSpeed", d.tamedWalkSpeed, 100);
     if (d.tamedSwimSpeed !== undefined) positive(d, "tamedSwimSpeed", d.tamedSwimSpeed, 100);
+    if (d.tamedSwimBackSpeed !== undefined) {
+      positive(d, "tamedSwimBackSpeed", d.tamedSwimBackSpeed, d.tamedSwimSpeed ?? d.swimSpeed ?? 100);
+      if (!d.aquatic || d.breach) errors.push(d.id + ": tamedSwimBackSpeed needs a swimmer that cannot breach");
+    }
     if (d.tamedSprintMul !== undefined) positive(d, "tamedSprintMul", d.tamedSprintMul, 8);
     if (d.drag !== undefined) positive(d, "drag", d.drag, 1e6);
     if (d.mass !== undefined) positive(d, "mass", d.mass, 1e6);
@@ -1029,6 +1068,9 @@ export const species: Kind<SpeciesDef, ReturnType<typeof columns>> = {
       try {
         validateSeats(d.seats, 0, "species");
       } catch (e) { errors.push(`${d.id}: ${(e as Error).message}`); }
+    }
+    if (d.taming?.handSeconds !== undefined && (!(d.taming.handSeconds > 0 && d.taming.handSeconds <= 86400) || !d.eats?.length)) {
+      errors.push(`${d.id}: hand taming needs food and a feeding interval within a day`);
     }
     errors.push(...flyerFaults(d), ...creatureCombatFaults(d, input));
     drawnFaults(d, cx);
@@ -1059,6 +1101,7 @@ export const species: Kind<SpeciesDef, ReturnType<typeof columns>> = {
       ...m, ...(d.breach ? breachMovement(d.breach) : {}),
       walkSpeed: d.tamedWalkSpeed ?? m.walkSpeed,
       swimSpeed: d.tamedSwimSpeed ?? m.swimSpeed,
+      ...(d.tamedSwimBackSpeed ? { swimBackSpeed: d.tamedSwimBackSpeed } : {}),
       sprintMul: d.tamedSprintMul ?? m.sprintMul,
       swimSprintMul: (d.aquatic ? d.tamedSprintMul : undefined) ?? m.swimSprintMul,
       flySprintMul: d.fly?.tamedSprintMul ?? m.flySprintMul,
@@ -1080,9 +1123,12 @@ export const species: Kind<SpeciesDef, ReturnType<typeof columns>> = {
     reg.alarm[i] = d.alarm ?? 0;
     reg.drag[i] = d.drag ?? 0;
     reg.mass[i] = d.mass ?? 0;
+    if (d.footprint?.parts) reg.bodyParts[i] = d.footprint.parts;
+    reg.solidBody[i] = (d.solidBody ?? (d.class === "creature" && d.height >= 1)) ? 1 : 0;
     reg.footBack[i] = d.footprint?.back ?? -d.radius;
     reg.footFront[i] = d.footprint?.front ?? d.radius;
     reg.footRadius[i] = d.footprint?.radius ?? d.radius;
+    reg.bellyHeight[i] = d.footprint?.clearance ?? 0;
     if (d.carriable) reg.carriable[i] = 1;
     reg.bodySize[i] = BODY_SIZES.indexOf(d.size ?? "medium");
     reg.eggChance[i] = d.eggChance ?? 0;

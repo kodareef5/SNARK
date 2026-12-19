@@ -148,7 +148,14 @@ test("the smithy makes the guns, rounds, grenade, tranquilizer dart, scope and s
   // The metal pieces past the first six are held by the building tests (tests/build).
   const later = (name: string): boolean => /^piece_.*_metal$/.test(name) && !(name in SMITHY);
   // And the ammo box, ARK's at the smithy (Ammo Box), whose numbers content/items/turrets.ts holds.
-  expect(recipes("smithy").filter((name) => !later(name))).toEqual([...Object.keys(SMITHY), "piece_fabricator", "piece_ammo_box", "saddle_brachio", "saddle_castoroides", "saddle_daeodon", "saddle_great_white_shark", "saddle_rex", "saddle_spino"].sort());
+  const saddles = [
+    "allosaur", "ankylo", "arthropluera", "baryonyx", "basilisk", "basilosaurus", "brachio", "bronto", "bronto_platform",
+    "carno", "castoroides", "daeodon", "direbear", "equus", "gallimimus", "giga", "great_white_shark", "karkinos", "rex",
+    "spino", "yutyrannus",
+  ].map(name => `saddle_${name}`);
+  expect(recipes("smithy").filter((name) => !later(name))).toEqual([
+    ...Object.keys(SMITHY), "piece_fabricator", "piece_ammo_box", ...saddles,
+  ].sort());
   // Each armor piece weighs what its page says (Chitin Helmet to Flak Boots); the metal pieces 4 (Metal Foundation to Metal Stairs).
   const weight = (name: string): number => item(name).weight!;
   expect(["hat", "shirt", "gloves", "pants", "boots"].map((p) => [weight(`chitin_${p}`), weight(`flak_${p}`)])).toEqual([[4, 4], [6, 10], [3, 2], [6, 10], [3, 4]]);
@@ -162,7 +169,8 @@ test("each of the smithy's moved recipes is refused in the hand and made at the 
 // The fabricator's (DEV136, removed). Its own numbers are S2's (tests/items/fabricator.test.ts).
 const tekBuildings = recipes("smithy").filter(name => name.startsWith("piece_") && name.endsWith("_metal")).map(name => name.replace(/_metal$/, "_tek"));
 const FABRICATOR: Readonly<Record<string, Made>> = {
-  // Shocking Tranquilizer Dart: ARK's is 3 bio toxin, 2 ingots and a tranquilizer dart; bio toxin does not exist (DEV139).
+  dart_pheromone: ["fabricator", "3 ammonite_bile, 1 dart_tranq", 2, 1, 1, 95, 24],
+  // ARK uses three bio toxin, two ingots and a tranquilizer dart. Our recipe still uses narcotic.
   dart_shock: ["fabricator", "6 narcotic, 4 ingot, 4 gunpowder", 1, 0.2, 1, 96, 30],
   // Flashlight Attachment and Laser Attachment: their crystal and electronics (DEV140, removed); no crafting time (DEV135).
   flashlight: ["fabricator", "40 ingot, 40 crystal, 10 electronics", 6, 304, 1, 52, 18],
@@ -184,7 +192,7 @@ test("the fabricator makes the shock dart, the flashlight and laser, the poison 
   // The rocket launcher and its rocket are ARK's, with numbers held by tests/combat/rockets.test.ts.
   // Element and the Tek Generator are ours (tests/items/tek-power.test.ts). The turrets' are content/items/turrets.ts's.
   const expected = [...Object.keys(FABRICATOR), "electronics", "polymer", "helicopter_assembly", "boat_assembly", "soul_ball", "piece_soul_vault", "freight_order", ...tekBuildings,
-    "plasma_cell", "plasma_charge", "rocket_launcher", "rocket", "piece_workstation", "piece_tv_wall", "piece_uplink", "element", "element_shard", "piece_tek_generator", "piece_teleporter_large", "piece_tek_shield",
+    "tek_chainsaw", "plasma_cell", "plasma_charge", "rocket_launcher", "rocket", "piece_workstation", "piece_tv_wall", "piece_uplink", "element", "element_shard", "piece_tek_generator", "piece_teleporter_large", "piece_tek_shield",
     "piece_turret_auto", "piece_turret_heavy", "piece_turret_tek",
     // The turret collection's two other styles, an Auto, a Heavy and a Tek each (content/items/turrets.ts).
     ...["transit", "architect"].flatMap(style => ["auto", "heavy", "tek"].map(tier => `piece_turret_${style}_${tier}`)),

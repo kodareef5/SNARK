@@ -13,6 +13,12 @@ export function inventoryEffectiveWeight(reg: Registry, rec: EntityRecord, table
   const inv = rec.inv;
   if (!inv) return 0;
   let weight = inv.weight(table);
+  if (rec.saddle && reg.ids[rec.saddle] === "core:meat_pack") {
+    for (let slot = 0; slot < inv.bag; slot++) {
+      const item = inv.item[slot]!;
+      if ((reg.ids[item] === "core:meat" || reg.ids[item]?.startsWith("core:meat_")) && !(inv.flags[slot]! & FLAG_BLUEPRINT)) weight -= table.weight[item]! * inv.count[slot]! * .6;
+    }
+  }
   const reductions = reg.combat[rec.kind]?.weight;
   if (!reductions?.length) return weight;
   for (let slot = 0; slot < inv.cap; slot++) {

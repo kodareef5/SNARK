@@ -25,6 +25,8 @@ export const USE_OVER_TIME: readonly string[] = ["health", "torpidity"];
 export const WEAR_SLOTS: readonly string[] = ["head", "torso", "hands", "legs", "feet"];
 
 interface SaddlePulse<Id, Trigger = "secondary" | "special"> {
+  /** The tick a braced secondary fires both apertures together. */
+  readonly volley?: number;
   readonly trigger?: Trigger;
   readonly sockets: readonly [string, string];
   readonly ammo: Id;
@@ -487,11 +489,12 @@ export const items: Kind<ItemDef, ReturnType<typeof columns>> = {
       const pulse = d.saddle.pulse;
       if (pulse) {
         if (pulse.trigger !== undefined && pulse.trigger !== "secondary" && pulse.trigger !== "special") errors.push(d.id + ": unknown saddle pulse trigger");
+        if (pulse.volley !== undefined && (!Number.isInteger(pulse.volley) || pulse.volley <= 0 || pulse.volley >= pulse.interval)) errors.push(d.id + ": volley must precede reload");
         positive(d, "saddle.pulse.interval", pulse.interval, 600);
         if (!Number.isInteger(pulse.interval) || pulse.sockets.length !== 2 || !pulse.sockets.every(Boolean) || pulse.sockets[0] === pulse.sockets[1]) errors.push(d.id + ": saddle pulse needs two distinct sockets and a whole tick interval");
       }
       try {
-        validateSeats(d.saddle.seats, 0, "saddle");
+        if (d.saddle.seats?.length !== 0 || d.saddle.fits !== "core:hyaenodon") validateSeats(d.saddle.seats, 0, "saddle");
       } catch (e) { errors.push(`${d.id}: ${(e as Error).message}`); }
     }
     if (d.optic) {
@@ -633,7 +636,7 @@ export const items: Kind<ItemDef, ReturnType<typeof columns>> = {
     if (d.saddle) {
       reg.saddleFits[i] = reg.index.get(d.saddle.fits)!;
       reg.saddleArmor[i] = d.saddle.armor;
-      reg.saddleSeats[i] = d.saddle.seats;
+      reg.saddleSeats[i] = d.saddle.seats.length ? d.saddle.seats : null;
       const pulse = d.saddle.pulse;
       if (pulse) {
         const ammo = reg.index.get(pulse.ammo)!;

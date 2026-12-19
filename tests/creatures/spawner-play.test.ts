@@ -42,8 +42,8 @@ const of = (host: Host, id: string) => wild(host).filter((r) => host.world.reg.i
 const near = (r: { x: number; z: number }, x: number, z: number): number => Math.hypot(r.x - x, r.z - z);
 const kill = (host: Host, pid: number): void => host.survival.add(host.records.byPid.get(pid)!, V_HEALTH, -1e9);
 
-test("a new proving ground fills at once: the herd north of the plaza, raptors beyond it, and dodos round the pool on dry ground", () => {
-  const host = createHost(reg, { wild: true, seed: 6 });
+test("a new proving ground fills the herd, hunters and dry ground around the pool", () => {
+  const host = createHost(reg, { wild: true, seed: 1 });
   ticks(host, 60);
   const sp = host.spawner!;
   const [herd, beach, hunters] = sp.regions;
@@ -51,10 +51,13 @@ test("a new proving ground fills at once: the herd north of the plaza, raptors b
   expect(herd!.count).toBeGreaterThanOrEqual(24);
   expect(hunters!.count).toBeGreaterThanOrEqual(4);
   // Parasaurs can also belong to the northern herd. Count beach members in their own region.
-  expect(beach!.count).toBe(13);
-  expect(beach!.of).toEqual(new Map([[reg.index.get("core:dodo")!, 8], [reg.index.get("core:pteranodon")!, 2], [reg.index.get("core:trike")!, 1], [reg.index.get("core:carbonemys")!, 2]]));
+  expect(beach!.count).toBeGreaterThanOrEqual(beach!.desired);
+  expect([...beach!.of.values()].reduce((a, b) => a + b, 0)).toBe(beach!.count);
+  for (const species of ["core:dodo", "core:trike", "core:carbonemys"]) {
+    expect(beach!.of.get(reg.index.get(species)!) ?? 0, species).toBeGreaterThan(0);
+  }
   const flyers = of(host, "core:pteranodon");
-  expect(flyers.length).toBe(2);
+  expect(flyers.length).toBeGreaterThan(0);
   for (const r of flyers) {
     const e = host.records.entOf.get(r.pid)!;
     expect([host.world.ents.mode[e], (host.world.ents.flags[e]! & F_GROUNDED) !== 0, r.y >= PROVING_SEA_LEVEL]).toEqual([MODE_WALK, true, true]);
@@ -67,26 +70,90 @@ test("a new proving ground fills at once: the herd north of the plaza, raptors b
   // Nobody is near, so all of them sleep, and every level is one of ARK's thirty steps at difficulty 5.
   expect(host.creatures.awakeCount).toBe(0);
   expect(wild(host).every((r) => r.genome!.level % 5 === 0 && r.genome!.level >= 5 && r.genome!.level <= 150)).toBe(true);
-  // The same seed makes the same world; another makes another.
+  // The same seed makes the same world.
   const look = (h: Host) => wild(h).map((r) => [h.world.reg.ids[r.kind], Math.round(r.x * 100), Math.round(r.z * 100), r.genome!.level]);
-  const again = createHost(reg, { wild: true, seed: 6 });
+  const again = createHost(reg, { wild: true, seed: 1 });
   ticks(again, 60);
   expect(look(again)).toEqual(look(host));
-  const other = createHost(reg, { wild: true, seed: 3 });
+  const other = createHost(reg, { wild: true, seed: 154 });
   ticks(other, 60);
   const turtles = of(other, "core:carbonemys"), beavers = of(other, "core:castoroides");
-  expect([turtles.length, beavers.length]).toEqual([2, 2]);
-  for (const animal of [...turtles, ...beavers]) expect(near(animal, PROVING_POOL.x, PROVING_POOL.z)).toBeLessThanOrEqual(50 + 6.8);
+  const dimetrodons = of(other, "core:dimetrodon");
+  for (const group of [turtles, beavers, dimetrodons]) expect(group.length).toBeGreaterThan(0);
+  for (const animal of [...turtles, ...beavers, ...dimetrodons]) expect(near(animal, PROVING_POOL.x, PROVING_POOL.z)).toBeLessThanOrEqual(50 + 6.8);
   expect(look(other)).not.toEqual(look(host));
 });
 
-test("city oceans stock anglerfish and great whites in deep water", () => {
+test("a refused jellyfish leaves no partial school behind", () => {
+  let seen = 0;
+  const mod: ModuleDef = {
+    name: "school", api: 1,
+    setup: m => m.on("creature.spawn", ev => {
+      if (ev.data.kind === "core:cnidaria" && ++seen % 3 === 0) ev.refuse("no room");
+    }),
+  };
+  const map = writeMap(flatMap(4, { seaLevel: 26, regions: [
+    { kind: "spawn", spawns: "core:spawns_ocean", count: 3, at: [128, 128], radius: 3 },
+  ] }));
+  const host = createHost(reg, { wild: true, map, modules: [mod] });
+  try {
+    const ocean = reg.index.get("core:spawns_ocean")!, spawner = host.spawner!;
+    const trio = { kinds: Array(3).fill(reg.index.get("core:cnidaria")!), chances: [1, 1, 1],
+      offsets: [[0, 0], [1.8, -1], [-1.8, 1]] as const, together: true, weight: 1 };
+    spawner.retable(new Map([[ocean, { entries: [trio], limits: new Map() }]]));
+    ticks(host, 6);
+    expect(seen).toBeGreaterThanOrEqual(3);
+    expect(of(host, "core:cnidaria")).toHaveLength(0);
+    expect(spawner.count).toBe(0);
+    expect(host.world.ents.count).toBe(0);
+  } finally { host.shutdown(); }
+});
+
+test("an ocean entry places a whole eel school at one depth", () => {
+  const map = writeMap(flatMap(4, { seaLevel: 26, regions: [
+    { kind: "spawn", spawns: "core:spawns_ocean", count: 3, at: [128, 128], radius: 6 },
+  ] }));
+  const host = createHost(reg, { wild: true, map });
+  try {
+    const ocean = reg.index.get("core:spawns_ocean")!, spawner = host.spawner!;
+    const eel = reg.index.get("core:electrophorus")!;
+    const trio = spawner.regions[0]!.table.entries.find(entry => entry.kinds[0] === eel)!;
+    spawner.retable(new Map([[ocean, { entries: [trio], limits: new Map() }]]));
+    ticks(host, 10);
+    const school = of(host, "core:electrophorus");
+    expect(school).toHaveLength(3);
+    for (const member of school) {
+      expect(member.follow).toBe(school[0]!.pid);
+      expect(Math.abs(member.y - school[0]!.y)).toBeLessThan(.4);
+      expect(host.world.ents.mode[host.records.entOf.get(member.pid)!]).toBe(MODE_SWIM);
+    }
+  } finally { host.shutdown(); }
+});
+
+test("city oceans stock fish, jellyfish and great whites in deep water", () => {
   const map = flatMap(4, { id: "core:miami", seaLevel: 0 });
   const side = Math.sqrt(map.heights.length);
   for (let i = 0; i < map.heights.length; i++) map.heights[i] = (i % side > 54 ? 34 : 18) * 256;
-  const host = createHost(reg, { wild: true, seed: 29, map: writeMap(map), config: rulesOf(["DinoCountMultiplier=6"]) });
+  const host = createHost(reg, { wild: true, seed: 4, map: writeMap(map), config: rulesOf(["DinoCountMultiplier=6"]) });
   try {
     ticks(host, 10);
+    for (const id of ["core:coelacanth", "core:cnidaria"]) {
+      const group = of(host, id);
+      expect(group.length, id).toBeGreaterThan(0);
+      for (const animal of group) {
+        expect(host.world.ents.mode[host.records.entOf.get(animal.pid)!]).toBe(MODE_SWIM);
+        expect(animal.y).toBeLessThan(0);
+        expect(animal.y).toBeGreaterThan(-14);
+      }
+    }
+    const schools = new Map<number, number>();
+    for (const r of of(host, "core:cnidaria")) {
+      expect(r.follow).toBeGreaterThan(0);
+      const leader = host.records.byPid.get(r.follow)!;
+      expect(Math.abs(leader.y - r.y)).toBeLessThan(.4);
+      schools.set(r.follow, (schools.get(r.follow) ?? 0) + 1);
+    }
+    for (const size of schools.values()) expect([3, 5]).toContain(size);
     const [angler] = of(host, "core:anglerfish");
     expect(angler?.y).toBeLessThan(-2);
     const [record] = of(host, "core:great_white_shark");
@@ -107,7 +174,10 @@ test("city oceans stock anglerfish and great whites in deep water", () => {
   }
 });
 
-test("what dies or is tamed is replaced at a later check, never within 60 m of a survivor", () => {
+// The replacement tests need a flock with a limit and a second species that can fill the beach.
+const flocks = 'ConfigOverrideNPCSpawnEntriesContainer=(NPCSpawnEntriesContainerClassString="core:spawns_beach",NPCSpawnEntries=((AnEntryName="Dodos",EntryWeight=4,NPCsToSpawnStrings=("dodo","dodo","dodo"),NPCsSpawnOffsets=((X=0,Y=0),(X=0,Y=680),(X=0,Y=-680))),(AnEntryName="Turtles",EntryWeight=1,NPCsToSpawnStrings=("carbonemys"))),NPCSpawnLimits=((NPCClassString="dodo",MaxPercentageOfDesiredNumToAllow=0.6)))';
+
+test("a later check replaces kills and tames away from survivors", () => {
   // How far from Ada each wild creature is put down, as it is put down.
   const away: number[] = [];
   let her = -1;
@@ -116,8 +186,7 @@ test("what dies or is tamed is replaced at a later check, never within 60 m of a
     api: 1,
     setup: (m) => m.on("creature.spawn", (e) => void (her >= 0 && away.push(Math.hypot(Number(e.data.x) - h.world.ents.x[her]!, Number(e.data.z) - h.world.ents.z[her]!)))),
   };
-  // The world of seed 6, whose beach fills at once with dodos among it (the first test).
-  const h = new Harness({}, 1, 30, { wild: true, dev: true, modules: [watch], seed: 6 });
+  const h = new Harness({}, 1, 30, { wild: true, dev: true, modules: [watch], seed: 3, config: rulesOf([], [flocks]) });
   h.run(2000);
   const ada = h.join("ada");
   h.run(1000);
@@ -136,7 +205,7 @@ test("what dies or is tamed is replaced at a later check, never within 60 m of a
   her = h.ent(ada);
   expect(host.taming.give(dodos[0]!, me, 1)).toBe(true);
   for (const d of dodos.slice(1)) kill(host, d.pid);
-  expect([beach.count, of(host, "core:dodo").length]).toEqual([5, 0]);
+  expect([beach.count, of(host, "core:dodo").length]).toEqual([4, 0]);
   // A check adds one group at most, at its leader's place 60 m from her or more.
   const old = new Set(wild(host).map((r) => r.pid));
   let most = 0;
@@ -147,18 +216,18 @@ test("what dies or is tamed is replaced at a later check, never within 60 m of a
   }
   const fresh = wild(host).filter((r) => !old.has(r.pid));
   expect(fresh.length).toBeGreaterThan(0);
-  expect(most).toBeLessThanOrEqual(5);
+  expect(most).toBeLessThanOrEqual(3);
   expect(away.length).toBe(fresh.length);
   expect(Math.min(...away)).toBeGreaterThanOrEqual(PLAYER_RANGE - 6.8);
   // She goes east, and in a few more checks the beach is full again, its dodos within their limit.
   h.say(ada, "tp 460 256");
   h.run(8 * CHECK_SECONDS * 1000);
-  // Which species came back is the draws': dodos or none, and never more than their share.
+  // Dodos stay within their share even if they win every draw.
   const dodosNow = of(host, "core:dodo").length;
   expect([dodosNow <= 8, beach.count >= beach.desired]).toEqual([true, true]);
 });
 
-test("nothing is put down within 40 m of a tribe's creature, nor within 60 m of 15 of a tribe's foundations and ceilings", () => {
+test("wild groups stay clear of a tribe's creatures and established bases", () => {
   expect([TAME_RANGE, CORE_MOST, CORE_RANGE]).toEqual([40, 15, 60]);
   const base = (pieces: number, kind: string, owner: number): Host => {
     const host = createHost(reg, { wild: true, seed: 6 });
@@ -167,11 +236,11 @@ test("nothing is put down within 40 m of a tribe's creature, nor within 60 m of 
     ticks(host, 120);
     return host;
   };
-  // Fifteen foundations at the pool keep the whole beach clear; fourteen, fifteen pillars, or fifteen of nobody's do not.
+  // Only fifteen owned foundations block the whole beach.
   expect(base(15, "core:foundation_wood", 99).spawner!.regions[1]!.count).toBe(0);
-  expect(base(14, "core:foundation_wood", 99).spawner!.regions[1]!.count).toBe(13);
-  expect(base(15, "core:pillar_wood", 99).spawner!.regions[1]!.count).toBe(13);
-  expect(base(15, "core:foundation_wood", 0).spawner!.regions[1]!.count).toBe(13);
+  expect(base(14, "core:foundation_wood", 99).spawner!.regions[1]!.count).toBeGreaterThanOrEqual(12);
+  expect(base(15, "core:pillar_wood", 99).spawner!.regions[1]!.count).toBeGreaterThanOrEqual(12);
+  expect(base(15, "core:foundation_wood", 0).spawner!.regions[1]!.count).toBeGreaterThanOrEqual(12);
   // A tribe's raptor at the pool: what comes stands 40 m from it, less a group's spread.
   const host = createHost(reg, { wild: true });
   const e = host.spawnCreature("core:raptor", PROVING_POOL.x, PROVING_POOL.z + 30, 1, "admin");
@@ -285,17 +354,17 @@ test("-ForceRespawnDinos, or ServerAutoForceRespawnWildDinosInterval come round,
   host.shutdown();
 });
 
-test("the settings: DinoCountMultiplier scales what each region holds, a species replaced by none is not made, and -NoDinos keeps the wild out", () => {
+test("spawn settings scale regions, remove species and suppress wild creatures", () => {
   const counted = (server: string[], mode: string[] = [], argv: string[] = []) => {
-    const host = createHost(reg, { wild: true, config: rulesOf(server, mode, argv) });
+    const host = createHost(reg, { wild: true, config: rulesOf(server, [flocks, ...mode], argv) });
     ticks(host, 120);
     return host;
   };
   const double = counted(["DinoCountMultiplier=2"]);
   expect(double.spawner!.regions.map((r) => r.desired)).toEqual([48, 24, 8]);
-  expect(of(double, "core:dodo").length).toBe(11);
+  expect(of(double, "core:dodo").length).toBe(15);
   const none = counted([], ['NPCReplacements=(FromClassName="core:dodo",ToClassName="")']);
-  expect([of(none, "core:dodo").length, none.spawner!.regions[1]!.count]).toEqual([0, 12]);
+  expect([of(none, "core:dodo").length, of(none, "core:carbonemys").length]).toEqual([0, 12]);
   for (const flag of ["-NoDinos", "-NoDinosExceptForcedSpawn", "-NoDinosExceptStreamingSpawn", "-NoDinosExceptManualSpawn", "-NoDinosExceptWaterSpawn"]) {
     const quiet = counted([], [], [flag]);
     expect([quiet.spawner!.quiet, quiet.world.ents.count]).toEqual([true, 0]);

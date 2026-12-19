@@ -13,13 +13,27 @@ import { TICK_RATE } from "../coords.ts";
 import { MAX_CONE } from "../sim/aim.ts";
 import { FLIGHT_TICKS } from "../sim/projectiles.ts";
 
+interface GatheringRate {
+  readonly weight: number;
+  readonly yield: number;
+}
+
+interface Gathering extends GatheringRate {
+  readonly item: string;
+  readonly others?: GatheringRate;
+}
+
 export interface Tuning {
   /** Multiplies every stack larger than one. */
   readonly stack?: number;
   /** One item's stack. `plain` leaves the multiplier out. */
   readonly stacks?: Readonly<Record<string, { readonly n: number; readonly plain?: boolean }>>;
-  /** One resource per species, with its weight in the bag and yield from the primary attack. */
-  readonly gathering?: Readonly<Record<string, { readonly item: string; readonly weight: number; readonly yield: number }>>;
+  /** Seconds between secondary attacks by species. */
+  readonly secondaryCooldown?: Readonly<Record<string, number>>;
+  /** Weight and yield for a species' main resource and optionally its other listed resources. */
+  readonly gathering?: Readonly<Record<string, Gathering>>;
+  /** Base walking speed in metres per second by species. */
+  readonly walkSpeed?: Readonly<Record<string, number>>;
   /** Ingredients by the item made, in place of its own. */
   readonly costs?: Readonly<Record<string, readonly { readonly item: string; readonly count: number }[]>>;
   /** Per engram: its level and cost, whether it is hidden, and the level at which it is learned automatically. */
@@ -384,7 +398,9 @@ export function applyTuning(defs: readonly Def[], t: Tuning): Def[] {
   const stamina = factor(t.stamina);
   const record = <T>(v: unknown): Readonly<Record<string, T>> => (v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, T>) : {});
   const stacks = record<{ n?: unknown; plain?: unknown }>(t.stacks);
-  const gathering = record<{ item: string; weight: number; yield: number }>(t.gathering);
+  const secondaryCooldown = record<number>(t.secondaryCooldown);
+  const gathering = record<Gathering>(t.gathering);
+  const walkSpeed = record<number>(t.walkSpeed);
   const costs = record<unknown>(t.costs);
   const engrams = record<{ level?: unknown; cost?: unknown; hidden?: unknown; auto?: unknown }>(t.engrams);
   const staminaOf = record<unknown>(t.staminaOf);
@@ -504,11 +520,22 @@ export function applyTuning(defs: readonly Def[], t: Tuning): Def[] {
       const mobile = tuned.breach && t.breach ? { ...tuned, breach: { ...tuned.breach, ...t.breach } } : tuned;
       let sp = isSkateboard(mobile.vehicle) && t.skate && typeof t.skate === "object"
         ? { ...mobile, vehicle: { ...mobile.vehicle, skate: skateParams(t.skate) } } : mobile;
+      const seconds = Object.hasOwn(secondaryCooldown, sp.id) ? secondaryCooldown[sp.id] : undefined;
+      if (sp.combat?.secondary && isNumber(seconds)) {
+        const secondary = { ...sp.combat.secondary, cooldown: whole(seconds * TICK_RATE, 1, 1023) };
+        sp = { ...sp, combat: { ...sp.combat, secondary } };
+      }
+      const speed = Object.hasOwn(walkSpeed, sp.id) ? walkSpeed[sp.id] : undefined;
+      if (isNumber(speed)) sp = { ...sp, walkSpeed: within(speed, .01, 40) };
       const rate = Object.hasOwn(gathering, sp.id) ? gathering[sp.id] : undefined;
       if (rate && sp.combat) {
         const primary = sp.combat.primary, harvest = primary?.harvest;
-        const weight = sp.combat.weight?.map(w => w.item === rate.item && isNumber(rate.weight) ? { ...w, mult: within(rate.weight, 0, 1) } : w);
-        const yields = harvest?.yields?.map(y => y.item === rate.item && isNumber(rate.yield) ? { ...y, mult: within(rate.yield, 0, 1000) } : y);
+        const scale = (row: { item: string; mult: number }, key: keyof GatheringRate, max: number) => {
+          const mult = (row.item === rate.item ? rate : rate.others)?.[key];
+          return isNumber(mult) ? { ...row, mult: within(mult, 0, max) } : row;
+        };
+        const weight = sp.combat.weight?.map(w => scale(w, "weight", 1));
+        const yields = harvest?.yields?.map(y => scale(y, "yield", 1000));
         sp = { ...sp, combat: { ...sp.combat, ...(weight ? { weight } : {}),
           ...(primary && harvest && yields ? { primary: { ...primary, harvest: { ...harvest, yields } } } : {}) } };
       }

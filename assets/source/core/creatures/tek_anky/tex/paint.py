@@ -1,4 +1,4 @@
-"""Bake rolled enamel, castings and chased club edges into a padded trim atlas."""
+"""Reserve a strip of the shell atlas for the console and cannon finishes."""
 from pathlib import Path
 import numpy as np
 from PIL import Image
@@ -9,7 +9,6 @@ y,x = (np.indices((side//2,side//4))+.5) / np.array([side//2,side//4])[:,None,No
 rng = np.random.default_rng(97503)
 base = np.zeros((side,side,3),np.uint8)
 packed = np.zeros_like(base)
-masks = np.zeros_like(base)
 relief = np.zeros((side,side))
 finishes = [
     ((132,117,93),.48,.04), ((63,72,78),.60,.75), ((134,146,152),.34,.96), ((37,41,42),.83,.02),
@@ -48,13 +47,19 @@ for i,(color,rough,metal) in enumerate(finishes):
     packed[rows,cols] = np.clip(255*np.stack([.99-.22*groove, rough+.036*grain-.12*wear,
                                                metal+(.85*wear if i==0 else 0)*np.ones_like(x)],axis=2),0,255)
     relief[rows,cols] = height
-    if i in (0,1,4):
-        masks[rows,cols,{0:0,1:1,4:2}[i]] = np.clip(225*(1-wear),0,255)
 dx = (np.roll(relief,-1,axis=1)-np.roll(relief,1,axis=1))*.39
 dy = (np.roll(relief,-1,axis=0)-np.roll(relief,1,axis=0))*.39
 normal = np.stack([-dx,dy,np.ones_like(dx)],axis=2)
 normal /= np.linalg.norm(normal,axis=2)[:,:,None]
-for name,data in [('shell_base',base),('shell_packed',packed),('shell_mask',masks),
-                  ('shell_normal',np.rint((normal+1)*127.5).astype(np.uint8)),
-                  ('shell_height',np.rint((relief-relief.min())/np.ptp(relief)*65535).astype(np.uint16))]:
-    Image.fromarray(data).save(out/(name+'.png'))
+for name,data in [('base',base),('packed',packed),('mask',np.zeros_like(base)),
+                  ('normal',np.rint((normal+1)*127.5).astype(np.uint8)),('hurt',None),('decay',None)]:
+    path = out/f'shell_{name}.png'
+    source = Image.open(path)
+    w = source.width
+    band = w//16
+    result = Image.new(source.mode,(w,w))
+    result.paste(source.resize((w,w-band), Image.Resampling.NEAREST if name in ('mask','hurt','decay') else Image.Resampling.LANCZOS))
+    if data is not None:
+        strip = Image.fromarray(np.concatenate(np.split(data,2),axis=1))
+        result.paste(strip.resize((w,band),Image.Resampling.BOX),(0,w-band))
+    result.save(path)

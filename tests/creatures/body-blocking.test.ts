@@ -1,10 +1,12 @@
 // Controlled movement meets only a visible, independently standing adult. Followers/AI keep ordinary movement.
 import { expect, test } from "bun:test";
+import { GOAL_WALK } from "../../server/behavior.ts";
 import { frozenPack } from "../fixtures/pack.ts";
 import { CMD_OPEN, CMD_ORDER, ORDER_RETRACT, RESULT_OK } from "../../shared/net/protocol.ts";
 import { DECK_BED, DECK_FLOOR, DECK_TOP } from "../../shared/grayzer.ts";
 import { F_GROUNDED } from "../../shared/sim/entities.ts";
 import { suitUp } from "../fixtures/led-suit.ts";
+import { Blockers, pushOut } from "../../shared/sim/blockers.ts";
 import { BTN_PRONE } from "../../shared/sim/character.ts";
 import { Rng } from "../../shared/rng.ts";
 import { capsuleFree } from "../../shared/world/collide.ts";
@@ -66,7 +68,7 @@ test("eight following raptors get through a normal door", () => {
   }
 });
 
-test("an owner walks out of a dead end past their following and then staying tames", () => {
+test("an owner can clear a blocked alley by sending their raptors ahead", () => {
   for (const stay of [false, true]) {
     const { h, c, a, owner, creature, place, tick } = yard();
     try {
@@ -77,7 +79,14 @@ test("an owner walks out of a dead end past their following and then staying tam
       for (const e of followers) h.host.creatures.mind.follow(e, c.ent);
       for (let i = 0; i < 450; i++) tick(a.z[c.ent]! < 111 ? 127 : 0);
       if (stay) for (const e of followers) h.host.creatures.mind.follow(e, -1);
-      for (let i = 0; i < 100; i++) tick(127, 32768);
+      for (let i = 0; i < 60; i++) tick(127, 32768);
+      expect(a.z[c.ent]!).toBeGreaterThan(100);
+      for (const e of followers) {
+        expect(a.z[c.ent]!).toBeGreaterThan(a.z[e]!);
+        h.host.creatures.mind.follow(e, -1);
+        h.host.creatures.mind.goTo(e, 100, 87, GOAL_WALK);
+      }
+      for (let i = 0; i < 150; i++) tick(127, 32768);
       expect(a.z[c.ent]!).toBeLessThan(100);
     } finally { h.host.shutdown(); }
   }
@@ -125,6 +134,56 @@ test("a survivor walking into a standing rex, raptor or trike stops at its body,
       expect(s.stats.corrections - before).toBe(0);
     } finally { h.host.shutdown(); }
   }
+});
+
+for (const name of ["ankylo", "raptor", "rex", "tek_trike", "direbear"]) {
+  test(`an allied ${name} blocks its owner at the flank with latency`, () => {
+    const { h, s, c, a, owner, creature } = yard(150);
+    try {
+      const e = creature(name, 100, 105, owner.team);
+      h.host.creatures.mind.face(e, 110, 105);
+      a.yaw[e] = 16384;
+      a.pose(e);
+      h.run(600);
+      const before = s.stats.corrections;
+      h.pilots[0]!.moveZ = 127;
+      h.run(2400);
+      expect(gap(h, c.ent, e)).toBeCloseTo(0, 1);
+      expect(a.z[c.ent]).toBeLessThan(a.z[e]!);
+      expect(s.stats.corrections).toBe(before);
+    } finally { h.host.shutdown(); }
+  });
+}
+
+test("a survivor can walk under Brachio and Grayzer but stops at each leg", () => {
+  const { h, c, a } = yard();
+  try {
+    const me = a.kind[c.ent]!, height = h.reg.bodyHeight[me]!;
+    for (const [name, side, fore, hind] of [["brachio", 1, 1.6, -2], ["grayzer", 3, 6.5, -6.7]] as const) {
+      const kind = h.reg.index.get("core:" + name)!, bl = new Blockers();
+      bl.add(h.reg, 1, kind, 0, 0, 0, 0, false, me, 8, 0, 0, 0);
+      for (const x of [-side, 0, side]) {
+        expect(pushOut(bl, me, x, 0, 0, 0, height, 0)).toBe(false);
+        for (const z of [fore, hind]) expect(pushOut(bl, me, x, 0, z, 0, height, 0)).toBe(x !== 0);
+      }
+      expect(pushOut(bl, me, 0, h.reg.bellyHeight[kind]! - height + .1, 0, 0, height, 0)).toBe(true);
+    }
+  } finally { h.host.shutdown(); }
+});
+
+test("the Tek Anky cannot drive through a lighter allied crawler", () => {
+  const { h, c, a, owner, creature, tick } = yard();
+  try {
+    const tank = creature("tek_anky", 100, 102, owner.team);
+    const arthro = creature("arthropluera", 100, 110, owner.team);
+    expect(h.host.riding.mount(c, tank)).toBe(RESULT_OK);
+    for (let i = 0; i < 350; i++) tick(127);
+    expect(a.z[tank]).toBeGreaterThan(103);
+    expect(a.z[arthro]).toBeCloseTo(110, 1);
+    const nose = a.z[tank]! + 3.34, tail = a.z[arthro]! - (2.5 - .54);
+    expect(nose).toBeLessThan(tail);
+    expect(Math.hypot(tail - nose, a.x[tank]! - a.x[arthro]!)).toBeCloseTo(.66 + .54, 1);
+  } finally { h.host.shutdown(); }
 });
 
 test("a Tek survivor lands and walks on a bare Grayzer at 150 ms latency", () => {
@@ -392,5 +451,24 @@ test("a survivor walking into a parasaur that walks toward it is held off its bo
     // It is pushed out softly, so it may be a little inside as they meet, but never through.
     expect(least).toBeGreaterThan(-0.3);
     expect(s.stats.corrections - before).toBe(0);
+  } finally { h.host.shutdown(); }
+});
+
+test("the club blocks a standing survivor while a prone one fits below", () => {
+  const { h, c, a, owner, creature, place, tick } = yard();
+  try {
+    const e = creature("ankylo", 103, 105, owner.team);
+    h.host.creatures.mind.face(e, 113, 105);
+    a.yaw[e] = 16384;
+    a.pose(e);
+    h.run(600);
+    for (let i = 0; i < 80; i++) tick(127);
+    expect(a.z[c.ent]).toBeCloseTo(104.29, 1);
+    place(c.ent, 100, 100);
+    for (let i = 0; i < 220; i++) {
+      c.inputs.set(h.world.tick + 1, 0, 127, 0, 0, BTN_PRONE);
+      h.server.tick();
+    }
+    expect(a.z[c.ent]).toBeGreaterThan(106);
   } finally { h.host.shutdown(); }
 });

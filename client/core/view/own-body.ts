@@ -83,6 +83,8 @@ export function ownBody(d: Director, f: AppFrame): void {
     for (let k = 0; k < ARMOR_SLOTS; k++) body.gear[GEAR_WORN + k] = inv.item[inv.armor + k]!;
     if (body.armorDye && inv.dye) for (let k = 0; k < ARMOR_SLOTS; k++) body.armorDye[k] = inv.dyeOf(inv.armor + k);
   }
+  f.scene.characters.ownSawEmpty = !!inv && reg.ids[body.gear[GEAR_HELD]!] === "core:tek_chainsaw" &&
+    !inv.loaded[inv.hotbar + session.held] && !inv.total(reg.index.get("core:element")!);
   // What it wears in its wardrobe, as its own inventory has it now.
   body.dressed = false;
   if (inv && inv.hotbar >= 0 && body.wardrobe) {

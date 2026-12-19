@@ -49,6 +49,7 @@ export const O_HURT_BADLY = 13;
 export const O_TAMED = 14;
 export const O_MATE = 15;
 export const O_CARRIED = 16;
+export const O_SPIN = 17;
 /** The occasions of a creature's sheet (shared/pack/details.ts) and the sound occasion each names. */
 const SHEET: readonly (readonly [Occasion, number])[] = [["struck", O_HURT], ["peck", O_ATTACK], ["land", O_LAND], ["death", O_DEATH], ["down", O_TORPOR_IN], ["up", O_TORPOR_OUT]];
 /** Seconds between a running body's calls, and a stalking hunter's growls, at random within these. */
@@ -59,13 +60,13 @@ const GROWL_NEAR = 15;
 /** The registry's temper of a hunter (shared/content/registry.ts: 0 flees, 1 defends, 2 hunts). */
 const TEMPER_HUNTS = 2;
 /** The cue of each occasion; what stands in for a species without it is the catalogue's to say. */
-const OCCASIONS: readonly string[] = ["startled", "hurt", "attack", "land", "death", "torpor_in", "torpor_out", "eat", "thump", "chase", "growl", "flap", "roar", "hurt/badly", "tamed", "mate", "carried"];
+const OCCASIONS: readonly string[] = ["startled", "hurt", "attack", "land", "death", "torpor_in", "torpor_out", "eat", "thump", "chase", "growl", "flap", "roar", "hurt/badly", "tamed", "mate", "carried", "spin"];
 /**
  * How each occasion is heard: from its mouth, its feet or its body, and how much it weighs when voices are short. A
  * startle outweighs the pain of the blow that startled it, which comes in the same snapshot, so the alarm is heard.
  */
-const KIND: readonly number[] = [KIND_VOCAL, KIND_VOCAL, KIND_HIT, KIND_HIT, KIND_VOCAL, KIND_VOCAL, KIND_VOCAL, KIND_HIT, KIND_HIT, KIND_VOCAL, KIND_VOCAL, KIND_STEP, KIND_VOCAL, KIND_VOCAL, KIND_VOCAL, KIND_VOCAL, KIND_VOCAL];
-const WEIGHT: readonly number[] = [0.95, 0.9, 0.5, 0.6, 1, 0.8, 0.5, 0.3, 0.6, 0.7, 0.55, 0.35, 1, 0.92, 0.9, 0.6, 0.85];
+const KIND: readonly number[] = [KIND_VOCAL, KIND_VOCAL, KIND_HIT, KIND_HIT, KIND_VOCAL, KIND_VOCAL, KIND_VOCAL, KIND_HIT, KIND_HIT, KIND_VOCAL, KIND_VOCAL, KIND_STEP, KIND_VOCAL, KIND_VOCAL, KIND_VOCAL, KIND_VOCAL, KIND_VOCAL, KIND_HIT];
+const WEIGHT: readonly number[] = [0.95, 0.9, 0.5, 0.6, 1, 0.8, 0.5, 0.3, 0.6, 0.7, 0.55, 0.35, 1, 0.92, 0.9, 0.6, 0.85, 0.5];
 /** A hurt stage this high or higher (below half health, shared/anim/pose.ts hurtStage) is hurt badly. */
 const BADLY = 2;
 /** Flying at least this fast it strokes twice a beat, as its fly_fast does (shared/anim/creature.ts). */
@@ -103,14 +104,14 @@ export class Book {
    * `on` is its owner class (`species/creature`): an occasion the catalogue gives another class has no sound in its book.
    * `lands` is the tick of its bite at which the blow lands, where its content says, else it is read from the clip.
    */
-  constructor(owner: string, on: string, anim: CreatureAnim | null, height: number, lib: SoundLibrary, res: Resolver, lands: number | null = null, sheet: DetailSheet | null = null, roar = false) {
+  constructor(owner: string, on: string, anim: CreatureAnim | null, height: number, lib: SoundLibrary, res: Resolver, lands: number | null = null, sheet: DetailSheet | null = null, roar = false, spin = false) {
     this.anim = anim;
     this.height = height;
     const o = res.owner(owner);
     const find = (name: string): number => lib.index.get(`${owner}/sound/${name}`) ?? -1;
     const peek = (name: string): number => (KEYS[cueKey(name)]!.cue.on.includes(on) ? res.peek(o, cueKey(name)) : -1);
     OCCASIONS.forEach((name, i) => {
-      if (i === O_ROAR && !roar) return;
+      if ((i === O_ROAR && !roar) || (i === O_SPIN && !spin)) return;
       this.sound[i] = peek(name);
       this.rate[i] = res.rate(o, cueKey(name));
     });
@@ -236,7 +237,7 @@ export class CreatureSounds {
     const d = this.reg.defs[kind];
     if (d?.type !== "species") return null;
     const owner = d.family?.base ?? d.id;
-    const book = new Book(owner, `species/${d.class}`, this.made[kind] ?? null, this.reg.bodyHeight[kind]!, this.lib, this.res, d.bite ? (this.reg.weapon[kind]?.strikeTick ?? null) : null, this.sheets.find((s) => s.owner === owner) ?? null, !!d.roar || d.id === PITBULL_BODY);
+    const book = new Book(owner, `species/${d.class}`, this.made[kind] ?? null, this.reg.bodyHeight[kind]!, this.lib, this.res, d.bite ? (this.reg.weapon[kind]?.strikeTick ?? null) : null, this.sheets.find((s) => s.owner === owner) ?? null, !!d.roar || d.id === PITBULL_BODY || d.id === "core:yutyrannus" || !!d.combat?.pack, d.combat?.secondary?.clip === "tailspin");
     return book.reach > 0 ? book : null;
   }
 
@@ -333,7 +334,10 @@ export class CreatureSounds {
         const combat = this.reg.combat[kind];
         const attacking = soars ? act === ACT_SWING && st.mode !== MODE_FLYER : combat ? act === ACT_SWING || act === ACT_RELOAD || (act === ACT_HOLD && !!combat.charge) : act !== ACT_NONE;
         // With its mouth full it has no bite to voice: a wielder's blows are heard by their own cues (wield.ts).
-        if (attacking && !mouthFull && (b.act !== act || st.actionStart !== b.actStart)) play(O_ATTACK, book.strike);
+        if (attacking && !mouthFull && (b.act !== act || st.actionStart !== b.actStart)) {
+          if (act === ACT_RELOAD && book.sound[O_SPIN]! >= 0) play(O_SPIN);
+          else play(O_ATTACK, book.strike);
+        }
       }
       b.cue = cue;
       b.layer = layer;
@@ -456,7 +460,7 @@ export class CreatureSounds {
     const before = g.phase;
     // A gait seen for the first time, or again after a gap, starts afresh, and its first move is no step.
     const gap = tick - g.tick;
-    advanceCreature(anim, g, st, tick, x, z, yaw, size);
+    advanceCreature(anim, g, st, tick, x, z, yaw, size, 1, y);
     if (!(gap > 0 && gap <= 4) || st.speed === 0 || d >= STEP_REACH) return;
     // The phase is 0 where the first foot is farthest forward, as it comes down, and a half where the other is.
     const moved = g.phase - before + (g.phase < before ? 1 : 0);

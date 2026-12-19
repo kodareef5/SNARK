@@ -47,6 +47,7 @@ export const EQUIP_TICKS = 15;
 export interface WeaponParams {
   readonly kind: number;
   readonly sport?: SportBallProfile;
+  readonly saw?: boolean;
   readonly hold: number;
   /** Melee and thrown: the whole swing, and the tick of it that lands. For a gun, swingTicks is the ticks between shots. */
   readonly swingTicks: number;
@@ -169,6 +170,11 @@ export function stepAction(b: Body, buttons: number, pressed: number, w: WeaponP
   // A bow's or gun's swing is its blow, which has its own timings.
   const ranged = w.kind === W_BOW || w.kind === W_GUN;
 
+  if (w.saw && !usable) {
+    b.act = ACT_NONE;
+    b.actTicks = 0;
+    return;
+  }
   if (b.act === ACT_EQUIP) {
     if (++b.actTicks < EQUIP_TICKS) return;
     b.act = ACT_NONE;
@@ -182,7 +188,23 @@ export function stepAction(b: Body, buttons: number, pressed: number, w: WeaponP
     }
     // A held button goes straight into the next swing, on the tick this one ends, unless the weapon swings `once` a press.
     if (b.actTicks < (ranged ? (w.meleeTicks ?? w.swingTicks) : w.swingTicks)) return;
-    b.act = ACT_NONE;
+    b.act = w.saw ? ACT_RELOAD : ACT_NONE;
+    if (w.saw) b.actTicks = 0;
+  }
+  if (w.saw) {
+    // ACT_RELOAD keeps the motor running between cuts. Contact spends the fuel.
+    const running = b.act === ACT_RELOAD;
+    if (b.rounds && (buttons & (BTN_PRIMARY | BTN_MELEE)) !== 0) {
+      b.act = ACT_SWING;
+      b.actTicks = 0;
+    } else if (b.rounds && running !== ((pressed & BTN_RELOAD) !== 0)) {
+      b.act = ACT_RELOAD;
+      b.actTicks = running ? (b.actTicks + 1) & 255 : 0;
+    } else {
+      b.act = ACT_NONE;
+      b.actTicks = 0;
+    }
+    return;
   }
   if (b.act === ACT_DRAW || b.act === ACT_HOLD) {
     // The melee button lets the string down without loosing, and so does going under water. A bow with a blow strikes

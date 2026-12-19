@@ -11,8 +11,9 @@ export const PAINT = 1, FITTINGS = 2, BURNT_SHEET = 3, LENS = 4, ENAMEL_ARMOR = 
 export const DROP_LIGHT = 9, DROP_GLOW = 10;
 /** A person's skin, lit with skin's own reflectance and a warm light past its shading edge, and the wet coat of an eye (client/core/render/surface.ts). */
 export const SKIN = 11, EYE = 12, HAIR = 13;
-export const MACHINED = 14, DROP_ALLOY = 15;
+export const MACHINED = 14, DROP_ALLOY = 15, CHITIN = 16;
 const materials = new Map<string, number>();
+materials.set("core:arthropluera/arthropluera", CHITIN);
 
 // Each body or wearable supplies the exact finishes that can receive its local reflection.
 const creatureFinishes = new Map<string, readonly string[]>([

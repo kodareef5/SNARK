@@ -1,3 +1,4 @@
+import { TRAIL_RIDER } from "./trail-fit.ts";
 import type { Def } from "../../shared/content/defs.ts";
 import { defaultPalette, nearestColour } from "../../shared/pack/palette.ts";
 import { eggs } from "../creature-traits.ts";
@@ -31,7 +32,11 @@ export const BRACHIO: readonly Def[] = [
     regions: BRACHIO_REGIONS,
     // The travel cylinder surrounds the four planted feet, centred between the forefeet and hindfeet.
     radius: 2.15,
-    footprint: { back: -3.0, front: 2.6, radius: 1.5, head: { ahead: 3.9, up: 11.3, radius: 0.55 } },
+    footprint: { back: -3.0, front: 2.6, radius: 1.5, clearance: 2.08,
+      parts: [-1, 1].flatMap(side => [
+        { from: -2, to: -1.57, side: side * 1.04, up: 1.1, halfHeight: 1.1, radius: .44 },
+        { from: 1.24, to: 1.7, side: side * .96, up: 1.1, halfHeight: 1.1, radius: .44 },
+      ]), head: { ahead: 3.9, up: 11.3, radius: 0.55 } },
     height: 11.97,
     eyeHeight: 11.7,
     swimDepth: 3.3,
@@ -123,9 +128,9 @@ export const BRACHIO: readonly Def[] = [
           id: "rider",
           driver: true,
           socket: "seat",
-          anchor: [0, 5.77, -0.58],
+          anchor: [0, 5.57, -0.58],
           entry: [2.95, 0, -0.86],
-          rider: { hands: ["grip_l", "grip_r"], feet: ["rest_l", "rest_r"] },
+          rider: TRAIL_RIDER,
         },
       ],
     },

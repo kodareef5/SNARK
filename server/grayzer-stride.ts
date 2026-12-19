@@ -1,7 +1,7 @@
 // A walking Grayzer meets the world at its leading feet. A carrier changing maps never takes a stride.
 import { ZONE_TORSO } from "../shared/anim/human.ts";
 import { chunkAt, TICK_RATE } from "../shared/coords.ts";
-import { DECK_BED, onDeck } from "../shared/grayzer.ts";
+import { BRONTO_BED, BRONTO_ID, BRONTO_PLATFORM, DECK_BED, onDeck } from "../shared/grayzer.ts";
 import { TAU } from "../shared/math/scalar.ts";
 import { MF_DOWN, MF_OUT, MF_ROOTED, MODE_WALK, type Body } from "../shared/sim/character.ts";
 import { F_ALIVE, F_GROUNDED, F_HELD, F_PLAYER } from "../shared/sim/entities.ts";
@@ -39,21 +39,27 @@ export class GrayzerStride {
   private readonly felled = new Uint32Array(2 * MAX_HITS);
   private readonly next = new WeakMap<EntityRecord, number>();
   readonly kind: number;
+  private readonly bronto: number;
   private readonly ctx: Context;
 
   constructor(kind: number, ctx: Context) {
     this.kind = kind;
+    this.bronto = ctx.world.reg.index.get(BRONTO_ID) ?? -1;
     this.ctx = ctx;
   }
 
-  private passenger(e: number, x: number, y: number, z: number, s: number, c: number): boolean {
+  supports(kind: number): boolean {
+    return kind === this.kind || kind === this.bronto;
+  }
+
+  private passenger(e: number, x: number, y: number, z: number, s: number, c: number, bronto: boolean): boolean {
     const { ents, dims } = this.ctx.world;
     const a = chunkAt(dims, x - 13, z - 13), b = chunkAt(dims, x + 13, z + 13), w = dims.chunksX;
     for (let row = a; row <= b; row += w) for (let j = 0; j <= b % w - a % w; j++) {
       for (let i = ents.chunkHead[row+j]!; i >= 0; i = ents.next[i]!) {
         if (i === e || ents.seat[i] !== 0 || (ents.flags[i]! & (F_ALIVE | F_HELD)) !== F_ALIVE) continue;
-        const above = ents.y[i]! - y - DECK_BED;
-        if (above >= -.15 && above < 2 && onDeck(ents.x[i]! - x, ents.z[i]! - z, s, c)) return true;
+        const above = ents.y[i]! - y - (bronto ? BRONTO_BED : DECK_BED);
+        if (above >= -.15 && above < 2 && onDeck(ents.x[i]! - x, ents.z[i]! - z, s, c, bronto)) return true;
       }
     }
     return false;
@@ -70,19 +76,21 @@ export class GrayzerStride {
     const angle = yaw * TAU / 65536, s = Math.sin(angle), c = Math.cos(angle);
     const rec = records.byPid.get(ents.pid[e]!);
     if (!rec || rec.dead) return;
+    const bronto = rec.kind === this.bronto;
+    if (bronto && reg.ids[rec.saddle] !== BRONTO_PLATFORM) return;
     let ramp = false;
     for (const frame of world.structs.frames.carried) if (frame.carrier === rec.pid) {
       ramp = !!(frame.mount & 1);
       break;
     }
-    if (ramp || this.passenger(e, x, y, z, s, c)) {
+    if (ramp || this.passenger(e, x, y, z, s, c, bronto)) {
       b.x = x; b.y = y; b.z = z; b.yaw = yaw;
       b.vx = b.vy = b.vz = 0;
       b.grounded = true;
       if (driver) this.ctx.brake(driver, 3, ramp);
       return;
     }
-    if (!b.grounded || !move || b.mode !== MODE_WALK || b.mflags & (MF_OUT | MF_DOWN | MF_ROOTED)) return;
+    if (bronto || !b.grounded || !move || b.mode !== MODE_WALK || b.mflags & (MF_OUT | MF_DOWN | MF_ROOTED)) return;
     const by = driver && this.ctx.mayDrive(driver, rec) ? rec : null;
     const p = reg.tamedMove[this.kind]!, r = p.endRadius!, dir = Math.sign(move);
     const a = b.yaw * TAU / 65536, dx = Math.sin(a), dz = Math.cos(a);

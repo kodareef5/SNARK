@@ -9,6 +9,7 @@ from mathutils.geometry import barycentric_transform
 from mathutils.bvhtree import BVHTree
 
 from plan import blender
+from tek_cockpit import cockpit
 
 CARBON, CUSHION, WEB, TITANIUM, RUBBER, COBALT, CERAMIC, GLASS = range(8)
 OPTIC = 8
@@ -42,7 +43,6 @@ class Hardware:
         self.surfaces.append((int(tile == OPTIC), [atlas(min(tile, 7), u, v) for u, v in uv], smooth))
 
     def cockpit(self, saddle):
-        # Both saddles use the actual same bars, footboards, straps and pilot cushion.
         data = saddle.data
         for v in data.vertices:
             self.vert((v.co.x, v.co.z, -v.co.y), {saddle.vertex_groups[g.group].name: g.weight for g in v.groups})
@@ -335,7 +335,7 @@ class Hardware:
 
 def build():
     armor = Hardware()
-    armor.cockpit(bpy.data.objects['saddle'])
+    armor.cockpit(cockpit())
     for side in [-1, 1]:
         armor.fairing(side)
         armor.cuirass(side)

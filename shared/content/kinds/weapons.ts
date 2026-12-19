@@ -315,6 +315,7 @@ export function weaponParams(w: WeaponFacet, sport?: ItemDef["sportBall"]): Weap
   return {
     kind,
     ...(sport ? { sport } : {}),
+    ...(kind === W_MELEE && w.mesh === "core:tek_chainsaw" ? { saw: true } : {}),
     hold: kind === W_THROWN ? HOLD_THROW : (HOLDS[w.hold] ?? HOLD_HANDS),
     swingTicks,
     // A blow lands a third of the way through its swing. A throw leaves the hand a little later.

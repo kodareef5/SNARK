@@ -811,3 +811,31 @@ test("the swings Sir. EE makes for a player give the yield, the wear and the exp
   led.h.host.shutdown();
   h.host.shutdown();
 });
+
+test("the Tek chainsaw stores a hundred cuts per Element and scales wood by tier", () => {
+  function cut(tier: number) {
+    const { h, s, items, rec, id, have, pilot, harvest } = setup();
+    try {
+      const tree = nodesOf(h, "core:tree", 256, 256).find(t => standFacing(h, s, pilot, t))!;
+      const saw = id("core:tek_chainsaw"), fuel = id("core:element");
+      items.mint(rec, saw, 1, tier);
+      h.run(300);
+      const slot = takeInHand(h, s, saw), inv = items.inv(rec);
+      const before = inv.dur[slot]!;
+      holdSwing(h, pilot, 1, 8);
+      expect(harvest.hits).toBe(0);
+      expect(inv.dur[slot]).toBe(before);
+      items.mint(rec, fuel, 1);
+      holdSwing(h, pilot, 1, 8);
+      expect(harvest.hits).toBe(1);
+      expect(inv.loaded[slot]).toBe(99);
+      expect(inv.total(fuel)).toBe(0);
+      expect(inv.dur[slot]).toBe(before - 1);
+      expect(harvest.field.standing(tree.chunk, tree.index)).not.toBe(0);
+      expect(have("core:wood")).toBeGreaterThanOrEqual(10);
+      expect(items.audit()).toEqual([]);
+      return have("core:wood");
+    } finally { h.host.shutdown(); }
+  }
+  expect(cut(5)).toBeGreaterThan(cut(0));
+});

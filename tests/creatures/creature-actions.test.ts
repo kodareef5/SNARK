@@ -1,3 +1,6 @@
+import { camp, creature, press, ride, tame } from "../kit/kit.ts";
+import { artTest } from "../fixtures/needs-art.ts";
+import { V_HEALTH, V_TORPOR } from "../../shared/sim/vitals.ts";
 import { expect, test } from "bun:test";
 import { REX_SWORD } from "../../content/creatures/rex-sword.ts";
 import type { CreatureCombatFacet, SpeciesDef, WieldMovesDef } from "../../shared/content/defs.ts";
@@ -211,4 +214,25 @@ test("wield moves need a string, clips for both sides and timings in order", () 
   expect(faults({ ...REX_MOVES, recover: [{ ticks: 0 }, ...REX_MOVES.recover.slice(1)] as unknown as WieldMovesDef["recover"] })).toContain("core:rex: wield recover is out of order");
   // A swimmer's pose reads the look bits a wielder's word takes.
   expect(faults(REX_MOVES, { aquatic: true })).toEqual(["core:rex: wields is for a ground creature"]);
+});
+
+artTest("a mounted Equus bucks behind it for three torpor per damage", () => {
+  const { h, ada } = camp();
+  try {
+    const { e } = tame(h, ada, "equus");
+    ride(h, ada, e);
+    const { ents } = h.world, yaw = ents.yaw[e]! * Math.PI / 32768;
+    const target = (d: number) => creature(h, "parasaur", {
+      x: ents.x[e]! + Math.sin(yaw)*d, z: ents.z[e]! + Math.cos(yaw)*d,
+    }).rec;
+    const back = target(-2.55), front = target(2.55);
+    const hp = () => h.host.survival.value(back, V_HEALTH);
+    const before = hp();
+    press(h, ada, BTN_SECONDARY);
+    h.run(480);
+    const dealt = before - hp();
+    expect(dealt).toBeGreaterThan(0);
+    expect(Math.abs(h.host.survival.value(back, V_TORPOR) - 3 * dealt)).toBeLessThan(.3);
+    expect(h.host.survival.value(front, V_TORPOR)).toBe(0);
+  } finally { h.host.shutdown(); }
 });

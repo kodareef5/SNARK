@@ -14,6 +14,7 @@ import { PLASMA } from "./plasma.ts";
 import { RESOURCE_NODES } from "./nodes.ts";
 import { RESOURCES } from "./resources.ts";
 import { STATIONS } from "./stations.ts";
+import { TEK_CHAINSAW } from "./tek-chainsaw.ts";
 import { TEK_POWER } from "./tek-power.ts";
 import { TELEPORTER } from "./teleporter.ts";
 import { TEK_STORAGE } from "./tek-storage.ts";
@@ -27,4 +28,4 @@ import { WEAPONS } from "./weapons.ts";
 // category, each owned by one task. A new category adds its file here and nothing else, so tasks built side by side meet
 // only on this list.
 
-export const ITEMS: readonly Def[] = [...CONSUMABLES, ...STATIONS, ...WEAPONS, ...AMMO, ...EXPLOSIVES, ...RESOURCES, ...RESOURCE_NODES, ...GLIDERS, ...BALLS, ...BLOCKOUTS, ...PLASMA, ...LAUNCHER, ...GARMENTS, ...GROOMING, ...TEK_POWER, ...TELEPORTER, ...TEK_SHIELD, ...TEK_STORAGE, ...TURRETS, ...UPLINK, ...SPORTS, ...TV, ...GREATSWORD];
+export const ITEMS: readonly Def[] = [...CONSUMABLES, ...STATIONS, ...WEAPONS, ...AMMO, ...EXPLOSIVES, ...RESOURCES, ...RESOURCE_NODES, ...GLIDERS, ...BALLS, ...BLOCKOUTS, ...PLASMA, ...LAUNCHER, ...GARMENTS, ...GROOMING, ...TEK_POWER, ...TEK_CHAINSAW, ...TELEPORTER, ...TEK_SHIELD, ...TEK_STORAGE, ...TURRETS, ...UPLINK, ...SPORTS, ...TV, ...GREATSWORD];

@@ -5,7 +5,7 @@ edit it by hand: change the catalogue and run the tool.
 
 A server is configured as ARK's is ([how](round5-settings.md), and [what the
 values mean](round5-game-ini.md)). Every setting an ARK dedicated server reads
-is listed here, 933 of them: 605 take effect,
+is listed here, 952 of them: 624 take effect,
 139 wait for a feature that is not built yet, and 189 have no meaning in this
 engine. A setting that does not take effect is still read, checked and
 reported when the server starts.
@@ -23,8 +23,20 @@ the admin's settings page may change a setting without a restart.
 | `XPMultiplier` | 1 | Experience gained by survivors and tames. Higher is more. Each gain is also multiplied by its source's own multiplier. | yes |
 | `TamingSpeedMultiplier` | 1 | What each piece of food is worth to a creature being tamed. Higher is faster. | yes |
 | `HarvestAmountMultiplier` | 1 | What each harvesting blow yields. Higher is more. | yes |
+| `AnkylosaurusMetalWeightMultiplier` | 0.15 | The share of normal metal ore weight in an Ankylosaurus bag. Ingots keep their full weight. *Ours.* | yes; clients are told |
+| `AnkylosaurusMetalHarvestMultiplier` | 3 | Metal ore the Ankylosaurus club gathers on top of server harvest rates. Other drops and rock health stay the same. *Ours.* | yes; clients are told |
+| `AnkylosaurusRockHarvestMultiplier` | 2 | Yield of stone, flint, obsidian, crystal and oil from an Anky club after server harvest rates. *Ours.* | yes; clients are told |
+| `AnkylosaurusRockWeightMultiplier` | 0.5 | Share of normal weight for stone, flint, obsidian, crystal and oil in an Anky bag. *Ours.* | yes; clients are told |
+| `AnkylosaurusOneHitRocks` | True | Both Anky clubs gather the whole remaining rock in one hit. Disable to use melee and creature harvest damage. *Ours.* | yes |
+| `TekAnkyHarvestMultiplier` | 1.2 | Tek Anky yield relative to the regular Anky for all mined resources. The combined multiplier caps at 1000. *Ours.* | yes; clients are told |
+| `TekAnkyWeightMultiplier` | 0.8 | Weight of mined resources in a Tek Anky bag relative to a regular Anky bag. *Ours.* | yes; clients are told |
+| `TekAnkySpeedMultiplier` | 0.8 | Tek Anky walk and sprint speeds relative to the regular Anky. *Ours.* | yes; clients are told |
+| `TekAnkyHealth` | 8000 | Base health of a Tek Anky before levels and taming bonuses. *Ours.* | yes; clients are told |
 | `CastoroidesWoodWeightMultiplier` | 0.2 | The share of normal wood weight in a Castoroides bag. Use 0 for weightless wood, 0.5 for half weight or 1 for full weight. *Ours.* | yes; clients are told |
 | `CastoroidesWoodHarvestMultiplier` | 4 | Wood a Castoroides gathers per tree, on top of the server's harvest rates. Use 1 for ordinary yield. Thatch and tree health stay the same. *Ours.* | yes; clients are told |
+| `BaryonyxSpinCooldown` | 6 | Seconds between Baryonyx tailspins. *Ours.* | yes; clients are told |
+| `BaryonyxStunSeconds` | 4 | Seconds a tailspin stuns a swimmer. Use 0 for damage alone. *Ours.* | yes |
+| `BaryonyxFishHealingMultiplier` | 1 | Health a Baryonyx recovers from killing fish and eating fish meat. Use 0 to disable both. *Ours.* | yes |
 | `HarvestHealthMultiplier` | 1 | Health of trees, rocks, bushes and bodies. Higher takes more blows and gives more in all. | yes |
 | `ResourcesRespawnPeriodMultiplier` | 1 | Time before a harvested node grows back. Lower is sooner. | yes |
 | `ItemStackSizeMultiplier` | 1 | Stack sizes. What stacks to 1 is left alone. | yes; clients are told |
@@ -64,6 +76,13 @@ the admin's settings page may change a setting without a restart.
 | `DaeodonHealingFoodPerHP` | 1 | Extra food spent for each point of health a Daeodon restores. *Ours.* | yes |
 | `DaeodonStimberryFoodCost` | 25 | Food spent when a tamed Daeodon is fed a Stimberry to produce medium feces. *Ours.* | yes |
 | `DaeodonStimberryCooldown` | 5 | Seconds a Daeodon waits between Stimberries. *Ours.* | yes |
+| `YutyrannusRoarRadius` | 25 | Roars reach up to 30 creatures within this many metres in sight. *Ours.* | yes |
+| `YutyrannusRoarCooldown` | 4 | Seconds between roars, shared by fear and courage. *Ours.* | yes |
+| `YutyrannusRoarStamina` | 40 | Stamina a ridden Yutyrannus spends per roar. *Ours.* | yes |
+| `YutyrannusCourageSeconds` | 20 | Seconds allied creatures deal 25% more damage, take 20% less and resist fear. Zero disables courage. *Ours.* | yes |
+| `YutyrannusFearSeconds` | 6 | Seconds frightened creatures deal 30% less damage and take 50% more. Unridden creatures flee. Zero disables fear. *Ours.* | yes |
+| `YutyrannusFearMaxDrag` | 400 | Largest drag weight a fear roar affects. Apex creatures always resist. *Ours.* | yes |
+| `YutyrannusFearImmunity` | 12 | Extra seconds before a creature can be frightened again once fear wears off. *Ours.* | yes |
 | `OxygenSwimSpeedStatMultiplier` | 1 | Swimming speed gained by each level of oxygen. Higher is more. | yes |
 | `StructurePreventResourceRadiusMultiplier` | 1 | How far from a foundation or pillar nodes will not grow back. Higher is further. | yes |
 | `MaxTamedDinos` | 5000 | Tamed creatures the whole server may hold. | yes |

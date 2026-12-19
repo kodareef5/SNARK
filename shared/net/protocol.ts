@@ -482,6 +482,7 @@ export const ORDER_PATROL = 13;
 export const ORDER_RETRACT = 14;
 export const ORDER_EMERGE = 15;
 export const ORDER_LEVEL = 16;
+export const ORDER_SEED = 32;
 /** Every tribe creature within WHISTLE_RANGE. It cannot take ORDER_UNSADDLE, ORDER_MATE, ORDER_UNMATE, ORDER_WANDER or ORDER_LEVEL. */
 export const ORDER_ALL = 0xffffffff;
 /** Metres. */
@@ -1436,7 +1437,7 @@ export const CMD_RADIO = command();
 /** An order to Sir. EE: an op and its fields (shared/net/ee.ts). */
 export const CMD_EE = command();
 
-/** Elemental breath near a player. Phase, species, projectile serial or caster entity, origin, then velocity or clipped endpoint. */
+/** Phase, species, serial, origin and endpoint or velocity. A sting uses the victim handle as serial and appends the caster handle. */
 export const EVENT_BREATH = eventKind();
 /** Collector. Carrier slot, species, successful pulse, aperture and clipped contact in world space. */
 export const EVENT_COLLECT = eventKind();
@@ -1452,3 +1453,7 @@ export const GUN_TEXT_BYTES = 240;
 /** One second of healing. Healer handle u32, radius f32 in metres, count u8, then visible target handles u32. */
 export const EVENT_HEAL = eventKind();
 export const HEAL_TARGETS = 30;
+
+/** Caller handle u32, radius f32, count u8, visible handles u32, then seconds f32 (positive courage, negative fear). */
+export const EVENT_ROAR = eventKind();
+export const ROAR_TARGETS = 30;

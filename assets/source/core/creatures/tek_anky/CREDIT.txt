@@ -1,1 +1,4 @@
-SNARK authors built this Tek Ankylosaurus from the modeling, rigging, motion and surface recipes in this folder. The dimensions and rest pose are in rig.py. All geometry, paint and motion are original.
+Tek Ankylosaurus
+
+Tencent HY 3D 3.6 generated the base model supplied by the project owner.
+SNARK remeshed the sculpt, baked its textures and fitted the controls, cannons and rig.

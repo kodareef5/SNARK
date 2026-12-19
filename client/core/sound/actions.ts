@@ -28,7 +28,7 @@ import { handleIndex } from "../../../shared/ids.ts";
 import type { CombatEvent, LocalShot, RemoteSample } from "../session.ts";
 import type { Hear } from "./bodies.ts";
 import { SOUND_SPEED, STRIKE_LATEST } from "./supply.ts";
-import type { Place } from "./vehicles.ts";
+import type { OwnedLoop } from "./sounds.ts";
 
 /** Within this many metres a blast is near, and past this many a shot is far. */
 const BLAST_NEAR = 120;
@@ -75,6 +75,8 @@ const RELEASE = by((h) => `release/${h}`);
 const FIRE = by((h) => `fire/${h}`);
 const RELOAD = by((h) => `reload/${h}`);
 const K = {
+  drive: cueKey("saw/drive"),
+  cut: cueKey("saw/cut"),
   saddlePulse: cueKey("mount/bolt"),
   equip: cueKey("equip"),
   pump: cueKey("pump"),
@@ -349,8 +351,16 @@ export class ActionSounds {
     this.rockets.push({ id, own, ammo, x, y, z, vx, vy, vz, born, until: born + flies * 1000, loop: ROCKET_LOOPS + this.loops });
   }
 
+  private motor(place: OwnedLoop, item: number, id: number, act: number, x: number, y: number, z: number): void {
+    if (act !== ACT_SWING && act !== ACT_RELOAD) return;
+    const owner = this.itemOwner[item]!, flat = id < 0, base = 2400000 + (id + 1) * 2;
+    const load = act === ACT_SWING ? 1 : 0;
+    place(base, owner, K.drive, x, y + 1, z, .54 + load * .28, true, flat, 137, .88 + load * .71);
+    if (load > 0) place(base + 1, owner, K.cut, x, y + 1, z, 1, true, flat, 78, 1);
+  }
+
   /** `place` plays a loop where something is; without it no flying round is heard. */
-  update(remote: RemoteSample, ex: number, ey: number, ez: number, own: OwnState, ownId: number, ui: number, survivor: number, isSurvivor: (kind: number) => boolean, hear: Hear, hold: Hold, place: Place | null = null): void {
+  update(remote: RemoteSample, ex: number, ey: number, ez: number, own: OwnState, ownId: number, ui: number, survivor: number, isSurvivor: (kind: number) => boolean, hear: Hear, hold: Hold, place: OwnedLoop | null = null): void {
     const sex = own.female ? 1 : 0;
     const frame = ++this.frame;
     if (own.alive && seatMoveOf(own.react ?? 0) === JACKED_OUT) {
@@ -361,6 +371,9 @@ export class ActionSounds {
     // ---- The player's own actions, as predicted.
     if (own.alive && (own.act !== this.act || (!own.sportGrip && own.actTicks < this.actTicks))) {
       this.action(own.act, holdOf(own.held), own.held, survivor, -1, own.x, own.y, own.z, true, hear, !!own.sportGrip);
+    }
+    if (place && own.alive && reg.weapon[own.held]?.saw) {
+      this.motor(place, own.held, -1, own.act, own.x, own.y, own.z);
     }
     this.act = own.act;
     this.actTicks = own.actTicks;
@@ -397,6 +410,9 @@ export class ActionSounds {
       const was = this.acts.get(id);
       const held = remote.gear[i * GEAR_COUNT + GEAR_HELD]!;
       if (was !== undefined && now !== was && act !== 0) this.action(act, (this.st.action >> 3) & 7, held, survivor, id, remote.x[i]!, remote.y[i]!, remote.z[i]!, false, hear, !!this.st.sportGrip);
+      if (place && !this.st.dead && !this.st.out && reg.weapon[held]?.saw) {
+        this.motor(place, held, id, act, remote.x[i]!, remote.y[i]!, remote.z[i]!);
+      }
       this.acts.set(id, now);
     }
     for (const id of this.acts.keys()) if (!seen.has(id)) this.acts.delete(id);
@@ -565,7 +581,9 @@ export class ActionSounds {
   /** Tells `want` of each sound the item in the player's hand may make, so that the first of each is not late. */
   ahead(own: OwnState, ui: number, survivor: number, want: (owner: number, key: number) => void): void {
     const o = this.ownerOf(own.held, survivor);
-    if (this.reg.sportBall[own.held]) {
+    if (this.reg.weapon[own.held]?.saw) {
+      for (const k of [K.drive, K.cut, K.dry]) want(o, k);
+    } else if (this.reg.sportBall[own.held]) {
       want(o, K.sportRelease); want(o, K.sportBounce); want(o, K.sportBody);
     } else for (const k of IN_HAND[(this.reg.weapon[own.held] ?? FISTS).hold]!) if (k !== K.pump || this.pumps[own.held] === 1) want(o, k);
     if (this.reg.holdPose[own.held] === POSE_LAUNCHER) want(o, K.launch);
@@ -577,6 +595,7 @@ export class ActionSounds {
   /** An action begun with `item` in hand (0 for none), by a body whose own sounds are `body`'s: a swing, a draw, a reload or taking something in hand. */
   private action(act: number, hold: number, item: number, body: number, entity: number, x: number, y: number, z: number, flat: boolean, hear: Hear, sport = false): void {
     const owner = this.ownerOf(item, body);
+    if (this.reg.weapon[item]?.saw && act !== ACT_EQUIP) return;
     if (sport && act !== ACT_EQUIP) {
       if (act === ACT_COOL) hear(owner, K.sportRelease, entity, x, y, z, flat ? 0 : 1.2, 0.85, flat);
       return;

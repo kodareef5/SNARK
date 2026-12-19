@@ -74,5 +74,5 @@ export default {
   flat: 2,
   budgets: { triangles: [22000, 9200, 4400, 1850, 750, 324, 164], texture: { top: 2048, megabytes: 20, layer: 256 } },
   fitSaddle: { mesh: fitSaddle, materials: { parasaur_tack: { ...native.worn[0]!.materials.parasaur_tack!,
-    id: "core:parasaur/parasaur_tack", dir: import.meta.dir + "/../parasaur", span: 17.4682 } } },
+    id: "core:parasaur/parasaur_tack" } } },
 } satisfies CreatureAsset;

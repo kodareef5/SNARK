@@ -1,0 +1,4 @@
+Kaprosuchus
+
+Tencent HY 3D 3.6 generated the base sculpt supplied by the project owner.
+SNARK built the game mesh, skin, rig, animation and low leather saddle.

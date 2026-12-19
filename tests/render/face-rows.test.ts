@@ -1,6 +1,8 @@
 // Face rows: a survivor whose head is drawn at its finest level takes five bone rows past its thirty, and only those
 // survivors draw a made head (client/core/render/faces.ts), which reads them. No body reads past its bone block.
 
+import { AnimState } from "../../shared/anim/pose.ts";
+import { GEAR_COUNT } from "../../shared/sim/entities.ts";
 import { expect } from "bun:test";
 import { tierOf } from "../../client/core/assets/tiers.ts";
 import { FACE_SLOTS } from "../../client/core/render/faces.ts";
@@ -126,4 +128,15 @@ test("after a made mesh is refused the card's budget still lets go of what is le
   for (let f = 0; f < 5; f++) step();
   expect(r.stats.evicted).toBeGreaterThan(evicted);
   expect(r.ledger).toBeLessThan(held);
+});
+
+test("preparing a mount camera preserves the next face upload", () => {
+  const { view } = crowd("high", 1);
+  const { scene, cam, reg, remote } = view;
+  scene.characters.faces.reset();
+  const mount = { id: 9, generation: 1, kind: reg.index.get("core:baryonyx")!, x: cam.x, y: cam.y, z: cam.z, yaw: 0, tick: 1,
+    state: new AnimState(), firstPerson: false, colors: new Uint8Array(6), look: null, gear: new Uint16Array(GEAR_COUNT) };
+  expect(scene.prepareCameraBody(mount)).not.toBeNull();
+  const p = scene.build(cam, remote);
+  expect(p.assetUploads.some(u => u.slot >= FACE_SLOTS && u.slot < FACE_SLOTS + 4096)).toBe(true);
 });

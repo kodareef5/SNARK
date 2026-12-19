@@ -1,0 +1,4 @@
+Arthropluera
+
+Tencent HY 3D 3.6 generated the base model supplied by the project owner.
+SNARK rebuilt and articulated the plates, legs, antennae and jaws, baked the maps and fitted the saddle.

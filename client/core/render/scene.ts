@@ -8,7 +8,7 @@ import { writeEyeSky } from "./tide-eye.ts";
 import type { TreeFalls } from "../tree-fall.ts";
 import { EYE_FROM } from "../optics.ts";
 import type { TreePresentationEvent } from "../vehicle-trees.ts";
-import { IMPALE_SLOT } from "../../../shared/sim/seats.ts";
+import { pinned } from "../../../shared/sim/seats.ts";
 import { makeHandle } from "../../../shared/ids.ts";
 import { remoteVehiclePose } from "../vehicle-view.ts";
 // Structures are drawn per chunk and per mesh as instanced batches. A chunk's instance buffer is rebuilt only when a
@@ -56,6 +56,7 @@ import type { SoulShow } from "../soul-show.ts";
 import type { SoulStream } from "./soul-stream.ts";
 import type { SwordArcs } from "./sword-arcs.ts";
 import type { Collector } from "./collector.ts";
+import { askFields } from "../fields-load.ts";
 import type { FieldsSeen } from "../fields-seen.ts";
 import type { WaterHitRing } from "../water-hits.ts";
 import type { SupplyView } from "../supply.ts";
@@ -169,6 +170,7 @@ export type ShowFelled = (cam: Camera, form: number, x: number, y: number, z: nu
  * OrbCast), and the water's colour seen from under it (`deepColor`).
  */
 export interface FieldPass extends Required<Pass> {
+  canopies?(f: Frame, bones: Uint16Array, count: number): void;
   seen: FieldsSeen | null;
   orbLight: Float64Array | null;
   deep: ArrayLike<number> | null;
@@ -735,6 +737,8 @@ export class Scene {
   drones: { count: number; draw(f: Frame): void } | null = null;
   wyvernLight: import("./wyvern.ts").WyvernLight | null = null;
   collector: Collector | null = null;
+  private readonly jellyKind: number;
+  private readonly brontoKind: number;
   private readonly carrierKind: number;
   /** Whether chunk `chunk`'s built pieces are drawn near this frame: laid out, and not left to the far blocks. */
   drawnNear(chunk: number): boolean {
@@ -792,6 +796,8 @@ export class Scene {
     this.pitched = Uint8Array.from(reg.defs, (d) => (d?.type === "prop" && d.pitched ? 1 : 0));
     this.birthScale = reg.birthScale;
     this.seats = reg;
+    this.jellyKind = reg.index.get("core:cnidaria") ?? -1;
+    this.brontoKind = reg.index.get("core:bronto") ?? -1;
     this.carrierKind = reg.index.get("core:grayzer") ?? -1;
     this.sizes = reg;
     this.parkedContacts = new ParkedContacts(reg);
@@ -866,6 +872,8 @@ export class Scene {
     this.foliageOf = new Uint16Array(table.sections.length);
     this.learn(table.sections.map((_, mesh) => mesh));
     this.casting = new Casting(this.packet, this.assets, this.terrain, this.hiding, { materialFlags: this.materialFlags, bentFlags: this.bentFlags, trisOfMesh: this.trisOfMesh, radiusOfMesh: this.radiusOfMesh, foliageOf: this.foliageOf });
+    const jelly = this.assets.manifest.meshes.findIndex(m => m.id === "core:cnidaria");
+    if (jelly >= 0) this.flatFlags[jelly] = DRAW_BLEND;
     this.put = new Draws(this.packet, this.assets, this.budget, { groundFlags: this.groundFlags, bentFlags: this.bentFlags, flatFlags: this.flatFlags, materialFlags: this.materialFlags, barkOf: this.barkOf, treeOf: this.treeOf, trisOfMesh: this.trisOfMesh });
     this.transient = new InstanceWriter(this.packet.transient);
     const t = this.packet.transient;
@@ -1027,7 +1035,8 @@ export class Scene {
   prepareCameraBody(own: OwnBody): CameraBody | null {
     if (!this.charactersPrepared) {
       this.characters.clock = this.shotTick;
-      this.characters.begin(this.packet, this.world);
+      // Camera placement precedes the packet reset. Face uploads belong to the drawing pass.
+      this.characters.begin(null, this.world);
     }
     this.charactersPrepared = true;
     return this.characters.prepareCameraBody(own.kind, own.id, own.generation ?? 0, own.x, own.y, own.z, own.yaw, own.state, own.tick);
@@ -1267,7 +1276,14 @@ export class Scene {
           if (pass) pass.update(f);
           else p.frame.fill(0, DRY_AT, DRY_AT + DRY_LANES * 4);
         },
-        draw: (f) => this.fieldPass()?.draw(f),
+        draw: (f) => {
+          const pass = this.fieldPass();
+          if (this.characters.canopyCount) {
+            if (!pass) void askFields().catch(() => {});
+            else pass.canopies?.(f, this.characters.canopyBones, this.characters.canopyCount);
+          }
+          pass?.draw(f);
+        },
       }],
       // Last but the viewer's own body: screens are the least of a frame.
       ["screens", { update: (f) => this.made?.screens.update(f), draw: (f) => this.made?.screens.draw(f) }],
@@ -1316,7 +1332,7 @@ export class Scene {
   /** The fields' pass, made once their code has come, with what it draws and the light the nearest orb casts. */
   private fieldPass(): FieldPass | null {
     const seen = this.fieldsSeen ?? this.shotsDrawn?.fieldsSeen ?? null;
-    if (!seen || !Scene.fields) return null;
+    if ((!seen && !this.characters.canopyCount) || !Scene.fields) return null;
     const pass = (this.fieldsPass ??= Scene.fields(this.assets));
     pass.seen = seen;
     pass.orbLight = this.orbs?.cast.shown ?? pass.orbLight;
@@ -1407,7 +1423,7 @@ export class Scene {
     }
     this.soulShow?.light(fireLights, p.tier, cam);
     if (p.tier.post?.mirage) blasts?.waver(mirage, cam, this.now);
-    deckPoses(f, this.characters, this.carrierKind);
+    deckPoses(f, this.characters, this.carrierKind, this.brontoKind);
     this.nearStore.rotors?.decks(fireLights, fires.mirage);
     fireLights.write(p.frame, p.tier.lit ? p.tier.fires.lights : 0, this.now, lampsOn(p.frame));
     const roadLenses = this.roadLighting.lenses;
@@ -1422,7 +1438,7 @@ export class Scene {
     }
     this.collector?.prepare(f, this.characters);
     this.wyvernLight?.prepare(f);
-    fx?.healing.prepare(f, this.listener);
+    fx?.healing.prepare(f, this.listener, this.characters);
     const cut = this.details.frame(p, cam, remote, this.characters.fallen, this.shots?.ends ?? NO_SHOTS, this.own, this.world.hf, this.assets.tier, this.now, this.world, (beacons?.count ?? 0) + (cards ? cards.tireContacts.count + cards.tireContacts.marks.count + cards.rotorBlur.count + cards.patrolLights.count + cards.thrusterPlumes.count : 0) + windscreens.count + roadLenses.count + streetLamps.count + streetWires.count + (this.eeLane?.count ?? 0) + (fx?.damage.count ?? 0) + fires.count + (soulStream?.count ?? 0) + mirage.count + (this.ionPass?.count ?? 0) + (this.swordArcs?.count ?? 0) + (this.drones?.count ?? 0) + (this.collector?.count ?? 0) + (this.wyvernLight?.count ?? 0) + (fx?.dust.count ?? 0) + (blasts?.count ?? 0) + (orbCards?.count ?? 0) + (fields?.count ?? 0) + (teleports?.count ?? 0) + (fx?.generator.count ?? 0) + (fx?.readouts.count ?? 0) + (fx?.healing.count ?? 0));
     const particles = p.detailCount;
     // An orb's halo first of the cards, so what is nearer is drawn over it.
@@ -1541,7 +1557,7 @@ export class Scene {
     if (!this.charactersPrepared) {
       ch.clock = this.shotTick;
       ch.begin(p, this.world);
-    }
+    } else ch.faces.begin(p.tier, p.assetUploads, p.assetDrops);
     this.charactersPrepared = false;
     FIGURE.code?.pose(this, p, remote);
     let unseen = 0;
@@ -1585,6 +1601,8 @@ export class Scene {
       let wanted = 0;
       for (let i = 0; i < remote.count; i++) {
         const kind = remote.kind[i]!;
+        if (kind === this.jellyKind && p.frame[FRAME.eyeHeight]! >= 0 &&
+            this.world.hf.waterAt(remote.x[i]!, remote.z[i]!) - remote.y[i]! >= 4.25) continue;
         // A dead creature's body is drawn where it lies, by ch.corpses; a survivor's here, as its ragdoll lies.
         if (!ch.has(kind) || remote.id[i] === this.skip || this.souled?.hidden.has(remote.id[i]!, this.now) || ((remote.cue[i]! & CUE_DEAD) !== 0 && !ch.lyingHuman(remote.id[i]!))) continue;
         let x = remote.x[i]! - cam.x;
@@ -1619,7 +1637,7 @@ export class Scene {
         place[n * 4 + 2] = z;
         place[n * 4 + 3] = remote.yaw[i]!;
         this.bodyMount[n] = mount;
-        this.bodyRides[n] = remote.seatSlot[i] !== IMPALE_SLOT && mount !== -1 && (remote.cue[i]! & CUE_HELD) === 0 && !ch.vehicle(mount === MOUNT_OWN ? own!.kind : remote.kind[mount]!) ? 1 : 0;
+        this.bodyRides[n] = !pinned(remote.seatSlot[i]) && mount !== -1 && (remote.cue[i]! & CUE_HELD) === 0 && !ch.vehicle(mount === MOUNT_OWN ? own!.kind : remote.kind[mount]!) ? 1 : 0;
         this.viewed[i] = n;
         wanted += ch.bones(kind);
         n++;
@@ -1652,7 +1670,7 @@ export class Scene {
         const v = this.viewed[j]!;
         if (ch.seat(remote!.kind[j]!, remote!.x[j]! - cam.x, remote!.y[j]! - cam.y, remote!.z[j]! - cam.z, remote!.yaw[j]!, ms, remote!.tick, at, own.attachment!.slot, vehicle, remote!.gear[j * GEAR_COUNT + GEAR_WORN]!, remote!.id[j]!, v >= 0 && this.bodyRigid[v] !== 0, remote!.grown[j] ? youngScale(this.birthScale[remote!.kind[j]!]!, remote!.span[j]!, remote!.grown[j]!, remote!.tick) : 1, this.ownRiderFit)) {
           // A passenger in a car is posed in the car's frame; on a creature, astride in its seat's.
-          if (own.attachment!.slot === IMPALE_SLOT) { impaled = true; at[1]! -= ch.impaleDrop(own.kind); }
+          if (pinned(own.attachment!.slot)) { impaled = true; at[1]! -= ch.impaleDrop(own.kind); }
           else if (vehicle) seat = ch.seatPose(remote!.kind[j]!, own.attachment!.slot, vehicle, at, remote!.yaw[j]!, own.yaw, this.ownSeat);
           else saddled = true;
         }
@@ -1747,7 +1765,7 @@ export class Scene {
       const kind = remote.kind[i]!;
       const size = remote.grown[i] ? youngScale(this.birthScale[kind]!, remote.span[i]!, remote.grown[i]!, remote.tick) : 1;
       if (dogTrick(ch.creature(kind, size), st, remote.tick)) continue;
-      need -= ch.bones(remote.kind[i]!) + this.faceReserve[k]! - 1 - ch.standInBones(remote.kind[i]!, remote.hasLook[i] !== 0 ? remote.look : null, i * LOOK_BYTES, st, this.bodyRides[k] !== 0, slot === IMPALE_SLOT, profile, remote.gear, i * GEAR_COUNT, remote.id[i]!, remote.tick, remote.vehicleMissingPanels[i], size);
+      need -= ch.bones(remote.kind[i]!) + this.faceReserve[k]! - 1 - ch.standInBones(remote.kind[i]!, remote.hasLook[i] !== 0 ? remote.look : null, i * LOOK_BYTES, st, this.bodyRides[k] !== 0, pinned(slot), profile, remote.gear, i * GEAR_COUNT, remote.id[i]!, remote.tick, remote.vehicleMissingPanels[i], size);
       this.bodyRigid[k] = 1;
     }
   }
@@ -1761,7 +1779,7 @@ export class Scene {
     const p = this.packet;
     const at = this.seatAt;
     const held = (remote.cue[i]! & CUE_HELD) !== 0;
-    const impaled = remote.seatSlot[i] === IMPALE_SLOT;
+    const impaled = pinned(remote.seatSlot[i]);
     const rider = (this.riderFits[i] ??= riderFitScratch());
     rider.profile = 0;
     let found: boolean;
@@ -1814,7 +1832,7 @@ export class Scene {
     const size = remote.grown[i] !== 0 ? youngScale(this.birthScale[kind]!, remote.span[i]!, remote.grown[i]!, remote.tick) : 1;
     this.characters.hairFrom = remote.hairFrom[i]!;
     this.characters.hairRate = remote.hairRate;
-    this.characters.add(this.packet, kind, at[k * 4]!, at[k * 4 + 1]!, at[k * 4 + 2]!, at[k * 4 + 3]!, st, remote.tick, look, i * LOOK_BYTES, remote.colors, i * 6, remote.gear, i * GEAR_COUNT, remote.id[i]!, false, this.own?.cockpitActor === remote.id[i]! || this.headless === remote.id[i]!, size, rigid, unseen, this.seated[i] !== 0 ? this.seatTurn : null, i * 9, this.characters.vehicle(kind) ? remoteVehiclePose(remote, i, this.vehiclePose) : undefined, this.vehicleSeats[i], this.seated[i] !== 2, remote.seatSlot[i] === IMPALE_SLOT, this.seated[i] ? this.riderFits[i] : undefined, rank, remote.gen[i]!);
+    this.characters.add(this.packet, kind, at[k * 4]!, at[k * 4 + 1]!, at[k * 4 + 2]!, at[k * 4 + 3]!, st, remote.tick, look, i * LOOK_BYTES, remote.colors, i * 6, remote.gear, i * GEAR_COUNT, remote.id[i]!, false, this.own?.cockpitActor === remote.id[i]! || this.headless === remote.id[i]!, size, rigid, unseen, this.seated[i] !== 0 ? this.seatTurn : null, i * 9, this.characters.vehicle(kind) ? remoteVehiclePose(remote, i, this.vehiclePose) : undefined, this.vehicleSeats[i], this.seated[i] !== 2, pinned(remote.seatSlot[i]), this.seated[i] ? this.riderFits[i] : undefined, rank, remote.gen[i]!);
   }
 
   /**

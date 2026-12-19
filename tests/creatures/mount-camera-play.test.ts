@@ -1,3 +1,6 @@
+import { writeMap } from "../../shared/world/mapfile.ts";
+import { flatMap } from "../fixtures/map.ts";
+import { pond } from "../kit/places.ts";
 import { artTest } from "../fixtures/needs-art.ts";
 import { breachCourse } from "../../tools/shark/course.ts";
 import { PICK_ENTITY, Rasterizer } from "../../tools/snap/raster.ts";
@@ -131,4 +134,63 @@ artTest("a shallow hard pull leaves the water smoothly for the rider and watcher
       expect(Math.abs(edge[i]!.nose - edge[i - 1]!.nose)).toBeLessThan(10);
     }
   }
+});
+
+artTest("the camera follows a diving Baryonyx below the surface without moving aim", () => {
+  const pack = corePack(), h = new Harness({}, 1, 60, { dev: true, map: pond().map!, clips: pack.clips, rigs: pack.header.rigs });
+  try {
+    const s = h.join("diver", {}, { manual: true }), app = new App(s, h.reg, pack);
+    app.steer = true;
+    const run = (ms: number) => h.run(ms, now => { app.frame(now, 640, 360); });
+    run(400);
+    const e = h.host.spawnCreature("core:baryonyx", 128, 131, 30);
+    const owner = h.host.records.byPid.get(h.client(s)!.pid!)!;
+    const rec = h.host.records.byPid.get(h.world.ents.pid[e]!)!;
+    rec.team = owner.team;
+    rec.saddle = h.reg.index.get("core:saddle_baryonyx")!;
+    h.host.refreshBody(rec);
+    expect(h.host.riding.mount(h.client(s)!, e)).toBe(0);
+    app.controls.yaw = 0;
+    run(400);
+    app.controls.pitch = -.75;
+    app.key("KeyW", true);
+    app.key("ShiftLeft", true);
+    run(2550);
+    expect(s.driving).toBe(e);
+    expect(s.own.mode).toBe(MODE_SWIM);
+    expect(s.own.y).toBeCloseTo(-4, 1);
+    expect(app.cam.y).toBeLessThan(0);
+    expect(app.controls.pitch).toBe(-.75);
+  } finally { h.host.shutdown(); }
+});
+
+artTest("the whale camera follows a steep dive under water and clears the flukes", () => {
+  const pack = corePack(), map = writeMap(flatMap(4, { seaLevel: 20 }));
+  const h = new Harness({}, 1, 60, { dev: true, map, clips: pack.clips, rigs: pack.header.rigs });
+  try {
+    const s = h.join("diver", {}, { manual: true }), app = new App(s, h.reg, pack);
+    app.steer = true;
+    const run = (ms: number) => h.run(ms, now => { app.frame(now, 640, 360); });
+    run(400);
+    const e = h.host.spawnCreature("core:basilosaurus", 128, 128, 30, "admin", 17.2);
+    const owner = h.host.records.byPid.get(h.client(s)!.pid!)!;
+    const rec = h.host.records.byPid.get(h.world.ents.pid[e]!)!;
+    rec.team = owner.team;
+    rec.saddle = h.reg.index.get("core:saddle_basilosaurus")!;
+    h.host.refreshBody(rec);
+    h.world.ents.setPosition(h.ent(s), 125, 18.55, 128);
+    expect(h.host.riding.mount(h.client(s)!, e)).toBe(0);
+    app.controls.yaw = 0;
+    run(1400);
+    expect(app.cam.y).toBeGreaterThan(20);
+    app.controls.pitch = -.68;
+    app.key("KeyW", true);
+    run(2400);
+    expect(s.driving).toBe(e);
+    expect(s.own.mode).toBe(MODE_SWIM);
+    expect(s.own.y).toBeLessThan(12);
+    expect(app.cam.y).toBeLessThan(19);
+    expect(app.cam.y).toBeGreaterThan(s.own.y + 2);
+    expect(app.controls.pitch).toBe(-.68);
+  } finally { h.host.shutdown(); }
 });

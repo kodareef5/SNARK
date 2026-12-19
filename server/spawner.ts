@@ -2,6 +2,7 @@
 // creatures it made, and those a save gave it, until they die or are tamed. Each region checks itself on a deadline, so a
 // stocked world costs nothing between checks. Where each number comes from is in planning/quality/deviations.md, DEV105 on.
 
+import { electricSwimmer } from "../shared/sim/school.ts";
 import { CHUNK_SIZE, TICK_RATE } from "../shared/coords.ts";
 import type { Registry } from "../shared/content/registry.ts";
 import { Rng } from "../shared/rng.ts";
@@ -167,6 +168,7 @@ export class Spawner {
 
   /** While set no wild creature is made, as under a -NoDinos flag. Those alive stay, and the regions go on being checked. */
   quiet = false;
+  nest?: (a: EntityRecord, b: EntityRecord, e: number) => void;
 
   /**
    * Takes the spawn tables and the count multiplier as the settings now give them. Creatures alive stay counted where
@@ -281,22 +283,27 @@ export class Spawner {
     r.of.set(rec.kind, r.of.get(rec.kind)! - 1);
   }
 
+  private discard(rec: EntityRecord): void {
+    const { records, creatures, items, survival, buffs, persistence } = this.ctx;
+    this.left(rec);
+    if (rec.inv) items.burnAll(rec);
+    buffs.died(rec);
+    const e = records.entOf.get(rec.pid);
+    if (e !== undefined) {
+      persistence?.detach(rec.pid);
+      creatures.remove(e);
+    }
+    survival.forget(rec.pid);
+    records.delete(rec.pid);
+  }
+
   /** Takes every wild creature out of the world with what it carried, as ARK's DestroyWildDinos does. Returns how many went. */
   wipe(): number {
-    const { world, records, creatures, items, survival, buffs, persistence } = this.ctx;
+    const { world, records } = this.ctx;
     let n = 0;
     for (const rec of [...records.byPid.values()]) {
       if (!isWild(world.reg, rec)) continue;
-      this.left(rec);
-      if (rec.inv) items.burnAll(rec);
-      buffs.died(rec);
-      const e = records.entOf.get(rec.pid);
-      if (e !== undefined) {
-        persistence?.detach(rec.pid);
-        creatures.remove(e);
-      }
-      survival.forget(rec.pid);
-      records.delete(rec.pid);
+      this.discard(rec);
       n++;
     }
     return n;
@@ -377,6 +384,17 @@ export class Spawner {
         z = this.rng.range(r.z - r.rz, r.z + r.rz);
       }
       found = this.habitat(lead, x, z, r.spawns) && !this.watched(x, z) && !this.guarded(x, z);
+      if (found && entry.together) {
+        for (let m = 0; m < entry.kinds.length; m++) {
+          const [dx, dz] = entry.offsets[m]!;
+          if (dx === 0 && dz === 0 && m === 0) continue;
+          const px = x + dx, pz = z + dz;
+          if (!this.habitat(world.reg.move[entry.kinds[m]!]!, px, pz, r.spawns) || this.watched(px, pz) || this.guarded(px, pz)) {
+            found = false;
+            break;
+          }
+        }
+      }
     }
     if (!found) {
       this.refused++;
@@ -384,6 +402,14 @@ export class Spawner {
     }
     const difficulty = difficultyOf(this.ctx.rules);
     let made = 0;
+    let parent: EntityRecord | undefined;
+    const school = entry.together && electricSwimmer(world.reg.ids[entry.kinds[0]!]) ? [] as EntityRecord[] : null;
+    let depth = 0;
+    if (school) {
+      const surface = world.hf.waterAt(x, z) - swimDepth(lead);
+      const floor = Math.max(...entry.offsets.map(([dx, dz]) => aquaticFloor(world.hf, x + dx, z + dz, 0, lead)));
+      depth = surface - this.rng.range(.25, .68) * Math.min(16, surface - floor);
+    }
     entry.kinds.forEach((kind, m) => {
       if (this.rng.float() >= entry.chances[m]! || this.full(r, kind)) return;
       const choices = r.table.variants?.get(kind);
@@ -400,13 +426,29 @@ export class Spawner {
       if ((m > 0 || ox !== 0 || oz !== 0) && !this.habitat(world.reg.move[kind]!, x + ox, z + oz, r.spawns)) return;
       const def = world.reg.defs[kind];
       const scale = def?.type === "species" ? def.family?.levelScale ?? 1 : 1;
-      const e = creatures.spawn(kind, x + ox, z + oz, wildLevel(wildStep(this.rng), difficulty * scale), "wild");
+      const level = wildLevel(wildStep(this.rng), difficulty * scale);
+      const y = school ? depth + .21 * Math.sin(m * 2.4) : undefined;
+      const e = creatures.spawn(kind, x + ox, z + oz, level, "wild", y);
       if (e < 0) return;
       const rec = records.byPid.get(world.ents.pid[e]!)!;
+      if (school) {
+        school.push(rec);
+        creatures.school(e, rec, school[0]!.pid);
+      }
       persistence?.attach(rec, e);
       this.join(i, rec);
+      if (def?.id === "core:deinonychus") {
+        if (parent && made === 1) this.nest?.(rec, parent, e);
+        parent = rec;
+      }
       made++;
     });
+    // A structure or spawn hook can still refuse the last swimmer after the habitat check.
+    if (school && made !== entry.kinds.length) {
+      for (const rec of school) this.discard(rec);
+      this.refused++;
+      return false;
+    }
     this.made += made;
     this.madeNow += made;
     return made > 0;

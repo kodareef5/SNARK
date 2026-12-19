@@ -15,6 +15,8 @@ export interface SpawnsDef extends Named {
     readonly name?: string;
     readonly weight: number;
     readonly group: readonly string[];
+    /** Find a site that fits every member before spawning the group. */
+    readonly together?: boolean;
     readonly chances?: readonly number[];
     readonly offsets?: readonly (readonly [number, number])[];
     /** The feature it waits for: kept with its numbers, and left out of the table until its package takes this away. */
@@ -39,6 +41,7 @@ export const spawns: Kind<SpawnsDef> = {
     for (const e of d.entries) {
       const n = Array.isArray(e.group) ? e.group.length : 0;
       if (!(e.weight >= 0) || n === 0) errors.push(`${d.id}: an entry needs a weight of at least 0 and a group of at least one`);
+      if (e.together !== undefined && typeof e.together !== "boolean") errors.push(`${d.id}: together must be boolean`);
       if (e.chances !== undefined && (!Array.isArray(e.chances) || e.chances.length !== n || e.chances.some((c) => !(c >= 0 && c <= 1)))) errors.push(`${d.id}: an entry's chances are one for each of its group, each from 0 to 1`);
       if (e.offsets !== undefined && (!Array.isArray(e.offsets) || e.offsets.length !== n || e.offsets.some((o) => !(Math.abs(o[0]) <= 64 && Math.abs(o[1]) <= 64)))) errors.push(`${d.id}: an entry's offsets are one for each of its group, each within 64 m`);
     }

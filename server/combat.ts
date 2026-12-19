@@ -1,6 +1,7 @@
 // Finds what a swing or shot lands on, on the server, from the body's own eye. A client never names what it hit.
 // What a hit does is resolveDamage (shared/sim/damage.ts) and nothing else. The attacker's events never say what the victim has left.
 
+import { electricSwimmer } from "../shared/sim/school.ts";
 import { ROLL, readSkateMotion, skateTransfer } from "../shared/sim/skate-state.ts";
 import type { Solved } from "../shared/anim/skeleton.ts";
 import type { CorpseImpact } from "../shared/anim/corpse.ts";
@@ -10,7 +11,7 @@ import { SeatedSoles } from "./rider-soles.ts";
 import { SeatedGrips } from "./rider-grips.ts";
 import { SLOT_OF_ZONE, ZONE_NONE, ZONE_TORSO } from "../shared/anim/human.ts";
 import { AnimState, CUE_DEAD, CUE_DOWN, bodySeed, fallFrameChanged } from "../shared/anim/pose.ts";
-import { IMPALE_SLOT, seatIndexOf } from "../shared/sim/seats.ts";
+import { pinned, seatIndexOf } from "../shared/sim/seats.ts";
 import { RIDER_TARGET_FLOATS } from "../shared/anim/rider-controls.ts";
 import { wield } from "../shared/anim/wield.ts";
 import { BODY_REACH, BODY_REACH_Y, rayBody } from "../shared/anim/zones.ts";
@@ -58,6 +59,7 @@ import { XP_KILL, type Progression } from "./progression.ts";
 import type { Rules } from "./settings/rules.ts";
 import type { Lists } from "./settings/lists.ts";
 import type { EntityRecord, Records } from "./records.ts";
+import { peckDamage } from "./ichthyornis.ts";
 import { STAT_MELEE, statOf, type Survival } from "./survival.ts";
 import type { ServerWorld } from "./world.ts";
 import { creatureSize } from "./young-move.ts";
@@ -147,6 +149,8 @@ const LAG_WINDOW = 64;
 
 /** What a blow or a shot carries. */
 export interface Source {
+  /** The jaws or tail control displacement for this hit. */
+  pinning?: boolean;
   /** Null if the attacker is no longer there to be credited. */
   by: EntityRecord | null;
   /** Where it came from, for the side the victim is shown. */
@@ -182,6 +186,7 @@ export interface Source {
   built?: number;
   /** Factors applied at the structure hit and the shield pool, respectively. */
   structureDamage?: number;
+  corrosion?: number;
   shieldDamage?: number;
   /** An unseen attacker may name its tribe on the victim's death note. */
   deathName?: string;
@@ -246,6 +251,7 @@ export class Combat {
   onSportImpact: (target: number, impact: SportBlow, by: EntityRecord | null) => void = () => {};
   /** After a successful creature contact, for its slow, impulse and temporary attachment. */
   readonly onCreatureHit = new Signal<[by: EntityRecord, target: number, attack: CreatureAttackDef, mode: CreatureModeDef | undefined]>();
+  raging?: (rec: EntityRecord) => boolean;
   damageModifier: ((rec: EntityRecord) => number) | null = null;
   resistanceModifier: ((rec: EntityRecord) => number) | null = null;
   /** The share that lands of a hand's or a creature's blow on body `target`, which would take `full` points at (x, y, z): a raised guard's say (server/wield.ts). */
@@ -277,6 +283,7 @@ export class Combat {
   private readonly rolls: Roll[] = [];
   private readonly src: Source = { by: null, x: 0, z: 0, item: 0, base: 0, type: DMG_MELEE, quality: 1, draw: 1, attack: 1, torporInstant: 0, torporOver: 0, torporSeconds: 0, buff: 0, silenced: false };
   /** Content index of the tranquilized buff. Each hit with torpor over time gives one, carrying its strength. */
+  private readonly ammonite: number;
   private readonly dose: number;
   /** Where the last `castBodies` hit: the zone, and the distance along the ray. */
   zone = ZONE_NONE;
@@ -395,6 +402,7 @@ export class Combat {
       ...reg.bodyHeight.map((h, kind) => Math.max(h * .5 + reg.bodyRadius[kind]!, ctx.world.anims[kind]?.rig.reach ?? 0, ctx.world.anims[kind]?.puppy?.rig.reach ?? 0)));
     // A creature whose skeleton came with its model is hit on that rig's capsules, as posed.
     this.anims = ctx.world.anims;
+    this.ammonite = reg.index.get("core:ammonite") ?? -1;
     this.dose = reg.index.get("core:tranquilized") ?? 0;
     this.sky.marker = (by, x, y, z, got) => this.skyHit(by, x, y, z, got);
   }
@@ -617,8 +625,12 @@ export class Combat {
 
   creatureContact(by: EntityRecord, target: number, attack: CreatureAttackDef, mode: CreatureModeDef | undefined, point: readonly [number, number, number], zone: number, power: number, ongoing = false, base = attack.damage * power): void {
     const world = this.ctx.world, ents = world.ents;
-    const src: Source = { by, x: by.x, z: by.z, item: 0, base, type: DAMAGE_TYPES.indexOf(attack.type), quality: 1, draw: 1,
-      attack: statOf(world.reg, by, STAT_MELEE, 1), torporInstant: 0, torporOver: 0, torporSeconds: 0, buff: 0, pierce: mode?.pierce ?? attack.pierce ?? 0 };
+    if (ents.kind[target] === by.kind && !by.team && !ents.team[target] && electricSwimmer(world.reg.ids[by.kind])) return;
+    if (by.team && world.reg.ids[by.kind] === "core:giga") base *= .8;
+    if (world.reg.ids[by.kind] === "core:baryonyx" && world.reg.move[ents.kind[target]!]?.aquatic) base *= 1.2;
+    const pinning = !!attack.impale && !world.reg.combat[by.kind]?.primary?.impale;
+    const src: Source = { by, x: by.x, z: by.z, item: 0, base, pinning, type: DAMAGE_TYPES.indexOf(attack.type), quality: 1, draw: 1,
+      attack: statOf(world.reg, by, STAT_MELEE, 1), corrosion: attack.spit?.corrosion ?? 0, torporInstant: ongoing ? 0 : attack.torpor ?? 0, torporOver: 0, torporSeconds: 0, buff: 0, pierce: mode?.pierce ?? attack.pierce ?? 0 };
     const e = this.ctx.records.entOf.get(by.pid);
     if (e === undefined) return;
     src.x = ents.x[e]!; src.z = ents.z[e]!;
@@ -636,6 +648,7 @@ export class Combat {
     if (this.fields.table.rows > 0 && this.walled(by, ents.x[e]!, ents.y[e]! + world.reg.bodyHeight[ents.kind[e]!]! * 0.5, ents.z[e]!, point[0], point[1], point[2])) return;
     this.hitStructure({ by, x: world.ents.x[e]!, z: world.ents.z[e]!, item: 0, base: attack.damage * power,
       type: DAMAGE_TYPES.indexOf(attack.type), quality: 1, draw: 1,
+      ...(attack.siege && { built: DMG_EXPLOSIVE, structureDamage: attack.siege }),
       attack: statOf(world.reg, by, STAT_MELEE, 1),
       torporInstant: 0, torporOver: 0, torporSeconds: 0, buff: 0, pierce: mode?.pierce ?? attack.pierce ?? 0,
     }, ref, point[0], point[1], point[2], 1, true);
@@ -739,6 +752,7 @@ export class Combat {
     src.z = oz;
     src.item = item;
     src.base = butt ? reg.blowDamage[item]! : reg.damage[item !== 0 ? item : kind]!;
+    if (reg.ids[kind] === "core:ichthyornis" && target >= 0) src.base = peckDamage(world, e, target);
     // A flying punch's blow hits harder the longer it was wound (shared/sim/suit-params.ts, SuitPunchDamage).
     const share = c ? (world.tick - c.punchAt < SWING_TICKS ? c.punch : -1) : punch;
     if (item === 0 && share >= 0) src.base *= 1 + ((reg.move[kind]!.suit ?? SUIT_STEP_DEFAULT).punchDamage - 1) * share;
@@ -750,12 +764,15 @@ export class Combat {
     src.torporOver = src.torporSeconds = 0;
     src.buff = 0;
     src.pierce = 0;
+    const saw = reg.ids[item] === "core:tek_chainsaw";
+    if (saw && body < 0 && (target >= 0 || what === HIT_STRUCTURE || what === HIT_NONE && field >= 0) &&
+      !items.cut(rec, slot)) return;
     const wears = item !== 0 && reg.uses[item]! > 0;
     let landed = false;
     if (body >= 0) {
       // Harvest damage is the blow's damage as the attacker's melee and the weapon's quality make it, times the server's rule.
-      landed = corpses!.struck(rec, body, src.base * src.quality * src.attack * this.ctx.rules.num(c ? "PlayerHarvestingDamageMultiplier" : "DinoHarvestingDamageMultiplier"), item);
-      if (wears) items.wear(rec, slot, 1);
+      landed = corpses!.struck(rec, body, src.base * (saw ? 1 : src.quality) * src.attack * this.ctx.rules.num(c ? "PlayerHarvestingDamageMultiplier" : "DinoHarvestingDamageMultiplier"), item);
+      if (landed && wears && !saw) items.wear(rec, slot, 1);
     } else if (target >= 0) {
       const t = this.t;
       this.struck(src, target, this.zone, ox + d[0]! * t, oy + d[1]! * t, oz + d[2]! * t, t, this.panel);
@@ -1295,7 +1312,7 @@ export class Combat {
         const seated = this.seated(i, past, tick);
         const zone = seated ? this.occupant.ray(rx, ry, rz, ux, uy, uz, reach, this.contactPadding, this.sportNormal)
           // A ragdoll lies as a watcher draws it: about where the body is now, posed as at the last tick it stepped to.
-          : rayBody(world.anim, st, tick, past.x, past.y, past.z, past.yaw, rx, ry, rz, ux, uy, uz, reach, this.contactPadding, past.seatSlot === IMPALE_SLOT, (past.cue & CUE_DOWN) !== 0 ? this.downPose(i, Math.floor(tick)) : null,
+          : rayBody(world.anim, st, tick, past.x, past.y, past.z, past.yaw, rx, ry, rz, ux, uy, uz, reach, this.contactPadding, pinned(past.seatSlot), (past.cue & CUE_DOWN) !== 0 ? this.downPose(i, Math.floor(tick)) : null,
             reactKind(past.react) === REACT_RISE ? this.riseFrom(i, tick) : null, this.sportNormal);
         if (zone !== ZONE_NONE && zoneHit.t < reach) {
           this.t = zoneHit.t * scale;
@@ -1418,6 +1435,7 @@ export class Combat {
     // What a tribe built never harms the tribe, its blasts neither.
     if (by.at >= 0) return true;
     if (rules.on(pve ? "bPvEDisableFriendlyFire" : "bDisableFriendlyFire")) return true;
+    if (this.raging?.(by) && type === DMG_MELEE) return false;
     return type !== DMG_EXPLOSIVE && !rules.on("FullFriendlyFire");
   }
 
@@ -1462,6 +1480,10 @@ export class Combat {
     hit.resist = buffs.takenOf(victim) * (this.resistanceModifier?.(victim) ?? 1) * (reg.combat[vkind]?.modes?.[ents.creatureMode[target]!] ?.damageTaken ?? 1);
     hit.torporInstant = src.torporInstant;
     hit.torporOver = src.torporOver;
+    if (reg.ids[vkind] === "core:karkinos") {
+      hit.torporInstant = hit.type === DMG_EXPLOSIVE && (zone === ZONE_TORSO || zone === ZONE_NONE) ? 3 : 0;
+      hit.torporOver = 0;
+    }
     hit.pierce = src.pierce ?? 0;
     hit.takes = reg.takes[vkind]?.[hit.type] ?? 1;
     const rules = this.ctx.rules;
@@ -1510,6 +1532,7 @@ export class Combat {
       hit.rule *= through;
       resolveDamage();
     }
+    if (src.corrosion && harm.health > 0 && hit.armor > 0) harm.wear += src.corrosion;
     if (harm.wear > 0 && hit.armor > 0 && vinv && vinv.armor >= 0) {
       if (piece >= 0) items.wear(victim, piece, harm.wear);
       else for (let k = 0; k < ARMOR_SLOTS; k++) if (vinv!.item[vinv!.armor + k] !== 0 && vinv!.dur[vinv!.armor + k]! > 0) items.wear(victim, vinv!.armor + k, Math.ceil(harm.wear / worn));
@@ -1530,6 +1553,12 @@ export class Combat {
     this.blow.victim = 0;
     if (bus.n[DAMAGED] !== 0) {
       bus.after(DAMAGED, { target: "body", victim: victim.pid, kind: reg.ids[vkind]!, team: victim.team, byPid: by ? by.pid : 0, byTeam: by ? by.team : 0, item: item !== 0 ? reg.ids[item]! : "", type: TYPE_WORDS[hit.type]!, zone, taken, blocked: harm.blocked, killed, left: killed ? 0 : survival.value(victim, V_HEALTH) });
+    }
+    if (taken > 0 && reg.ids[vkind] === "core:kentrosaurus" && hit.type === DMG_MELEE && by && !self && !by.dead && this.creatureHostile(victim, by)) {
+      survival.hurt(by, Math.min(150, taken * .5), victim.pid);
+    }
+    if (vkind === this.ammonite && taken > 0 && by && by !== victim && !by.dead && (by.kind === this.survivor || this.creature[by.kind])) {
+      buffs.give(by, reg.index.get("core:pheromones")!, victim.pid);
     }
     if (taken > 0 && !killed) {
       if (panel >= 0) this.onPanelHit.emit(target, panel, taken);
@@ -1635,7 +1664,7 @@ export class Combat {
     dx /= l; dy /= l; dz /= l;
     // A car's own contact sorts its blow (server/vehicle-contacts.ts struck); every other may stagger or fell the body.
     const flat = Math.sqrt(dx * dx + dz * dz);
-    if (!killed && (!src.sport || (ents.kind[target] !== this.survivor && taken > 0)) && kind !== IMPACT_VEHICLE && flat > 1e-6) this.onBlow(target, kind, taken, dx / flat, dz / flat, y - ents.y[target]!, src.by);
+    if (!killed && !src.pinning && (!src.sport || (ents.kind[target] !== this.survivor && taken > 0)) && kind !== IMPACT_VEHICLE && flat > 1e-6) this.onBlow(target, kind, taken, dx / flat, dz / flat, y - ents.y[target]!, src.by);
     // Watchers draw a mount's hits from its feed.
     if (src.mount) return;
     // How hard, 0 to 255: a blow of IMPACT_FULL damage or more is the hardest. How far that moves a body is its client's to say by its weight.

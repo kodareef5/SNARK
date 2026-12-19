@@ -30,24 +30,29 @@ export function ankyDistance(names: readonly string[], palette: Uint8Array): Sou
     indices.push(end, end + 1, end + 2, end, end + 2, end + 3);
   }
   casting(REGION_BASE, [
-    ["hull", 0, 1.28, -1.48, .65, .31], ["hull", 0, 1.37, -.4, 1.52, .64],
-    ["hull", 0, 1.38, .65, 1.46, .54], ["neck", 0, 1.14, 1.47, .47, .26],
+    ["pelvis", 0, 1.93, -2.63, .69, .68], ["pelvis", 0, 1.89, -1.42, 1.76, 1.32],
+    ["chest", 0, 1.96, .43, 1.86, 1.32], ["chest", 0, 1.88, 1.69, 1.42, .93],
+    ["neck", 0, 2.09, 2.31, .63, .46],
   ]);
-  casting(REGION_BASE, [["head", 0, 1.13, 1.52, .48, .30], ["jaw", 0, .99, 2.43, .26, .09]]);
+  casting(REGION_BASE, [
+    ["head", 0, 2.13, 2.18, .58, .32], ["head", 0, 2.14, 2.84, .77, .45],
+    ["jaw", 0, 1.98, 3.94, .21, .23],
+  ]);
   casting(steel, [
-    ["tail_5", 0, .89, -4.23, .33, .13], ["tail_5", 0, .91, -3.76, .80, .30],
-    ["tail_4", 0, .89, -3.26, .21, .16], ["tail_2", 0, .98, -2.18, .30, .22],
-    ["tail_1", 0, 1.15, -1.18, .43, .31],
+    ["tail_6", 0, 1.97, -7.06, .35, .34], ["tail_6", 0, 1.91, -6.51, .63, .59],
+    ["tail_5", 0, 1.9, -5.97, .26, .27], ["tail_3", 0, 1.91, -3.92, .53, .32],
+    ["tail_1", 0, 2, -2.34, .79, .51],
   ]);
   for (const [side, sign] of [["l", 1], ["r", -1]] as const) {
-    for (const [end, z] of [["front", .94], ["back", -.94]] as const) {
-      const key = end + "_" + side, base = bones.length;
-      const limb = [[.79, 1.32, -.12], [1.15, .57, -.17], [.69, .56, -.12],
-        [.91, .02, -.13], [.93, .06, .38]] as const;
+    casting(steel, [["chest", 1.1*sign, 2.45, 1.23, .265, .24], ["gun_"+side, 1.1*sign, 2.45, 3.74, .156, .156]]);
+    for (const [end, z] of [["fore", 1.57], ["hind", -1.58]] as const) {
+      const base = bones.length;
+      const limb = [[.94, 1.89, -.16], [1.47, .87, -.24], [.59, .81, -.22],
+        [.98, .02, -.29], [1.01, .08, .49]] as const;
       for (const [i, [x, y, dz]] of limb.entries()) {
         points.push(sign * x, y, z + dz);
         colors.push(steel);
-        bones.push(names.indexOf(key + (i === 0 ? "_upper" : i < 3 ? "_shin" : "_foot")));
+        bones.push(names.indexOf(end + (i === 0 ? "_upper_" : i < 3 ? "_lower_" : "_paw_") + side));
       }
       for (const [a,b,c] of [[0,1,2], [0,4,1], [0,2,4], [1,3,2], [1,4,3], [2,3,4]] as const) {
         indices.push(base+a, base+(sign > 0 ? b : c), base+(sign > 0 ? c : b));

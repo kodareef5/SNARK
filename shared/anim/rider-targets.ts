@@ -27,5 +27,5 @@ export const RIDER_LEAN = 31;
 
 /** A passenger lifts both hands off the lap for an action. */
 export function riderHands(driver: boolean, targets: Float64Array, st: AnimState): boolean {
-  return driver || ((targets[0]! & RIDER_LAP) !== 0 && !st.action && !st.emote && !st.sportGrip && !st.wind);
+  return driver || ((targets[0]! & (RIDER_LAP | RIDER_GRIPS)) !== 0 && !st.action && !st.emote && !st.sportGrip && !st.wind);
 }

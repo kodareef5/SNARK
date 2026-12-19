@@ -1,3 +1,4 @@
+import { contacts, flight } from "../trail_tack.ts";
 // The Argentavis: a covert shell and a card for every flight feather, each card on its own bone, so the wings fold as
 // a bird's do (poses.py). unwrap.py and tex/bake.py made body.glb and its maps from the HY 3D sculpt (ref/SOURCES.md);
 // model.py binds it and clips.py keys every clip. The plan is planning/workstreams/argentavis.md.
@@ -32,7 +33,7 @@ const once = ["idle_look", "idle_stretch", "idle_rouse", "turn", "attack", "call
 export default {
   kind: "creature",
   modelCredit: "Tencent HY 3D 3.6 generated the Argentavis sculpt. SNARK supplied the game mesh, feathers, skin, skeleton and motion.",
-  source: { scripts: ["model.py", "clips.py"] },
+  source: { scripts: ["model.py", "saddle.py", "clips.py"] },
   scale: 1,
   // 25 bones for the body and one for each of its 54 flight feathers.
   skeleton: { id: "argentavis", root: "pelvis", bones: 79 },
@@ -69,11 +70,8 @@ export default {
     at("mouth", "jaw", [0, -1.42, 1.17]),
     at("head", "head", [0, -1.12, 1.36]),
     at("overhead", "chest", [0, -.5, 2.3]),
-    at("seat", "chest", [0, -.25, 1.48]),
-    at("grip_l", "chest", [.16, -.55, 1.5]),
-    at("grip_r", "chest", [-.16, -.55, 1.5]),
-    at("rest_l", "chest", [.45, -.1, 1.12]),
-    at("rest_r", "chest", [-.45, -.1, 1.12]),
+    at("seat", "chest", [0, -.25, 1.50]),
+    ...contacts("chest", [.16, .739, .25], [.546, .101, .506], [.487, .382, .364]),
     // A grabbed body hangs between its feet as they close under it.
     at("grab", "pelvis", [0, -.25, .2]),
     at("carry_point", "pelvis", [0, -.1, .6]),
@@ -93,6 +91,10 @@ export default {
     { bone: "humerus_l", mass: .06, swing: 120, twist: 80 }, { bone: "humerus_r", mass: .06, swing: 120, twist: 80 },
   ] },
   regions: ARGENTAVIS_REGIONS.map((r) => ({ name: r.name, sample: r.colors[0]![0] })),
+  worn: [{
+    item: "core:saddle_argentavis", object: "saddle", materials: { argentavis_tack: flight },
+    budgets: { triangles: [2400, 870, 255, 86] }, flat: 2,
+  }],
   materials: { argentavis: {
     base: "tex/argentavis_base.png", normal: "tex/argentavis_normal.png", packed: "tex/argentavis_packed.png",
     regions: "tex/argentavis_mask.png", hurt: "tex/argentavis_hurt.png", decay: "tex/argentavis_decay.png",

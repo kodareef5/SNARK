@@ -1,0 +1,4 @@
+Ichthyornis
+
+Tencent HY 3D 3.6 generated the sculpt supplied by the project owner.
+SNARK made the game mesh, surface maps, rig and animations.

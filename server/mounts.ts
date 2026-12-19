@@ -11,6 +11,7 @@
 // Clients are told rows ("mount M fires at E since T") on change, never a shot: each side finds the shot ticks from the
 // row (shared/sim/mount.ts). The magazine is one count, pulled a stack at a time from the mount's inventory.
 
+import { concealed } from "./basilisk.ts";
 import type { MountSettings, MountState, MountTuning, MountView, MountsApi, TargetMode } from "./api/mounts.ts";
 import { TARGET_MODES, TARGET_RIDDEN, TARGET_SURVIVOR, TARGET_TAME, TARGET_WILD } from "./api/mounts.ts";
 import type { StructureDef } from "../shared/content/defs.ts";
@@ -1002,7 +1003,7 @@ export class Mounts {
   private body(e: number, cls: number, tick: number): void {
     const ents = this.ctx.world.ents;
     const x = ents.x[e]!, z = ents.z[e]!, cell = this.cellOf(x, z);
-    if (this.cellCount[cell] === 0) return;
+    if (this.cellCount[cell] === 0 || concealed(this.ctx.world, e)) return;
     const team = ents.team[e]!;
     if (!this.ctx.world.trust.isTarget(this.cellTeam[cell]!, team)) return;
     if ((this.cellMask[cell]! & cls) === 0) return;
@@ -1252,7 +1253,7 @@ export class Mounts {
 
   private inReach(s: number, e: number, gen: number): boolean {
     const ents = this.ctx.world.ents;
-    if (e < 0 || ents.gen[e] !== gen || (ents.flags[e]! & F_ALIVE) === 0) return false;
+    if (e < 0 || ents.gen[e] !== gen || (ents.flags[e]! & F_ALIVE) === 0 || concealed(this.ctx.world, e)) return false;
     const team = ents.team[e]!;
     if (!this.ctx.world.trust.isTarget(this.team[s]!, team)) return false;
     const y = this.middle(e);

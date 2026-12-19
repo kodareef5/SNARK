@@ -21,6 +21,8 @@ export interface Seat {
   readonly id: string;
   /** The one seat whose occupant drives or steers the host. */
   readonly driver?: boolean;
+  /** A saddle passenger seated toward the tail. */
+  readonly rearFacing?: boolean;
   /** Interior-specific seated profile. Omitted uses the host's ordinary driver/passenger pose. */
   readonly pose?: "drive" | "passenger" | "pilot" | "cabin" | "pwc" | "skate";
   /** False stows hand weapons and disables their actions while seated in an enclosed cabin. */
@@ -76,6 +78,9 @@ export const DOOR_SLOT = 32;
 export const atDoor = (slot: number): boolean => slot >= DOOR_SLOT && slot < DOOR_SLOT + MAX_SEATS;
 export const seatIndexOf = (slot: number): number => atDoor(slot) ? slot - DOOR_SLOT : slot >= 1 && slot <= MAX_SEATS ? slot - 1 : -1;
 /** A temporary hostile tail attachment, never a seat that occupancy can claim. */
+export const CLAW_LEFT = 253;
+export const CLAW_RIGHT = 254;
+export function pinned(slot: number | undefined): boolean { return slot !== undefined && slot >= CLAW_LEFT; }
 export const IMPALE_SLOT = 255;
 /** A seat's name: what occupancy accepts, so content that compiles always registers. */
 export const SEAT_ID = /^[a-z][a-z0-9_]{0,47}$/;
@@ -93,6 +98,7 @@ export function validateSeats(seats: readonly Seat[], doors: number, what: strin
       (seat.socket !== undefined && !(typeof seat.socket === "string" && seat.socket.length > 0 && seat.socket.length <= 64))) throw new Error(`invalid ${what} seat`);
     if ((seat.pose !== undefined && !["drive", "passenger", "pilot", "cabin", "pwc", "skate"].includes(seat.pose)) ||
       (seat.weapons !== undefined && typeof seat.weapons !== "boolean")) throw new Error(`invalid ${what} seat profile`);
+    if (seat.rearFacing !== undefined && (typeof seat.rearFacing !== "boolean" || (seat.rearFacing && (seat.driver || what === "vehicle")))) throw new Error(`invalid ${what} rear passenger`);
     if (seat.controls && ((seat.pose !== "pilot" && seat.pose !== "pwc" && seat.pose !== "drive") || !seat.driver || !vec(seat.controls.left) || !vec(seat.controls.right))) throw new Error(`invalid ${what} pilot controls`);
     if (seat.controls?.style !== undefined && seat.controls.style !== "helicopter" && seat.controls.style !== "helm" && seat.controls.style !== "handlebar") throw new Error(`invalid ${what} control style`);
     if (seat.rider && (what === "vehicle" || !seat.socket || !pair(seat.rider.hands) || !pair(seat.rider.feet) || (seat.rider.knees !== undefined && !pair(seat.rider.knees)))) throw new Error(`invalid ${what} rider sockets`);

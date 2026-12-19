@@ -1,0 +1,34 @@
+{
+  "sounds": {
+    "drive": {
+      "range": 24,
+      "level": -21,
+      "vary": 0,
+      "loop": true,
+      "takes": [
+        {
+          "file": "takes/drive/motor.wav",
+          "start": 0,
+          "end": 2,
+          "from": "motor",
+          "crossfade": 0.125
+        }
+      ]
+    },
+    "cut": {
+      "range": 55,
+      "level": -14,
+      "vary": 0,
+      "loop": true,
+      "takes": [
+        {
+          "file": "takes/cut/motor.wav",
+          "start": 0,
+          "end": 2,
+          "from": "motor",
+          "crossfade": 0.125
+        }
+      ]
+    }
+  }
+}

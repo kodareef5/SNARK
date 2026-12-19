@@ -6,6 +6,7 @@
 
 import { TICK_RATE } from "../../../shared/coords.ts";
 import { clamp } from "../../../shared/math/scalar.ts";
+import { chainsaw } from "./chainsaw.ts";
 import { closeGrip } from "./grip.ts";
 import { weaponGrip } from "./weapon-grip.ts";
 import { ARM_POSES } from "./arm-poses.ts";
@@ -379,4 +380,4 @@ function arm(pose: Pose, from: Pose, share: number, first: number, to: number, f
   blendPose(pose, pose, from, share, tips, tips + 1);
 }
 
-ARM_POSES.code = { closeGrip, weaponGrip, ownArms, ownSeatArms, PunchGuard, ToolCarry };
+ARM_POSES.code = { closeGrip, chainsaw, weaponGrip, ownArms, ownSeatArms, PunchGuard, ToolCarry };

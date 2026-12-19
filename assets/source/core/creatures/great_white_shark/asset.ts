@@ -1,3 +1,4 @@
+import { trail } from "../trail_tack.ts";
 import { GREAT_WHITE_REGIONS } from "../../../../../content/creatures/great_white_shark.ts";
 import type { CreatureAsset, Vec3, ZoneName, ZoneSpec } from "../../../../../tools/art/spec.ts";
 import { distanceLods } from "./distance.ts";
@@ -68,9 +69,8 @@ export default {
   preserveBones: ["caudal_upper", "caudal_lower", "dorsal", "pectoral_l", "pectoral_r"],
   distanceLods, flat: 4,
   budgets: { triangles:[24000,7600,2900,1150,600,265,105], texture:{ top:2048, megabytes:43, layer:256 } },
-  worn: [{item:"core:saddle_great_white_shark",object:"saddle",materials:{shark_tack:{
-    base:"tex/tack_base.png",normal:"tex/tack_normal.png",packed:"tex/tack_mro.png",tops:{normal:64}}},
-    flat:3,budgets:{triangles:[11700,3300,1150,530,250,110,54]}},
+  worn: [{item:"core:saddle_great_white_shark",object:"saddle",materials:{shark_tack: trail},
+    flat:3,budgets:{triangles:[3900,1600,820,380,205,110,54]}},
     { item: "core:saddle_great_white_shark_tek", object: "saddle_tek",
       materials: {
         tek_shark_shell: {base:"tex/tek_base.png",normal:"tex/tek_normal.png",packed:"tex/tek_mro.png"},

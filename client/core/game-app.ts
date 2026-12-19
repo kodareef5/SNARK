@@ -66,7 +66,7 @@ import type { SoulShow } from "./soul-show.ts";
 import { SupplyView } from "./supply.ts";
 import type { Falling } from "./rubble.ts";
 import { isWheelVehicle, isSkateboard, thrustersOf } from "../../shared/sim/vehicle.ts";
-import { BTN_MELEE, BTN_PRIMARY, BTN_PRONE, BTN_RELOAD, BTN_SECONDARY } from "../../shared/sim/character.ts";
+import { BTN_CROUCH, BTN_MELEE, BTN_PRIMARY, BTN_PRONE, BTN_RELOAD, BTN_SECONDARY } from "../../shared/sim/character.ts";
 import { HOLD_WIELD } from "../../shared/sim/creature-actions.ts";
 import { CUE_HELD } from "../../shared/anim/pose.ts";
 import type { HarvestContact } from "./harvest-contact.ts";
@@ -478,7 +478,8 @@ export class GameApp {
   copyText: (text: string) => void = () => {};
   /** A press of the first button while the editor's code was still coming: 1 pressed, 2 pressed and let go. */
   private earlyTap = 0;
-  private healMount = -1;
+  private pulseMount = -1;
+  private mountButton = 0;
   private sportPress = false;
   private sportCancel = false;
   private sportCycle = false;
@@ -646,6 +647,14 @@ export class GameApp {
   /** Returns true if the page should not also act on the key. The rows of keys.ts say what each key does, first row first. */
   key(code: string, down: boolean, repeat = false, source = 0): boolean {
     if (down && !repeat) this.ui.inputDevice = source;
+    if (code === "KeyC" && this.ui.playingField && this.session.driving >= 0 &&
+      (this.reg.ids[this.session.bodyKind] === "core:yutyrannus" || this.reg.ids[this.session.bodyKind] === "core:basilisk" || this.reg.combat[this.session.bodyKind]?.pack)) {
+      if (down && !repeat) {
+        this.pulseMount = this.session.driving;
+        this.mountButton = BTN_CROUCH;
+      }
+      return true;
+    }
     if (down && !repeat && code === "KeyR" && !this.session.adminGun?.mode && this.ui.playingField && this.reg.sportBall[this.session.own.held]) this.sportCycle = true;
     return pressKey(KEY_ROWS, this, code, down, repeat, source);
   }
@@ -706,7 +715,13 @@ export class GameApp {
       return;
     }
     // Keep a quick tap until the server can see the rising edge.
-    if (button === 2 && down && this.reg.ids[this.session.bodyKind] === "core:daeodon") this.healMount = this.session.driving;
+    if (button === 2 && down && this.session.driving >= 0) {
+      const id = this.reg.ids[this.session.bodyKind];
+      if (id === "core:arthropluera" || id === "core:basilisk" || id === "core:tek_anky" || id === "core:ankylo" || id === "core:allosaur" || id === "core:deinonychus" || id === "core:direbear" || id === "core:daeodon" || id === "core:baryonyx" || id === "core:yutyrannus") {
+        this.pulseMount = this.session.driving;
+        this.mountButton = BTN_SECONDARY;
+      }
+    }
     if (button === 0 && down && this.reg.sportBall[this.session.own.held]) this.sportPress = true;
     this.controls.mouseButton(button, down, source, source === 2 && button === 0 && this.touch.pendingPrimary);
   }
@@ -772,7 +787,7 @@ export class GameApp {
   }
 
   private cancelPulses(): void {
-    this.healMount = -1;
+    this.pulseMount = -1;
     if ((this.sportPress || this.session.own.sportGrip) && this.reg.sportBall[this.session.own.held]) this.sportCancel = true;
     this.sportPress = this.sportCycle = false;
   }
@@ -847,7 +862,7 @@ export class GameApp {
     if (flyer !== c.onFlyer || byHand !== this.flyingByHand) c.fly(flyer, byHand && s.own.mode === MODE_FLYER, flyer && !!this.reg.groundActions[s.own.kind]?.soar);
     this.flyingByHand = byHand;
     const deck = s.sessionState === SESSION_ALIVE && s.driving >= 0 && this.reg.ids[s.own.kind] === "core:grayzer";
-    c.deck(deck);
+    c.deck(deck || (s.sessionState === SESSION_ALIVE && s.driving >= 0 && this.reg.ids[s.own.kind] === "core:bronto"));
     if (deck) void loadCollector();
     c.swim(s.sessionState === SESSION_ALIVE && s.driving >= 0 && !!this.reg.tamedMove[s.own.kind]?.breach);
     // A mount with its sword in its jaws takes Space, Q and C for its moves, until it lets the sword go.
@@ -1189,7 +1204,7 @@ export class GameApp {
     const updating = this.timer ? this.timer.now() : 0;
     const previousTick = session.simTick;
     const sport = this.reg.sportBall[session.own.held];
-    const pulse = this.healMount >= 0 && this.healMount === session.driving ? BTN_SECONDARY
+    const pulse = this.pulseMount >= 0 && this.pulseMount === session.driving ? this.mountButton
       : sport ? (this.sportCancel ? BTN_MELEE : (this.sportPress ? BTN_PRIMARY : 0) | (this.sportCycle ? BTN_RELOAD : 0)) : 0;
     if (f.steer) {
       const buttons = pulse | this.sight.buttons(this.holding >= 0 ? c.buttons & ~HANDS_FULL : c.buttons);
@@ -1198,7 +1213,7 @@ export class GameApp {
     } else session.update(nowMs, 0, 0, c.yaw, c.pitch, sport ? BTN_MELEE : 0);
     if (session.simTick !== previousTick) {
       this.sportPress = this.sportCancel = this.sportCycle = false;
-      this.healMount = -1;
+      this.pulseMount = -1;
       this.touch.sampled(this.touchTarget);
     }
     this.lap(this.spans.update, updating);

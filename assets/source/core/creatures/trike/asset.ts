@@ -1,3 +1,4 @@
+import { trail } from "../trail_tack.ts";
 import type { CreatureAsset, MaterialSpec, ZoneSpec } from "../../../../../tools/art/spec.ts";
 import { TRIKE_DYES } from "../../../../../content/creatures/trike.ts";
 
@@ -82,17 +83,17 @@ export default {
     { name: "horn_l", bone: "horn_l", offset: [-.01, .55, 1.39] },
     { name: "horn_r", bone: "horn_r", offset: [.01, .55, 1.39] },
     { name: "horn_contact", bone: "skull", offset: [0, .79, 1.94] },
-    { name: "seat", bone: "chest", offset: [0, 1.92, .37] },
-    { name: "grip_l", bone: "chest", offset: [.19, 2.23, .64] },
-    { name: "grip_r", bone: "chest", offset: [-.19, 2.23, .64] },
+    { name: "seat", bone: "chest", offset: [0, 1.48, .37] },
+    { name: "grip_l", bone: "chest", offset: [.19, 1.79, .64] },
+    { name: "grip_r", bone: "chest", offset: [-.19, 1.79, .64] },
     // Shared saddle fitter targets the ankle joint. Separate sole sockets
     // witness the actual flat support plane for native foot-shape fitting.
-    { name: "rest_l", bone: "chest", offset: [.42, 1.66, .75] },
-    { name: "rest_r", bone: "chest", offset: [-.42, 1.66, .75] },
-    { name: "sole_l", bone: "chest", offset: [.42, 1.547, .88] },
-    { name: "sole_r", bone: "chest", offset: [-.42, 1.547, .88] },
-    { name: "knee_l", bone: "chest", offset: [.48, 1.84, .64] },
-    { name: "knee_r", bone: "chest", offset: [-.48, 1.84, .64] },
+    { name: "rest_l", bone: "chest", offset: [.468, 1.263, .75] },
+    { name: "rest_r", bone: "chest", offset: [-.468, 1.263, .75] },
+    { name: "sole_l", bone: "chest", offset: [.468, 1.15, .88] },
+    { name: "sole_r", bone: "chest", offset: [-.468, 1.15, .88] },
+    { name: "knee_l", bone: "chest", offset: [.48, 1.40, .64] },
+    { name: "knee_r", bone: "chest", offset: [-.48, 1.40, .64] },
     // Toe heads are .095m above the actual flattened source sole after the
     // common ground shift. These sockets witness that plane, not below it.
     { name: "foot_l", bone: "front_toes_l", offset: [0, -.095, .10] },
@@ -168,6 +169,6 @@ export default {
     { bone: "back_foot_r", mass: .003, swing: 110, twist: 35 },
     { bone: "back_toes_r", mass: .002, massCentre: [0, -.010, .144], swing: 10, twist: 5 },
   ] },
-  worn: [{ item: "core:saddle_trike", object: "saddle", materials: { trike_saddle: maps("trike_saddle", false) }, flat: 2,
+  worn: [{ item: "core:saddle_trike", object: "saddle", materials: { trike_saddle: trail }, flat: 2,
     budgets: { triangles: [2400, 1000, 400, 120] } }],
 } satisfies CreatureAsset;

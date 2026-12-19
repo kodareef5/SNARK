@@ -1,0 +1,105 @@
+{
+  "asset": "core/creatures/baryonyx",
+  "review": "../ref/sound",
+  "about": "A fish hunter with a narrow jaw, a rasping call and a tail that lashes the water.",
+  "bits": 16,
+  "notes": "Run remix.py with the sound Python after installing the source art. The parts name accepted recordings under assets/source/core or a synthesized impact. The mixes were checked by measurement and await listening.",
+  "slots": {
+    "call": {
+      "kind": "voice",
+      "range": 64,
+      "level": -20,
+      "vary": 0.75,
+      "want": "short croaking call",
+      "prompts": []
+    },
+    "startled": {
+      "kind": "voice",
+      "range": 76,
+      "level": -18,
+      "vary": 0.6,
+      "want": "sharp answering bark",
+      "prompts": []
+    },
+    "hurt": {
+      "kind": "voice",
+      "range": 48,
+      "level": -18,
+      "vary": 0.55,
+      "want": "loud hiss and a grunt",
+      "prompts": []
+    },
+    "death": {
+      "kind": "voice",
+      "range": 58,
+      "level": -18,
+      "vary": 0.35,
+      "want": "rattle trailing off",
+      "prompts": []
+    },
+    "attack": {
+      "kind": "voice",
+      "range": 52,
+      "level": -18,
+      "vary": 0.5,
+      "want": "jaw snap and a snarl",
+      "prompts": []
+    },
+    "chase": {
+      "kind": "voice",
+      "range": 44,
+      "level": -22,
+      "vary": 0.68,
+      "want": "breathy hunting huff",
+      "prompts": []
+    },
+    "growl": {
+      "kind": "voice",
+      "range": 44,
+      "level": -21,
+      "vary": 0.55,
+      "want": "throaty rumble",
+      "prompts": []
+    },
+    "step": {
+      "kind": "step",
+      "range": 34,
+      "level": -24,
+      "vary": 1,
+      "want": "two raised toes over a low impact",
+      "prompts": []
+    },
+    "roar": {
+      "kind": "voice",
+      "range": 96,
+      "level": -17,
+      "vary": 0.35,
+      "want": "a rising bellow with a rasp",
+      "prompts": []
+    },
+    "swim": {
+      "kind": "step",
+      "range": 24,
+      "level": -24,
+      "vary": 0.88,
+      "want": "tail sculling under the water",
+      "prompts": []
+    },
+    "wade": {
+      "kind": "step",
+      "range": 36,
+      "level": -24,
+      "vary": 0.9,
+      "want": "heavy splash in the shallows",
+      "prompts": []
+    },
+    "spin": {
+      "kind": "voice",
+      "range": 54,
+      "level": -22,
+      "vary": 0.38,
+      "want": "a fast wet sweep with a tail strike at one sixth of a second",
+      "prompts": []
+    }
+  }
+}

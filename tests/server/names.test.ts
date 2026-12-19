@@ -58,7 +58,16 @@ test("only the family asked for is meant, and a name that fits several things me
 
 test("a variant shares its base's tag, and an alias is one definition's alone", () => {
   expect(REG.tags.get("raptor")!.map((k) => REG.ids[k])).toEqual(["core:raptor", "t:raptor_alpha"]);
-  expect([...REG.tags.keys()].sort()).toEqual(["anglerfish", "argentavis", "brachio", "carbonemys", "castoroides", "daeodon", "dodo", "grayzer", "grazer", "great_white_shark", "griffin", "parasaur", "pitbull", "pteranodon", "raptor", "rex", "spino", "stego", "tek_anky", "trike", "trilobite", "wyvern_fire", "wyvern_ice", "wyvern_lightning", "wyvern_poison"]);
+  expect([...REG.tags.keys()].sort()).toEqual([
+    "allo", "ammonite", "anglerfish", "ankylo", "archaeopteryx", "argentavis", "arthro", "baryonyx", "basilisk",
+    "basilosaurus", "brachio", "bronto", "carbonemys", "carno", "castoroides", "cnidaria", "coelacanth", "daeodon",
+    "deinonychus", "dilo", "dimetrodon", "dimorph", "direbear", "direwolf", "dodo", "electrophorus", "equus", "gallimimus",
+    "giga", "grayzer", "grazer", "great_white_shark", "griffin", "hyaenodon", "ichthyornis", "iguanodon", "kairuku",
+    "kaprosuchus", "karkinos", "kentrosaurus", "parasaur", "pitbull", "pteranodon", "raptor", "rex", "spino", "stego",
+    "tek_anky", "trike", "trilobite", "wyvern_fire", "wyvern_ice", "wyvern_lightning", "wyvern_poison", "yutyrannus",
+  ]);
+  expect(REG.tags.get("dilo")!.map(k => REG.ids[k])).toEqual(["core:dilophosaur"]);
+  expect(ids("Dilo_Character_BP_C", "species")).toEqual(["core:dilophosaur"]);
   expect(REG.tags.get("wyvern_fire")!.map(k => REG.ids[k]).sort()).toEqual([
     "core:alpha_wyvern_fire", "core:crystal_wyvern_fire", "core:queen_wyvern_fire", "core:wyvern_fire",
   ]);

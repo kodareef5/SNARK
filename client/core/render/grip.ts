@@ -63,7 +63,7 @@ const gather = [[-.006, -.001, .002, .008], [-.005, -.001, .003, .007]];
 const stagger = [-.09, -.01, .035, .075];
 
 /** The hand mesh owns the moving thumb. The adjoining sleeve only follows the wrist. */
-export function closeGrip(m: Float32Array, first: number, start: number, rest: Float32Array, st: AnimState): void {
+export function closeGrip(m: Float32Array, first: number, start: number, rest: Float32Array, st: AnimState, support = false): void {
   const hold = st.action >>> 3, gun = hold === HOLD_RIFLE || hold === HOLD_PISTOL;
   const ball = holdsBall(st);
   const small = Math.abs(rest[3 * B_FINGERS_R]! - rest[3 * B_HAND_R]!) < .097;
@@ -78,7 +78,7 @@ export function closeGrip(m: Float32Array, first: number, start: number, rest: F
     const palm = (start + (side < 0 ? 0 : GRIP_ROWS)) * BONE_FLOATS;
     const knuckle = curl(m, h, f), middle = curl(m, f, t);
     const load = Math.min(1, Math.abs(knuckle) / (ball ? .74 : 1.05));
-    const power = hold === HOLD_TOOL && (side < 0 || st.pick);
+    const power = hold === HOLD_TOOL && (side < 0 || st.pick || support);
     const strength = power ? Math.min(1, Math.abs(knuckle) / .96) : 0;
     const spread = 1 - (ball ? .61 : .97) * load;
     const x = rest[hand * 3]!, y = rest[hand * 3 + 1]!, z = rest[hand * 3 + 2]!;

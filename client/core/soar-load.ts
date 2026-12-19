@@ -1,6 +1,7 @@
 // A flyer with moves (shared/sim/soar.ts) comes with code of its own (soar-late.ts), fetched the first time one is in
 // view. Until it comes such a flyer is stepped and posed as any flyer, and the server corrects its rider.
 
+import { electricSwimmer } from "../../shared/sim/school.ts";
 import type { CreatureGroundActions } from "../../shared/content/defs.ts";
 import type { Registry } from "../../shared/content/registry.ts";
 import type { AppFrame, FramePart } from "./frame.ts";
@@ -27,6 +28,7 @@ export const SOAR_SOUND: { hearing: ((reg: Registry, seen: SoarSeen) => SoundPro
 export const SOAR_FX: { make: (() => FramePart) | null } = { make: null };
 
 let asked: Promise<unknown> | null = null;
+let acid: Promise<unknown> | null = null;
 
 /** Asks for the code once such a flyer is among the bodies in view. A fetch that fails is asked again. */
 export class SoarPart implements FramePart {
@@ -51,8 +53,10 @@ export class SoarPart implements FramePart {
     }
     if (asked || (this.frame++ & 7) !== 0) return;
     const r = f.remote, moves = f.reg.groundActions;
-    for (let i = 0; i < r.count; i++) {
-      if (!moves[r.kind[i]!]?.soar) continue;
+    for (let i = -1; i < r.count; i++) {
+      const action = moves[i < 0 ? f.session.bodyKind : r.kind[i]!];
+      if (!acid && (action?.secondary?.spit || (i >= 0 && electricSwimmer(f.reg.ids[r.kind[i]!])))) acid = import("./render/wyvern.ts").catch(() => void (acid = null));
+      if (!action?.soar) continue;
       asked = import("./soar-late.ts").catch(() => void (asked = null));
       return;
     }

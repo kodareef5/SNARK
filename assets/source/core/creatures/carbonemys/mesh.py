@@ -2,7 +2,12 @@
 import math
 import bpy,bmesh
 from mathutils import Vector
-from rig import B
+
+
+def B(point):
+    x, y, z = point
+    return Vector((x, -z, y))
+
 
 class Surface:
     def __init__(self,name,materials):

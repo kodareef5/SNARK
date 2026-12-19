@@ -1,3 +1,4 @@
+import { electricSwimmer } from "../shared/sim/school.ts";
 import { tribePanelCommand } from "./tribe-panel.ts";
 import { SurvivorActivity } from "./survivor-activity.ts";
 import { bodyFields } from "../shared/sim/fields.ts";
@@ -11,9 +12,12 @@ import { DiscordApi, type Fetch } from "./signin/discord-api.ts";
 import { DiscordSignIn, accessLinkOf } from "./signin/discord.ts";
 import { ABOUT_MAX, cut, discordOf, plain } from "../shared/listing.ts";
 import { ZONE_NONE, ZONE_TORSO } from "../shared/anim/human.ts";
-import { IMPALE_SLOT } from "../shared/sim/seats.ts";
+import { pinned } from "../shared/sim/seats.ts";
 import { CreatureTraits, inventoryEffectiveWeight } from "./creature-traits.ts";
+import { gigaRage } from "./giga.ts";
 import { CreatureImpale } from "./creature-impale.ts";
+import { FORK } from "../shared/sim/wyvern.ts";
+import { makeHandle } from "../shared/ids.ts";
 import { broadcastBreath } from "./wyvern.ts";
 import { CreatureContacts, landCut, tellClash } from "./creature-combat.ts";
 import { Guards, tellCrescent, tellFell } from "./wield.ts";
@@ -77,7 +81,10 @@ import { Creative, NO_GROUPS } from "./creative.ts";
 import { Balls } from "./balls.ts";
 import { Eggs } from "./eggs.ts";
 import { MountedRoars } from "./creature-roar.ts";
+import { basilosaurus } from "./basilosaurus.ts";
 import { DaeodonHealing } from "./daeodon.ts";
+import { AllosaurPacks } from "./allosaur.ts";
+import { YutyrannusRoars } from "./yutyrannus.ts";
 import { Feces } from "./feces.ts";
 import { Hurt } from "./hurt.ts";
 import { Overhead } from "./overhead.ts";
@@ -134,6 +141,7 @@ import { Combat, type Source } from "./combat.ts";
 import { DMG_MELEE } from "../shared/sim/damage.ts";
 import { Creatures } from "./creatures.ts";
 import { Containers, REACH } from "./containers.ts";
+import { Ichthyornis } from "./ichthyornis.ts";
 import { Death, OP_DEATH } from "./death.ts";
 import { GrayzerDeck } from "./grayzer-deck.ts";
 import { wireCollector } from "./grayzer.ts";
@@ -165,6 +173,8 @@ import { wireSportAim } from "./sport-aim.ts";
 import { SportsBalls } from "./sports-balls.ts";
 import { Falls, type FallStart } from "./falls.ts";
 import { Projectiles } from "./projectiles.ts";
+import { Pheromones } from "./pheromones.ts";
+import { concealed, wireBasilisk } from "./basilisk.ts";
 import { wireSaddlePulses } from "./saddle-pulses.ts";
 import { Clouds } from "./clouds.ts";
 import type { ModuleDef } from "./api/module.ts";
@@ -899,6 +909,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     settingsAt = at;
   }
   const combat = new Combat({ world, game, records, items, survival, progression, creatures, buffs, rules, lists, harvest, bus, rigs: opts.rigs }, (opts.seed ?? 1) + 53);
+  const fishers = new Ichthyornis(world, creatures, records, items, combat, death);
   containers.eye = (e, out) => { combat.eye(e, out); };
   creatures.onStrike = (e, punch) => combat.bite(e, punch);
   const tribes = new Tribes(world, records);
@@ -1049,7 +1060,11 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     tellTeam(team, text);
   } });
   tribes.tameMerge = (from, to) => tameLimits.mergeFull(from, to);
-  const taming = new Taming({ world, game, records, items, survival, buffs, rules, lists, tribes, deadlines, creatures, progression, limits: tameLimits, onNotice: notice, openOf: (c) => containers.openOf(c), refresh: (rec) => refreshBody(rec), onTamed: (rec, owner) => {
+  // A bola prevents mounting.
+  const entangle = new Entangle({ world, game, records, buffs });
+  combat.entangle = (victim, buff, by) => void entangle.give(victim, buff, by);
+  const riding = new Riding({ world, game, records, tribes, rigs: opts.rigs, refresh: (rec) => refreshBody(rec), tangled: (rec) => entangle.tangled(rec) || buffs.has(rec, reg.index.get("core:giga_rage") ?? -1) });
+  const taming = new Taming({ world, game, records, riding, items, survival, buffs, rules, lists, tribes, deadlines, creatures, progression, limits: tameLimits, onNotice: notice, openOf: (c) => containers.openOf(c), refresh: (rec) => refreshBody(rec), onTamed: (rec, owner) => {
     const e = records.entOf.get(rec.pid);
     spawner?.left(rec);
     // A new tame stays where it woke until ordered otherwise.
@@ -1061,12 +1076,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   } }, (opts.seed ?? 1) + 71);
   // Closing a creature reschedules its meal, because its food may have changed.
   containers.onShut.on((rec) => taming.meal(rec));
-  // A hit's buff goes through entangling, which reads the bola's fields (weapons-plan.md, M6); a bola'd body is not mounted.
-  const entangle = new Entangle({ world, game, records, buffs });
-  combat.entangle = (victim, buff, by) => void entangle.give(victim, buff, by);
-  const riding = new Riding({ world, game, records, tribes, rigs: opts.rigs, refresh: (rec) => refreshBody(rec), tangled: (rec) => entangle.tangled(rec) });
-  // A saddle stays on while anyone sits on it, steering or not.
-  taming.ridden = (e) => riding.occupied(e);
+  riding.training = (c, e) => taming.training(c, e);
   const claims = new VehicleClaims({
     world, records, rules, tribes, notice,
     driverOf: car => {
@@ -1158,7 +1168,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   const seatless = (c: Client) => c.drive >= 0 && c.ent >= 0 && world.ents.seat[c.ent] === 0 && !usingVehicleSeat(c);
   containers.riding = (c) => heavy.holding(c) || impale.held(c.pid) || usingVehicleSeat(c) || riding.riding(c) || carry.holding(c) >= 0 || seatless(c);
   // A drag is let go of first, and a rider looking at something heavy has its mount take it in its mouth.
-  containers.offMount = (c) => (heavy.letGo(c) || (!usingVehicleSeat(c) && heavy.useMounted(c) === RESULT_OK) || impale.held(c.pid) ? undefined : usingVehicleSeat(c) ? urban.dismount(c, true) : riding.riding(c) ? riding.dismount(c)
+  containers.offMount = (c) => (taming.calm(c) || heavy.letGo(c) || (!usingVehicleSeat(c) && heavy.useMounted(c) === RESULT_OK) || impale.held(c.pid) ? undefined : usingVehicleSeat(c) ? urban.dismount(c, true) : riding.riding(c) ? riding.dismount(c)
     : seatless(c) ? void (play.letGo(c) || game.release(c)) : void carry.drop(c));
   const breeding = new Breeding({ world, game, records, rules, lists, deadlines, creatures, persistence,
     full: (team, rec) => taming.full(team, rec), admitted: (rec) => tameLimits.admitted(rec), notice, tell: tellTeam,
@@ -1206,7 +1216,9 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     },
     riderOf: (rec) => combat.riderOf?.(rec) ?? null,
   });
+  if (spawner) spawner.nest = (a, b, e) => breeding.nest(a, b, e);
   const eggs = new Eggs({ world, game, records, items, rules, deadlines, creatures, breeding, place: (rec) => death.place(rec) });
+  breeding.warm = (e, team) => eggs.warm(e, team);
   function releaseCreature(rec: EntityRecord): void {
     impale.release(rec.pid);
     carry.release(rec.pid);
@@ -1289,7 +1301,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     return e < 0 ? urban.nearbyBoard(c) : containers.onRide!(c, e);
   };
   containers.onRide = (c, e) => {
-    if (impale.held(c.pid) || world.ents.seatSlot[e] === IMPALE_SLOT) return RESULT_BUSY;
+    if (impale.held(c.pid) || pinned(world.ents.seatSlot[e])) return RESULT_BUSY;
     // Nothing is ridden, carried or boarded across a shell that bars the one reaching for it.
     if (c.ent >= 0 && reachBarred(world, c.ent, e)) return RESULT_DENIED;
     if (carry.holding(c) < 0) {
@@ -1312,6 +1324,10 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     }
     // Nobody rides, takes or opens what is in someone's arms. A small creature of the session's tribe is picked up.
     if (carry.held(e)) return RESULT_BUSY;
+    if (rec && world.reg.taming[rec.kind]?.handSeconds) {
+      const code = taming.offer(c, e, rec);
+      if (code >= 0) return code;
+    }
     const taken = carry.use(c, e);
     if (taken >= 0) return taken;
     // An ally may take a passenger seat on a tame that has seats.
@@ -1335,8 +1351,13 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     return e === undefined ? null : (urban.riderOf(e) ?? riding.riderOf(e) ?? carry.carrierOf(e));
   };
   // A tame its imprinter rides deals more and takes less (server/imprint.ts).
-  combat.damageModifier = rec => creatureTraits.damageOf(rec) * (1 + breeding.imprint.ridden(rec));
-  combat.resistanceModifier = rec => creatureTraits.takenOf(rec) * (1 - breeding.imprint.ridden(rec));
+  const packs = new AllosaurPacks({ world, records, creatures, game, combat, buffs });
+  combat.damageModifier = rec => creatureTraits.damageOf(rec) * packs.dealt(rec) * (1 + breeding.imprint.ridden(rec));
+  combat.resistanceModifier = rec => {
+    const seat = riding.occupancy.seatOf(rec.pid);
+    const shield = seat && reg.saddlePulse[records.byPid.get(seat.host)?.saddle ?? 0]?.volley;
+    return creatureTraits.takenOf(rec) * packs.taken(rec) * (shield ? .2 : 1) * (1 - breeding.imprint.ridden(rec));
+  };
   const impale = new CreatureImpale({ world, records, survival,
     hostile: (by, victim) => combat.creatureHostile(by, victim),
     refresh: rec => refreshBody(rec),
@@ -1354,13 +1375,65 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       if (e !== undefined) combat.creatureContact(by, e, attack, mode, [world.ents.x[e]!, world.ents.y[e]! + reg.bodyHeight[victim.kind]! * .5, world.ents.z[e]!], ZONE_TORSO, 1, true, points);
     },
   });
+  const breath = broadcastBreath(game, (c, e) => skySight.maySee(c, e));
   combat.onCreatureHit.on((by, target, attack, mode) => {
     // What a guard let through neither slows, pushes, lifts nor staggers.
     if (combat.last.through < 1) return;
     const victim = records.byPid.get(world.ents.pid[target]!);
     const slow = mode?.slow ?? attack.slow;
+    if (victim && attack.leap && by.kind === reg.index.get("core:archaeopteryx")) {
+      const rider = victim.kind === reg.index.get("core:survivor") ? victim : riding.riderOf(target);
+      if (rider && !rider.dead && !rider.out && combat.creatureHostile(by, rider) && !buffs.has(rider, reg.index.get("core:wing_guard")!)) {
+        const seat = riding.occupancy.seatOf(rider.pid), mount = seat && records.byPid.get(seat.host);
+        if (!mount || !reg.combat[mount.kind]?.protectsRider) {
+          if (mount) riding.standDown(rider.pid);
+          buffs.give(rider, reg.index.get("core:wing_stun")!, by.pid);
+          buffs.give(rider, reg.index.get("core:wing_guard")!, by.pid);
+        }
+      }
+    }
+    if (victim && by.kind === reg.index.get("core:giga") && !by.team && attack.damage > 0) packs.gash(by, victim, false);
+    if (victim && attack.impale && by.kind === reg.index.get("core:kentrosaurus")) packs.gash(by, victim, false);
+    if (victim && attack.leaderOnly) packs.gash(by, victim);
+    if (victim && ((attack.leap && by.kind === reg.index.get("core:deinonychus")) ||
+      (attack.clip === "charge" && by.kind === reg.index.get("core:carno")))) packs.gash(by, victim, false);
+    if (victim && attack.spit?.blinding && combat.creatureHostile(by, victim)) {
+      buffs.give(victim, reg.index.get("core:dilo_venom")!, by.pid);
+    }
+    if (victim && electricSwimmer(reg.ids[by.kind]) && combat.creatureHostile(by, victim)) {
+      const seat = riding.occupancy.seatOf(victim.pid);
+      const mount = seat ? records.byPid.get(seat.host) : victim;
+      const eel = reg.ids[by.kind] === "core:electrophorus";
+      const guard = reg.index.get(eel ? "core:eel_guard" : "core:jelly_guard")!;
+      if (mount && mount.kind !== reg.index.get("core:basilosaurus") && !reg.combat[mount.kind]?.protectsRider &&
+          !buffs.has(mount, guard)) {
+        const caster = records.entOf.get(by.pid), { ents } = world;
+        const rider = seat ? victim : riding.riderOf(target);
+        for (const rec of [mount, rider]) {
+          if (!rec || rec.dead || rec.out || buffs.has(rec, guard) || !combat.creatureHostile(by, rec)) continue;
+          if (!eel && rec === rider) riding.standDown(rec.pid);
+          buffs.give(rec, reg.index.get(eel ? "core:eel_shock" : "core:jelly_stun")!, by.pid);
+          buffs.give(rec, guard, by.pid);
+          const hit = records.entOf.get(rec.pid);
+          if (caster !== undefined && hit !== undefined) {
+            breath(caster, FORK, by.kind, makeHandle(hit, ents.gen[hit]!),
+              [ents.x[caster]!, ents.y[caster]! + (eel ? reg.bodyHeight[by.kind]! * .5 : .96), ents.z[caster]!],
+              [ents.x[hit]!, ents.y[hit]! + reg.bodyHeight[rec.kind]! * .52, ents.z[hit]!], hit);
+          }
+        }
+      }
+    }
     if (victim && attack.clip === "breath_fire") buffs.give(victim, reg.index.get("core:burning")!, by.pid, 1.3);
+    if (victim && attack.clip === "tailspin" && !victim.out && reg.drag[victim.kind]! <= 300 && combat.creatureHostile(by, victim)) {
+      const kind = reg.defs[victim.kind], seconds = rules.num("BaryonyxStunSeconds"), stun = reg.index.get("core:tailspin_stun")!;
+      if (seconds > 0 && kind?.type === "species" && !kind.boss && (kind.class === "creature" || kind.class === "survivor") &&
+        !buffs.has(victim, stun)) buffs.give(victim, stun, by.pid, seconds);
+    }
     if (victim && slow) creatureTraits.applySlow(victim, slow.multiplier, slow.seconds);
+    if (attack.impale && attack.leap) {
+      const rider = riding.riderOf(target), passenger = rider && records.entOf.get(rider.pid);
+      if (passenger != null && impale.tryStart(by, passenger, attack)) return;
+    }
     if (attack.impale && impale.tryStart(by, target, attack)) return;
     const e = records.entOf.get(by.pid), impulse = attack.knockback ?? 0;
     // A heavier body is pushed, and thrown up, by less.
@@ -1377,7 +1450,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   combat.guard = (src, target, full, x, y, z) => guards.judge(src, target, full, x, y, z);
   combat.keep = (target, land) => guards.keeps(target, land);
   const creatureContacts = new CreatureContacts({ world, records, harvest,
-    breath: broadcastBreath(game, (c, e) => skySight.maySee(c, e)), breathFields: combat,
+    breath, breathFields: combat,
+    grip: (by, target, attack) => impale.tryStart(by, target, attack),
     test: (target, from, to, radius) => combat.creatureTest(target, from, to, radius),
     hit: (by, target, attack, mode, point, zone, power, flown) => guards.contact(by, target, attack, mode, point, zone, power, flown),
     structure: (by, ref, attack, mode, point, power) => combat.creatureStructure(by, ref, attack, mode, point, power),
@@ -1593,7 +1667,10 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   const voice = new Voice({ game, muted: (listener, speaker) => chat.muted(listener.name, speaker.name), everywhere: () => rules.on("globalVoiceChat") }, (out) => void crypto.getRandomValues(out));
   /** Lingering bodies are not counted. */
   const sessionOf = (pid: number) => game.clients.find((c) => c?.active && !c.closed && c.pid === pid) ?? null;
-  items.onGained = (rec, item, n) => combat.feedbackFor(rec)?.gain(item, n);
+  items.onGained = (rec, item, n) => {
+    combat.feedbackFor(rec)?.gain(item, n);
+    if (reg.ids[rec.kind] === "core:baryonyx" && reg.ids[item] === "core:meat_fish") taming.meal(rec);
+  };
   items.onFull = (rec) => {
     const c = combat.feedbackFor(rec);
     if (c) c.gatherFull = true;
@@ -1720,6 +1797,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   }
   const projectiles = new Projectiles({ world, game, records, items, combat, bus }, (opts.seed ?? 1) + 97);
   const grayzerDeck = new GrayzerDeck({ rules, world, game, records, items, tribes, combat, harvest, limits: build.limits, tameLimits, notice, pin: e => riding.syncAfterContact(e) });
+  wireBasilisk(world, game, records, items, combat, buffs, projectiles, notice);
   const delaySaddlePulse = wireSaddlePulses(world, game, records, items, progression, projectiles, notice);
   const loose = new Loose({ world, game, records, items, combat, death });
   const sportsBalls = new SportsBalls({ world, records, items, combat, death });
@@ -1832,12 +1910,19 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     combat.killed(rec, by);
     // A creature may eat of what its kill left it.
     const taker = by !== 0 ? records.byPid.get(by) : undefined;
-    if (taker) taming.meal(taker);
+    if (taker) {
+      if (reg.ids[taker.kind] === "core:baryonyx" && reg.move[rec.kind]?.aquatic && combat.creatureHostile(taker, rec)) {
+        survival.add(taker, V_HEALTH, 25 * rules.num("BaryonyxFishHealingMultiplier"));
+      }
+      if (reg.ids[taker.kind] === "core:hyaenodon" && combat.creatureHostile(taker, rec)) survival.add(taker, V_HEALTH, 25);
+      taming.meal(taker);
+    }
     buffs.died(rec);
     spawner?.left(rec);
     if (reg.vehicle[rec.kind]?.movement === "boat") urban.releaseHost(rec.pid);
     castHost.fell(rec, by);
     corpses.fell(rec, cause, by, impact);
+    fishers.fell(rec, by);
     if (rec.kind === survivor) beds.died(rec, by !== 0 ? (records.byPid.get(by)?.team ?? 0) : 0);
     if (rec.kind === survivor) shopDied(rec, by);
     death.die(rec, cause);
@@ -1866,7 +1951,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     }
   };
   survival.onInjured = (rec, on) => void (on ? buffs.give(rec, injured) : buffs.take(rec, injured));
-  buffs.onChange = (rec) => refreshBody(rec);
+  const pheromones = new Pheromones(world, records, creatures, buffs, game);
+  buffs.onChange = rec => { pheromones.follow(rec); refreshBody(rec); };
   const use = new Use({ world, game, records, items, survival, buffs });
   // E with nothing else to use picks a bush, else drinks the water the survivor stands in.
   containers.onUse.on((c) => {
@@ -2287,6 +2373,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   const loot = new Loot({ world, records, items, rules, bus, compiled: () => supply.compiled(), seed: opts.seed ?? 1 });
   supply.sourced = (book) => loot.sourced(withLoot(book, world.mapId));
   corpses.loot = loot;
+  corpses.onScavenge = rec => survival.add(rec, V_HEALTH, 50);
   const holders = new Holders({ world, game, creatures, records, items, fixtures, containers, death, deadlines, rules, loot, held: (x, z) => harvest?.held(x, z, 0) ?? false });
   build.holders = holders;
   combat.city.onFell = (ref) => holders.gone(ref);
@@ -2882,7 +2969,8 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
         const seated = riding.eye(c.ent, seatedHead) || urban.eye(c.ent, seatedHead);
         const x = seated ? seatedHead[0]! : world.ents.x[c.ent]!, z = seated ? seatedHead[2]! : world.ents.z[c.ent]!;
         const eye = seated ? seatedHead[1]! : world.ents.y[c.ent]! + stanceEye(survivorMove, world.ents.stance[c.ent]!);
-        survival.setSubmerged(rec, eye < world.hf.waterTop(x, eye, z));
+        survival.setSubmerged(rec, eye < world.hf.waterTop(x, eye, z) || (seated && concealed(world, c.ent)));
+        if ((world.tick + c.pid) % TICK_RATE === 0) survival.warmth(rec, c.ent);
       }
     }
   };
@@ -3359,7 +3447,9 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
       const loaded = works ? inv.loaded[slot]! : 0;
       const ammo = works ? combat.ammoFor(rec, slot) : 0;
       ents.hold[e] = arms >= 0 ? HOLD_CARRY : poseHold(params);
-      ents.rounds[e] = loaded;
+      const fueled = params.saw && slot >= 0 && !inv.flags[slot] && inv.dur[slot] &&
+        (inv.loaded[slot] || inv.total(reg.index.get("core:element")!));
+      ents.rounds[e] = fueled ? 1 : loaded;
       ents.reloadTo[e] = works ? Math.min(params.clip, (ammo === inv.ammo[slot] ? loaded : 0) + (ammo !== 0 ? inv.total(ammo) : 0)) : 0;
       // A change of held item stops its action and starts the equip delay. A soul ball turned in its slot by its click is
       // the same ball, and its act goes on.
@@ -3605,7 +3695,12 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     // Struggling, and the grace after a bola, once the buffs that came due have ended.
     entangle,
     { step: () => creatureTraits.step(creatures.awake, creatures.awakeCount) },
+    basilosaurus(world, creatures, records, survival, items),
     healing,
+    packs,
+    gigaRage({ world, records, creatures, riding, combat, buffs, notice }),
+    pheromones,
+    new YutyrannusRoars({ world, game, rules, records, creatures, buffs, combat, visible: (c, e) => skySight.maySee(c, e) }),
     containers,
     death,
     supply,

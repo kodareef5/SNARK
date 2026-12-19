@@ -7,10 +7,11 @@ import { proneHunger } from "../shared/sim/taming.ts";
 import type { SpeciesDef } from "../shared/content/defs.ts";
 import { drainAt, torporAt } from "../shared/content/wild.ts";
 import type { Registry } from "../shared/content/registry.ts";
-import { TICK_RATE } from "../shared/coords.ts";
-import { JET_GREAVES, JET_HELMET, MF_LADEN, MF_NO_JUMP, MF_NO_SPRINT, MF_OUT, MF_ROOTED, MF_WINDED, MF_DOWN, MF_LED, STAMINA_UNITS } from "../shared/sim/character.ts";
+import { CHUNK_SIZE, TICK_RATE } from "../shared/coords.ts";
+import { JET_GREAVES, JET_HELMET, MF_LADEN, MF_NO_JUMP, MF_NO_SPRINT, MF_OUT, MF_ROOTED, MF_WINDED, MF_DOWN, MF_LED, MODE_SWIM, STAMINA_UNITS } from "../shared/sim/character.ts";
+import { isDay } from "../shared/sim/clock.ts";
 import { ARMOR_SLOTS, type Inventory } from "../shared/sim/items.ts";
-import type { EntityStore } from "../shared/sim/entities.ts";
+import { F_ALIVE, F_HELD, F_PROP, type EntityStore } from "../shared/sim/entities.ts";
 import { Genome, STAT_NAMES, points, statValue, type StatName, type TameTerms } from "../shared/sim/genome.ts";
 import { GAME_HOUR_TICKS, MICRO } from "../shared/sim/lazy.ts";
 import type { DeadlineHeap } from "../shared/sim/schedule.ts";
@@ -19,7 +20,7 @@ import { imprintOf } from "./imprint.ts";
 import { EntityRecord, type Records } from "./records.ts";
 import type { Rules } from "./settings/rules.ts";
 import { Signal } from "./signal.ts";
-import type { ServerWorld } from "./world.ts";
+import { worldHour, type ServerWorld } from "./world.ts";
 import { NO_BUS, event, type Bus } from "./events/bus.ts";
 
 export const STAT_HEALTH = STAT_NAMES.indexOf("health");
@@ -174,6 +175,9 @@ const THIRST = perSecond(0.5);
 const DROWN = perSecond(8);
 const OXYGEN_DRAIN = perSecond(3);
 const OXYGEN_REFILL = perSecond(20);
+const WARMTH_RADIUS = 3;
+const WARMTH_PERCENT = 10;
+const MAX_WARMTH_PERCENT = 20;
 /** Below this much health a body is injured. */
 const INJURED = 30 * MICRO;
 /** Metres per second a landing may have without harm, and the health each metre per second above that costs. */
@@ -215,6 +219,8 @@ export class Survival {
   private readonly world: ServerWorld;
   private readonly records: Records;
   private readonly survivor: number;
+  private readonly kairuku: number;
+  private readonly warmthPercent = new Map<number, number>();
   private readonly submerged = new Set<number>();
   private readonly suspended = new Set<number>();
   /** Its kind in the deadline heap. */
@@ -227,6 +233,7 @@ export class Survival {
     this.deadlines = deadlines;
     this.deadline = deadlines.kind("vitals", (a, stamp) => this.due(a, stamp));
     this.survivor = world.reg.index.get("core:survivor") ?? 0;
+    this.kairuku = world.reg.index.get("core:kairuku") ?? -1;
   }
 
   /** Recomputes a body's rates, for when a rule they depend on has changed. */
@@ -375,12 +382,47 @@ export class Survival {
     return this.submerged.has(rec.pid);
   }
 
+  /** Kairuku reduce hunger on cold nights and while swimming. */
+  warmth(rec: EntityRecord, e: number): void {
+    if (this.kairuku < 0 || rec.kind !== this.survivor || rec.dead || this.suspended.has(rec.pid)) return;
+    const cold = this.world.ents.mode[e] === MODE_SWIM || !isDay(worldHour(this.world));
+    const percent = cold ? this.nearbyWarmth(e) : 0;
+    if (percent === (this.warmthPercent.get(rec.pid) ?? 0)) return;
+    if (percent) this.warmthPercent.set(rec.pid, percent);
+    else this.warmthPercent.delete(rec.pid);
+    this.touch(rec);
+  }
+
+  private nearbyWarmth(e: number): number {
+    const { ents, dims } = this.world;
+    const x = ents.x[e]!, y = ents.y[e]!, z = ents.z[e]!;
+    const x0 = Math.max(0, Math.floor((x - WARMTH_RADIUS) / CHUNK_SIZE));
+    const x1 = Math.min(dims.chunksX - 1, Math.floor((x + WARMTH_RADIUS) / CHUNK_SIZE));
+    const z0 = Math.max(0, Math.floor((z - WARMTH_RADIUS) / CHUNK_SIZE));
+    const z1 = Math.min(dims.chunksZ - 1, Math.floor((z + WARMTH_RADIUS) / CHUNK_SIZE));
+    let percent = 0;
+    for (let cz = z0; cz <= z1; cz++) for (let cx = x0; cx <= x1; cx++) {
+      for (let i = ents.chunkHead[cz * dims.chunksX + cx]!; i >= 0; i = ents.next[i]!) {
+        if (ents.kind[i] !== this.kairuku || (ents.flags[i]! & (F_ALIVE | F_HELD | F_PROP)) !== F_ALIVE || ents.seat[i] !== 0) continue;
+        const d = Math.hypot(ents.x[i]! - x, ents.y[i]! - y, ents.z[i]! - z);
+        if (d >= WARMTH_RADIUS) continue;
+        const bird = this.records.byPid.get(ents.pid[i]!);
+        if (!bird || bird.dead || bird.out || bird.egg) continue;
+        // Full warmth within one metre, fading to zero at the edge.
+        percent += Math.round(WARMTH_PERCENT * Math.min(1, (WARMTH_RADIUS - d) / (WARMTH_RADIUS - 1)));
+        if (percent >= MAX_WARMTH_PERCENT) return MAX_WARMTH_PERCENT;
+      }
+    }
+    return percent;
+  }
+
   /** Stops the clock on a survivor who is not in the world, and starts it when they return. */
   suspend(rec: EntityRecord, off: boolean): void {
     if (off === this.suspended.has(rec.pid)) return;
     if (off) {
       this.suspended.add(rec.pid);
       this.submerged.delete(rec.pid);
+      this.warmthPercent.delete(rec.pid);
     } else this.suspended.delete(rec.pid);
     if (rec.vitals) this.update(rec);
   }
@@ -427,6 +469,7 @@ export class Survival {
   forget(pid: number): void {
     this.starving.delete(pid);
     this.submerged.delete(pid);
+    this.warmthPercent.delete(pid);
     this.suspended.delete(pid);
     this.gods.delete(pid);
     this.extra.delete(pid);
@@ -471,6 +514,7 @@ export class Survival {
     if (v.max[V_HEALTH]! > 0 && v.value[V_HEALTH]! <= 0) {
       v.rate.fill(0);
       this.schedule(rec, Infinity);
+      this.warmthPercent.delete(rec.pid);
       rec.out = false;
       // Harm from someone takes the blame over starving or drowning, whether it was a blow or a buff they left on it.
       const by = killer !== 0 ? killer : ex && ex.health < 0 ? ex.by : 0;
@@ -495,7 +539,8 @@ export class Survival {
     // A young one hungers many times as fast as a grown one, less so the more grown it is.
     const step = growthStep(rec.span, rec.grown, tick);
     const eaten = !eats ? 0 : step < GROWN ? ((def.food!.perHour * MICRO * youngHunger(step)) / GAME_HOUR_TICKS) * (rules ? rules.num("BabyFoodConsumptionSpeedMultiplier") : 1) : rec.out && def.taming ? (proneHunger(def.taming) * MICRO) / TICK_RATE : (def.food!.perHour * MICRO) / GAME_HOUR_TICKS;
-    v.rate[V_FOOD] = eats ? -scaled(eaten, hunger) : 0;
+    const warmth = person ? this.warmthPercent.get(rec.pid) ?? 0 : 0;
+    v.rate[V_FOOD] = eats ? -scaled(eaten, hunger * (1 - warmth / 100)) : 0;
     v.rate[V_WATER] = drinks ? -scaled((def.waterPerHour! * MICRO) / GAME_HOUR_TICKS, thirst) : 0;
     v.rate[V_OXYGEN] = breathes ? (under ? -OXYGEN_DRAIN : OXYGEN_REFILL) : 0;
     const god = this.gods.has(rec.pid);

@@ -1,3 +1,4 @@
+import { trail } from "../trail_tack.ts";
 // The Tyrannosaurus, built from Patch's animated T-rex (ref/SOURCES.md, ref/DESIGN.md). The plan that made it is
 // planning/workstreams/rex2.md.
 import { defaultPalette, nearestColour } from "../../../../../shared/pack/palette.ts";
@@ -31,10 +32,15 @@ export default {
   skeleton: { id: "rex", root: "pelvis", bones: 25 },
   zones,
   // Offsets are from each bone's joint at rest, in metres (ref/caps.ts prints where they land). The seat and the
-  // rider's grips, footrests, soles and knees are placed by saddle.py and kept in ref/rider.json. The vent is under the
+  // rider's grips, footrests, soles and knees follow ref/rider.json. The vent is under the
   // root of the tail.
   sockets: [
     ...Object.entries(rider).map(([name, offset]) => ({ name, bone: "spine", offset: offset as [number, number, number] })),
+    ...(["l", "r"] as const).flatMap((side, i) => [
+      { name: `trail_sole_${side}`, bone: "spine", offset: [i ? -.711 : .711, .973, .57] as const },
+      { name: `trail_rest_${side}`, bone: "spine", offset: [i ? -.711 : .711, 1.038, .45] as const },
+      { name: `trail_knee_${side}`, bone: "spine", offset: [i ? -.43 : .43, 1.185, .625] as const },
+    ]),
     { name: "tek_muzzle_l", bone: "chest", offset: [1.23, .67, 1.82] },
     { name: "tek_muzzle_r", bone: "chest", offset: [-1.23, .67, 1.82] },
     { name: "overhead", bone: "spine", offset: [0, 2.4, 0.3] },
@@ -81,7 +87,7 @@ export default {
   // Its saddle, fitted by saddle.py.
   worn: [{
     item: "core:saddle_rex", object: "saddle",
-    materials: { rex_saddle: { base: "tex/rex_saddle_base.png", normal: "tex/rex_saddle_normal.png", packed: "tex/rex_saddle_packed.png" } },
+    materials: { rex_saddle: trail },
     budgets: { triangles: [4800, 1600, 550, 360] }, flat: 2,
   }, {
     item: "core:saddle_rex_tek", object: "saddle_tek",

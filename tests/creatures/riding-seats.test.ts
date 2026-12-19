@@ -444,3 +444,19 @@ artTest("an existing saddled tame retains its genome and carries its rider on th
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+artTest("the middle Gallimimus rider drives between two passengers", () => {
+  const { h, clients, e } = yard("gallimimus", ["ada", "bob", "cy"]);
+  try {
+    for (const c of clients) expect(h.host.riding.mount(c, e)).toBe(RESULT_OK);
+    h.run(400);
+    const { ents } = h.world;
+    expect(clients.map(c => c.drive)).toEqual([e, -1, -1]);
+    expect(clients.map(c => ents.seatSlot[c.ent])).toEqual([1, 2, 3]);
+    const yaw = ents.yaw[e]! * Math.PI / 32768;
+    const [middle, front, rear] = clients.map(({ ent }) =>
+      (ents.x[ent]! - ents.x[e]!) * Math.sin(yaw) + (ents.z[ent]! - ents.z[e]!) * Math.cos(yaw));
+    expect(front! - middle!).toBeGreaterThan(.5);
+    expect(middle! - rear!).toBeGreaterThan(.5);
+  } finally { h.host.shutdown(); }
+});

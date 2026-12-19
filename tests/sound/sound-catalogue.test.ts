@@ -937,3 +937,23 @@ test("the nearest two fuses, flares and clouds loop, and an egg is heard laid an
   frame();
   expect(heard).toEqual(["lay core:raptor 4", "hatch core:raptor 2"]);
 });
+
+test("the saw motor idles and adds the cutting loop only while engaged", () => {
+  const a = new ActionSounds(reg, () => 3), own = ownState(), remote = new RemoteSample();
+  const heard: string[] = [];
+  const hear: Hear = (_o, key, _e, _x, _y, z) => heard.push(KEYS[key]!.key + " " + Math.round(z));
+  own.held = reg.index.get("core:tek_chainsaw")!;
+  function frame(act: number): string[] {
+    const loops: string[] = [];
+    own.act = act;
+    a.update(remote, own.x, own.y, own.z, own, -1, 0, 1, () => false, hear, () => {},
+      (_i, _o, key) => loops.push(KEYS[key]!.key));
+    return loops;
+  }
+  expect(frame(0)).toEqual([]);
+  expect(frame(ACT_RELOAD)).toEqual(["saw/drive"]);
+  expect(frame(ACT_SWING)).toEqual(["saw/drive", "saw/cut"]);
+  expect(frame(ACT_RELOAD)).toEqual(["saw/drive"]);
+  expect(frame(0)).toEqual([]);
+  expect(heard).toEqual([]);
+});

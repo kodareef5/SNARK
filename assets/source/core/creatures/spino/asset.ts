@@ -1,3 +1,4 @@
+import { contacts, trail } from "../trail_tack.ts";
 import { SPINO_REGIONS } from "../../../../../content/creatures/spino.ts";
 import type { CreatureAsset, Vec3, ZoneName, ZoneSpec } from "../../../../../tools/art/spec.ts";
 import { distanceLods } from "./distance.ts";
@@ -37,8 +38,6 @@ const sockets = (["l", "r"] as const).flatMap((s) => {
     );
   }
   return [
-    { name: "grip_" + s, bone: "neck_1", offset: [0.17 * sign, 1.11, 0.61] as Vec3 },
-    { name: "rest_" + s, bone: "neck_1", offset: [0.63 * sign, 0.15, 0.56] as Vec3 },
     ...(["fore", "hind"] as const).map((k) => ({
       name: k + "_foot_" + s,
       bone: k + "_foot_" + s,
@@ -80,7 +79,8 @@ export default {
     ...limbs,
   ],
   sockets: [
-    { name: "seat", bone: "neck_1", offset: [0, 0.9, 0.41] },
+    { name: "seat", bone: "neck_1", offset: [0, 0.77, 0.41] },
+    ...contacts("neck_1", [.17, 1.04, .637], [.563, .149, .651], [.41, .521, .624]),
     { name: "head", bone: "skull", offset: [0, 0.22, 0.57] },
     { name: "overhead", bone: "sail_mid", offset: [0, 2.34, 0] },
     { name: "bite", bone: "skull", offset: [0, -0.91, 2.4] },
@@ -114,7 +114,7 @@ export default {
     {
       item: "core:saddle_spino",
       object: "saddle",
-      materials: { spino_tack: { base: "tex/tack.png" } },
+      materials: { spino_tack: trail },
       budgets: { triangles: [3500, 1250, 440, 130] },
       flat: 2,
     },

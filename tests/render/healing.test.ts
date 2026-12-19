@@ -8,7 +8,7 @@ import { ClientSession, RemoteSample } from "../../client/core/session.ts";
 import { tierOf } from "../../client/core/assets/tiers.ts";
 import { makeHandle } from "../../shared/ids.ts";
 import { BitWriter } from "../../shared/net/codec.ts";
-import { EVENT_HEAL, HEAL_TARGETS, S_EVENT } from "../../shared/net/protocol.ts";
+import { EVENT_HEAL, EVENT_ROAR, HEAL_TARGETS, S_EVENT } from "../../shared/net/protocol.ts";
 import type { Connection } from "../../shared/net/transport.ts";
 import { flatWorld } from "../fixtures/world.ts";
 
@@ -29,18 +29,23 @@ function setup() {
     w.u8(S_EVENT); w.u8(EVENT_HEAL); w.u32(makeHandle(2, 7)); w.f32(radius); w.u8(n); w.u32(handle);
     conn.onMessage!(0, w.bytes());
   }
-  function cards(now: number) {
+  function roar(seconds: number) {
+    const w = new BitWriter(32);
+    w.u8(S_EVENT); w.u8(EVENT_ROAR); w.u32(makeHandle(2, 7)); w.f32(12); w.u8(1); w.u32(makeHandle(4, 10)); w.f32(seconds);
+    conn.onMessage!(0, w.bytes());
+  }
+  function cards(now: number, pack?: Parameters<Healing["prepare"]>[2]) {
     f.now = now;
-    fx.prepare(f, session);
+    fx.prepare(f, session, pack);
     packet.detailCount = 0;
     fx.write(packet);
     return Array.from({ length: packet.detailCount }, (_, i) => {
       const at = i * DETAIL_FLOATS, flags = packet.detailWords[at + DETAIL.misc]!;
-      return { flag: flags >>> 8 & 255, style: flags >>> 24, alpha: flags >>> 16 & 255,
+      return { tint: packet.detailWords[at + DETAIL.colourA], flag: flags >>> 8 & 255, style: flags >>> 24, alpha: flags >>> 16 & 255,
         x: packet.details[at]! + cam.x, y: packet.details[at + 1]! + cam.y, z: packet.details[at + 2]! + cam.z };
     });
   }
-  return { session, send, cards, remote, f, world, fx };
+  return { session, send, cards, remote, f, world, fx, roar };
 }
 
 test("healing follows the mount and lights only the recipients of a paid pulse", () => {
@@ -104,4 +109,65 @@ test("overlapping healing fields use one bounded draw on a small screen", () => 
   expect(fx.count).toBeGreaterThan(0);
   expect(fx.count).toBeLessThanOrEqual(f.tier.details.pool / 8);
   expect(calls.map(c => c.slice(0, 3))).toEqual([[0, fx.count, DRAW_BLEND | DRAW_EMISSIVE]]);
+});
+
+test("a roar expands from its source and courage replaces a fear mark in place", () => {
+  const { roar, cards, remote, session, world } = setup();
+  remote.kind[0] = world.kind("core:yutyrannus");
+  roar(0); roar(NaN); roar(301);
+  expect(session.roars).toBeEmpty();
+  roar(-6);
+  cards(0);
+  remote.x[0] = 60;
+  const shown = cards(600), fear = shown.find(c => c.style === 6);
+  expect(fear).toBeDefined();
+  expect(shown.some(c => c.style === 1)).toBe(true);
+  expect(shown.find(c => c.style === 4)?.x).toBe(50);
+  expect(cards(2000)).toHaveLength(1);
+  roar(20);
+  cards(2200);
+  remote.x[1] = 55;
+  const steady = cards(4200);
+  expect(steady).toHaveLength(1);
+  expect(steady[0]!.style).toBe(5);
+  expect(steady[0]!.x).toBe(55);
+  expect(steady[0]!.tint).not.toBe(fear!.tint);
+  remote.gen[1] = 11;
+  expect(cards(5000)).toBeEmpty();
+  remote.gen[1] = 10;
+  expect(cards(22300)).toBeEmpty();
+});
+
+test("roars share the healing draw budget and never tint a later healing card", () => {
+  const { roar, send, cards, f } = setup();
+  f.tier = tierOf("lowpoly");
+  for (let i = 0; i < 12; i++) roar(4);
+  cards(0);
+  const wave = cards(700);
+  expect(wave.length).toBeLessThanOrEqual(f.tier.details.pool >> 3);
+  expect(wave.every(c => c.tint)).toBe(true);
+  send();
+  cards(4100);
+  const healing = cards(4500);
+  expect(healing.length).toBeGreaterThan(0);
+  expect(healing.every(c => !c.tint)).toBe(true);
+});
+
+test("a pack leader glows at its moving brow and sheds its glow on separation", () => {
+  const { f, cards } = setup();
+  const pack = { brows: new Float32Array([0, -1, 10, 2, 0]), browCount: 1 };
+  const shown = cards(330, pack);
+  expect(shown.length).toBeGreaterThan(1);
+  const crest = shown.find(c => c.style === 7)!;
+  expect(crest.x).toBe(50);
+  expect(crest.tint).toBe(0x0625ff);
+  pack.brows[0] = 1;
+  pack.brows[4] = 1;
+  const gash = cards(330, pack).find(c => c.style === 7)!;
+  expect(gash.x).toBe(51);
+  expect(gash.alpha).toBeGreaterThan(crest.alpha);
+  f.tier = tierOf("lowpoly");
+  expect(cards(600, pack)).toHaveLength(1);
+  pack.browCount = 0;
+  expect(cards(900, pack)).toBeEmpty();
 });

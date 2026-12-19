@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { MACHINED } from "../../content/street-finishes.ts";
+import { chitinFilm } from "../../client/core/render/surface.ts";
+import { CHITIN, MACHINED } from "../../content/street-finishes.ts";
 import { CORE_CONTENT } from "../../content/core.ts";
 import { compileContent } from "../../shared/content/registry.ts";
 import { defaultPalette } from "../../shared/pack/palette.ts";
@@ -104,6 +105,21 @@ test("a Tek body or fitted saddle can receive the shared reflection", () => {
   expect(streetMaterial("core:tek_parasaur/body")).toBe(MACHINED);
   expect(streetMaterial("core:tek_trike/body")).toBe(MACHINED);
   expect(streetMaterial("core:great_white_shark/white_shark_skin")).toBe(0);
+});
+
+test("chitin shifts from green to violet at grazing angles only on plates", () => {
+  expect(streetMaterial("core:arthropluera/arthropluera")).toBe(CHITIN);
+  expect(streetMaterial("core:arthropluera/tack")).toBe(0);
+  const film = (metal: number, edge: number) => {
+    const mirror = [1, 1, 1];
+    chitinFilm([1, 1, 1], mirror, metal, edge);
+    return mirror;
+  };
+  expect(film(.14, .85)).toEqual([1, 1, 1]);
+  const front = film(.31, .1), side = film(.31, .85);
+  expect(front[1]).toBeGreaterThan(front[0]!);
+  expect(side[2]).toBeGreaterThan(side[1]!);
+  expect(side[0]).toBeGreaterThan(side[1]!);
 });
 
 test("submerged armor loses red first and darkens at grazing angles", () => {

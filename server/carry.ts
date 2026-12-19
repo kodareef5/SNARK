@@ -24,6 +24,7 @@ import { ACT_NONE, HOLD_CARRY, actionOut, stepAction } from "../shared/sim/weapo
 import { capsuleFree, groundUnder } from "../shared/world/collide.ts";
 import { HIT_NONE, castWorld, lookDirection } from "../shared/world/ray.ts";
 import { STANCE_AGGRESSIVE, STANCE_PASSIVE } from "./behavior.ts";
+import { sendFishing } from "./ichthyornis.ts";
 import type { Creatures } from "./creatures.ts";
 import { castBeast } from "./cast/mark.ts";
 import { REACH } from "./containers.ts";
@@ -345,6 +346,7 @@ export class Carry {
       ents.vy[e] = ents.vy[body]! + d[1]! * THROW_SPEED;
       ents.vz[e] = ents.vz[body]! + d[2]! * THROW_SPEED;
       this.flying.set(e, ents.gen[e]!);
+      sendFishing(world, this.ctx.creatures, e, body, d);
       this.thrown++;
     } else {
       this.place(hold);

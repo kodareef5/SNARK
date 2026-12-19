@@ -5,7 +5,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from castoroides.tack import CUT as TRAIL, SIZE, BORDER
 
 CUT = {**TRAIL, 'bronze': (512, 800, 144, 112), 'iron': (656, 800, 112, 112),
-       'linen': (512, 912, 154, 112), 'bottle': (666, 912, 102, 112)}
+       'linen': (512, 912, 256, 112)}
 
 
 def uv(piece, u, v):

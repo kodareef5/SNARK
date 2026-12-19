@@ -29,7 +29,7 @@ import { GROWN, growthStep, leftAtPeriod, youngScale } from "../shared/sim/breed
 import { Body as Mover, MF_OUT, MF_ROOTED, MODE_FLYER, MODE_WALK, STANCE_PRONE, STANCE_STAND, stepBody, type MoveParams } from "../shared/sim/character.ts";
 import { copyMoveSize } from "../shared/sim/move-size.ts";
 import { F_GROUNDED, F_PROP, GEAR_COUNT, GEAR_WORN } from "../shared/sim/entities.ts";
-import { ARMOR_SLOTS, Inventory, WARDROBE_SLOTS } from "../shared/sim/items.ts";
+import { ARMOR_SLOTS, Inventory, QUALITY_MUL, WARDROBE_SLOTS } from "../shared/sim/items.ts";
 import { createBoat, type BoatState } from "../shared/sim/boat.ts";
 import { stepBoatWreck } from "../shared/sim/boat-wreck.ts";
 import { boatWorld } from "../shared/world/boat.ts";
@@ -208,6 +208,7 @@ export function corpseWardrobe(rec: EntityRecord): Uint32Array | undefined {
 const NO_MOVERS: readonly RagdollMover[] = [];
 export class Corpses {
   readonly ctx: CorpsesContext;
+  onScavenge?: (eater: EntityRecord) => void;
   readonly seed: number;
   /** By record id, and by entity. */
   readonly bodies = new Map<number, Body>();
@@ -379,6 +380,14 @@ export class Corpses {
     // A recent keyframe costs less to send. Older arrivals start from the current tick.
     if (delivery && b?.published && b.moving && this.ctx.world.tick - b.published.tick < DISTURBED_TICKS) return b.published;
     return motion ? { revision: motion.revision, tick: this.ctx.world.tick, data: motion.data } : null;
+  }
+
+  /** An Ichthyornis can retrieve a fresh kill only before it enters the world as a corpse. */
+  takeCatch(bird: EntityRecord, pid: number): void {
+    const body = this.laid.get(pid);
+    if (!body || body.left !== body.max || !body.left) return;
+    this.laid.delete(pid);
+    this.take(bird, body, body.left, 0, 1, true);
   }
 
   /** Death took the creature `pid`'s entity away: its body takes its place. */
@@ -944,12 +953,20 @@ export class Corpses {
   struck(by: EntityRecord, e: number, damage: number, tool: number): boolean {
     const b = this.byEnt.get(e);
     if (!b || !(damage > 0)) return false;
+    if (this.ctx.world.reg.ids[tool] === "core:tek_chainsaw") {
+      const { items } = this.ctx, inv = items.inv(by);
+      const slot = inv.hotbar + by.held;
+      if (inv.hotbar < 0 || by.held < 0 || !items.cut(by, slot)) return false;
+      this.take(by, b, damage, tool, 2 * (QUALITY_MUL[inv.quality[slot]!] ?? 1));
+      items.wear(by, slot, 1);
+      return true;
+    }
     this.take(by, b, damage, tool);
     return true;
   }
 
   /** The yield of one blow on `b`, as `struck` gives it. Exposed for the tests that run it without a swing. */
-  take(by: EntityRecord, b: Body, damage: number, tool: number): Take {
+  take(by: EntityRecord, b: Body, damage: number, tool: number, yieldScale = 1, catchOfBird = false): Take {
     const { world, items, rules, lists, progression } = this.ctx;
     const reg = world.reg;
     const def = reg.defs[b.kind] as SpeciesDef;
@@ -983,12 +1000,13 @@ export class Corpses {
       const d = drops[k]!;
       counts[k] = counts[k]! + d.min + this.rng.int(d.max - d.min + 1);
     }
-    const amount = rules.num("HarvestAmountMultiplier");
+    const amount = rules.num("HarvestAmountMultiplier") * yieldScale;
     const each = lists?.multipliers("HarvestResourceItemAmountClassMultipliers");
     let gave = 0;
     for (let k = 0; k < drops.length; k++) {
       let item = reg.index.get(drops[k]!.item) ?? 0;
-      if (b.young && reg.youngItem[item]! !== 0) item = reg.youngItem[item]!;
+      if ((b.young || catchOfBird) && reg.youngItem[item]! !== 0) item = reg.youngItem[item]!;
+      if (catchOfBird && reg.ids[item] === "core:meat_fish") item = reg.index.get("core:meat_fish_prime") ?? item;
       // A fraction of a piece is a chance of one.
       const exactN = counts[k]! * amount * (each?.get(item) ?? 1);
       let n = Math.floor(exactN);
@@ -1005,6 +1023,7 @@ export class Corpses {
       gave += got + bagged;
     }
     if (gave > 0) progression?.addXp(by, XP, XP_HARVEST);
+    if (gave > 0 && b.left <= 0 && reg.ids[by.kind] === "core:hyaenodon" && drops.some(d => d.item.startsWith("core:meat"))) this.onScavenge?.(by);
     if (b.left <= 0) this.remove(b, true);
     else {
       this.save(b);

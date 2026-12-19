@@ -26,7 +26,7 @@ const SETTLED = Promise.resolve();
 export const LOOK_NONE = 0, LOOK_GROUND = 1, LOOK_WISPS = 2, LOOK_STONE = 3, LOOK_METAL = 4, LOOK_FLESH = 5;
 /** The effects strikes ask for, by their names among the details'. */
 const DUST = 0, WISPS = 1, SPARKS = 2, SPLINTERS = 3, GRIT = 4, LEAVES = 5, PUFF = 6;
-const WOOD = 6, STONE = 7, PLANT = 8, CRUMBLE = 9, STRIP = 10, BUD = 11, PICK = 12;
+const WOOD = 6, STONE = 7, PLANT = 8, CRUMBLE = 9, STRIP = 10, BUD = 11, PICK = 12, SAWDUST = 13;
 export const BLOWS_A_SECOND = 20;
 /** Four places stay free for the local player's strikes in a busy clearing. */
 const REMOTE_BLOWS = BLOWS_A_SECOND - 4;
@@ -55,6 +55,7 @@ export const LOOKS: readonly (readonly Part[])[] = [
   [[LEAVES, 12, 1.2, MADE, 1.1, 1, 3], [PUFF, 3, 1.1, MADE, 0.9, 1]],
   [[LEAVES, 3, 0.7, MADE, 0.7, 0.7], [PUFF, 1, 0.6, MADE, 0.6, 0.7]],
   [[LEAVES, 6, 0.85, MADE, 0.8, 0.75, 3], [PUFF, 1, 0.65, MADE, 0.7, 0.8]],
+  [[SPLINTERS, 11, .52, word(227, 184, 119), 1.38, .73, 3], [PUFF, 3, .59, MADE, 1.2, .85]],
 ];
 
 /** What the strikes read of the frame: the details they ask, the view and tier they are judged by, and the world struck. */
@@ -97,6 +98,7 @@ export class Impacts {
   private tinted = OWN;
   private readonly nodeLook: Uint8Array;
   private readonly nodeColour: Uint8Array;
+  private readonly saw: number;
   private readonly stonePick: number;
   private readonly metalPick: number;
   private readonly blowTimes = new Float64Array(BLOWS_A_SECOND).fill(-Infinity);
@@ -109,6 +111,7 @@ export class Impacts {
   constructor(reg: Registry, view: StrikeView, tek: (kind: number) => boolean = () => false) {
     this.view = view;
     this.tek = tek;
+    this.saw = reg.index.get("core:tek_chainsaw") ?? -1;
     this.stonePick = reg.index.get("core:pick") ?? -1;
     this.metalPick = reg.index.get("core:pick_metal") ?? -1;
     this.nodeLook = Uint8Array.from(reg.defs, d => d?.type !== "node" ? LOOK_NONE : d.material === "wood" ? WOOD
@@ -215,6 +218,14 @@ export class Impacts {
   blow(kind: number, tool: number, x: number, y: number, z: number, nx: number, ny: number, nz: number, atMs: number, own: boolean, action: HarvestAction = "swing"): boolean {
     const material = this.nodeLook[kind] ?? LOOK_NONE;
     let look = material;
+    if (tool === this.saw && action === "swing" && material === WOOD) {
+      look = SAWDUST;
+      // The chain throws chips down and out of the kerf on the return run.
+      const side = nx;
+      nx = .64 * nx - .67 * nz;
+      ny = -.36;
+      nz = .64 * nz + .67 * side;
+    }
     if (action === "regrow") look = material === STONE ? LOOK_GROUND : material === PLANT || material === WOOD ? BUD : LOOK_NONE;
     if (action === "pick" && material === PLANT) look = PICK;
     if (action === "deplete") look = material === STONE ? CRUMBLE : material === PLANT ? STRIP : LOOK_NONE;

@@ -336,7 +336,8 @@ export function touchControls(f: UiFrame, t: TouchPlay, m: HudModel, situation: 
         at(T_ROLL, 1, BUTTON, I_UP, "Surge");
         if (m.sharkPulse) at(T_PULSE, 2, BUTTON, I_AIM, "Plasma pulse");
       } else {
-        if (auxiliary) at(T_STANCE, 1, BUTTON, I_CROUCH, "Stance");
+        if (says?.[2]) at(T_ROLL, 1, BUTTON, I_CROUCH, says[2], false, true);
+        else if (auxiliary) at(T_STANCE, 1, BUTTON, I_CROUCH, "Stance");
         const armed = m.ammo !== "" || m.cone >= 0 || m.scope || m.holo || m.glassHeld;
         if (says?.[1]) at(T_PULSE, 2, BUTTON, I_AIM, says[1], false, true);
         else if ((auxiliary && armed && !m.visor) || t.aiming) at(T_AIM, 2, BUTTON, I_AIM, "Aim", t.aiming);

@@ -180,7 +180,7 @@ const ARK_SPECIES: Record<string, { tbhm: number; own?: true; stats: Partial<Rec
   tek_stego: { tbhm: 1, stats: { health: [650, 0.2, 0.27, 0.5, 0], stamina: [300, 0.1, 0.1, 0, 0], oxygen: [150, 0.1, 0.1, 0, 0], food: [6000, 0.1, 0.1, 0, 0], weight: [500, 0.02, 0.04, 0, 0], melee: [1, 0.05, 0.1, 0.5, 0.4], speed: [1, 0, 0.02, 0.964, 0], torpidity: [500, 0.06, 0, 0.5, 0] } },
   tek_trike: { tbhm: 1, stats: { health: [375, 0.2, 0.27, 0.5, 0], stamina: [150, 0.1, 0.1, 0, 0], oxygen: [150, 0.1, 0.1, 0, 0], food: [3000, 0.1, 0.1, 0, 0], weight: [365, 0.02, 0.04, 0, 0], melee: [1, 0.05, 0.1, 0.5, 0.4], speed: [1, 0, 0.015, 1.2, 0], torpidity: [250, 0.06, 0, 0.5, 0] } },
   // ARK's Ankylosaurus: ASB has no Tek Ankylosaurus.
-  tek_anky: { tbhm: 1, stats: { health: [700, 0.2, 0.27, 0.5, 0], stamina: [175, 0.1, 0.1, 0, 0], oxygen: [150, 0.1, 0.1, 0, 0], food: [3000, 0.1, 0.1, 0, 0.15], weight: [250, 0.02, 0.04, 0, 0], melee: [1, 0.05, 0.1, 1, 0.4], speed: [1, 0, 0.02, 0.35, 0], torpidity: [420, 0.06, 0, 0.5, 0] } },
+  tek_anky: { tbhm: 1, stats: { health: [8000, 0.2, 0.27, 0.5, 0], stamina: [360, 0.1, 0.1, 0, 0], oxygen: [150, 0.1, 0.1, 0, 0], food: [3000, 0.1, 0.1, 0, 0.15], weight: [1450, 0.02, 0.04, 0, 0], melee: [1, 0.05, 0.1, 1, 0.4], speed: [1, 0, 0.02, 0, 0], torpidity: [3600, 0.06, 0, 0.5, 0] } },
 };
 
 test("every ARK-modelled species has ARK's curves and taming bonuses", () => {

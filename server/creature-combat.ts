@@ -16,7 +16,7 @@ import { POWER_FULL, POWER_PERFECT, POWER_STEP, RECOVER_RECOIL, RECOVER_REEL } f
 import { crescentAcross, crescentEnd, crescentLine, crescentPoints, crescentReach, type Crescent } from "../shared/sim/wield-late.ts";
 import { soarBlow, soarSlam } from "../shared/sim/soar-late.ts";
 import "../shared/anim/soared.ts";
-import { MODE_FLYER } from "../shared/sim/character.ts";
+import { MODE_FLYER, MODE_SWIM } from "../shared/sim/character.ts";
 import { ZONE_TORSO } from "../shared/anim/human.ts";
 import { HOLD_WIELD, actionsOf } from "../shared/sim/creature-actions.ts";
 import { heldOf, heldWorld, type HeldLocal } from "../shared/sim/heavy.ts";
@@ -30,6 +30,7 @@ import { EVENT_CLASH, S_EVENT } from "../shared/net/protocol.ts";
 import type { GameServer } from "./game.ts";
 import type { Harvest } from "./harvest.ts";
 import type { EntityRecord, Records } from "./records.ts";
+import { lightEnough, miningStart } from "./ankylo.ts";
 import type { ServerWorld } from "./world.ts";
 
 type Point = readonly [number, number, number];
@@ -40,6 +41,7 @@ interface Swing {
   hit: Set<number>; nodes: Set<number>; built: Set<number>;
   /** A perfect sweep has thrown its crescent. */
   thrown?: boolean;
+  mining?: boolean;
   /** The trees it has felled. */
   felled?: number;
 }
@@ -72,6 +74,7 @@ export interface CreatureContactContext {
   test(target: number, from: Point, to: Point, radius: number): { zone: number; distance: number } | null;
   structure?(actor: EntityRecord, ref: number, attack: CreatureAttackDef, mode: CreatureModeDef | undefined, point: Point, power: number): void;
   /** `flown` is a crescent's contact: its thrower may be far from it. */
+  grip?(actor: EntityRecord, target: number, attack: CreatureAttackDef): boolean;
   hit(actor: EntityRecord, target: number, attack: CreatureAttackDef, mode: CreatureModeDef | undefined, point: Point, zone: number, power: number, flown: boolean): void;
   /** Two held blades met at `point`: both blows have stopped, and each body was pushed back from the other. */
   clash?(a: number, b: number, point: Point): void;
@@ -140,10 +143,16 @@ export class CreatureContacts {
       if (c.soar && rec && !rec.dead && !rec.out) this.slam(e, rec, c, act, flying);
       if (c.soar?.breath && act === ACT_DRAW && rec && !rec.dead && !rec.out) this.breath.cast(e, rec, c.soar.breath);
       const own = c.soar ? soarBlow(c, act, flying, side, ents.creaturePower[e]!) : null;
-      const attack = c.soar ? own?.attack : act === ACT_SWING ? (c.wield ? cut : c.primary) : act === ACT_RELOAD ? c.secondary : act === ACT_HOLD ? c.charge?.attack : undefined;
+      const claw = c.primary?.impale && c.secondary?.impale && (act === ACT_DRAW || act === ACT_EQUIP);
+      const attack = claw ? (act === ACT_DRAW ? c.primary : c.secondary) : c.soar ? own?.attack : act === ACT_SWING ? (c.wield ? cut : c.primary) : act === ACT_RELOAD ? c.secondary : act === ACT_HOLD ? c.charge?.attack : undefined;
       if (!attack || !rec || rec.dead || rec.out) continue;
+      if (act === ACT_RELOAD && world.reg.saddlePulse[rec.saddle]?.volley) continue;
+      if (attack.spit) {
+        if (ents.actTicks[e] === attack.lands) this.breath.cast(e, rec, attack.spit, attack);
+        continue;
+      }
       const other = own && attack.alternateSocket ? attack.alternateSocket : "";
-      const anim = world.anims[kind], socket = anim?.rig.sockets.get(own && !own.both && side && other ? other : attack.socket);
+      const anim = world.anims[kind], socket = anim?.rig.sockets.get(claw ? attack.impale!.socket : own && !own.both && side && other ? other : attack.socket);
       const second = own?.both && other ? anim?.rig.sockets.get(other) : undefined;
       // A missing authored socket never invents a hit from the eye or the origin.
       if (!anim || !socket || (act === ACT_RELOAD && !anim.rig.clips.has(attack.clip))) continue;
@@ -169,6 +178,7 @@ export class CreatureContacts {
       let swing = this.swings.get(e);
       if (!swing || swing.gen !== ents.gen[e] || swing.pid !== rec.pid || swing.start !== start || swing.act !== act || swing.was.length !== n * 3) {
         swing = { gen: ents.gen[e]!, pid: rec.pid, start, act, mode: ents.creatureMode[e]!, was: this.at.slice(0, n * 3), hit: new Set(), nodes: new Set(), built: new Set() };
+        if (miningStart.get(rec) === start) swing.mining = true;
         this.swings.set(e, swing);
       }
       const was = swing.was;
@@ -302,8 +312,13 @@ export class CreatureContacts {
     const x = to[0], y = to[1], z = to[2];
     // A teleport, a bad rig, or a discontinuity cannot sweep an attack across the world.
     if (!flown && (Math.hypot(x - ents.x[e]!, y - ents.y[e]!, z - ents.z[e]!) > attack.reach * size + 0.05 || Math.hypot(x - from[0], y - from[1], z - from[2]) > attack.reach * size)) return;
+    if (swing.mining) {
+      if (lightEnough(rec)) this.gather(rec, attack, mode, swing, from, to, radius, origin);
+      return;
+    }
     this.targets(e, from, to, radius);
     for (const victim of this.candidates) {
+      if (attack.waterOnly && ents.mode[victim] !== MODE_SWIM) continue;
       const pid = ents.pid[victim]!;
       if (swing.hit.has(pid)) continue;
       const contact = this.ctx.test(victim, from, to, radius);
@@ -317,9 +332,11 @@ export class CreatureContacts {
       const targetPoint: Point = [ents.x[victim]!, Math.max(ents.y[victim]!, Math.min(ents.y[victim]! + world.reg.bodyHeight[ents.kind[victim]!]! * targetSize, point[1])), ents.z[victim]!];
       if (!this.clear(point, targetPoint)) continue;
       swing.hit.add(pid);
-      this.ctx.hit(rec, victim, attack, mode, point, contact.zone, power, flown);
+      if (attack.impale && (swing.act === ACT_DRAW || swing.act === ACT_EQUIP)) {
+        if (this.ctx.grip?.(rec, victim, attack)) break;
+      } else this.ctx.hit(rec, victim, attack, mode, point, contact.zone, power, flown);
     }
-    if (flown) return;
+    if (flown || attack.waterOnly || (attack.impale && (swing.act === ACT_DRAW || swing.act === ACT_EQUIP))) return;
     if (this.ctx.structure) {
       const store = world.structs;
       const n = store.query(Math.min(from[0], x) - radius, Math.min(from[2], z) - radius, Math.max(from[0], x) + radius, Math.max(from[2], z) + radius, this.found, Math.min(from[1], y) - radius, Math.max(from[1], y) + radius);
@@ -332,6 +349,11 @@ export class CreatureContacts {
         this.ctx.structure(rec, ref, attack, mode, point, power);
       }
     }
+    this.gather(rec, attack, mode, swing, from, to, radius, origin);
+  }
+
+  private gather(rec: EntityRecord, attack: CreatureAttackDef, mode: CreatureModeDef | undefined, swing: Swing, from: Point, to: Point, radius: number, origin: Point): void {
+    const [x, y, z] = to;
     const profile = mode?.harvest ?? attack.harvest;
     const field = this.ctx.harvest?.field;
     if (!profile || !field || rec.team === 0) return;
@@ -340,7 +362,8 @@ export class CreatureContacts {
     for (const ref of refs) {
       if (swing.nodes.has(ref)) continue;
       const chunk = Math.floor(ref / 65536), slot = ref & 65535, table = field.store.chunks[chunk];
-      if (!table || field.standing(chunk, slot) === 0) continue;
+      const kind = field.standing(chunk, slot);
+      if (!table || !kind) continue;
       if (!this.partContact(field.store, ref, from, to, radius, origin, HIT_NODE)) continue;
       swing.nodes.add(ref);
       this.ctx.harvest!.creature(rec, chunk, slot, profile);

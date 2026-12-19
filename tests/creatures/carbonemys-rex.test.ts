@@ -12,6 +12,7 @@ import { buildRig } from "../../shared/anim/rigs.ts";
 import { boneToModel, solve } from "../../shared/anim/skeleton.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
 import { skin } from "../../tools/art/measure.ts";
+import { TriangleGrid } from "../../tools/pack/error.ts";
 import { meshDistance } from "../../tools/pack/mesh-ray.ts";
 import { unpackMeshes } from "../../tools/pack/write.ts";
 import { CREATURE_ASSETS } from "../fixtures/assets.ts";
@@ -54,7 +55,9 @@ function mount(species: string, terrain: Partial<MapData> = {}) {
 test("the Carbonemys rider sits on the shell and both soles meet the stirrup treads", () => {
   const pack = parsePack(readFileSync(CREATURE_ASSETS.find(a => a.id === "core:carbonemys")!.file));
   const rig = buildRig(pack.header.rigs[0]!, pack.clips)!;
-  const worn = unpackMeshes(pack).find(m => m.id === "core:saddle_carbonemys/worn")!.lods[0]!;
+  const meshes = unpackMeshes(pack);
+  const worn = meshes.find(m => m.id === "core:saddle_carbonemys/worn")!.lods[0]!;
+  const shell = meshes.find(m => m.id === "core:carbonemys")!.lods[0]!;
   const item = CARBONEMYS.find(d => d.type === "item" && d.class === "saddle");
   if (item?.type !== "item") throw new Error("Missing Carbonemys saddle");
   const seat = item.saddle!.seats![0]!, soles = seat.rider!.soles!;
@@ -65,8 +68,12 @@ test("the Carbonemys rider sits on the shell and both soles meet the stirrup tre
     boneToModel(rig.solved, socket.bone, socket.x, socket.y, socket.z, at);
     return at;
   };
-  const cushion = point(seat.socket!);
-  seat.anchor.forEach((position, axis) => expect(cushion[axis]).toBeCloseTo(position, 3));
+  const contact = point(seat.socket!);
+  const gap = new TriangleGrid(shell).nearest(...seat.anchor);
+  expect(gap).toBeGreaterThan(.03);
+  expect(gap).toBeLessThan(.105);
+  expect(new TriangleGrid(worn).nearest(...seat.anchor)).toBeLessThan(.005);
+  seat.anchor.forEach((position, axis) => expect(contact[axis]).toBeCloseTo(position, 3));
   for (const socket of soles.sockets) {
     const [x, y, z] = point(socket);
     for (const dx of [-soles.half[0], soles.half[0]]) for (const dz of [-soles.half[1], soles.half[1]]) {

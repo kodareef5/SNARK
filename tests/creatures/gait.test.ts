@@ -193,6 +193,14 @@ test("a trot with a stride plays alone between the walk and the run", () => {
   expect(creatureStride(a, st, 2)).toBeCloseTo(1.6, 6);
   expect(Array.from(rig.w.slice(0, 3))).toEqual([0, 1, 0]);
   expect(creatureStride(a, st, 3)).toBeGreaterThan(1.6);
+  const g = new Gait(), run = a.gaits[2]!;
+  st.grounded = true;
+  g.speed = run.speed;
+  g.phase = .37;
+  creaturePose(a, st, 80, rig.a, g);
+  sampleClip(run.clip, (run.start + g.phase) * run.clip.frames, rig.b);
+  expect(rig.a.rot).toEqual(rig.b.rot);
+  expect(rig.a.root).toEqual(rig.b.root);
 });
 
 test("five ground gaits take their measured speeds and blend with their neighbours", () => {
@@ -264,24 +272,29 @@ artTest("a body in water strokes by the water it covers, a creature and a surviv
   expect((h.phase - start + 1) % 1).toBeCloseTo(strokes - Math.floor(strokes), 2);
 });
 
-artTest("the creatures in the repository slide a planted foot no farther over one time down than their own clips do, at three speeds and two sizes", () => {
+artTest("a planted foot slides no farther than the gaits playing at that speed", () => {
   for (const { id, spec } of RIG_OWNERS) {
     const rig = rigs.get(id)!;
     const feet = spec.feet.map((n) => rig.names.indexOf(n));
     const plays = species(rig, 99);
-    for (const gait of [plays.walkGait, plays.runGait]) {
-      if (!gait) continue;
-      // The stride's own slide: the clip played at its own rate as the body moves at its own speed, which time and
-      // distance agree on.
-      const own = slip(stride(rig, feet, gait === plays.runGait ? 0.01 : 99, 1, 6 * FPS, () => gait.speed)).down;
+    const walking = [plays.walkGait, plays.runGait].filter(g => g !== null);
+    const gaits = plays.gaits.length ? plays.gaits : walking;
+    const own = gaits.map(g => slip(stride(rig, feet, g === plays.runGait ? 0.01 : 99, 1, 6 * FPS, () => g.speed)).down);
+    for (const gait of walking) {
       for (const size of [1, 0.5]) {
-        // Under its speed a gait shares the pose with the idle by each bone's turn, which moves the end of a long limb in
-        // an arc: a centimetre, or 2% of a long stride (the pteranodon's hand, at the end of its folded wing, slides 2.5 cm
-        // of its 1.5 m stride at 60% of its walk).
-        const slack = Math.max(0.01, 0.02 * gait.stride * size);
         for (const share of [0.6, 1, 1.4]) {
-          const s = slip(stride(rig, feet, gait === plays.runGait ? 0.01 : 99, size, 6 * FPS, () => gait.speed * share * size));
-          expect([id, gait.clip.id, size, share, s.down < own * size * 1.25 + slack]).toEqual([id, gait.clip.id, size, share, true]);
+          const speed = gait.speed * share;
+          const s = slip(stride(rig, feet, gait === plays.runGait ? 0.01 : 99, size, 6 * FPS, () => speed * size));
+          // A faster walk may play the run alone or blend with a trot.
+          if (plays.gaits.length) gaitShares(gaits, speed, true, rig.w, !!rig.gaitSpeeds);
+          let limit = 0;
+          for (const [i, clip] of gaits.entries()) {
+            if (plays.gaits.length ? !rig.w[i] : clip !== gait) continue;
+            // Blending swings the planted limb in an arc of up to 2% of a long stride.
+            const slack = Math.max(0.01, 0.02 * clip.stride * size);
+            limit = Math.max(limit, own[i]! * size * 1.25 + slack);
+          }
+          expect(s.down, `${id} ${gait.clip.id} size ${size} pace ${share}`).toBeLessThan(limit);
         }
       }
     }
@@ -434,4 +447,19 @@ artTest("Carbonemys backs up on its reverse stride and pivots on the authored fe
   const pivot = rig.solved.pos.slice(toe * 3, toe * 3 + 3);
   solve(rig, rig.b, rig.solved);
   for (let k = 0; k < 3; k++) expect(pivot[k]!).toBeCloseTo(rig.solved.pos[toe * 3 + k]!, 4);
+});
+
+artTest("a Baryonyx keeps kicking on a vertical dive and reaches its sprint stroke", () => {
+  const a = species(rigs.get("core:baryonyx")!, 5), st = new AnimState(), g = new Gait();
+  st.mode = MODE_SWIM;
+  st.grounded = false;
+  advanceCreature(a, g, st, 0, 0, 0, 0, 1, 1, 0);
+  const start = g.phase;
+  for (let i = 1; i <= 12; i++) advanceCreature(a, g, st, i, 0, 0, 0, 1, 1, -i * .25);
+  expect(g.speed).toBeGreaterThan(6);
+  expect((g.phase - start + 1) % 1).toBeCloseTo(12 / a.swimGait!.clip.frames, 2);
+  st.speed = 15;
+  for (let i = 1; i <= 20; i++) advanceCreature(a, g, st, i + 12, 0, i * .425, 0, 1, 1, -3);
+  expect(g.speed).toBeGreaterThan(12.5);
+  expect(creatureStride(a, st, g.speed)).toBeCloseTo(a.swimGaits[1]!.stride, 1);
 });

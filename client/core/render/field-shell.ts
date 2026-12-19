@@ -30,6 +30,21 @@ export const SHELL_DRY = 8;
 export const LOOK_TEK = 0;
 export const LOOK_RIM = 1;
 export const LOOK_SHELL = 2;
+export const LOOK_CANOPY = 3;
+
+// A canopy takes its transform directly from the armor's skin matrix. Each angle gets sixteen bits.
+export function putCanopy(bytes: Uint8Array, i: number, m: Float32Array, at: number): void {
+  const yaw = Math.atan2(m[at+2]!, m[at+10]!) / (2*Math.PI);
+  const pitch = Math.asin(Math.max(-1, Math.min(1, m[at+6]!)));
+  const roll = Math.atan2(m[at+4]!, m[at+5]!);
+  const angle = (a: number) => 32768 + Math.round(10000*a);
+  const tilt = angle(pitch);
+  putShell(bytes, i, m[at+3]!, m[at+7]!, m[at+11]!, 0, SHELL_WHOLE, tilt >> 8, LOOK_CANOPY, 1, 0);
+  const view = new DataView(bytes.buffer, bytes.byteOffset + i * INSTANCE_BYTES, INSTANCE_BYTES);
+  view.setUint16(12, Math.round((yaw - Math.floor(yaw))*65535), true);
+  view.setUint8(17, tilt & 255);
+  view.setUint16(18, angle(roll), true);
+}
 /** Seconds the rise or the fall takes, as long as a Tek phase wall's opening. */
 export const PHASE_SECONDS = 0.69;
 
@@ -93,6 +108,9 @@ export interface ShellInstance {
   look: number;
   blink: number;
   phase: number;
+  yaw?: number;
+  pitch?: number;
+  roll?: number;
 }
 
 export function readShell(bytes: Uint8Array, i: number, out: ShellInstance): ShellInstance {
@@ -107,14 +125,34 @@ export function readShell(bytes: Uint8Array, i: number, out: ShellInstance): She
   out.look = bytes[at + 16]!;
   out.blink = bytes[at + 17]! / 255;
   out.phase = bytes[at + 18]! / 255;
+  if (out.look === LOOK_CANOPY) {
+    out.yaw = view.getUint16(12, true) * (2*Math.PI/65535);
+    out.pitch = (256*out.strikes + bytes[at + 17]! - 32768)/10000;
+    out.roll = (view.getUint16(18, true) - 32768)/10000;
+    out.blink = 1;
+    out.strikes = out.phase = 0;
+    out.radius = 1;
+  }
   return out;
 }
 
 /**
  * The vertex text's twin: where the ball's vertex at (ux, uy, uz) is drawn for instance `s`, from the eye, and its way
- * from the centre, into `out`. For an eye within, the ball is turned through its centre, so each face's turn flips.
+ * from the centre, into `out`. A canopy carries its pane coordinates and local height in place of the direction.
  */
-export function shellPoint(out: number[] | Float64Array, ux: number, uy: number, uz: number, s: ShellInstance): void {
+export function shellPoint(out: number[] | Float64Array, ux: number, uy: number, uz: number, s: ShellInstance, corner = 0): void {
+  if (s.look === LOOK_CANOPY) {
+    const a = s.yaw!, b = s.pitch!, c = s.roll!;
+    const x = ux*Math.cos(c) - uy*Math.sin(c), y = ux*Math.sin(c) + uy*Math.cos(c);
+    const z = uz*Math.cos(b) - y*Math.sin(b);
+    out[0] = s.x + x*Math.cos(a) + z*Math.sin(a);
+    out[1] = s.y + y*Math.cos(b) + uz*Math.sin(b);
+    out[2] = s.z + z*Math.cos(a) - x*Math.sin(a);
+    out[3] = corner === 4 ? .5 : corner & 1;
+    out[4] = corner === 4 ? .5 : (corner >> 1) & 1;
+    out[5] = corner >= 8 ? -uy : uy;
+    return;
+  }
   const l = Math.hypot(ux, uy, uz) || 1, k = ((s.flags & SHELL_INSIDE) !== 0 ? -1 : 1) / l;
   out[3] = ux * k;
   out[4] = uy * k;
@@ -170,9 +208,9 @@ const strike = [0, 0];
  * A pixel of a shell, into `out`: light after exposure, then what it hides of what is behind, 0 to 1; out[3] < 0 where
  * the dissolve has taken it. `n` is the unit way from the centre to the pixel, `v` the unit way to the eye, `dist` metres
  * to it, `pixel` the metres a pixel spans there, `r` the radius, `tint` the light an orb's look takes. `flat` is low
- * poly's look: its rim alone, and a dry shell's wall under the water opaque, in the water's colour as shown.
+ * poly's look. A canopy uses its face normal, distance to the pane edge in pixels and height on the hull.
  */
-export function shellLight(out: number[], frame: ArrayLike<number>, nx: number, ny: number, nz: number, vx: number, vy: number, vz: number, pixel: number, r: number, s: ShellInstance, tint: ArrayLike<number>, flat: boolean): void {
+export function shellLight(out: number[], frame: ArrayLike<number>, nx: number, ny: number, nz: number, vx: number, vy: number, vz: number, pixel: number, r: number, s: ShellInstance, tint: ArrayLike<number>, flat: boolean, edgePixels = Infinity, height = 0): void {
   const inside = (s.flags & SHELL_INSIDE) !== 0, friendly = (s.flags & SHELL_FRIENDLY) !== 0, whole = (s.flags & SHELL_WHOLE) !== 0;
   const rim = 1 - clamp(Math.abs(nx * vx + ny * vy + nz * vz)), rim3 = rim * rim * rim;
   const tek = s.look === LOOK_TEK;
@@ -201,6 +239,13 @@ export function shellLight(out: number[], frame: ArrayLike<number>, nx: number, 
     a = 0.9 * rim3;
     b = 0;
     alpha = 0.18 * rim3;
+  } else if (s.look === LOOK_CANOPY) {
+    const seam = (1 - smooth(.15, 1.15, edgePixels)) * (1 - smooth(.02, .09, pixel));
+    const sill = height < 0 ? 1 : 0;
+    const sweep = band(Math.abs(fract(Math.abs(height)*.48 - frame[FIELDS_AT + 10]!*.31) - .5), .026, pixel*.48);
+    a = .11 + .65*rim3 + .08*sweep;
+    b = .38*rim3 + seam*(.47 + .35*sweep) + .52*sill;
+    alpha = .085 + .22*rim3 + .16*seam + .2*sill;
   } else {
     const t = frame[FIELDS_AT + 10]!;
     const wave = Math.sin(0.9 * py + 1.1 * Math.sin(0.29 * px + 0.21 * pz) - 1.7 * t);
@@ -252,6 +297,7 @@ const rgb = (c: readonly number[]): string => `vec3(${c.map(f).join(", ")})`;
 
 export const FIELD_VERTEX = `#version 300 es
 layout(location=0) in vec3 aPos;
+layout(location=1) in uint aCorner;
 layout(location=2) in vec3 iPos;
 layout(location=3) in float iYaw;
 layout(location=4) in uvec4 iRegA;
@@ -262,7 +308,23 @@ out vec3 vRel, vDir;
 flat out vec4 vA;
 flat out vec2 vB;
 void main() {
-  vec3 d = normalize(uCenter + aPos * uHalf);
+  vec3 local = uCenter + aPos * uHalf;
+  if (iRegA.z == ${LOOK_CANOPY}u) {
+    vec2 tilt = vec2(iRegA.y*256u + iRegA.w, iRegB.y*256u + iRegB.x);
+    vec3 angles = vec3(iYaw * 6.28318530718, (tilt-32768.0)/10000.0);
+    vec3 c = cos(angles), s = sin(angles);
+    vec3 p = local;
+    p.xy = mat2(c.z,s.z,-s.z,c.z)*p.xy;
+    p.yz = mat2(c.y,-s.y,s.y,c.y)*p.yz;
+    p.xz = mat2(c.x,-s.x,s.x,c.x)*p.xz;
+    vRel = iPos + p;
+    vDir = vec3(aCorner == 4u ? vec2(0.5) : vec2(aCorner & 1u, (aCorner >> 1u) & 1u), aCorner >= 8u ? -local.y : local.y);
+    vA = vec4(1.0, float(iRegA.x), 0.0, float(iRegA.z));
+    vB = vec2(1.0,0.0);
+    gl_Position = uViewProj * vec4(vRel, 1.0);
+    return;
+  }
+  vec3 d = normalize(local);
   float r = iYaw * ${f((65535 * 256) / RADIUS_STEPS)} + float(iRegB.y) * ${f(1 / RADIUS_STEPS)};
   vec3 s = (iRegA.x & ${SHELL_INSIDE}u) != 0u ? -d : d;
   vRel = iPos + r * s;
@@ -319,6 +381,7 @@ void main() {
   vec3 v = -vRel / max(dist, 1e-4);
   int flags = int(vA.y + 0.5), strikeSet = int(vA.z + 0.5), look = int(vA.w + 0.5);
   bool inside = (flags & ${SHELL_INSIDE}) != 0, friendly = (flags & ${SHELL_FRIENDLY}) != 0, whole = (flags & ${SHELL_WHOLE}) != 0;
+  if (look == ${LOOK_CANOPY}) n = normalize(cross(dFdx(vRel), dFdy(vRel)));
   float r = vA.x, rim = 1.0 - clamp(abs(dot(n, v)), 0.0, 1.0), rim3 = rim * rim * rim;
   vec3 body = look == ${LOOK_TEK} ? (friendly ? ${rgb(FRIEND)} : ${rgb(FOE)}) : 0.6 * uGlow.rgb;
   vec3 crestLight = look == ${LOOK_TEK} ? (friendly ? ${rgb(FRIEND_CREST)} : ${rgb(FOE_CREST)}) : uGlow.rgb;
@@ -344,6 +407,14 @@ void main() {
     a = 0.9 * rim3;
     b = 0.0;
     alpha = 0.18 * rim3;
+  } else if (look == ${LOOK_CANOPY}) {
+    vec2 pane = min(vDir.xy,1.0-vDir.xy) / max(fwidth(vDir.xy),vec2(0.0001));
+    float seam = (1.0-smoothstep(0.15,1.15,min(pane.x,pane.y))) * (1.0-smoothstep(0.02,0.09,px));
+    float sill = vDir.z < 0.0 ? 1.0 : 0.0;
+    float sweep = shellBand(abs(fract(abs(vDir.z)*0.48-fFields[2].z*0.31)-0.5),0.026,px*0.48);
+    a = 0.11 + 0.65*rim3 + 0.08*sweep;
+    b = 0.38*rim3 + seam*(0.47+0.35*sweep) + 0.52*sill;
+    alpha = 0.085 + 0.22*rim3 + 0.16*seam + 0.2*sill;
   } else {
     float t = fFields[2].z;
     float crest = smoothstep(0.7, 1.0, sin(0.9 * p.y + 1.1 * sin(0.29 * p.x + 0.21 * p.z) - 1.7 * t));

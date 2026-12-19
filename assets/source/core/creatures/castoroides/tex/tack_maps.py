@@ -141,20 +141,31 @@ def pattern(name, w, h, rng):
     return base, 127.5*(1+normal), 255*packed
 
 
-def make():
+def make(fitted=False, prefix='tack', trim=()):
     rng = np.random.default_rng(2865)
     maps = {name: np.zeros((SIZE, SIZE, 3), 'u1') for name in ('base', 'normal', 'packed')}
     for key, (x, y, w, h) in CUT.items():
-        for dest, tile in zip(maps.values(), pattern(key, w, h, rng)):
+        # Smooth empty tiles compress better than leather grain outside the new pattern.
+        if fitted and key in ('seat', 'pocket', 'flap', 'tongue') and key not in trim:
+            maps['base'][y:y+h, x:x+w] = COLORS['skirt']
+            maps['normal'][y:y+h, x:x+w] = (128, 128, 255)
+            maps['packed'][y:y+h, x:x+w] = (255, 148, 0)
+            continue
+        tiles = pattern(key, w, h, rng)
+        if fitted and key == 'skirt':
+            sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+            from field_leather import tooling
+            tiles = tooling(tiles, False, HERE.parent.name)
+        for dest, tile in zip(maps.values(), tiles):
             dest[y:y+h, x:x+w] = np.rint(tile).clip(0, 255)
     for key, data in maps.items():
         if key == 'normal':
             data = repair(data)
-        path = HERE/f'tack_{key}.png'
+        path = HERE/f'{prefix}_{key}.png'
         temp = path.with_suffix('.tmp.png')
         Image.fromarray(data).save(temp)
         temp.replace(path)
 
 
 if __name__ == '__main__':
-    make()
+    make(fitted=True)

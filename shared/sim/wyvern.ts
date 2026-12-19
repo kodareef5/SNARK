@@ -18,6 +18,10 @@ export interface Breath {
   gravity: number;
   splash: number;
   damage: number;
+  /** A single corrosive glob eats through this many extra armour uses on contact. */
+  corrosion?: number;
+  /** A direct hit clouds the victim's sight. */
+  blinding?: boolean;
   colors: [number, number, number];
 }
 
@@ -48,7 +52,7 @@ export function fireball(b: Breath): Breath {
 }
 
 export function breathVelocity(b: Breath, yaw: number, pitch: number): Point {
-  const tilt = pitch + (b.element === "poison" ? .09 : b.gravity > 0 ? .046 : 0);
+  const tilt = pitch + (b.element === "poison" && !b.corrosion ? .09 : b.gravity > 0 ? .046 : 0);
   const h = b.speed * detCos(tilt);
   return [h * detSin(yaw), b.speed * detSin(tilt), h * detCos(yaw)];
 }

@@ -59,7 +59,7 @@ function saddleSight(m: CrosshairModel, c: HudFill, f: HudFrame): void {
   m.crossX = m.crossY = .5;
   if (c.session.driving < 0) return;
   const own = f.scene.own, b = c.session.own;
-  if (!own || !f.reg.tamedMove[own.kind]?.breach) return;
+  if (!own || !(f.reg.tamedMove[own.kind]?.breach || f.reg.tamedMove[own.kind]?.seabed)) return;
   const pulse = f.reg.saddlePulse[own.gear[GEAR_WORN]!];
   if (!pulse) return;
   barrel.id = own.id; barrel.ammo = pulse.ammo;

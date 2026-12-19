@@ -1,3 +1,6 @@
+import { EelCurrent } from "../../client/core/render/eel-current.ts";
+import { RemoteSample } from "../../client/core/session.ts";
+import { CUE_DEAD, CUE_OUT } from "../../shared/anim/pose.ts";
 // What a renderer is handed besides draws: the programs it compiles, the units their samplers read, and the frame
 // block every lit program shares.
 import { expect, test } from "bun:test";
@@ -23,6 +26,11 @@ import { Camera } from "../../client/core/render/camera.ts";
 import type { Characters } from "../../client/core/render/characters.ts";
 import type { CombatEvent } from "../../client/core/session.ts";
 import { Collector } from "../../client/core/render/collector.ts";
+import { Shock } from "../../client/core/render/sting.ts";
+import { Pose } from "../../shared/anim/clip.ts";
+import { HUMAN, B_CHEST, B_HAND_L } from "../../shared/anim/human.ts";
+import { Solved, solve } from "../../shared/anim/skeleton.ts";
+import { stingLight } from "../../client/core/wyvern-fx.ts";
 import { WyvernLight } from "../../client/core/render/wyvern.ts";
 import type { Frame } from "../../client/core/render/pass.ts";
 
@@ -72,6 +80,51 @@ test("the collector uses the late beam shader on both render paths", () => {
     expect(PROGRAMS.details!(tier, "rgba").fragment).not.toContain("collectorLight");
     expect(PROGRAMS.wyvern!(tier, "rgba").fragment).toContain("collectorLight");
   }
+});
+
+test("the translucent bell lights its moving ribs only on the jellyfish", () => {
+  const p = new FramePacket(), high = tierOf("high");
+  const material = { id: "core:cnidaria/cnidaria", mask: 0 } as PackMaterial;
+  p.drawFlags[0] = DRAW_SKINNED | DRAW_BLEND | DRAW_TEXTURED;
+  expect(drawProgram(p, 0, material)).toBe(PROGRAM.jelly);
+  expect(drawProgram(p, 0, { ...material, id: "core:coelacanth/coelacanth" })).toBe(PROGRAM.surfaceWhole);
+  expect(tierPrograms(high)).toContain(PROGRAM.jelly);
+  expect(PROGRAMS.jelly!(high, "rgba").fragment).toContain("if (fHaze.z >= 0.0) cover *= 1.0-smoothstep");
+  expect(tierPrograms(tierOf("lowpoly"))).not.toContain(PROGRAM.jelly);
+  expect(PROGRAMS.jelly!(high, "rgba").fragment).toContain("cover = clamp(mix(");
+  expect(PROGRAMS.surfaceWhole!(high, "rgba").fragment).not.toContain("meridian");
+});
+
+test("a short blue arc reaches the swimmer and fades at the contact point", () => {
+  const bell = [0, .8, 0] as const, swimmer = [1, 1, 0] as const;
+  const strokes = (age: number) => {
+    const rows: unknown[][] = [];
+    stingLight((...args) => rows.push(args), 2, bell, swimmer, age);
+    return rows;
+  };
+  expect(strokes(.05)[0]!.slice(0, 2)).toEqual([bell, swimmer]);
+  expect(strokes(.05)[0]![6]).toBe(0x145aff);
+  expect(strokes(.05)[1]![3]).toBe(12);
+  expect(strokes(.05)[2]![3]).toBe(12);
+  expect(strokes(.54)[0]![0]).toBe(bell);
+  expect(strokes(1.5).every(s => s[0] === swimmer)).toBe(true);
+  expect(strokes(2.5)).toHaveLength(0);
+});
+
+test("a jolt bends the swimmer and the current follows the moving hands", () => {
+  const p = new Pose(HUMAN.bones), s = new Solved(HUMAN.bones), shock = new Shock();
+  shock.contract(p);
+  expect(Math.abs(p.rot[B_CHEST*4]!)).toBeGreaterThan(.05);
+  solve(HUMAN, p, s);
+  expect(s.pos[B_HAND_L*3 + 1]!).toBeGreaterThan(HUMAN.rest[B_HAND_L*3 + 1]! + .05);
+  shock.follow(s, 4, 3, 2, Math.PI / 2);
+  expect(shock.points[3]![0]).toBeCloseTo(4 + s.pos[B_HAND_L*3 + 2]!);
+  const x = shock.points[3]![0]!;
+  shock.follow(s, 7, 3, 2, Math.PI / 2);
+  expect(shock.points[3]![0]).toBeCloseTo(x+3);
+  const ends: unknown[] = [];
+  shock.draw((_, end) => ends.push(end));
+  expect(ends).toContain(shock.points[3]);
 });
 
 test("breath uses the late shader, including on low poly", () => {
@@ -390,4 +443,47 @@ test("no program names a value with a word GLSL keeps for itself or uses", () =>
     }
   }
   expect([...found]).toEqual([]);
+});
+
+test("eel charge follows the bent spine and stops at the water and draw limits", () => {
+  const current = new EelCurrent(), remote = new RemoteSample(), solved = new Solved(7);
+  remote.count = 1;
+  remote.kind[0] = 1;
+  remote.colors[5] = 1;
+  const names = ["head", "spine_1", "spine_4", "spine_7", "spine_10", "spine_13", "spine_16"];
+  for (let i = 0; i < 7; i++) {
+    solved.rot[4*i+3] = 1;
+    solved.pos[3*i+2] = 1.24 - .45*i;
+  }
+  const actors = {
+    creature: () => ({ rig: { names } }),
+    drawnPlace(_id: number, _kind: number, place: Float64Array) { place.set([0, 1, 0, 0, 1]); return solved; },
+  } as unknown as Characters;
+  const cam = { x: 2, y: 1, z: 2 }, world = { hf: { waterAt: () => 5 } };
+  const palette = new Uint8Array([0, 0, 0, 0, 84, 199, 255, 255]);
+  const sample = (now: number, room = 54) => {
+    const rows: number[][] = [];
+    current.prepare({ remote, world, cam, now } as unknown as Frame, actors, 1, palette,
+      (_, b, _r, shape, _phase, hot, _rim, power) => rows.push([shape, hot, power, ...b]), room);
+    return rows;
+  };
+  const times = Array.from({ length: 15 }, (_, i) => i * 180);
+  const pattern = () => times.map(t => sample(t).length);
+  const first = pattern(), burst = times[first.findIndex(n => n > 6)]!;
+  expect(first).toContain(6);
+  expect(sample(burst).some(r => r[0] === 14 && r[1] === 0x54c7ff)).toBe(true);
+  expect(sample(burst, 5)).toEqual([]);
+  const rest = sample(burst, 6);
+  expect(rest).toHaveLength(6);
+  solved.pos[9] = .83;
+  expect(sample(burst, 6)[2]![3]! - rest[2]![3]!).toBeCloseTo(.83);
+  remote.id[0] = 13;
+  expect(pattern()).not.toEqual(first);
+  for (const cue of [CUE_DEAD, CUE_OUT]) {
+    remote.cue[0] = cue;
+    expect(sample(burst)).toEqual([]);
+  }
+  remote.cue[0] = 0;
+  cam.y = 6;
+  expect(sample(burst)).toEqual([]);
 });

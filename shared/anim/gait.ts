@@ -75,6 +75,10 @@ export function playGaits(gaits: readonly GaitClip[], w: Float64Array, phase: nu
     const g = gaits[i]!;
     let f = g.start + p;
     f -= Math.floor(f);
+    if (share === 1) {
+      sampleClip(g.clip, f * g.clip.frames, out);
+      return 1;
+    }
     if (first < 0) {
       sampleClip(g.clip, f * g.clip.frames, a);
       first = i;
@@ -179,6 +183,7 @@ export class Gait {
   /** Eased water steering, signed toward the left and toward the surface. */
   swimBank = Number.NaN;
   swimTrim = Number.NaN;
+  swimHeight = Number.NaN;
   /** Under a glider: how fast its way over the ground turns, in radians a second, + to its left, eased; and that way's heading as last drawn. */
   wingTurn = 0;
   wingHeading = Number.NaN;
@@ -189,7 +194,7 @@ export class Gait {
    * to set. `radius` is how far its feet stand from where it turns, as made, so turning on the spot steps. It is drawn
    * `size` times as large as it was made. With `holds`, one sent moving that is drawn standing eases its legs to rest.
    */
-  track(x: number, z: number, yaw: number, tick: number, speed: number, radius: number, size: number, distanceScale = 1, holds = true, measured = false): number {
+  track(x: number, z: number, yaw: number, tick: number, speed: number, radius: number, size: number, distanceScale = 1, holds = true, measured = false, rise = 0): number {
     speed *= distanceScale;
     const dt = tick - this.tick;
     const dx = x - this.x;
@@ -207,7 +212,7 @@ export class Gait {
     }
     turn -= Math.floor((turn + PI) / TAU) * TAU;
     const arc = (turn < 0 ? -turn : turn) * radius;
-    const moved = Math.sqrt(dx * dx + dz * dz) * distanceScale / size;
+    const moved = Math.sqrt(dx * dx + dz * dz + rise * rise) * distanceScale / size;
     const seconds = dt / TICK_RATE;
     const spin = speed > 0 ? 0 : turn / seconds;
     if (spin !== 0) {

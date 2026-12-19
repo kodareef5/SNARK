@@ -16,9 +16,10 @@ import saddle
 def parts(mesh):
     positions = np.array([(v.co.x, v.co.z, -v.co.y) for v in mesh.vertices])
     weights = np.array([next((g.weight for g in v.groups if g.group == 1), 0) for v in mesh.vertices])
-    faces = np.array([p.vertices[:] for p in mesh.polygons])
-    uv = mesh.uv_layers.active.data
-    swatches = [int(np.mean([uv[i].uv.x for i in p.loop_indices]) * 4) for p in mesh.polygons]
+    mesh.calc_loop_triangles()
+    faces = np.array([t.vertices[:] for t in mesh.loop_triangles])
+    # Underlay, skirt, cinches, fork and grips, then fender, stud, tread and arch.
+    swatches = [0, 1, 2, 2, 2, 3, 3] + [1, 3, 3, 3]*2
     edges = [[] for _ in positions]
     for edge in mesh.edges:
         a, b = edge.vertices
@@ -40,7 +41,7 @@ def parts(mesh):
                     stack.append(neighbor)
         ids = np.array(sorted(vertices))
         mask = np.isin(faces[:, 0], ids)
-        swatch = int(np.bincount(np.asarray(swatches)[mask]).argmax())
+        swatch = swatches[len(pieces)]
         pieces.append((positions[ids], np.searchsorted(ids, faces[mask]), weights[ids], swatch))
     return pieces, positions.min(0) + .0005, positions.max(0) - .0005
 
@@ -61,6 +62,11 @@ def fit(part, budget, lower, upper):
     modifier.ratio = (budget + .1) / len(triangles)
     fitted = obj.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
     xyz = np.round(np.clip([v.co[:] for v in fitted.vertices], lower, upper), 5)
+    # Keep the low point of each cinch when a collapse skips the belly.
+    if points[:, 1].min() < 1.5:
+        lowest = xyz[:, 1].argmin()
+        xyz[lowest, 1] = points[:, 1].min()
+        xyz[lowest, 2] = points[:, 2].mean()
     faces = np.array([p.vertices[:] for p in fitted.polygons])
     bones = [max(v.groups, key=lambda g: g.weight).group for v in fitted.vertices]
     bpy.data.objects.remove(obj, do_unlink=True)
@@ -78,12 +84,11 @@ def main():
     model.build()
     saddle.build()
     pieces, lower, upper = parts(bpy.data.objects['saddle'].data)
-    # Pad, seat, two cantles, two cinches, then each side's leather, stirrup, two buckles and grip.
     budgets = [
-        [42, 40, 12, 12, 44, 44] + [8, 12, 0, 0, 16] * 2,
-        [24, 24, 6, 6, 34, 34] + [0, 8, 0, 0, 14] * 2,
-        [16, 16, 0, 0, 22, 22] + [0, 6, 0, 0, 10] * 2,
-        [10, 10, 0, 0, 18, 18] + [0, 4, 0, 0, 8] * 2,
+        [40, 48, 50, 50, 10, 16, 16] + [10, 0, 12, 0] * 2,
+        [20, 32, 32, 32, 6, 10, 10] + [8, 0, 8, 0] * 2,
+        [12, 20, 22, 22, 0, 8, 8] + [0, 0, 8, 0] * 2,
+        [0, 24, 18, 18, 0, 6, 6] + [0, 0, 4, 0] * 2,
     ]
     levels = []
     for targets in budgets:

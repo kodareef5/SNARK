@@ -1,3 +1,4 @@
+import { TRAIL_RIDER } from "./trail-fit.ts";
 import type { Def } from "../../shared/content/defs.ts";
 import { crafting } from "../craft.ts";
 import { defaultPalette, nearestColour } from "../../shared/pack/palette.ts";
@@ -101,7 +102,8 @@ export const ARGENTAVIS: readonly Def[] = [
   },
   // ARK's Argentavis saddle at level 55: 340 hide, 170 fiber and 50 chitin.
   { type: "item", class: "saddle", id: "core:saddle_argentavis", stack: 1, weight: 15, label: "argentavis saddle", color: 3,
-    saddle: { fits: "core:argentavis", armor: 25, seats: [{ id: "rider", driver: true, socket: "seat", anchor: [0, 1.5, .25], entry: [1.6, 0, .25] }] } },
+    saddle: { fits: "core:argentavis", armor: 25, seats: [{ id: "rider", driver: true, socket: "seat", anchor: [0, 1.5, .25], entry: [1.6, 0, .25],
+      rider: TRAIL_RIDER }] } },
   ...crafting("core:saddle_argentavis", { needs: [{ item: "core:hide", count: 340 }, { item: "core:fiber", count: 170 }, { item: "core:chitin", count: 50 }], seconds: 10, xp: 60 }),
   { type: "engram", id: "core:engram-saddle_argentavis", label: "Argentavis saddle", level: 55, cost: 18, item: "core:saddle_argentavis" },
 ];

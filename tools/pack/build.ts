@@ -16,6 +16,7 @@ import { FAR_HEIGHT, FAR_MESH, FAR_TILE_METRES } from "../../client/core/render/
 import { WATER_TILE } from "../../client/core/render/shading.ts";
 import { authoredClips } from "../../shared/anim/authored.ts";
 import type { Clip } from "../../shared/anim/clip.ts";
+import { quatNlerp } from "../../shared/math/quat.ts";
 import type { LandmarkFarRow } from "../../shared/pack/far.ts";
 import { REGION_BASE, WATER_COLOR, defaultPalette } from "../../shared/pack/palette.ts";
 import { checkFamilySaddles } from "../art/shared-rig.ts";
@@ -226,9 +227,22 @@ function coreArt(): SourceArt {
   return (art ??= readPacks());
 }
 
+/** The source graze buries the Iguanodon bill by 17 cm. Keep the planted legs and ease the lower neck. */
+function fitGraze(clip: Clip): Clip {
+  if (clip.id !== "core:iguanodon/idle_graze") return clip;
+  const neck = coreArt().rigs.find(r => r.id === "core:iguanodon")?.names?.indexOf("neck_1") ?? -1;
+  if (neck < 0) throw new Error("The Iguanodon grazing pose needs its lower neck");
+  const rot = clip.rot.slice(), rest = [0, 0, 0, 1];
+  for (let frame = 0; frame < clip.frames; frame++) {
+    const at = (frame * clip.bones + neck) * 4;
+    quatNlerp(rot, at, clip.rot, at, rest, 0, .28);
+  }
+  return { ...clip, rot };
+}
+
 /** The clips of those packs and the clips written as code. */
 export function coreClips(): readonly Clip[] {
-  return (clips ??= [...coreArt().clips, ...authoredClips()]);
+  return (clips ??= [...coreArt().clips.map(fitGraze), ...authoredClips()]);
 }
 
 /** `made` and the meshes of `art`. A modelled mesh takes the place of the grey box content would get under the same id. */

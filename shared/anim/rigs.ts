@@ -31,6 +31,8 @@ export const RIG_CLIPS = [
   "startled_swim", "land_swim", "torpor_out_swim", "swim_sprint", "swim_surge", "swim_turn", "swim_ascend", "swim_descend",
   "turn_heavy", "walk_turn", "run_turn",
   "attack_right", "charge_windup", "charge", "charge_stop",
+  "quadruped", "biped", "quad_idle", "quad_walk", "quad_run",
+  "rage", "roar", "grab_l", "grab_r", "throw_l", "throw_r", "hold_l", "hold_r",
   ...DOG_TRICK_CLIPS,
   "impale_in", "impale_hold", "impale_out", "plate_switch", "plate_hardened", "plate_heavy", "plate_sharpened",
 ] as const;
@@ -87,9 +89,6 @@ export interface Rig extends Skeleton {
   readonly solved: Solved;
 }
 
-// The hull runs from rump to shoulders. Its side spikes and handholds lie outside it.
-export const ANKY_HULL = { a: [0, .15, -.47], b: [0, .15, 1], radius: .75 } as const;
-
 /** Returns null for a rig without bones of its own, which is only a body's proportions on a skeleton written in code. */
 export function buildRig(r: PackRig, clips: ClipSet): Rig | null {
   if (!r.names || !r.parent || r.parent.length !== r.names.length || r.rest.length !== r.names.length * 3) return null;
@@ -110,12 +109,6 @@ export function buildRig(r: PackRig, clips: ClipSet): Rig | null {
       capB[b * 3 + a] = caps[k + 5 + a]!;
     }
     capR[b] = caps[k + 8]!;
-    // The installed art still fits the hull across the spikes.
-    if (r.id === "core:tek_anky" && r.names[b] === "hull" && capR[b]! > 1) {
-      capA.set(ANKY_HULL.a, b * 3);
-      capB.set(ANKY_HULL.b, b * 3);
-      capR[b] = ANKY_HULL.radius;
-    }
     if (capR[b]! > wide) wide = capR[b]!;
   }
   const rest = Float32Array.from(r.rest);
@@ -200,7 +193,7 @@ export function plantLegs(skel: Skeleton, feet: readonly number[], ground: Groun
 /** Malformed optional support metadata never changes an otherwise usable legacy rig. */
 function groundOf(r: PackRig, skel: Skeleton, sockets: ReadonlyMap<string, Socket>): GroundRig | null {
   const g = r.ground;
-  if (!g || !(g.maxTilt >= 0 && g.maxTilt <= 45 && g.maxStep > 0 && g.maxStep <= 1 && g.probe >= g.maxStep && g.probe <= 3) || !Array.isArray(g.legs) || g.legs.length < 3 || g.legs.length > 8) return null;
+  if (!g || !(g.maxTilt >= 0 && g.maxTilt <= 45 && g.maxStep > 0 && g.maxStep <= 1 && g.probe >= g.maxStep && g.probe <= 3) || !Array.isArray(g.legs) || g.legs.length < 2 || g.legs.length > 8) return null;
   const legs: GroundLeg[] = [];
   for (const l of g.legs) {
     const foot = sockets.get(l.socket);

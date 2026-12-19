@@ -502,6 +502,11 @@ const ALL: readonly Def[] = [
   // What a survivor gets of eating each is its infobox's (ark.wiki.gg, 2026-11-15). Our one berry stands for the four that
   // feed alike, each 1.5 food and 0.2 water (Mejoberry, Amarberry, Azulberry, Tintoberry). Raw meat is 10 food and takes
   // 5 health, at once as spoiled meat's harm is (Raw Meat); cooked meat 20 food and 8 health (Cooked Meat).
+  { type: "item", class: "resource", id: "core:berry_seed", label: "berry seeds", stack: 1000, weight: .01, color: 8 },
+  { type: "item", class: "resource", id: "core:narcoberry_seed", label: "narcoberry seeds", stack: 1000, weight: .01, color: 9 },
+  { type: "item", class: "resource", id: "core:stimberry_seed", label: "stimberry seeds", stack: 1000, weight: .01, color: 1 },
+  { type: "buff", id: "core:giga_rage", label: "Rage · out of control", seconds: 16, color: 3, dealt: 2 },
+  { type: "buff", id: "core:pet_hyaena", label: "Petted · stronger bite and defence", good: true, seconds: 120, color: 8, dealt: 2, taken: .5 },
   { type: "item", class: "consumable", id: "core:berry", stack: 100, weight: 0.1, spoilHours: minutes(10), eat: { food: 1.5, water: 0.2 }, color: 8 },
   { type: "item", class: "consumable", id: "core:meat", stack: 40, weight: 0.1, spoilHours: minutes(10), eat: { food: 10 }, use: { adds: [{ stat: "health", amount: -5 }] }, color: 3, label: "raw meat", cooks: { into: "core:meat_cooked", seconds: 20 }, spoilsInto: "core:spoiled_meat" },
   { type: "item", class: "consumable", id: "core:meat_cooked", stack: 50, weight: 0.1, spoilHours: minutes(20), eat: { food: 20, health: 8 }, color: 3, label: "cooked meat", spoilsInto: "core:spoiled_meat" },

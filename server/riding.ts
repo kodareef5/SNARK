@@ -6,6 +6,7 @@
 // unstepped and pinned each tick in its seat's whole frame on the posed mount, where every client draws it and it is hit.
 // There is no carjacking a creature: ARK has none.
 
+import { digging } from "./basilisk.ts";
 import { shellBusy } from "../shared/anim/shell.ts";
 import { bodySeed, AnimState } from "../shared/anim/pose.ts";
 import { mountSeats, seatOn, SEAT_FLOATS } from "../shared/anim/seat.ts";
@@ -21,7 +22,7 @@ import { Body, BTN_SPRINT, MF_DOWN, STANCE_STAND, MODE_FLYER, MODE_SWIM, MODE_WA
 import { F_ALIVE, F_GROUNDED, F_PLAYER } from "../shared/sim/entities.ts";
 import type { Seat } from "../shared/sim/seats.ts";
 import { chunkAt, STRUCT_UNITS } from "../shared/coords.ts";
-import { DECK_BED, DECK_FLOOR, DECK_TOP, GRAYZER_ID, MAST_FORWARD, onDeck } from "../shared/grayzer.ts";
+import { BRONTO_ID, BRONTO_PLATFORM, BRONTO_BED, BRONTO_TOP, BRONTO_FLOOR, DECK_BED, DECK_FLOOR, DECK_TOP, GRAYZER_ID, MAST_FORWARD, onDeck } from "../shared/grayzer.ts";
 import { keyAt } from "../shared/world/lattice/frames.ts";
 import { capsuleFree, groundUnder } from "../shared/world/collide.ts";
 import { event } from "./events/bus.ts";
@@ -82,6 +83,8 @@ export class Riding {
   private readonly ctx: RidingContext;
   /** Whether a session plays the creature `e` from its soul ball (server/play.ts): a tribe mate may then sit in its saddle. */
   played: ((e: number) => boolean) | null = null;
+  /** A wild animal carries only the survivor who started its training. Its own mind keeps the reins. */
+  training?: (c: Client, e: number) => boolean;
   private readonly occupant: OccupantBody;
   private readonly seating: Seating;
   /** By the mount's record id. */
@@ -129,15 +132,15 @@ export class Riding {
     return actor && this.seated(actor, pid, seat.id) >= 0 ? (this.ctx.records.byPid.get(actor) ?? null) : null;
   }
 
-  /** Whether `c`, in the steering seat of `e` and not driving it, may stay: only while a session plays `e`. */
-  private reins(_c: Client, e: number): boolean {
-    return this.played?.(e) === true;
+  /** The rider is a passenger while another player or the animal itself steers. */
+  private carried(c: Client, e: number): boolean {
+    return this.played?.(e) === true || this.training?.(c, e) === true;
   }
 
   /** Play of `e` ended (server/play.ts): whoever sits in its steering seat takes the reins, as if just mounted. */
   handOver(e: number): void {
     const rider = this.riderOf(e), ents = this.ctx.world.ents;
-    if (!rider || ents.driven[e] !== 0) return;
+    if (!rider || ents.driven[e] !== 0 || !this.ctx.tribes.may(rider, ents.team[e]!)) return;
     for (const c of this.ctx.game.clients) if (c?.active && c.pid === rider.pid && c.drive < 0) this.ctx.game.take(c, e);
   }
 
@@ -181,10 +184,11 @@ export class Riding {
     if (!me || c.state !== SESSION_ALIVE || c.ent < 0 || me.out || c.drive >= 0 || ents.seat[c.ent] !== 0 || this.occupancy.seatOf(c.pid)) return RESULT_DENIED;
     const rec = e >= 0 && (ents.flags[e]! & F_ALIVE) !== 0 ? records.byPid.get(ents.pid[e]!) : undefined;
     if (!rec || rec.keyHash !== null || world.reg.defs[rec.kind]?.type !== "species" || world.reg.vehicle[rec.kind]) return RESULT_INVALID;
-    if (castBeast(rec) || !world.trust.mayUse(me.team, rec.team)) return RESULT_NOT_YOURS;
-    const drives = tribes.may(me, rec.team);
+    const training = !rec.team && this.training?.(c, e);
+    if (castBeast(rec) || (!training && !world.trust.mayUse(me.team, rec.team))) return RESULT_NOT_YOURS;
+    const driverSeat = training || tribes.may(me, rec.team);
     const seats = mountSeats(world.reg, rec.kind, rec.saddle);
-    if (!drives && !seats?.some(s => !s.driver)) return RESULT_NOT_YOURS;
+    if (!driverSeat && !seats?.some(s => !s.driver)) return RESULT_NOT_YOURS;
     if (!seats) return RESULT_SHORT;
     if (shellBusy(world.reg.ids[rec.kind], rec.creatureMode, ents.cue[e]!)) return RESULT_BUSY;
     if (rec.out || (ents.mflags[e]! & MF_DOWN) || this.ctx.tangled?.(rec) || this.ctx.tangled?.(me)) return RESULT_DENIED;
@@ -196,7 +200,7 @@ export class Riding {
       const action = this.occupancy.pending(a);
       return action?.host === rec.pid && action.seat === seat.id;
     });
-    const seat = host.seats.find((s) => s.driver && drives && free(s)) ?? host.seats.find((s) => !s.driver && free(s));
+    const seat = host.seats.find((s) => s.driver && driverSeat && free(s)) ?? host.seats.find((s) => !s.driver && free(s));
     if (!seat || (c.led && (!seat.driver || this.occupied(e)))) return RESULT_BUSY;
     const refused = game.bus.before(RIDE_MOUNT, { pid: me.pid, mount: rec.pid });
     if (refused !== "") {
@@ -268,6 +272,7 @@ export class Riding {
     for (const effect of this.occupancy.cancel(c.pid, tick)) this.apply(effect);
     const place = this.occupancy.seatOf(c.pid);
     if (!place || !this.hosts.has(place.host)) return;
+    if (c.drive >= 0 && digging(this.ctx.world, c.drive)) return this.ctx.game.notify(c, RESULT_BUSY);
     const result = this.begin(c.pid, place.host, place.seat, "exit");
     if (result !== RESULT_OK) this.ctx.game.notify(c, result);
   }
@@ -357,8 +362,8 @@ export class Riding {
           else this.pin(actor, host, seat);
           continue;
         }
-        const gone = !c || !c.active || c.closed || c.ent < 0 || c.state !== SESSION_ALIVE || (seat.driver === true && c.drive !== e && !this.reins(c, e));
-        if (!me || me.out || rec.out || gone || !this.mayRide(me, rec, seat)) this.putOff(actor, false);
+        const gone = !c || !c.active || c.closed || c.ent < 0 || c.state !== SESSION_ALIVE || (seat.driver === true && c.drive !== e && !this.carried(c, e));
+        if (!me || me.out || rec.out || gone || !this.mayRide(me, rec, seat, c, e)) this.putOff(actor, false);
         else if (wet) this.putOff(actor, true);
         else this.pin(actor, host, seat);
       }
@@ -467,13 +472,15 @@ export class Riding {
     const start = chunkAt(dims, x-7, z-7), end = chunkAt(dims, x+7, z+7);
     for (let row = start; row <= end; row += w) for (let j = 0; j <= end % w - start % w; j++) {
       for (let e = ents.chunkHead[row+j]!; e >= 0; e = ents.next[e]!) {
-        if (world.reg.ids[ents.kind[e]!] !== GRAYZER_ID || ents.grown[e] || !(ents.flags[e]! & F_ALIVE)) continue;
+        const bronto = world.reg.ids[ents.kind[e]!] === BRONTO_ID && world.reg.ids[this.ctx.records.byPid.get(ents.pid[e]!)?.saddle ?? 0] === BRONTO_PLATFORM;
+        if ((!bronto && world.reg.ids[ents.kind[e]!] !== GRAYZER_ID) || ents.grown[e] || !(ents.flags[e]! & F_ALIVE)) continue;
         const h = y - ents.y[e]!;
-        if (Math.min(Math.abs(h-DECK_BED), Math.abs(h-DECK_TOP)) > .25) continue;
+        const forward = bronto ? 2 : MAST_FORWARD;
+        if (Math.min(Math.abs(h-(bronto ? BRONTO_BED : DECK_BED)), Math.abs(h-(bronto ? BRONTO_TOP : DECK_TOP))) > .25) continue;
         const r = ents.yaw[e]! * TAU / 65536, s = Math.sin(r), co = Math.cos(r);
-        if (!onDeck(x-ents.x[e]!, z-ents.z[e]!, s, co)) continue;
+        if (!onDeck(x-ents.x[e]!, z-ents.z[e]!, s, co, bronto)) continue;
         const from = { x, y: y+.02, z };
-        const to = { x: ents.x[e]! + s * MAST_FORWARD, y: y+.02, z: ents.z[e]! + co * MAST_FORWARD };
+        const to = { x: ents.x[e]! + s * forward, y: y+.02, z: ents.z[e]! + co * forward };
         if (Math.hypot(x-to.x, z-to.z) <= 4 && this.seating.corridor(from, to, c.pid, [c.pid], ents.pid[e]!)) return e;
       }
     }
@@ -524,7 +531,8 @@ export class Riding {
     return RESULT_DENIED;
   }
 
-  private mayRide(actor: EntityRecord, mount: EntityRecord, seat: Seat): boolean {
+  private mayRide(actor: EntityRecord, mount: EntityRecord, seat: Seat, c: Client | null, e: number): boolean {
+    if (!mount.team && seat.driver && c && this.training?.(c, e)) return true;
     return seat.driver ? this.ctx.tribes.may(actor, mount.team) : this.ctx.world.trust.mayUse(actor.team, mount.team);
   }
 
@@ -547,7 +555,7 @@ export class Riding {
     if (c?.led && (!seat.driver || !world.trust.sameTribe(me.team, rec.team))) return { ok: false, reason: "not-yours" };
     if (c && (c.drive >= 0 || c.state !== SESSION_ALIVE || c.closed || ents.seat[ae] !== 0)) return { ok: false, reason: "actor-busy" };
     // The rider can lose the right to this seat while getting on.
-    if (!c && me.keyHash === null ? rec.team !== 0 : !this.mayRide(me, rec, seat)) return { ok: false, reason: "not-yours" };
+    if (!c && me.keyHash === null ? rec.team !== 0 : !this.mayRide(me, rec, seat, c, e)) return { ok: false, reason: "not-yours" };
     if ((ents.mflags[e]! & MF_DOWN) || rec.saddle !== host.saddle || rec.grown !== 0 || this.ctx.tangled?.(rec) || this.ctx.tangled?.(me)) return { ok: false, reason: "not-ready" };
     if (seat.driver && ents.driven[e] !== 0 && !this.played?.(e)) return { ok: false, reason: "driven" };
     if (this.far(ae, e)) return { ok: false, reason: "too-far" };
@@ -570,26 +578,28 @@ export class Riding {
     const afloat = ents.mode[e] === MODE_FLYER || ents.mode[e] === MODE_SWIM || (ents.flags[e]! & F_GROUNDED) === 0;
     const from = { x, y, z };
     const host = ents.pid[e]!;
-    if (!afloat && world.reg.ids[ents.kind[e]!] === GRAYZER_ID &&
+    const bronto = world.reg.ids[this.ctx.records.byPid.get(host)?.saddle ?? 0] === BRONTO_PLATFORM;
+    const forward = bronto ? 2 : MAST_FORWARD;
+    if (!afloat && (bronto || world.reg.ids[ents.kind[e]!] === GRAYZER_ID) &&
         !((this.client(ents.pid[ae]!)?.heldButtons ?? 0) & BTN_SPRINT)) {
       for (const deck of world.structs.frames.carried) if (deck.carrier === host) {
-        const kind = world.reg.index.get(DECK_FLOOR)!, key = { fr: deck.gid, k0: 0, k1: 0 };
+        const kind = world.reg.index.get(bronto ? BRONTO_FLOOR : DECK_FLOOR)!, key = { fr: deck.gid, k0: 0, k1: 0 };
         for (const i of [1, -1]) {
           if (!keyAt(world.reg.forms, kind, Int32Array.of(i, 0, 0, 1), 0, 0, 0, key)) continue;
           const ref = world.structs.refAt(deck.gid, key.k0, key.k1);
           if (ref < 0) continue;
           const t = world.structs.chunks[ref >>> 16]!, slot = ref & 65535;
           const at = { x: t.x[slot]!, y: deck.oy / STRUCT_UNITS + .02, z: t.z[slot]! };
-          const seatPoint = { x: x + 4.26 * s, y: at.y, z: z + 4.26 * co };
+          const seatPoint = { x: x + forward * s, y: at.y, z: z + forward * co };
           const stance = this.seating.stance(ae, seatPoint, at, host, true);
           if (stance >= 0) return { ...at, stance };
         }
       }
       // The stock walkway is still there when the front panels are missing.
-      const top = y + DECK_BED + .02;
-      const front = { x: x + MAST_FORWARD * s, y: top, z: z + MAST_FORWARD * co };
+      const top = y + (bronto ? BRONTO_BED : DECK_BED) + .02, offset = bronto ? 0 : 1.5;
+      const front = { x: x + forward * s, y: top, z: z + forward * co };
       for (const i of [1.5, -1.5]) {
-        const at = { x: x + co*i + s*1.5, y: top, z: z + co*1.5 - s*i };
+        const at = { x: x + co*i + s*offset, y: top, z: z + co*offset - s*i };
         const stance = this.seating.stance(ae, front, at, host, true);
         if (stance >= 0) return { ...at, stance };
       }
@@ -641,7 +651,7 @@ export class Riding {
     if (action?.kind === "enter") {
       if (body < 0) return;
       // On a tame its player drives, one in the saddle is carried; it takes the reins once play ends (Riding.step).
-      if (seat.driver && c && !this.played?.(host.entity) && !game.take(c, host.entity)) console.error(`creature ${action.host}: validated mounting by ${actor} was refused`);
+      if (seat.driver && c && !this.carried(c, host.entity) && !game.take(c, host.entity)) console.error(`creature ${action.host}: validated mounting by ${actor} was refused`);
       ents.setSeat(body, host.entity, slot + 1);
       // One of the world's people is not stepped while it sits, as at a car's wheel (server/urban.ts).
       if ((ents.flags[body]! & F_PLAYER) === 0) ents.driven[body] = 3;

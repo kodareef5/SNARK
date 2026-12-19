@@ -1,5 +1,6 @@
 // Map frame-relative rigid instances to the drawn suspension pose after
 // interpolation. The simulation continues to use level, deterministic slabs.
+import { BRONTO_CENTER } from "../../../shared/grayzer.ts";
 import { STRUCT_UNITS } from "../../../shared/coords.ts";
 import { boneToModel } from "../../../shared/anim/skeleton.ts";
 import { quatRotate } from "../../../shared/math/quat.ts";
@@ -58,12 +59,16 @@ export function deckEnd(p:FramePacket,buffer:number,first:number,end:number):num
 }
 
 const place=new Float64Array(5), local=new Float64Array(3), v=new Float64Array(3);
-export function deckPoses(f:Frame,actors:Characters,kind:number):void{
+export function deckPoses(f:Frame,actors:Characters,carrier:number,bronto = -1):void{
   const p=f.packet;
   for(const id of p.deckPose.keys()){
     const frame=f.world.structs.frames.get(id);
     if(!frame?.mount)continue;
-    const solved=actors.drawnPlace((frame.mount>>>2)-1,kind,place);
+    const mount = (frame.mount >>> 2) - 1;
+    const chassis = actors.drawnPlace(mount, carrier, place);
+    const kind = chassis ? carrier : bronto;
+    if (kind < 0) continue;
+    const solved = chassis ?? actors.drawnPlace(mount, kind, place);
     const deck=actors.creature(kind)?.rig.sockets.get("deck");
     if(!solved||!deck)continue;
     const {cam}=f, m=p.deckPose.get(id)!;
@@ -77,7 +82,7 @@ export function deckPoses(f:Frame,actors:Characters,kind:number):void{
       m[4*j+1]=scale*v[1]!;
       m[4*j+2]=scale*(cy*v[2]!-sy*v[0]!);
     }
-    boneToModel(solved,deck.bone,deck.x,deck.y,deck.z,local);
+    boneToModel(solved,deck.bone,deck.x,deck.y,deck.z + (kind === bronto ? BRONTO_CENTER : 0),local);
     m[12]=place[0]!-cam.x+scale*(cy*local[0]!+sy*local[2]!);
     m[13]=place[1]!-cam.y+scale*local[1]!;
     m[14]=place[2]!-cam.z+scale*(cy*local[2]!-sy*local[0]!);

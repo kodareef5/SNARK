@@ -32,9 +32,9 @@ export const ANGLERFISH: readonly Def[] = [{
     through: 12, radius: .3, damage: 30, type: "melee" } },
   slots: 40, keeps: 4, torporDrain: .4, killXp: 32, takes: { bullet: .7 },
   food: { max: 1500, perHour: .48 }, taming: { a0: 4000, a1: 180, foodBase: .0034, proneMult: 260, k: .15 },
-  eats: [{ item: "core:meat_prime", food: 50, affinity: 150 }, { item: "core:meat", food: 50, affinity: 50 }],
+  eats: [{ item: "core:meat_prime", food: 50, affinity: 150 }, { item: "core:meat", food: 50, affinity: 50 }, { item: "core:meat_fish", food: 25, affinity: 25 }],
   corpse: { health: 350, roll: 12 },
-  drops: [{ item: "core:angler_gel", min: 1, max: 3, weight: 4 }, { item: "core:meat", min: 2, max: 4, weight: 6 }],
+  drops: [{ item: "core:angler_gel", min: 1, max: 3, weight: 4 }, { item: "core:meat_fish", min: 2, max: 4, weight: 6 }],
   stats: { health: [450, .2, .054], stamina: [240, .1, .1], oxygen: [150, .1, .1], food: [1500, .1, .1],
     weight: [350, .02, .04], melee: [1, .05, .017], speed: [1, 0, .01], torpidity: [900, .06, 0] },
 }];

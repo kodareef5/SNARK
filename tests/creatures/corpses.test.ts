@@ -932,3 +932,27 @@ artTest("a body saved while it fell falls on after a restart, from where it was 
   expect(h2.host.items.audit()).toEqual([]);
   h2.host.shutdown();
 });
+
+artTest("a fueled saw gets more chitin per carcass roll at higher quality", () => {
+  function cut(tier: number) {
+    const { h, ada, at, me, id, have } = camp();
+    try {
+      const b = killed(h, "core:arthropluera", at.x, at.z + 4, me);
+      const { items } = h.host, saw = id("core:tek_chainsaw");
+      items.mint(me, saw, 1, tier);
+      face(h, ada, b);
+      const slot = takeInHand(h, ada, saw);
+      const initial = b.left;
+      swing(h, h.pilots[0]!, 1, 8);
+      expect(b.left).toBe(initial);
+      items.mint(me, id("core:element"), 1);
+      swing(h, h.pilots[0]!, 3, 8);
+      expect(items.inv(me).loaded[slot]).toBe(97);
+      expect(initial - b.left).toBeCloseTo(96);
+      expect(items.audit()).toEqual([]);
+      expect(have("core:chitin")).toBeGreaterThan(0);
+      return have("core:chitin");
+    } finally { h.host.shutdown(); }
+  }
+  expect(cut(5)).toBeGreaterThan(cut(0));
+});

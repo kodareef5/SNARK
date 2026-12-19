@@ -115,7 +115,7 @@ export class Eggs {
   takeUp(me: EntityRecord, egg: EntityRecord, by = -1): number {
     const e = this.ctx.records.entOf.get(egg.pid);
     if (e === undefined || egg.egg === null || held(egg)) return RESULT_INVALID;
-    return fertile(egg) ? this.takeFertile(me, egg, e) : this.takeLaid(me, egg, e, by);
+    return fertile(egg) ? this.takeFertile(me, egg, e, by) : this.takeLaid(me, egg, e, by);
   }
 
   /** An unfertilised egg, or a stack set down, goes whole into the bag. */
@@ -138,7 +138,7 @@ export class Eggs {
   }
 
   /** A fertilised egg becomes its item, standing for its record, and stops incubating with the time it has left. */
-  private takeFertile(me: EntityRecord, egg: EntityRecord, e: number): number {
+  private takeFertile(me: EntityRecord, egg: EntityRecord, e: number, by: number): number {
     const { world, records, items, breeding } = this.ctx;
     const item = world.reg.propFertile[egg.kind]!;
     if (item === 0) return RESULT_INVALID;
@@ -150,6 +150,10 @@ export class Eggs {
     world.ents.destroy(e);
     records.entOf.delete(egg.pid);
     breeding.takenUp(egg);
+    if (!egg.team && world.reg.ids[egg.egg!.species] === "core:deinonychus") {
+      this.anger(egg.egg!.species, egg.x, egg.z, by);
+      egg.team = me.team;
+    }
     this.taken++;
     return RESULT_OK;
   }
@@ -216,6 +220,20 @@ export class Eggs {
     this.start(egg, item);
     this.laid++;
     return egg;
+  }
+
+  /** Only a nearby adult of the same tribe can warm a clutch. */
+  warm(mother: number, team: number): boolean {
+    const { world, records } = this.ctx, { ents } = world;
+    const kind = world.reg.index.get("core:dimetrodon");
+    if (!team || kind === undefined) return false;
+    let warm = false;
+    this.each(ents.x[mother]!, ents.z[mother]!, 5, e => {
+      if (ents.team[e] !== team || ents.kind[e] !== kind || ents.grown[e] || Math.abs(ents.y[e]! - ents.y[mother]!) > 3) return;
+      const rec = records.byPid.get(ents.pid[e]!);
+      if (rec && !rec.dead && !rec.out && !rec.egg) warm = true;
+    });
+    return warm;
   }
 
   /** Unfertilised eggs of prop `prop` lying within EGG_LIMIT_RANGE of (x, z). */

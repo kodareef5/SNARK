@@ -1,9 +1,11 @@
+import { electricSwimmer } from "../shared/sim/school.ts";
 import { poseCreatureOn } from "../shared/anim/creature.ts";
 import { AnimState, bodySeed } from "../shared/anim/pose.ts";
 import { boneToModel } from "../shared/anim/skeleton.ts";
 import { ZONE_TORSO } from "../shared/anim/human.ts";
 import type { CreatureAttackDef } from "../shared/content/defs.ts";
 import { TICK_RATE } from "../shared/coords.ts";
+import { makeHandle } from "../shared/ids.ts";
 import { TAU } from "../shared/math/scalar.ts";
 import { EVENT_BREATH, S_EVENT } from "../shared/net/protocol.ts";
 import { youngScale } from "../shared/sim/breeding.ts";
@@ -31,6 +33,7 @@ export function broadcastBreath(game: GameServer, visible: (c: Client, e: number
       w.u8(EVENT_BREATH); w.u8(phase); w.u16(species); w.u32(serial);
       for (const n of p) w.f32(n);
       for (const n of v) w.f32(n);
+      if (electricSwimmer(game.world.reg.ids[species])) w.u32(makeHandle(caster, game.world.ents.gen[caster]!));
       game.endOwn(c);
     }
   };
@@ -59,7 +62,7 @@ export class WyvernFlights {
     this.clear = clear;
   }
 
-  cast(e: number, actor: EntityRecord, b: Breath): void {
+  cast(e: number, actor: EntityRecord, b: Breath, spit?: CreatureAttackDef): void {
     const { world } = this.ctx, { ents, tick } = world;
     const held = b.element !== "fire" || !!ents.creatureSide[e];
     if (!held) {
@@ -80,9 +83,9 @@ export class WyvernFlights {
     boneToModel(anim.rig.solved, mouth.bone, mouth.x, mouth.y, mouth.z, this.local);
     const [a, h, c] = this.local, co = Math.cos(yaw), si = Math.sin(yaw);
     const from: Point = [x + size * (co * a! + si * c!), y + size * h!, z + size * (co * c! - si * a!)];
-    const chest: Point = [x, y + 1.8 * size, z];
+    const chest: Point = [x, y + (spit ? world.reg.bodyHeight[actor.kind]! * .5 : 1.8) * size, z];
     if (!this.clear(chest, from) || this.barrier(actor, chest, from) < Infinity) return;
-    const attack = attackOf(b);
+    const attack = spit ?? attackOf(b);
     const stream = b.count > 1;
     const velocity = breathVelocity(b, yaw, pitch);
     // Only projectiles need separate serials. A stream follows its caster.
@@ -170,7 +173,7 @@ export class WyvernFlights {
     }
     if (b.element === "lightning" && victim >= 0) this.splash(e, shot, p, victim, .5);
     if (b.element === "fire") this.splash(e, shot, p, victim, .45);
-    if (b.element !== "poison") return false;
+    if (b.element !== "poison" || b.corrosion || shot.attack.spit) return false;
     this.splash(e, shot, p, victim, .7);
     shot.from = p; shot.mist = MIST_TICKS;
     return true;

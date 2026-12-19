@@ -55,6 +55,8 @@ export function creatureCombatFaults(d: SpeciesDef, defs: readonly Def[]): strin
     if (!a) { errors.push(`${d.id}: an attack is missing`); return; }
     if (!a.name || !a.clip || !a.socket) errors.push(`${d.id}: an attack needs its name, clip and socket`);
     if (a.bones && (!Array.isArray(a.bones) || a.bones.length === 0 || a.bones.length > 64 || a.bones.some(x => typeof x !== "string" || !x) || new Set(a.bones).size !== a.bones.length)) errors.push(`${d.id}: attack bones must be distinct named joints`);
+    if (a.leaderOnly !== undefined && typeof a.leaderOnly !== "boolean") errors.push(`${d.id}: attack.leaderOnly must be boolean`);
+    if (a.waterOnly !== undefined && typeof a.waterOnly !== "boolean") errors.push(`${d.id}: attack.waterOnly must be boolean`);
     if (a.braced !== undefined && typeof a.braced !== "boolean") errors.push(`${d.id}: attack.braced must be boolean`);
     if (a.fells !== undefined && typeof a.fells !== "boolean") errors.push(`${d.id}: attack.fells must be boolean`);
     if (a.alternateClip !== undefined && !a.alternateClip) errors.push(`${d.id}: alternate attack clip must be named`);
@@ -63,9 +65,28 @@ export function creatureCombatFaults(d: SpeciesDef, defs: readonly Def[]): strin
     finite("attack.ticks", a.ticks, 2, 250, true); finite("attack.lands", a.lands, 1, a.ticks - 1, true);
     finite("attack.through", a.through, a.lands, a.ticks - 1, true);
     if (!DAMAGE_TYPES.includes(a.type)) errors.push(`${d.id}: attack damage type is unknown`);
+    if (a.leap !== undefined) {
+      finite("attack.leap", a.leap, 1, a.lands - 1, true);
+      if ((a !== d.combat?.primary && !a.impale) || a.braced || !d.jumpSpeed) errors.push(d.id + ": only a mobile primary or grab can leap");
+    }
     if (a.cooldown !== undefined) finite("attack.cooldown", a.cooldown, 0, 1023, true);
     if (a.knockback !== undefined) finite("attack.knockback", a.knockback, 0, 20);
+    if (a.torpor !== undefined) finite("attack.torpor", a.torpor, 0, 100);
     if (a.pierce !== undefined) finite("attack.pierce", a.pierce, 0, 1);
+    if (a.siege !== undefined) finite("attack.siege", a.siege, 0, 100);
+    if (a.spit) {
+      const b = a.spit;
+      if (a.socket !== "mouth" || b.element !== "poison" || b.count !== 1 || b.release !== a.lands || a.through !== a.lands) {
+        errors.push(`${d.id}: spit needs a single mouth release on its contact tick`);
+      }
+      finite("spit.speed", b.speed, 1, 200);
+      finite("spit.interval", b.interval, 1, 250, true);
+      finite("spit.gravity", b.gravity, 0, 100);
+      finite("spit.radius", b.radius, .01, 8);
+      finite("spit.reach", b.reach, 1, 100);
+      finite("spit.splash", b.splash, 0, 10);
+      if (b.corrosion !== undefined) finite("spit.corrosion", b.corrosion, 1, 65535, true);
+    }
     slow(a.slow); harvest(a.harvest);
     if (a.impale) {
       if (!a.impale.socket) errors.push(`${d.id}: impale needs an attachment socket`);
@@ -96,6 +117,7 @@ export function creatureCombatFaults(d: SpeciesDef, defs: readonly Def[]): strin
     if (c.primary) attack(c.primary);
     else if (d.combat) errors.push(`${d.id}: combat needs a primary attack`);
     if (c.secondary) attack(c.secondary);
+    if ((c.pack || c.secondary?.leaderOnly) && c.modes) errors.push(`${d.id}: a pack leader cannot switch modes`);
     if (c.secondary && c.charge) errors.push(`${d.id}: secondary is either an attack or a charge`);
     if (c.charge) {
       const q = c.charge;

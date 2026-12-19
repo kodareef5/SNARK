@@ -169,7 +169,7 @@ function water(tier: Tier, hard: boolean, light: boolean, wakes: boolean): Progr
  * an undyed surface's (fell-late.ts). Until one has come its program is not among a tier's, and nothing is drawn with it. The programs that draw prints are a tier's once the first print's array is made (prints.ts), so a
  * world with none links none of them.
  */
-export const LATE: { wyvern: { vertex: string; fragment: string } | null; orb: string | null; prints: boolean; splash: { vertex: string; fragment: string } | null; field: { vertex: string; fragment: string } | null; screens: { vertex: string; fragment: string } | null; fell: ((text: ProgramText) => ProgramText) | null } = { wyvern: null, orb: null, prints: false, splash: null, field: null, screens: null, fell: null };
+export const LATE: { jelly: string; wyvern: { vertex: string; fragment: string } | null; orb: string | null; prints: boolean; splash: { vertex: string; fragment: string } | null; field: { vertex: string; fragment: string } | null; screens: { vertex: string; fragment: string } | null; fell: ((text: ProgramText) => ProgramText) | null } = { jelly: "", wyvern: null, orb: null, prints: false, splash: null, field: null, screens: null, fell: null };
 
 const MAKE = {
   flat: (tier, format, hard = false, light = false) => felled(digitMesh(phaseMesh(tier, flatText(tier, format, hard, light, fadeOf(tier))))),
@@ -299,6 +299,10 @@ ${TRANSFER_RIM}}`, defines: "#define TRANSFER_CUT\n" + (tier.lit ? "" : "#define
     const text = surface(tier, format, hard, light, { ...SURFACE_ANY, dyed: false });
     return LATE.fell === null ? text : LATE.fell(text);
   },
+  jelly: (tier, format, hard = false, light = false): ProgramText => {
+    const text = surface(tier, format, hard, light, { ...SURFACE_ANY, layered: true, drops: false });
+    return { ...text, fragment: text.fragment.replace("  glowLight *=", LATE.jelly + "\n  glowLight *=") };
+  },
   wyvern: (tier, _, _hard, light = false): ProgramText => ({
     vertex: LATE.wyvern?.vertex ?? DETAIL_VERTEX, fragment: LATE.wyvern?.fragment ?? DETAIL_FLAT_FRAGMENT,
     defines: LATE.wyvern && drawsLight(tier, light) ? "#define LIGHT_TARGET\n" : "", samplers: {},
@@ -391,6 +395,7 @@ const WARM: Readonly<Record<keyof typeof MAKE, WarmDraw>> = {
   terrainWindowFar: warm(TILE_FORM, WARM_STATE.opaque),
   farUp: warm(WARM_FORM.none, WARM_STATE.opaque),
   surfaceFell: warm(TEXTURED, WARM_STATE.covered),
+  jelly: warm(TEXTURED, WARM_STATE.blended),
   wyvern: warm(WARM_FORM.detail, WARM_STATE.blended, null, true),
 };
 /**
@@ -452,6 +457,7 @@ const ROWS: Readonly<Record<keyof typeof MAKE, readonly UniformRow[]>> = {
   terrainWindowFar: WINDOW_TILES,
   farUp: [],
   surfaceFell: SURFACE_DRAW,
+  jelly: [...SURFACE_DRAW, ...LAYER_ROWS],
   wyvern: [...FRAME_ROWS, ...DETAIL_ROWS],
 };
 /** The same by a program's number. */
@@ -479,7 +485,7 @@ const PRINTED = ["surfacePrinted", "surfacePrintedCut", "surfacePrintedLayer"];
 
 /** The programs a frame of `tier` may ask for, by number, which a shell may begin making before one does. */
 export function tierPrograms(tier: Tier): number[] {
-  return Object.keys(MAKE).flatMap((name, n) => ((tier.lit || UNLIT.includes(name)) && (name !== "seeThrough" && name !== "flatFar" && name !== "cityFar" || tier.split > 0) && (!name.startsWith("terrain") || !name.endsWith("Far") || looksFar(tier)) && (name !== "cityFade" || looksFar(tier)) && (name !== "farUp" || (tier.post !== null && tier.split > 0 && tier.farHalf !== false)) && (!name.startsWith("depth") || tier.shadows.size > 0) && (!POST.includes(name) || tier.post !== null) && (name !== "mirage" || tier.post?.mirage === true) && (name !== "splash" || (LATE.splash !== null && tier.lit && tier.splashMeshes > 0)) && (name !== "orb" || LATE.orb !== null) && (name !== "field" || LATE.field !== null) && (name !== "screens" || LATE.screens !== null) && (name !== "surfaceFell" || LATE.fell !== null) && (name !== "wyvern" || LATE.wyvern !== null) && (!PRINTED.includes(name) || (LATE.prints && tier.prints.layers > 0)) ? [n] : []));
+  return Object.keys(MAKE).flatMap((name, n) => ((tier.lit || UNLIT.includes(name)) && (name !== "seeThrough" && name !== "flatFar" && name !== "cityFar" || tier.split > 0) && (!name.startsWith("terrain") || !name.endsWith("Far") || looksFar(tier)) && (name !== "cityFade" || looksFar(tier)) && (name !== "farUp" || (tier.post !== null && tier.split > 0 && tier.farHalf !== false)) && (!name.startsWith("depth") || tier.shadows.size > 0) && (!POST.includes(name) || tier.post !== null) && (name !== "mirage" || tier.post?.mirage === true) && (name !== "splash" || (LATE.splash !== null && tier.lit && tier.splashMeshes > 0)) && (name !== "orb" || LATE.orb !== null) && (name !== "field" || LATE.field !== null) && (name !== "screens" || LATE.screens !== null) && (name !== "surfaceFell" || LATE.fell !== null) && (name !== "wyvern" || LATE.wyvern !== null) && (name !== "jelly" || LATE.jelly !== "") && (!PRINTED.includes(name) || (LATE.prints && tier.prints.layers > 0)) ? [n] : []));
 }
 
 /**
@@ -546,6 +552,7 @@ export function farProgram(chosen: number, look: number, city: boolean, simplifi
 /** The program draw `d` of a frame is drawn with (CHOICE), `material` its material where it has one. */
 export function drawProgram(p: FramePacket, d: number, material: PackMaterial | undefined): number {
   const flags = p.drawFlags[d]!;
+  if ((flags & DRAW_BLEND) && LATE.jelly && material?.id === "core:cnidaria/cnidaria") return PROGRAM.jelly;
   // No bit is left for a cut tree: its draw says so itself.
   if ((flags & DRAW_TEXTURED) !== 0 && p.drawFell[d * FELL_FLOATS + FELL.code] !== 0) return PROGRAM.surfaceFell;
   const transfer = (flags & DRAW_SKINNED) !== 0 && p.drawOffset[d * 3 + 1] === 1;

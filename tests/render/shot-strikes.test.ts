@@ -238,3 +238,11 @@ test("a hundred blows allocate no objects per impact", () => {
   expect(heapStats().objectCount - before).toBeLessThan(20);
   expect(r.strikes.blows).toBe(200);
 });
+
+test("a powered saw ejects a stream of fine chips from the cut", () => {
+  const r = range(), pool = r.details.pool, effects = pack.header.details!.effects;
+  r.strikes.blow(id("tree"), id("tek_chainsaw"), X, 1, Z + 2, 0, 0, -1, 10, true);
+  const chips = Array.from(pool.effect.slice(0, pool.count)).filter(e => effects[e]!.id === "core:details/splinters");
+  expect(chips.length).toBeGreaterThan(8);
+  expect(chips.length).toBeLessThanOrEqual(14);
+});

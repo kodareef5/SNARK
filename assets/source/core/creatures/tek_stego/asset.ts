@@ -1,6 +1,6 @@
 import type { CreatureAsset } from "../../../../../tools/art/spec.ts";
 import { retarget } from "../scan_refit/motion.ts";
-import native from "../stego/asset.ts";
+import native, { skin } from "../stego/asset.ts";
 import bind from "./bind.json";
 import layout from "./layout.json";
 import seat from "./seat.json";
@@ -82,7 +82,7 @@ export default {
   ],
   fitSaddle: {
     mesh: fitSaddle,
-    materials: { stego_saddle: { ...native.worn[0]!.materials.stego_saddle,
+    materials: { stego_saddle: { ...skin("stego_saddle"),
       id: "core:stego/stego_saddle", dir: import.meta.dir + "/../stego", span: 0.8362 } },
   },
   sockets: [...riderSockets, ...native.sockets.filter(s => !riderNames.has(s.name)).map(s => {

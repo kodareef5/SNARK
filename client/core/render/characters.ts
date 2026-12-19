@@ -12,7 +12,7 @@ import { flatBodies } from "../assets/tiers.ts";
 import { TICK_RATE } from "../../../shared/coords.ts";
 import { survivorKind } from "../../../shared/sim/blockers.ts";
 import { bodyMass } from "../../../shared/sim/body-mass.ts";
-import { atDoor, IMPALE_SLOT, MAX_SEATS, seatIndexOf } from "../../../shared/sim/seats.ts";
+import { atDoor, CLAW_LEFT, CLAW_RIGHT, pinned, MAX_SEATS, seatIndexOf } from "../../../shared/sim/seats.ts";
 // A body is one skeleton and several meshes, one per body slot, so a worn piece can replace the part under it.
 // Its bones go into the packet once, and each of its meshes is one instance that names the body's first bone.
 
@@ -305,6 +305,7 @@ interface Worn {
 
 interface Held {
   mesh: number;
+  chain: number;
   bone: number;
   /** Its content index, the places on it that Registry.heldHas says it has, and the mesh of its first ammunition's round drawn in it (-1 for none). */
   item: number;
@@ -464,6 +465,7 @@ class Stride extends Gait {
   grips: RiderGrips | null = null;
   punchGuard?: PunchGuard;
   toolCarry?: ToolCarry;
+  sawMotion?: Float64Array;
   armRest?: Solved;
   /** Its feet planted as it turns where it stands (planted.ts), once it first has. */
   planted: Planted | null = null;
@@ -541,6 +543,7 @@ function turning(g: Stride): number {
 }
 
 export class Characters {
+  stings?: ReadonlyMap<number, import("./sting.ts").Shock>;
   /** Directed gaze on a mounted actor, in radians relative to the saddle. */
   seatedHeadTurn = 0;
   /** By entity, the side a creature drags a heavy thing on in its mouth (dragAside), which heavy-late.ts sets each frame. */
@@ -648,6 +651,7 @@ export class Characters {
   ownRounds = -1;
   /** The viewer’s body in either camera mode. */
   ownBodyId = -1;
+  ownSawEmpty = false;
   /** A local tool can set the solid colour and first-person grip of the held mesh. */
   ownTool: { tint: number; move: Move } | null = null;
   /** Each active transfer groups travellers by the plane cutting their meshes and shadows. */
@@ -840,6 +844,11 @@ export class Characters {
   private headAt = new Float32Array(3 * 256);
   private headIds = new Uint32Array(256);
   private headCount = 0;
+  /** The pack leaders drawn this frame, each brow in camera space, its id and whether it is biting. */
+  readonly brows = new Float32Array(16 * 5);
+  browCount = 0;
+  readonly canopyBones = new Uint16Array(8);
+  canopyCount = 0;
   private readonly socketAt = [0, 0, 0];
 
   private readonly reg: Registry;
@@ -879,7 +888,8 @@ export class Characters {
       if (mesh < 0) return null;
       const has = reg.heldHas[item]!, w = d?.type === "item" ? d.weapon : undefined, ammo = w?.ammo?.[0];
       const fires = Uint16Array.from(w?.ammo ?? [], (a) => reg.index.get(a) ?? 0);
-      return { mesh, bone: table.bone[mesh]!, item, has, round: (has & (1 << HELD_ROUND)) !== 0 && ammo ? bind.own(ammo, "shot") : -1, fires, axis: w?.hold === "bow" ? 0 : 2 };
+      const chain = w?.hold === "tool" && w.mesh ? table.find(w.mesh + "/chain") : -1;
+      return { mesh, chain, bone: table.bone[mesh]!, item, has, round: (has & (1 << HELD_ROUND)) !== 0 && ammo ? bind.own(ammo, "shot") : -1, fires, axis: w?.hold === "bow" ? 0 : 2 };
     });
     // The wings of the first glider that has them, one for each hand.
     this.wings = null;
@@ -1221,11 +1231,11 @@ export class Characters {
       rider.posture = def.rider.posture;
       rider.profile = seatProfile(kind, saddle, seatSlot);
     }
-    const name = seatSlot === IMPALE_SLOT ? this.reg.combat[kind]?.secondary?.impale?.socket : def ? def.socket : "seat";
+    const name = seatSlot === CLAW_LEFT ? "carry_l" : seatSlot === CLAW_RIGHT ? "carry_r" : pinned(seatSlot) ? this.reg.combat[kind]?.secondary?.impale?.socket : def ? def.socket : "seat";
     const socket = name !== undefined ? rig?.sockets.get(name) : undefined;
     if (!c || !rig || !socket) {
       if (!def) return false;
-      anchorFrame(def.anchor, x, y, z, yaw, out);
+      anchorFrame(def.anchor, x, y, z, yaw, out, def.rearFacing);
       return true;
     }
     let solved = rig.solved;
@@ -1237,7 +1247,7 @@ export class Characters {
     else {
       poseCreatureOn(c.anim, st, tick, this.groundWorld, x + (this.packet?.camX ?? 0), y + (this.packet?.camY ?? 0), z + (this.packet?.camZ ?? 0), yaw, size);
     }
-    seatFrame(solved, socket, x, y, z, yaw, out, seatSlot === IMPALE_SLOT ? 0 : undefined);
+    seatFrame(solved, socket, x, y, z, yaw, out, pinned(seatSlot) ? 0 : undefined, def?.rearFacing);
     if (rider && def && riderTargets(rig, solved, def, rider.targets)) rider.profile = seatProfile(kind, saddle, seatSlot);
     if (size !== 1) { out[0] = x + (out[0]! - x) * size; out[1] = y + (out[1]! - y) * size; out[2] = z + (out[2]! - z) * size; }
     return true;
@@ -1257,7 +1267,7 @@ export class Characters {
     const g = this.gaitOf(id);
     if (g.moved !== this.frame) {
       g.moved = this.frame;
-      advanceCreature(c.anim, g, st, tick, worldX, worldZ, yaw, size, groundSpeedScale(rig, st, this.groundWorld, worldX, worldY, worldZ, yaw, size, c.anim.turns));
+      advanceCreature(c.anim, g, st, tick, worldX, worldZ, yaw, size, groundSpeedScale(rig, st, this.groundWorld, worldX, worldY, worldZ, yaw, size, c.anim.turns), worldY);
       const legs = plantLegs(rig, rig.planted);
       if (legs) this.turnFeet(g, legs, yaw, tick, this.override?.id === id || creatureFootfallDomain(c.anim, st, tick) === FOOTFALL_NONE ? PLANT_DROP : st.speed > 0 ? PLANT_EASE : PLANT_HOLD);
     }
@@ -1793,9 +1803,27 @@ export class Characters {
       } else {
         writeBones(p.bones, first * BONE_FLOATS, solved, rig.rest, null, x, y, z, yaw, size);
         if (saddle !== 0) shrinkToJoints(p.bones, first, rig.saddleHides, rig.rest);
+        if (!unseen && st.ridden && !st.dead && !st.out && this.reg.saddlePulse[saddle]?.volley &&
+            this.canopyCount < this.canopyBones.length && x*x + y*y + z*z < 96*96) {
+          const chest = rig.names.indexOf("chest");
+          if (chest >= 0) this.canopyBones[this.canopyCount++] = first + chest;
+        }
       }
       this.posed++;
       if (!unseen) this.keepHead(c, solved, id, p.camX + x, p.camY + y, p.camZ + z, yaw, size);
+      if (!unseen && !st.dead && !st.out && (st.action >> 3) === 2 && c.anim.combat?.secondary?.leaderOnly &&
+        this.browCount * 5 < this.brows.length && x * x + z * z < 75 * 75) {
+        const bite = rig.sockets.get("bite"), point = this.socketAt;
+        if (bite) {
+          boneToModel(solved, bite.bone, 0, .17, .43, point);
+          const at = this.browCount++ * 5, co = Math.cos(yaw), s = Math.sin(yaw);
+          this.brows[at] = x + (co * point[0]! + s * point[2]!) * size;
+          this.brows[at + 1] = y + point[1]! * size;
+          this.brows[at + 2] = z + (co * point[2]! - s * point[0]!) * size;
+          this.brows[at + 3] = id;
+          this.brows[at + 4] = (st.action & 7) === ACT_RELOAD ? 1 : 0;
+        }
+      }
     }
     const def = c.vehicle?.def;
     if (def && fittings && !st.dead) this.windscreens.add(p, first, def.id, id, st.hurt, vehicle?.missingPanels, rigid ? undefined : c.vehicle?.panels, this.groundWorld?.hf);
@@ -1826,7 +1854,7 @@ export class Characters {
     const lod = saddled ? this.queueCreature(c, c.saddled, c.saddledError, first, x, y, z, colors, colorAt, id, size, stand, unseen, layer, yaw) : this.queueCreature(c, c.mesh, c.error, first, x, y, z, colors, colorAt, id, size, stand, unseen, layer, yaw);
     if (worn >= 0) this.queueWorn(c, worn, lod, x, y, z, size, stand, colors, colorAt);
     if (st.rivalry && !st.out) {
-      const region = c.anim.combat?.rivalry?.signalRegion;
+      const region = this.reg.ids[kind] === "core:giga" ? 3 : c.anim.combat?.rivalry?.signalRegion;
       if (region !== undefined) {
         const at = body * 6 + region, base = this.colors[at]!;
         this.colors[at] = this.rivalryColors[base] || (this.rivalryColors[base] = rivalryColor(this.palette, base));
@@ -2491,7 +2519,7 @@ export class Characters {
     for (const feet of this.riderCounted.values()) for (const counted of feet.values()) counted.clear();
     this.inArms.length = 0;
     this.placed = false;
-    this.headCount = 0;
+    this.headCount = this.browCount = this.canopyCount = 0;
     if (this.heads.size > 4096) this.heads.clear();
     if (this.extraKeys > 0) this.extraAt.fill(0);
     this.extraKeys = 0;
@@ -2672,7 +2700,10 @@ export class Characters {
     // A body toppled or getting up lies against the facing it had then (shared/anim/reactions.ts).
     st.facing = yaw / TAU;
     // Its hold is posed as its item says, which the server's hit test is given too (shared/anim/wield.ts).
-    wield(st, this.reg, gear ? gear[gearAt + GEAR_HELD]! : 0);
+    const equipped = gear ? gear[gearAt + GEAR_HELD]! : 0;
+    wield(st, this.reg, equipped);
+    const held = this.held[equipped] ?? null;
+    const saw = !!held && held.chain >= 0 && st.action >>> 3 === HOLD_TOOL;
     // On one bone, a body toppled, getting up or waiting for its fall is drawn in the shared pose of the step it is at.
     const lying = this.sharedStep(onOne ? this.fallStep(onOne) : rigid && !fallen?.down && !seat && !vehicleSeat && !impaled ? lyingStep(st.react, tick) : -1), turnBy = this.turnBy;
     this.packet = p;
@@ -2748,13 +2779,18 @@ export class Characters {
       const over = this.override !== null && this.override.id === id ? this.override : null;
       // A body reeling moves at least as fast as one walking; one toppling or getting up moves whole, so is posed each frame.
       const moving = seat || !st.grounded ? 0 : st.react !== 0 ? Math.max(g.speed, REACTING_SPEED) : Math.max(g.speed, turning(g)), whole = reactKind(st.react) >= REACT_FALL;
-      if (this.due(g, form, id, Math.sqrt(x * x + y * y + z * z), unseen, moving, own || vehicleSeat !== undefined || over !== null || fallen !== undefined || whole || this.springs.active(id))) {
+      const shock = !st.dead && !seat && !fallen && this.stings?.get(makeHandle(id, generation));
+      if (this.due(g, form, id, Math.sqrt(x * x + y * y + z * z), unseen, moving, !!shock || own || vehicleSeat !== undefined || over !== null || fallen !== undefined || whole || this.springs.active(id))) {
         this.posingId = id;
         // The proportions hits are judged on, which a seat's fit is worked out for (shared/anim/seat-fit.ts).
         this.standard = k.sets[0]!.rest;
         this.eyeDrop = y;
         if (fallen?.down) fallenPose(fallen, fallen.x, fallen.y, fallen.z, fallen.yaw, set.rest, this.pose);
-        else this.posing(st, tick, g, seat, seatAt, yaw, vehicleSeat, steers, scales, set, solved, impaled, rider, soles, grips, over, eyeOwn);
+        else this.posing(st, tick, g, seat, seatAt, yaw, vehicleSeat, steers, scales, set, solved, impaled, rider, soles, grips, over, eyeOwn, saw);
+        if (shock) {
+          shock.contract(this.pose);
+          solve(HUMAN, this.pose, solved, set.rest, scales, this.joints);
+        }
         if (fallen && !fallen.down) blendFromFall(fallen, x + p.camX, y + p.camY, z + p.camZ, yaw, set.rest, fallen.risen, this.pose);
         if (fallen) {
           lookJoints(set.rest, scales, this.joints);
@@ -2788,6 +2824,7 @@ export class Characters {
           z -= Math.cos(yaw) * back;
         }
         writeBones(p.bones, first * BONE_FLOATS, solved, set.rest, scales, x, y, z, yaw);
+        if (shock) shock.follow(solved, x + p.camX, y + p.camY, z + p.camZ, yaw);
       }
       this.posed++;
       if (faced) {
@@ -2890,7 +2927,7 @@ export class Characters {
           this.assets.wantTextured(close, 0, 0);
           if (this.assets.held(close) !== 0) grip = this.room(p, 2 * GRIP_ROWS, 1, false);
           if (grip >= 0) {
-            ARM_POSES.code.closeGrip(p.bones, first, grip, set.rest, st);
+            ARM_POSES.code.closeGrip(p.bones, first, grip, set.rest, st, saw);
             part.first = grip;
           } else close = -1;
         }
@@ -2952,7 +2989,7 @@ export class Characters {
       if (wings.right >= 0) this.queuePart(wings.right, tint, tintAt, B_PROP_R, unseen);
       if (wings.left >= 0) this.queuePart(wings.left, tint, tintAt, B_PROP_L, unseen);
     }
-    const inHand = gear && !wings && !impaled && vehicleSeat?.weapons !== false && seatMoveOf(st.react) !== JACK_HAUL ? this.held[gear[gearAt + GEAR_HELD]!] : null;
+    const inHand = !wings && !impaled && vehicleSeat?.weapons !== false && seatMoveOf(st.react) !== JACK_HAUL ? held : null;
     // A soul ball is out of the hand from its release to its catch where a show draws it (client/core/soul-show.ts).
     const ball = inHand !== null && this.reg.holdPose[inHand.item] === POSE_BALL;
     if (ball) {
@@ -2973,6 +3010,16 @@ export class Characters {
     }
     if (inHand && !(st.sportGrip && (st.action & 7) === ACT_COOL) && !(ball && castAway(st, tick) && this.ballFlown?.(id) === true)) {
       this.queuePart(inHand.mesh, tint, tintAt, inHand.bone, unseen, 0, ball ? this.ballGrip : undefined, id === this.ownBodyId ? this.ownTool?.tint : 0);
+      const motion = inHand.chain >= 0 && !rigid && !unseen && far < 18 && ARM_POSES.code?.chainsaw;
+      if (motion) {
+        const start = this.room(p, motion.links, 1, false);
+        if (start >= 0) {
+          motion.drive(p.bones, start, first + inHand.bone, set.rest, st, tick, id !== this.ownBodyId || !this.ownSawEmpty);
+          part.first = start;
+          this.queuePart(inHand.chain, null, 0, -1, false);
+          part.first = first;
+        }
+      }
     }
     if (!unseen) this.noteBall(p, st, tick, inHand?.item ?? 0, ball ? inHand.bone : -1, first, stand, id, yaw, x, y, z);
     if (inHand && inHand.has !== 0 && !rigid) this.holding(p, inHand, st, tick, set.rest, first, id, own, unseen, x, y, z);
@@ -3145,7 +3192,7 @@ export class Characters {
    * vehicle's, aiming from there, and stretched by its look's `scales`. On foot, `upright` keeps its back out of its look
    * (humanPose).
    */
-  private posing(st: AnimState, tick: number, g: Stride, seat: Float64Array | null, seatAt: number, yaw: number, vehicleSeat: VehicleSeatPose | undefined, steers: boolean, scales: Float32Array | null, set: BodySet, solved: Solved, impaled = false, rider?: RiderFit, soles: Float64Array | null = null, grips: Float64Array | null = null, over: { clip: Clip; frame: number } | null = null, upright = false): void {
+  private posing(st: AnimState, tick: number, g: Stride, seat: Float64Array | null, seatAt: number, yaw: number, vehicleSeat: VehicleSeatPose | undefined, steers: boolean, scales: Float32Array | null, set: BodySet, solved: Solved, impaled = false, rider?: RiderFit, soles: Float64Array | null = null, grips: Float64Array | null = null, over: { clip: Clip; frame: number } | null = null, upright = false, saw = false): void {
     g.seatDrop = g.seatSide = g.seatAhead = 0;
     const ride = RIDE_CODE.code;
     if (vehicleSeat && !over && !impaled && !ride) {
@@ -3184,12 +3231,18 @@ export class Characters {
     if (onFoot && scales) plantLookFeet(this.pose, solved, scales, set.rest);
     if (onFoot && g.planted) this.plantFeet(g.planted, g.trail, set.rest, scales, solved, upright);
     const arms = ARM_POSES.code;
-    if (upright && arms) {
+    if (arms && (upright || saw && onFoot && !st.out && !st.dead && !st.emote && !over)) {
       if (!g.armRest) {
         g.armRest = new Solved(HUMAN_BONES);
         solve(HUMAN, REST_POSE, g.armRest, set.rest, scales, this.joints);
       }
-      const ahead = this.eyeRoom(solved, set.rest, this.eyeDrop);
+      const ahead = upright ? this.eyeRoom(solved, set.rest, this.eyeDrop) : 0;
+      if (saw) {
+        arms.chainsaw.pose(this.pose, g.armRest.pos, st, tick, upright ? -this.eyeDrop : 0, ahead, this.eye.pitch, this.posingId !== this.ownBodyId || !this.ownSawEmpty,
+          g.phase, g.speed, g.sawMotion ??= new Float64Array(3), this.joints, scales);
+        solve(HUMAN, this.pose, solved, set.rest, scales, this.joints);
+        return;
+      }
       const guard = g.punchGuard ??= new arms.PunchGuard();
       const tool = st.action >>> 3 === HOLD_TOOL ? g.toolCarry ??= new arms.ToolCarry() : undefined;
       tool?.step(st, tick, g.speed, yaw, this.eye.pitch, this.eye.verticalSpeed);

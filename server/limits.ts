@@ -102,6 +102,12 @@ export class BuildLimits {
     const radius = platform.radius * this.rules.num("PlatformSaddleBuildAreaBoundsMultiplier");
     if (distance > radius) return refuse(out, PLACED_PLATFORM_REACH, Math.ceil(distance * 1000), Math.floor(radius * 1000));
 
+    if (carrier && reg?.ids[carrier.kind] === "core:bronto") {
+      const yaw = frame.yaw * Math.PI / 32768, dx = p.x - x, dz = p.z - z;
+      const forward = dx * Math.sin(yaw) + dz * Math.cos(yaw);
+      if (forward > 1.55 || forward < -6.05 || p.y - structs.halfY[p.kind]! < frame.oy / STRUCT_UNITS - .39)
+        return refuse(out, PLACED_PLATFORM_BOUNDS, 0, 0);
+    }
     if (grayzer) {
       const angle = frame.yaw * Math.PI / 32768, s = Math.sin(angle), c = Math.cos(angle);
       const dx = p.x - frame.ox / STRUCT_UNITS, dz = p.z - frame.oz / STRUCT_UNITS;

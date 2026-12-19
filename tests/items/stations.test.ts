@@ -1,3 +1,5 @@
+import { camp, send as command, tame } from "../kit/kit.ts";
+import { CMD_OPEN, CMD_ORDER, ORDER_UNSADDLE, RESULT_BUSY } from "../../shared/net/protocol.ts";
 // A campfire that burns and cooks unobserved, and a mortar and pestle things are made at. Beds are in beds.test.ts.
 
 import { BLOCKED_OUT } from "../../content/items/blockouts.ts";
@@ -289,4 +291,27 @@ test("sparkpowder is made only at a mortar and pestle, from what lies in it and 
   expect(h.host.items.audit()).toEqual([]);
   h.host.shutdown();
   rmSync(dir, { recursive: true, force: true });
+});
+
+test("an Equus grinds from its own pack and keeps its saddle until done", () => {
+  const { h, ada, me } = camp({ level: 10 });
+  try {
+    const { e, rec } = tame(h, ada, "equus", { saddled: true });
+    const spark = id("sparkpowder");
+    h.host.items.mint(rec, id("flint"), 2);
+    h.host.items.mint(rec, id("stone"), 1);
+    expect(command(h, ada, CMD_LEARN, w => w.u16(id("engram-sparkpowder")))).toBe(RESULT_OK);
+    expect(command(h, ada, CMD_OPEN, w => w.u32(e))).toBe(RESULT_OK);
+    expect(ada.station?.kind).toBe(id("mortar"));
+    expect(command(h, ada, CMD_CRAFT_AT, w => { w.u16(spark); w.u8(1); })).toBe(RESULT_OK);
+    expect(ada.station?.jobs[0]?.item).toBe(spark);
+    const remove = () => command(h, ada, CMD_ORDER, w => { w.u32(e); w.u8(ORDER_UNSADDLE); });
+    expect(remove()).toBe(RESULT_BUSY);
+    h.run(1200);
+    expect(h.host.items.inv(rec).total(spark)).toBe(2);
+    expect(h.host.items.inv(me).total(spark)).toBe(0);
+    expect(remove()).toBe(RESULT_OK);
+    expect(ada.station).toBeNull();
+    expect(h.host.progression.craftAt(me, rec, spark, 1)).toBe(RESULT_INVALID);
+  } finally { h.host.shutdown(); }
 });

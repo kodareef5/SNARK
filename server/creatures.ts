@@ -1,9 +1,11 @@
+import { electricSwimmer } from "../shared/sim/school.ts";
+import { facesRock, isAnky, miningStart } from "./ankylo.ts";
 import { LAYER_SHELL, SHELL_MODE, SHELL_SPECIES, SHELL_TICKS, shellBusy, shellChanging, shellClosure } from "../shared/anim/shell.ts";
 import type { ServerFootContacts } from "./foot-contacts.ts";
 import type { BodyBlocking } from "./blocking.ts";
 import { bodyFields, type Fields } from "../shared/sim/fields.ts";
 import { LANE_ROW, type Lane } from "./lane.ts";
-import { atDoor, IMPALE_SLOT } from "../shared/sim/seats.ts";
+import { atDoor, CLAW_LEFT, pinned } from "../shared/sim/seats.ts";
 import { actionsOf, holdAfter, stepCreature, usesBite } from "../shared/sim/creature-actions.ts";
 import { BTN_POUNCE, soarPitch } from "../shared/sim/soar.ts";
 import type { CreatureGroundActions } from "../shared/content/defs.ts";
@@ -358,14 +360,46 @@ export class Creatures {
     if (rec.vitals) this.survival.restore(rec, true);
     else this.survival.init(rec);
     if (this.chunkRefs[ents.chunk[e]!]! > 0) this.wake(e);
+    if (!rec.team && rec.follow && electricSwimmer(this.world.reg.ids[rec.kind])) this.school(e, rec, rec.follow);
     this.onAdopt.emit(e, rec);
     return e;
+  }
+
+  private readonly schools = new Map<number, number[]>();
+
+  // The first swimmer's persistent id keeps the same school together through a reload or a death.
+  school(e: number, rec: EntityRecord, key: number): void {
+    rec.follow = key;
+    const members = this.schools.get(key) ?? [];
+    members.push(e);
+    this.schools.set(key, members);
+    if (members.length > 1) this.mind.follow(e, members[0]!);
+  }
+
+  schoolmates(e: number): readonly number[] | undefined {
+    const key = this.records.byPid.get(this.world.ents.pid[e]!)?.follow;
+    return key ? this.schools.get(key) : undefined;
+  }
+
+  private leaveSchool(e: number): void {
+    const key = this.records.byPid.get(this.world.ents.pid[e]!)?.follow;
+    const members = key && this.schools.get(key);
+    if (!members) return;
+    const i = members.indexOf(e);
+    if (i < 0) return;
+    members.splice(i, 1);
+    if (!members.length) this.schools.delete(key);
+    else if (i === 0) {
+      this.mind.follow(members[0]!, -1);
+      for (let j = 1; j < members.length; j++) this.mind.follow(members[j]!, members[0]!);
+    }
   }
 
   /** The caller deletes its record. */
   remove(e: number): void {
     this.trickStarts.delete(e);
     this.travelling.delete(e);
+    if (electricSwimmer(this.world.reg.ids[this.world.ents.kind[e]!])) this.leaveSchool(e);
     this.onRemove.emit(e);
     // Its record goes with it, and may be dying: Survival is not told it left the water.
     this.wet[e] = 0;
@@ -444,7 +478,7 @@ export class Creatures {
       // A vehicle's wheels move it (server/urban.ts), and nothing breathes in it.
       if (world.reg.vehicle[ents.kind[e]!] || (ents.mflags[e]! & MF_DOWN) !== 0) continue;
       // A driven creature is stepped with its session's body, and breathes as it goes. A held one moves with whoever holds it.
-      if (ents.driven[e] !== 0 || (ents.flags[e]! & F_HELD) !== 0 || ents.seatSlot[e] === IMPALE_SLOT || atDoor(ents.seatSlot[e]!)) {
+      if (ents.driven[e] !== 0 || (ents.flags[e]! & F_HELD) !== 0 || pinned(ents.seatSlot[e]) || atDoor(ents.seatSlot[e]!)) {
         this.tactics.delete(e);
         if (ents.driven[e] !== 0) this.breathe(e, world.reg.tamedMove[ents.kind[e]!]!);
         continue;
@@ -480,6 +514,15 @@ export class Creatures {
         input.move = input.buttons = input.pressed = 0;
         input.yaw = ents.yaw[e]!;
         input.pitch = 0;
+      }
+      let miner: EntityRecord | undefined;
+      if (ents.team[e] && (tick + e) % 15 === 0 && isAnky(world.reg.ids[kind]) &&
+          !input.move && !input.buttons && !input.pressed && mind.targetOf(e) < 0) {
+        const rec = this.records.byPid.get(ents.pid[e]!);
+        if (rec && facesRock(world, e, rec)) {
+          miner = rec;
+          input.buttons = BTN_PRIMARY;
+        }
       }
       const move = input.move, pressed = input.pressed;
       const swims = ents.mode[e] === MODE_SWIM;
@@ -517,8 +560,9 @@ export class Creatures {
       const z0 = b.z;
       const previousAct = b.act;
       // It meets the bodies about it (server/blocking.ts), and gives way to every one a client predicts.
-      // What it hunts or fights it presses into, as its reach is counted from its middle.
-      world.blockers = this.blocking.around(e, b.x, b.y, b.z, p.radius, ents.team[e]!, true, mind.targetOf(e));
+      // A bell stays outside its victim while its tentacles reach in.
+      const through = p.aquatic && world.reg.ids[kind] === "core:cnidaria" ? -1 : mind.targetOf(e);
+      world.blockers = this.blocking.around(e, b.x, b.y, b.z, p.radius, ents.team[e]!, true, through);
       // A shell it does not pass it may not cross; a wild one passes none.
       const fields = this.fieldTable;
       world.fields = fields !== null && fields.rows > 0 ? bodyFields(fields, b.x, b.y, b.z, world.reg.bodyHeight[kind]!, world.reg.bodyRadius[kind]!, b.vx, b.vy, b.vz, world.tick, ents.team[e]!, null) : null;
@@ -526,7 +570,8 @@ export class Creatures {
       if (breaching) this.footBefore.copy(b);
       if (combat) stepCreature(world, b, 0, move, input.yaw, input.pitch, buttons, pressed, p, combat, TICK_DT, false);
       else stepBody(world, b, flown ? flown.moveX : 0, move, input.yaw, input.pitch, buttons, p, TICK_DT);
-      if (world.stride?.kind === kind) world.stride.move(e, b, move, null);
+      if (world.stride?.supports(kind)) world.stride.move(e, b, move, null);
+      if (miner && b.act === ACT_SWING) miningStart.set(miner, world.tick);
       const hitVehicle = breaching ? this.feet.meet(e, this.footBefore, b, p) : -1;
       const punch = flown ? stepOut.punch : -1;
       world.blockers = null;
@@ -626,10 +671,16 @@ export class Creatures {
   private tactical(e: number, tick: number, p: MoveParams, combat: CreatureGroundActions): void {
     const ents = this.world.ents, input = this.input, ai = combat.ai!;
     const target = this.mind.targetOf(e), act = ents.act[e]!;
+    if (combat.secondary?.waterOnly && target >= 0 && ents.mode[e] === MODE_SWIM && ents.mode[target] === MODE_SWIM &&
+      act === ACT_NONE && ents.creatureCooldown[e] === 0) {
+      const distance = Math.hypot(ents.x[e]! - ents.x[target]!, ents.y[e]! - ents.y[target]!, ents.z[e]! - ents.z[target]!);
+      if (distance < 3.9 * creatureSize(this.world, e) && this.visible(e, target, p)) input.pressed |= BTN_SECONDARY;
+    }
     const charging = !!combat.charge && (act === ACT_DRAW || act === ACT_HOLD);
     let state = this.tactics.get(e);
     const same = state && state.gen === ents.gen[e] && state.target === target && state.targetGen === ents.gen[target];
-    if (target < 0 || (charging && !same) || ents.mode[e] !== MODE_WALK || (ents.mflags[e]! & (MF_OUT | MF_ROOTED)) !== 0) {
+    const swimmingGrab = ents.mode[e] === MODE_SWIM && combat.secondary?.leap;
+    if (target < 0 || (charging && !same) || (ents.mode[e] !== MODE_WALK && !swimmingGrab) || (ents.mflags[e]! & (MF_OUT | MF_ROOTED)) !== 0) {
       this.tactics.delete(e);
       if (target < 0) { input.buttons &= ~BTN_PRIMARY; input.pressed &= ~BTN_PRIMARY; }
       if (charging) { input.move = 0; input.buttons = 0; input.pressed = BTN_MELEE; input.yaw = ents.yaw[e]!; }
@@ -645,6 +696,32 @@ export class Creatures {
     const headingError = Math.abs(angleDelta(aim, ents.yaw[e]!));
     const grounded = (ents.flags[e]! & F_GROUNDED) !== 0, size = creatureSize(this.world, e);
 
+    if (combat.secondary?.leap && act === ACT_NONE && (grounded || swimmingGrab) && !ents.creatureCooldown[e] &&
+        distance > 2.6 && distance < (swimmingGrab ? 4.2 : 6.8) && headingError < 3300 && this.visible(e, target, p)) {
+      input.yaw = aim;
+      input.buttons = input.pressed = BTN_SECONDARY;
+      return;
+    }
+    if (swimmingGrab) return;
+    const spit = combat.secondary?.spit;
+    // A crawler must walk a curve to line up its jaws or its shot. Give the head room as it turns.
+    if (p.turnRadius && grounded && act === ACT_NONE && distance < (spit?.reach ?? combat.primary?.reach ?? 0) &&
+        headingError >= (spit && distance > 4 && !ents.creatureCooldown[e] ? 120 : 2048) && this.visible(e, target, p)) {
+      const facing = ents.yaw[e]! / RAD_YAW;
+      const step = headingError > 16384 ? 1 : -1;
+      input.yaw = aim;
+      input.move = this.corridor(e, p, x + step*Math.sin(facing), z + step*Math.cos(facing)) ? 95*step : -95*step;
+      input.buttons = input.pressed = 0;
+      return;
+    }
+    if (spit && grounded && distance > 4 && distance < spit.reach &&
+        act === ACT_NONE && !ents.creatureCooldown[e] && this.visible(e, target, p)) {
+      input.move = input.buttons = 0;
+      input.pressed = headingError < 120 ? BTN_SECONDARY : 0;
+      input.yaw = aim;
+      input.pitch = this.lookAt(e, target, p);
+      return;
+    }
     if (charging && ai.charge) {
       input.move = 0; input.buttons = BTN_SECONDARY; input.pressed = 0; input.yaw = aim; input.pitch = 0;
       // A charge keeps its target and looks ahead through the real capsule's whole footprint, not just a centre ray.
@@ -667,7 +744,7 @@ export class Creatures {
       // Once a sweep begins, the torso stays planted. Its authored tail supplies the contact motion.
       input.move = 0; input.buttons = 0; input.pressed = 0; input.yaw = ents.yaw[e]!; input.pitch = 0;
       // Winding up, it looks at its target, so its sweep is let go at the height its rider's look would give.
-      if (combat.wield?.sweep && act === ACT_DRAW) input.pitch = this.lookAt(e, target, p);
+      if ((combat.wield?.sweep && act === ACT_DRAW) || (spit && act === ACT_RELOAD)) input.pitch = this.lookAt(e, target, p);
       // A wielder with moves keeps its primary down through a cut while its target is in reach ahead, so the next cut of
       // its string follows as the clip ends, turned to the target. It never presses, so no chain of its is timed.
       if (combat.wield && act === ACT_SWING && headingError < 16384 && distance <= combat.primary!.reach * size) {
@@ -725,7 +802,15 @@ export class Creatures {
     input.yaw = mirrored ? right : left; input.side = combat.wield ? -1 : mirrored ? 1 : 0;
     if (grounded && Math.abs(angleDelta(input.yaw, ents.yaw[e]!)) <= primary.arc / 360 * 65536
       && Math.hypot(ents.vx[e]!, ents.vz[e]!) <= .35 && Math.abs(ents.y[target]! - ents.y[e]!) <= p.height) {
-      input.buttons = input.pressed = BTN_PRIMARY;
+      const gash = combat.secondary?.leaderOnly && ents.creatureMode[e] === 1 && !ents.creatureCooldown[e];
+      input.buttons = input.pressed = gash ? BTN_SECONDARY : BTN_PRIMARY;
+      if (combat.primary.impale && combat.secondary?.impale) {
+        const canLift = this.world.reg.drag[ents.kind[target]!]! <= combat.primary.impale.maxDrag && !ents.driven[target];
+        const side = ents.seat[target] === e + 1
+          ? (ents.seatSlot[target] === CLAW_LEFT ? BTN_PRIMARY : BTN_SECONDARY)
+          : ents.creatureSide[e] ? BTN_SECONDARY : BTN_PRIMARY;
+        input.buttons = input.pressed = side | (canLift ? BTN_SPRINT : 0);
+      }
     }
   }
 
@@ -803,7 +888,7 @@ export class Creatures {
 
   /** Tells Survival when the head of `e` goes under water or comes up, so it loses its oxygen and then drowns as a survivor does. */
   private breathe(e: number, p: MoveParams): void {
-    const under = this.under(e, p) !== Boolean(p.aquatic) ? 1 : 0;
+    const under = !p.seabed && this.under(e, p) !== Boolean(p.aquatic) ? 1 : 0;
     if (under === this.wet[e]) return;
     this.wet[e] = under;
     const rec = this.records.byPid.get(this.world.ents.pid[e]!);
@@ -846,7 +931,12 @@ export class Creatures {
   /** Call after a creature's team changes, so Behavior's owned set stays current. */
   claimed(e: number): void {
     const owned = this.world.ents.team[e] !== 0;
-    if (owned && this.records.byPid.get(this.world.ents.pid[e]!)?.follow === 0) this.mind.claim(e);
+    const rec = this.records.byPid.get(this.world.ents.pid[e]!);
+    if (owned && rec?.follow && this.schools.get(rec.follow)?.includes(e)) {
+      this.leaveSchool(e);
+      rec.follow = 0;
+    }
+    if (owned && rec?.follow === 0) this.mind.claim(e);
     if (this.awakeSlot[e]! >= 0 && owned) this.mind.owned.add(e);
     else this.mind.owned.delete(e);
   }

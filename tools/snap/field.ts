@@ -3,13 +3,14 @@
 // raster.ts draws a frame's shells with `drawField`.
 
 import { dryFog, dryHeld } from "../../client/core/render/dry-path.ts";
-import { readShell, shellLight, shellPoint, type ShellInstance } from "../../client/core/render/field-shell.ts";
+import { LOOK_CANOPY, readShell, shellLight, shellPoint, type ShellInstance } from "../../client/core/render/field-shell.ts";
 import type { FireTarget } from "./fire.ts";
 
 let made = new Float64Array(0);
 let shown = new Float64Array(0);
 const lit = [0, 0, 0, 0];
 const vertex = new Float64Array(6);
+const dx = new Float64Array(6), dy = new Float64Array(6);
 const shell: ShellInstance = { x: 0, y: 0, z: 0, radius: 0, flags: 0, strikes: 0, look: 0, blink: 0, phase: 0 };
 
 /**
@@ -19,15 +20,16 @@ const shell: ShellInstance = { x: 0, y: 0, z: 0, radius: 0, flags: 0, strikes: 0
  * fog's start and end, as the program's uFog, or the water along the ray where a dry shell is held. Returns the pixels
  * it lit.
  */
-export function drawField(t: FireTarget, positions: Float32Array, indices: ArrayLike<number>, bytes: Uint8Array, at: number, frame: ArrayLike<number>, tint: ArrayLike<number>, flat: boolean, target: boolean, fogStart: number, fogEnd: number): number {
+export function drawField(t: FireTarget, positions: Float32Array, colors: Uint8Array, indices: ArrayLike<number>, bytes: Uint8Array, at: number, frame: ArrayLike<number>, tint: ArrayLike<number>, flat: boolean, target: boolean, fogStart: number, fogEnd: number): number {
   const count = positions.length / 3;
   if (made.length < count * 6) {
     made = new Float64Array(count * 6);
     shown = new Float64Array(count * 4);
   }
   const s = readShell(bytes, at, shell), m = t.matrix, W = t.width, H = t.height;
+  const canopy = s.look === LOOK_CANOPY;
   for (let i = 0; i < count; i++) {
-    shellPoint(vertex, positions[i * 3]!, positions[i * 3 + 1]!, positions[i * 3 + 2]!, s);
+    shellPoint(vertex, positions[i * 3]!, positions[i * 3 + 1]!, positions[i * 3 + 2]!, s, colors[i]);
     made.set(vertex, i * 6);
     const [x, y, z] = vertex;
     const w = m[3]! * x + m[7]! * y + m[11]! * z;
@@ -47,6 +49,18 @@ export function drawField(t: FireTarget, positions: Float32Array, indices: Array
     const area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
     // The picture's rows run down, so a face toward the eye turns the other way round here.
     if (area >= 0) continue;
+    if (canopy) {
+      // Screen gradients of the perspective numerators and their shared denominator.
+      const ax = (y1-y2)/(area*wa), bx = (y2-y0)/(area*wb), cx = (y0-y1)/(area*wc);
+      const ay = (x2-x1)/(area*wa), by = (x0-x2)/(area*wb), cy = (x1-x0)/(area*wc);
+      for (let j = 0; j < 5; j++) {
+        const u = made[a*6+j]!, v = made[b*6+j]!, w = made[c*6+j]!;
+        dx[j] = ax*u + bx*v + cx*w;
+        dy[j] = ay*u + by*v + cy*w;
+      }
+      dx[5] = ax + bx + cx;
+      dy[5] = ay + by + cy;
+    }
     for (let py = Math.max(0, Math.floor(Math.min(y0, y1, y2))); py <= Math.min(H - 1, Math.ceil(Math.max(y0, y1, y2))); py++) {
       for (let px = Math.max(0, Math.floor(Math.min(x0, x1, x2))); px <= Math.min(W - 1, Math.ceil(Math.max(x0, x1, x2))); px++) {
         const [fx, fy] = [px + 0.5, py + 0.5];
@@ -64,11 +78,28 @@ export function drawField(t: FireTarget, positions: Float32Array, indices: Array
         if (qs < t.from) continue;
         const carry = (j: number): number => (q0 * made[a * 6 + j]! + q1 * made[b * 6 + j]! + q2 * made[c * 6 + j]!) * qs;
         const rx = carry(0), ry = carry(1), rz = carry(2);
-        let nx = carry(3), ny = carry(4), nz = carry(5);
-        const nl = Math.hypot(nx, ny, nz) || 1;
-        [nx, ny, nz] = [nx / nl, ny / nl, nz / nl];
         const dist = Math.hypot(rx, ry, rz) || 1e-4;
-        shellLight(lit, frame, nx, ny, nz, -rx / dist, -ry / dist, -rz / dist, pixelAt * dist, s.radius, s, tint, flat);
+        let nx = carry(3), ny = carry(4), nz = carry(5);
+        let pixel = pixelAt * dist, edge = Infinity, height = 0;
+        if (canopy) {
+          // The card takes differences against the adjacent lanes of the same two-by-two pixel group.
+          const wx = dx[5]!, wy = dy[5]!;
+          const sx = 1 / (q0 + q1 + q2 + (px & 1 ? -wx : wx));
+          const sy = 1 / (q0 + q1 + q2 + ((H-1-py) & 1 ? wy : -wy));
+          const u = nx, v = ny;
+          height = nz;
+          const xx = (dx[0]! - wx*rx)*sx, xy = (dx[1]! - wx*ry)*sx, xz = (dx[2]! - wx*rz)*sx;
+          const yx = (dy[0]! - wy*rx)*sy, yy = (dy[1]! - wy*ry)*sy, yz = (dy[2]! - wy*rz)*sy;
+          nx = xy*yz - xz*yy;
+          ny = xz*yx - xx*yz;
+          nz = xx*yy - xy*yx;
+          pixel = Math.hypot(Math.abs(xx)+Math.abs(yx), Math.abs(xy)+Math.abs(yy), Math.abs(xz)+Math.abs(yz));
+          const du = Math.abs((dx[3]! - wx*u)*sx) + Math.abs((dy[3]! - wy*u)*sy);
+          const dv = Math.abs((dx[4]! - wx*v)*sx) + Math.abs((dy[4]! - wy*v)*sy);
+          edge = Math.min(Math.min(u, 1-u)/Math.max(du, .0001), Math.min(v, 1-v)/Math.max(dv, .0001));
+        }
+        const nl = Math.hypot(nx, ny, nz) || 1;
+        shellLight(lit, frame, nx/nl, ny/nl, nz/nl, -rx/dist, -ry/dist, -rz/dist, pixel, s.radius, s, tint, flat, edge, height);
         if (lit[3]! < 0 || (lit[3]! <= 0 && lit[0]! + lit[1]! + lit[2]! <= 0)) continue;
         let fog = fogEnd > fogStart ? Math.min(1, Math.max(0, (dist - fogStart) / (fogEnd - fogStart))) : 0;
         fog = dryHeld(frame) ? 1 - dryFog(frame, rx, ry, rz) : 1 - fog * fog;

@@ -16,7 +16,7 @@ const regions = [
 ];
 const color = regions[0]!.colors[0][0];
 
-// Both seats use the rider sockets fitted to the Rex spine in ref/rider.json.
+// The Tek saddle keeps the original tread positions.
 export const REX_RIDER_SEATS = [{
   id: "rider", driver: true, socket: "seat", anchor: [0, 5.025, 1.0], entry: [2.6, 0, 1.0],
   rider: { hands: ["grip_l", "grip_r"], feet: ["rest_l", "rest_r"], knees: ["knee_l", "knee_r"],
@@ -94,7 +94,11 @@ export const REX: readonly Def[] = [
   },
   ...eggs("rex", "xl", color, .18, .48, 15, 80),
   { type: "item", class: "saddle", id: "core:saddle_rex", label: "Rex saddle", color: 3, stack: 1, weight: 20,
-    saddle: { fits: "core:rex", armor: 25, seats: REX_RIDER_SEATS } },
+    saddle: { fits: "core:rex", armor: 25, seats: [{
+      ...REX_RIDER_SEATS[0],
+      rider: { ...REX_RIDER_SEATS[0].rider, feet: ["trail_rest_l", "trail_rest_r"], knees: ["trail_knee_l", "trail_knee_r"],
+        soles: { sockets: ["trail_sole_l", "trail_sole_r"], half: [.115, .115] } },
+    }] } },
   ...crafting("core:saddle_rex", { needs: [{ item: "core:hide", count: 380 }, { item: "core:fiber", count: 200 }, { item: "core:ingot", count: 50 }], seconds: 12, xp: 86, at: "core:smithy" }),
   { type: "engram", id: "core:engram-saddle_rex", label: "Rex saddle", level: 74, cost: 40, item: "core:saddle_rex" },
 ];

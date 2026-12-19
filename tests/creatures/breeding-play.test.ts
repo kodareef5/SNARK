@@ -743,3 +743,17 @@ test("two Tek Parasaurs hatch a Tek egg while an ordinary Parasaur cannot pair",
     h.host.shutdown();
   }
 });
+
+test("a tame Dimetrodon warms eggs laid nearby once per clutch", () => {
+  const { h, ada, at, me } = pen();
+  try {
+    const a = tame(h, me, "parasaur", at.x - 2, at.z + 3, true);
+    const b = tame(h, me, "parasaur", at.x + 2, at.z + 3, false);
+    tame(h, me, "dimetrodon", at.x, at.z + 5, true);
+    expect(order(h, ada, a.e, ORDER_MATE)).toBe(RESULT_OK);
+    expect(order(h, ada, b.e, ORDER_MATE)).toBe(RESULT_OK);
+    h.run(33000);
+    const egg = eggs(h)[0]!;
+    expect(egg.egg!.span).toBe(Math.ceil(.75 * reg.incubateTicks[id("parasaur")]!));
+  } finally { h.host.shutdown(); }
+});

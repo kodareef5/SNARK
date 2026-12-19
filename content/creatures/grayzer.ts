@@ -13,7 +13,11 @@ export const GRAYZER: readonly Def[] = [{
   type:"species",class:"creature",id:"core:grayzer",tag:"grayzer",aliases:["greyzar","grayzor"],
   mesh:"core:grayzer",skeleton:"grayzer",regions:GRAYZER_PAINT,color:GRAYZER_PAINT[0]!.colors[0]![0],
   radius:3.4, height:9.5, eyeHeight:9.3, mass:46000,drag:1750,size:"large",
-  footprint:{back:-6.63,front:6.42,radius:3.28,head:{ahead:13.68,up:15.64,radius:.72}},
+  footprint:{back:-6.63,front:6.42,radius:3.28,clearance:4.1,
+    parts: [-1, 1].flatMap(side => [
+      { from: -6.92, to: -6.16, side: side * 2.94, up: 2.1, halfHeight: 2.1, radius: 1.18 },
+      { from: 5.8, to: 6.75, side: side * 2.93, up: 2.1, halfHeight: 2.1, radius: 1.15 },
+    ]), head:{ahead:13.68,up:15.64,radius:.72}},
   walkSpeed:2.4,sprintMul:1.6666667,swimDepth:5,swimSpeed:2,turn:17,strafe:false,jumpSpeed:4.1,
   camera:{height:12.4,distance:26,forward:3,avoidBody:true},
   seats:[{id:"rider",driver:true,socket:"seat",anchor:[0,10.50,4.26],entry:[4.5,0,.6],

@@ -229,10 +229,10 @@ artTest("a creature backing up plays its gait in reverse whatever its turn", () 
     if (!a.carriage) continue;
     const s = a.rig.sections, id = a.rig.id, speed = Math.ceil(a.carriage.walk / SPEED_STEP);
     // Forward and reverse meet at every half stride, so compare motion across two ticks.
-    const legs = s.legs.flat(), ticks = [1000.5, 1001.5];
+    const limbs = s.legs.length ? s.legs.flat() : s.tail, ticks = [1000.5, 1001.5];
     const local = (st: AnimState) => ticks.map(tick => {
       creaturePose(a, st, tick, a.rig.a, null);
-      return legs.flatMap((b) => Array.from(a.rig.a.rot.subarray(b * 4, b * 4 + 4)));
+      return limbs.flatMap((b) => Array.from(a.rig.a.rot.subarray(b * 4, b * 4 + 4)));
     });
     const reverse = local(moving(speed, true, 0));
     expect(reverse[0], id).not.toEqual(reverse[1]);
@@ -240,7 +240,9 @@ artTest("a creature backing up plays its gait in reverse whatever its turn", () 
     for (let steps = -TURN_STEPS; steps <= TURN_STEPS; steps++) {
       const st = moving(speed, true, steps);
       for (const tick of ticks) expect(creatureFootfallDomain(a, st, tick), id).toBe(FOOTFALL_REVERSE);
-      expect([id, steps, local(st)]).toEqual([id, steps, reverse]);
+      // A tail carries both the travelling wave and the steering bend.
+      if (s.legs.length) expect([id, steps, local(st)]).toEqual([id, steps, reverse]);
+      else expect(local(st), id).not.toEqual(local(moving(speed, false, steps)));
     }
   }
 });

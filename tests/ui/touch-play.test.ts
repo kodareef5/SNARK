@@ -21,10 +21,10 @@ import { KEY_MENU, KEY_UNMUTE } from "../../client/core/ui/menu.ts";
 import { KEY_MAP_ATLAS, KEY_MAP_IMAGE, KEY_MAP_SURFACE, KEY_MAP_TOOLS } from "../../client/core/ui/screens.ts";
 import { K_HOLD, MIN_WIDTH, SCALE_FLOOR, baseKey, textWidth, type UiFrame } from "../../client/core/ui/nodes.ts";
 import type { Ui } from "../../client/core/ui/ui.ts";
-import { BTN_JUMP, BTN_MELEE, BTN_PRIMARY, BTN_SPRINT } from "../../shared/sim/character.ts";
+import { BTN_JUMP, BTN_MELEE, BTN_PRIMARY, BTN_SPRINT, MODE_SWIM } from "../../shared/sim/character.ts";
 import { Harness, asShipped } from "../fixtures/net.ts";
 import { corePack } from "../fixtures/pack.ts";
-import { PHONES, camp, direct, nodes, ride, screen, stood, tame, tap, until, vehicle, type Direct, type Phone, type Stood } from "../kit/kit.ts";
+import { PHONES, camp, creature, direct, id, nodes, pond, ride, screen, stood, tame, tap, until, vehicle, type Direct, type Phone, type Stood } from "../kit/kit.ts";
 import type { MenuScreen } from "../../client/core/ui/menu-screen.ts";
 import { askHeavy } from "../../client/core/heavy-load.ts";
 import { KEY_SWORD, SWORD_KEYS } from "../../client/core/hud/action.ts";
@@ -844,5 +844,59 @@ test("the Daeodon rider can start healing with a tap", () => {
     for (const kind of [0, 1] as const) app.pointer(kind, heal.key, heal.x + heal.w / 2, heal.y + heal.h / 2, 0, 2);
     h.run(400);
     expect(h.host.survival.value(rec, V_FOOD)).toBeLessThan(food - 100);
+  } finally { h.host.shutdown(); }
+});
+
+test("a rider can tap both roars and use courage again without toggling stance", () => {
+  const { h, ada, me, at } = camp({ screen: true, rules: { YutyrannusRoarCooldown: 1.5, YutyrannusCourageSeconds: 1 } });
+  const view = screen(h, ada), { app } = view;
+  try {
+    app.ui.layer = layout;
+    [, view.width, view.height] = PHONES[3]!;
+    const { e } = tame(h, ada, "yutyrannus", { saddled: true });
+    ride(h, ada, e);
+    tap(h, view, "Escape");
+    const ally = creature(h, "trike", { x: at.x - 9, z: at.z });
+    h.host.taming.give(ally.rec, me, 1);
+    const wild = creature(h, "dodo", { x: at.x + 9, z: at.z });
+    tap(h, view, "Escape");
+    app.ui.inputDevice = 2;
+    h.run(200);
+    for (const [button, name] of [[T_ROLL, "Courage"], [T_PULSE, "Fear"], [T_ROLL, "Courage"]] as const) {
+      const key = app.ui.frame.find(KEY_TOUCH_BUTTON + button)!;
+      expect(key.text).toBe(name);
+      for (const kind of [0, 1] as const) app.pointer(kind, key.key, key.x + key.w / 2, key.y + key.h / 2, 0, 2);
+      h.run(400);
+      if (button === T_ROLL) expect(h.host.buffs.has(ally.rec, id("courage"))).toBe(true);
+      else expect(h.host.buffs.has(wild.rec, id("fear"))).toBe(true);
+      h.run(1300);
+      expect(h.host.buffs.has(ally.rec, id("courage"))).toBe(false);
+    }
+  } finally { h.host.shutdown(); }
+});
+
+test("the tailspin button appears in water and accepts a short tap", () => {
+  const { h, ada } = camp({ screen: true, place: pond() });
+  const view = screen(h, ada), { app } = view;
+  try {
+    app.ui.layer = layout;
+    [, view.width, view.height] = PHONES[3]!;
+    const { e } = tame(h, ada, "baryonyx", { saddled: true });
+    ride(h, ada, e);
+    tap(h, view, "Escape");
+    app.ui.inputDevice = 2;
+    h.run(200);
+    expect(app.ui.frame.find(KEY_TOUCH_BUTTON + T_PULSE)).toBeNull();
+    app.controls.yaw = app.controls.pitch = 0;
+    app.key("KeyW", true);
+    expect(until(h, () => ada.own.mode === MODE_SWIM, 7)).toBe(true);
+    app.key("KeyW", false);
+    app.ui.inputDevice = 2;
+    h.run(300);
+    const key = app.ui.frame.find(KEY_TOUCH_BUTTON + T_PULSE)!;
+    expect(key.text).toBe("Spin");
+    for (const kind of [0, 1] as const) app.pointer(kind, key.key, key.x + key.w / 2, key.y + key.h / 2, 0, 2);
+    h.run(400);
+    expect(h.world.ents.creatureCooldown[e]).toBeGreaterThan(0);
   } finally { h.host.shutdown(); }
 });

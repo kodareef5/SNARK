@@ -11,12 +11,13 @@
 // Who blocks whom is the caller's to say when it fills the list (server/blocking.ts, client/core/session.ts): the same
 // rules on both sides, from what the snapshot carries.
 
-import { DECK_BED, GRAYZER_ID, onDeck } from "../grayzer.ts";
-import { detCos, detSin } from "../math/scalar.ts";
+import { BRONTO_ID, BRONTO_PLATFORM, BRONTO_BED, DECK_BED, GRAYZER_ID, onDeck } from "../grayzer.ts";
+import { detCos, detSin, len2 } from "../math/scalar.ts";
 import { emoteOf } from "../anim/emotes.ts";
 import { SHELL_SPECIES, shellClosure } from "../anim/shell.ts";
 import { ShellContact, SHELL_REACH } from "./shell-contact.ts";
-import { CUE_DEAD, CUE_HELD, CUE_OUT, EMOTE_ID_BITS, EMOTE_LEAD, EMOTE_ROLE_SHIFT } from "../anim/pose.ts";
+import { ANIM_ACTION_SHIFT, CUE_DEAD, CUE_HELD, CUE_OUT, EMOTE_ID_BITS, EMOTE_LEAD, EMOTE_ROLE_SHIFT } from "../anim/pose.ts";
+import type { BodyPart } from "../content/kinds/species.ts";
 import type { Registry } from "../content/registry.ts";
 import { bodyMass } from "./body-mass.ts";
 
@@ -31,7 +32,7 @@ const INSIDE_SKIN = 0.05;
 /** Kinds of soft body (Blockers.soft). */
 const SOFT_PUSH = 1;
 const SOFT_HOLD = 2;
-/** A body lighter than this share of the walker does not stop it: a survivor walks through a dodo, and a rex through a survivor. */
+/** A light body without a solid footprint yields to a heavier walker. */
 export const BLOCK_LIGHT = 0.75;
 const TAU = Math.PI * 2;
 
@@ -48,21 +49,23 @@ export function survivorKind(reg: Registry, kind: number): boolean {
   return d?.type === "species" && d.class === "survivor";
 }
 
-/** A survivor on foot meets a grown turtle's shell even when it is friendly or unconscious. */
-export function bodyBlocks(reg: Registry, kind: number, cue: number, teammate: boolean, walker: number): boolean {
+/** A solid adult still blocks its own tribe. Dead or carried bodies never block. */
+export function bodyBlocks(reg: Registry, kind: number, cue: number, teammate: boolean): boolean {
   if (cue & (CUE_DEAD | CUE_HELD)) return false;
-  return (!teammate && !(cue & CUE_OUT)) || (reg.ids[kind] === SHELL_SPECIES && survivorKind(reg, walker));
+  return !!reg.solidBody[kind] || (!teammate && !(cue & CUE_OUT));
 }
 
 /** A survivor can land on an allied deck even when the body beneath is no obstacle. */
-export function hasDeck(reg: Registry, kind: number, cue: number, walker: number): boolean {
-  return reg.ids[kind] === GRAYZER_ID && !(cue & (CUE_DEAD | CUE_HELD)) && survivorKind(reg, walker);
+export function hasDeck(reg: Registry, kind: number, cue: number, walker: number, saddle = 0): boolean {
+  return (reg.ids[kind] === GRAYZER_ID || (reg.ids[kind] === BRONTO_ID && reg.ids[saddle] === BRONTO_PLATFORM)) && !(cue & (CUE_DEAD | CUE_HELD)) && survivorKind(reg, walker);
 }
 
 /** The furthest horizontal reach of the blocking body at any heading or pose. */
 export function blockingReach(reg: Registry, kind: number): number {
   const r = reg.footRadius[kind]!, a = reg.footBack[kind]! + r, b = reg.footFront[kind]! - r;
-  const torso = (a > b ? Math.abs((a + b) / 2) : Math.max(Math.abs(a), Math.abs(b))) + r;
+  let torso = (a > b ? Math.abs((a + b) / 2) : Math.max(Math.abs(a), Math.abs(b))) + r;
+  const parts = reg.bodyParts[kind];
+  if (parts) for (const part of parts) torso = Math.max(torso, len2(Math.max(Math.abs(part.from), Math.abs(part.to)), part.side ?? 0) + part.radius);
   return reg.ids[kind] === SHELL_SPECIES ? Math.max(torso, SHELL_REACH) : torso;
 }
 
@@ -130,6 +133,47 @@ function closest(ax: number, az: number, bx: number, bz: number, cx: number, cz:
 
 const seg = new Float64Array(4);
 
+// Narrow parts keep a walker clear of the neck and club without making a wall across the entire animal.
+class BodyParts {
+  count = 0;
+  segments = new Float64Array(14);
+
+  place(parts: readonly BodyPart[], x: number, y: number, z: number, yaw: number): void {
+    if (parts.length * 7 > this.segments.length) this.segments = new Float64Array(parts.length * 7);
+    const s = detSin(yaw), c = detCos(yaw), a = this.segments;
+    this.count = 0;
+    for (const part of parts) {
+      const i = this.count, side = part.side ?? 0, half = part.halfHeight ?? part.radius;
+      const px = x + c * side, pz = z - s * side;
+      a[i] = px + s*part.from; a[i+1] = pz + c*part.from;
+      a[i+2] = px + s*part.to; a[i+3] = pz + c*part.to;
+      a[i+4] = y + part.up - half; a[i+5] = y + part.up + half;
+      a[i+6] = part.radius;
+      this.count += 7;
+    }
+  }
+
+  contact(body: number, radius: number, y: number, h: number): number {
+    const a = this.segments;
+    let dx = near.dx, dz = near.dz;
+    for (let i = 0; i < this.count; i += 7) {
+      if (y+h <= a[i+4]! || y >= a[i+5]!) continue;
+      const d2 = closest(seg[0]!, seg[1]!, seg[2]!, seg[3]!, a[i]!, a[i+1]!, a[i+2]!, a[i+3]!);
+      const overlap = radius + a[i+6]! - Math.sqrt(d2);
+      if (overlap > body) {
+        body = overlap;
+        dx = near.dx;
+        dz = near.dz;
+      }
+    }
+    near.dx = dx;
+    near.dz = dz;
+    return body;
+  }
+}
+
+const movingParts = new BodyParts();
+
 export class Blockers {
   count = 0;
   /** The content the shapes are read from, as the last `add` gave it. */
@@ -145,6 +189,7 @@ export class Blockers {
   readonly y1 = new Float64Array(BLOCK_MOST);
   /** 0 for a body standing, solid; SOFT_PUSH for one that pushes softly; SOFT_HOLD for a moving creature, which stops the walker's own step but never shoves it. */
   readonly soft = new Uint8Array(BLOCK_MOST);
+  readonly parts: (BodyParts | undefined)[] = [];
   readonly shells: (ShellContact | undefined)[] = [];
   /** How far each is from the walker it is gathered for, to keep the nearest. */
   private readonly far = new Float64Array(BLOCK_MOST);
@@ -157,10 +202,11 @@ export class Blockers {
     this.count = this.deckCount = 0;
   }
 
-  addDeck(x: number, y: number, z: number, yaw: number): void {
-    const i = this.deckCount++ * 5, d = this.decks;
+  addDeck(x: number, y: number, z: number, yaw: number, bronto = false): void {
+    const i = this.deckCount++ * 6, d = this.decks;
     d[i] = x;
-    d[i + 1] = y + DECK_BED;
+    d[i + 1] = y + (bronto ? BRONTO_BED : DECK_BED);
+    d[i + 5] = Number(bronto);
     d[i + 2] = z;
     d[i + 3] = detSin(yaw);
     d[i + 4] = detCos(yaw);
@@ -170,9 +216,9 @@ export class Blockers {
   deckBelow(x: number, y: number, z: number): number {
     let top = -Infinity;
     const d = this.decks;
-    for (let i = 0; i < this.deckCount * 5; i += 5) {
+    for (let i = 0; i < this.deckCount * 6; i += 6) {
       const h = d[i + 1]!;
-      if (h <= y && h > top && onDeck(x - d[i]!, z - d[i + 2]!, d[i + 3]!, d[i + 4]!)) top = h;
+      if (h <= y && h > top && onDeck(x - d[i]!, z - d[i + 2]!, d[i + 3]!, d[i + 4]!, !!d[i + 5])) top = h;
     }
     return top;
   }
@@ -180,7 +226,7 @@ export class Blockers {
   /**
    * Adds body `id` of `kind` standing at (x, y, z) facing `yaw` radians (+Z at 0, +X at a quarter turn), moving or not,
    * for a walker of kind `walker` standing at (wx, wy, wz) facing `wyaw` (Body.yaw, 65536ths of a turn). A body lighter
-   * than BLOCK_LIGHT of the walker is not added unless `always`. One standing still that the walker already stands in is
+   * than BLOCK_LIGHT of the walker is skipped unless solid or `always`. A non-solid body the walker already stands in is
    * no wall to it, so that whatever put it there (a bite, a paired emote, a teleport) it walks out. One moving, or any
    * with `untangle` (a creature, which no client predicts), pushes it out softly, so bodies inside one another come
    * apart. Past BLOCK_MOST the farthest goes. Entries are kept in ascending id, so that both ends push in one order.
@@ -188,7 +234,7 @@ export class Blockers {
   add(reg: Registry, id: number, kind: number, x: number, y: number, z: number, yaw: number, moving: boolean, walker: number, wx: number, wy: number, wz: number, wyaw: number, always = false, untangle = false, anim = 0, cue = 0, tick = 0): void {
     this.reg = reg;
     const r = reg.footRadius[kind]!;
-    if (!(r > 0) || (!always && bodyMass(reg, kind) < bodyMass(reg, walker) * BLOCK_LIGHT)) return;
+    if (!(r > 0) || (!always && !reg.solidBody[kind] && bodyMass(reg, kind) < bodyMass(reg, walker) * BLOCK_LIGHT)) return;
     const far = (x - wx) * (x - wx) + (z - wz) * (z - wz);
     let n = this.count;
     if (n === BLOCK_MOST) {
@@ -211,8 +257,17 @@ export class Blockers {
     this.bx[at] = seg[2]!;
     this.bz[at] = seg[3]!;
     this.r[at] = r;
-    this.y0[at] = y;
+    this.y0[at] = y + reg.bellyHeight[kind]!;
     this.y1[at] = y + reg.bodyHeight[kind]!;
+    const parts = reg.bodyParts[kind];
+    const buried = parts && reg.combat[kind]?.burrow && ((anim >>> (ANIM_ACTION_SHIFT+4)) & 3) === 1;
+    if (parts && !buried) (this.parts[at] ??= new BodyParts()).place(parts, x, y, z, yaw);
+    else if (this.parts[at]) this.parts[at]!.count = 0;
+    if (buried) {
+      this.ax[at] = this.bx[at] = x;
+      this.az[at] = this.bz[at] = z;
+      this.y1[at] = y + .32;
+    }
     const turtle = reg.ids[kind] === SHELL_SPECIES;
     if (turtle) {
       const shell = this.shells[at] ??= new ShellContact();
@@ -224,8 +279,8 @@ export class Blockers {
     const inside = depth(this, at, reg, walker, wx, wy, wz, (wyaw * TAU) / 65536, reg.bodyHeight[walker]!) > INSIDE_SKIN;
     // A body that moves keeps pushing even so: met in a snapshot a little behind it, it is often found a little inside.
     if (inside && !untangle && !moving) {
-      // A neck can reach over or into the walker while its shell still bars the walker's next step.
-      if (turtle) this.soft[at] = SOFT_HOLD;
+      // An overlapping animal allows retreat but still stops a step deeper into it.
+      if (reg.solidBody[kind]) this.soft[at] = SOFT_HOLD;
       else this.remove(at);
       return;
     }
@@ -233,6 +288,11 @@ export class Blockers {
   }
 
   private move(from: number, to: number): void {
+    if (this.parts.length) {
+      const spare = this.parts[to];
+      this.parts[to] = this.parts[from];
+      this.parts[from] = spare;
+    }
     if (this.shells.length) {
       const spare = this.shells[to];
       this.shells[to] = this.shells[from];
@@ -258,11 +318,14 @@ export class Blockers {
 
 /** How far a walker of `kind` at (x, y, z) facing `yaw` radians, `h` tall, is inside entry `k`: 0 where it is clear. Leaves `near` set. */
 function depth(bl: Blockers, k: number, reg: Registry, kind: number, x: number, y: number, z: number, yaw: number, h: number): number {
-  if (y + h <= bl.y0[k]! || y >= bl.y1[k]!) return 0;
+  const parts = bl.parts[k], moving = reg.bodyParts[kind], belly = reg.bellyHeight[kind]!;
+  const meets = y + h > bl.y0[k]! && y + belly < bl.y1[k]!;
+  if (!meets && !parts?.count && !moving) return 0;
   stadium(reg, kind, x, z, yaw, seg);
   const d2 = closest(seg[0]!, seg[1]!, seg[2]!, seg[3]!, bl.ax[k]!, bl.az[k]!, bl.bx[k]!, bl.bz[k]!);
   const reach = reg.footRadius[kind]! + bl.r[k]!;
-  const body = d2 < reach * reach ? reach - Math.sqrt(d2) : 0;
+  let body = meets && d2 < reach * reach ? reach - Math.sqrt(d2) : 0;
+  if (parts?.count) body = parts.contact(body, reg.footRadius[kind]!, y + belly, h - belly);
   const shell = bl.shells[k];
   if (shell?.active) {
     const neck = shell.depth(seg, reg.footRadius[kind]!, y, y + h);
@@ -272,7 +335,30 @@ function depth(bl: Blockers, k: number, reg: Registry, kind: number, x: number, 
       return neck;
     }
   }
+  if (moving) {
+    // Reverse the pair to test the moving animal's club and neck against the other torso.
+    seg[0] = bl.ax[k]!; seg[1] = bl.az[k]!; seg[2] = bl.bx[k]!; seg[3] = bl.bz[k]!;
+    movingParts.place(moving, x, y, z, yaw);
+    near.dx = -near.dx;
+    near.dz = -near.dz;
+    body = movingParts.contact(body, bl.r[k]!, bl.y0[k]!, bl.y1[k]! - bl.y0[k]!);
+    near.dx = -near.dx;
+    near.dz = -near.dz;
+  }
   return body;
+}
+
+/** A diving swimmer meets a body from above or below before a sideways correction could push it off course. */
+export function swimLimit(bl: Blockers, kind: number, x: number, y: number, z: number, yaw: number, h: number, next: number): number {
+  const reg = bl.reg!;
+  for (let k = 0; k < bl.count; k++) {
+    if (next < y && y >= bl.y1[k]! && next < bl.y1[k]!) {
+      if (depth(bl, k, reg, kind, x, next, z, yaw*TAU/65536, h) > 0) next = bl.y1[k]!;
+    } else if (next > y && y+h <= bl.y0[k]! && next+h > bl.y0[k]!) {
+      if (depth(bl, k, reg, kind, x, next, z, yaw*TAU/65536, h) > 0) next = bl.y0[k]! - h;
+    }
+  }
+  return next;
 }
 
 /** Where `pushOut` left the walker. */

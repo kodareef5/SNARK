@@ -289,3 +289,31 @@ artTest("all four native Brachiosaurus soles follow longitudinal and lateral gra
     checkLengths(rig);
   }
 });
+
+artTest("the Allosaurus plants both toes on a cross slope", () => {
+  const pack = corePack(), world = slope(15, Math.PI / 2);
+  const rig = buildRig(pack.header.rigs.find(r => r.id === "core:allosaur")!, pack.clips)!;
+  const y = groundUnder(world.hf, 64, 64, .64);
+  solve(rig, rig.a, rig.solved);
+  conformCreature(rig, new AnimState(), rig.a, rig.solved, world, 64, y, 64, 0);
+  expect(rig.ground!.legs).toHaveLength(2);
+  for (const { foot } of rig.ground!.legs) {
+    boneToModel(rig.solved, foot.bone, foot.x, foot.y, foot.z, point);
+    expect(Math.abs(y + point[1]! - world.hf.heightAt(64 + point[0]!,64 + point[2]!))).toBeLessThan(.04);
+  }
+  checkLengths(rig);
+});
+
+artTest("crawler plates and a long tail keep their clearance on a grade", () => {
+  const pack = corePack(), world = slope(14, 0);
+  for (const [id, bone] of [["arthropluera", "foot_13_l"], ["basilisk", "tail_20"]] as const) {
+    const rig = buildRig(pack.header.rigs.find(r => r.id === "core:" + id)!, pack.clips)!;
+    const y = groundUnder(world.hf, 64, 64, .6);
+    solve(rig, rig.a, rig.solved);
+    conformCreature(rig, new AnimState(), rig.a, rig.solved, world, 64, y, 64, 0);
+    const i = 3 * rig.names.indexOf(bone), p = rig.solved.pos;
+    const gap = y + p[i+1]! - world.hf.heightAt(64+p[i]!, 64+p[i+2]!);
+    expect(gap).toBeCloseTo(rig.rest[i+1]!, 1);
+    checkLengths(rig);
+  }
+});

@@ -1,3 +1,4 @@
+import { contacts, flight } from "../trail_tack.ts";
 // The pteranodon. Its design is ref/DESIGN.md, what it does is ref/FUNCTIONS.md, and rig.py holds the skeleton, the
 // sockets and the numbers the clips share.
 
@@ -44,10 +45,7 @@ export default {
     { name: "overhead", bone: "skull", offset: [0, 0.91, -0.03] },
     // The rider sits on `seat` in the chest's whole frame, hands on the grips and feet on the rests.
     { name: "seat", bone: "chest", offset: [0, 0.2, -0.08] },
-    { name: "grip_l", bone: "chest", offset: [0.17, 0.26, 0.27] },
-    { name: "grip_r", bone: "chest", offset: [-0.17, 0.26, 0.27] },
-    { name: "rest_l", bone: "chest", offset: [0.27, -0.37, 0.44] },
-    { name: "rest_r", bone: "chest", offset: [-0.27, -0.37, 0.44] },
+    ...contacts("chest", [.17, .432, .229], [.31, -.344, .467], [.253, .086, .247]),
     // Where a grabbed body hangs, between the feet as they close; the talons shut on grab's frame 9.
     { name: "grab", bone: "pelvis", offset: [0, -0.42, 0.18] },
     { name: "carry_point", bone: "spine", offset: [0, 0.14, 0.06] },
@@ -145,20 +143,11 @@ export default {
       { bone: "upper_arm_r", mass: 0.15, swing: 75, twist: 40 },
     ],
   },
-  // The saddle, a worn mesh of its own on the chest, the neck and the skull (saddle.py), drawn while it wears one.
   worn: [
     {
       item: "core:saddle_pteranodon",
       object: "saddle",
-      materials: {
-        pteranodon_saddle: {
-          base: "tex/pteranodon_saddle_base.png",
-          normal: "tex/pteranodon_saddle_normal.png",
-          packed: "tex/pteranodon_saddle_packed.png",
-          regions: "tex/pteranodon_saddle_regions.png",
-          height: "tex/pteranodon_saddle_height.png",
-        },
-      },
+      materials: { pteranodon_saddle: flight }, flat: 2,
       budgets: { triangles: [2400, 1000, 400, 120] },
     },
   ],

@@ -13,7 +13,7 @@ export const CASTOROIDES_REGIONS = [
 
 export const CASTOROIDES_WOOD_WEIGHT = .2;
 export const CASTOROIDES_WOOD_YIELD = 4;
-export const CASTOROIDES_SEAT_ANCHOR = [0, 1.53, .12] as const;
+export const CASTOROIDES_SEAT_ANCHOR = [0, 1.348, .12] as const;
 
 const bite = { reach: 2.45, ticks: 20, lands: 9, stamina: 5 };
 

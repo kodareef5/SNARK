@@ -30,6 +30,7 @@ import { StructureStore } from "../../shared/world/structures.ts";
 import { convertModel, packOf, repack, type Built } from "../../tools/art/build.ts";
 import { checkAsset } from "../../tools/art/check.ts";
 import type { CreatureAsset } from "../../tools/art/spec.ts";
+import { TriangleGrid } from "../../tools/pack/error.ts";
 import { encodePng } from "../../tools/pack/image.ts";
 import { splitPack } from "../../tools/pack/split.ts";
 import { buildPack, unpackMeshes } from "../../tools/pack/write.ts";
@@ -188,7 +189,7 @@ function parseGlb(bytes: Uint8Array): { json: Record<string, unknown>; data: [Fl
 
 /** A flat world with the raptor's saddles of `ways` in the pack, seen on `tier` from (32, 1.6, 20) along +z. */
 function stage(ways: Ways | Pack, tier = "medium", nativeHands = false) {
-  const reg = coreRegistry();
+  const shared = coreRegistry(), reg = { ...shared, saddleSeats: shared.saddleSeats.slice() };
   let pack = typeof ways === "string" ? saddledFrozenPack(ways) : ways;
   if (nativeHands) {
     const bodies = parsePack(new Uint8Array(readFileSync(new URL("../../assets/source/core/humans/human-bodies/human-bodies.snpk",import.meta.url))));
@@ -525,6 +526,35 @@ artTest("actual glove, look and forearm alignment changes update seated draws an
     expect(riders.filter(i=>visible.get(w.remote.id[i]!)![0]!.rigid).length).toBeGreaterThan(1);
   }
 });
+
+artTest.each(["raptor", "argentavis", "trike", "rex"])(
+  "%s leather touches the seat, both handholds and the boot treads",
+  name => {
+    const path = `../../assets/source/core/creatures/${name}/${name}.snpk`;
+    const pack = parsePack(readFileSync(new URL(path, import.meta.url)));
+    const gear = `core:saddle_${name}`, reg = coreRegistry();
+    const seat = reg.saddleSeats[reg.index.get(gear)!]![0]!, controls = seat.rider!;
+    const meshes = unpackMeshes(pack), rig = pack.header.rigs[0]!;
+    const leather = new TriangleGrid(meshes.find(m => m.id === gear + "/worn")!.lods[0]!);
+    const body = new TriangleGrid(meshes.find(m => m.id === "core:" + name)!.lods[0]!);
+    const at = (key: string): [number, number, number] => {
+      const p = rig.sockets!.find(s => s.name === key)!, b = p.bone * 3;
+      return [rig.rest[b]! + p.x, rig.rest[b + 1]! + p.y, rig.rest[b + 2]! + p.z];
+    };
+    const origin = at(seat.socket!);
+    expect(body.nearest(...origin)).toBeLessThan(.16);
+    expect(leather.nearest(...origin)).toBeLessThan(.006);
+    for (const hand of controls.hands) {
+      expect(leather.nearest(...at(hand))).toBeCloseTo(controls.grips!.radius, 2);
+    }
+    for (const sole of controls.soles!.sockets) {
+      const [x, y, z] = at(sole);
+      for (const sign of [-1, 1]) {
+        expect(leather.nearest(x, y, z + sign * controls.soles!.half[1])).toBeLessThan(.003);
+      }
+    }
+  },
+);
 
 artTest("the distant Parasaur saddle retains both cinches around the belly", () => {
   const pack = parsePack(readFileSync(new URL("../../assets/source/core/creatures/parasaur/parasaur.snpk", import.meta.url)));

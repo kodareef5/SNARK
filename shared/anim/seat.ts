@@ -18,6 +18,14 @@ export const SEAT_DROP = 0.55;
 /** Numbers `seatFrame` writes: the rider's origin, then the rows of its turn. */
 export const SEAT_FLOATS = 12;
 
+// Turn about the seat's local up without moving the anchor on a banked back.
+function faceTail(frame: Float64Array): void {
+  for (let i = 3; i < 12; i += 3) {
+    frame[i] = -frame[i]!;
+    frame[i+2] = -frame[i+2]!;
+  }
+}
+
 const socketAt = new Float64Array(3);
 const fitFrame = new Float64Array(SEAT_FLOATS);
 const fitPoint = new Float64Array(3);
@@ -28,7 +36,7 @@ const fitPoint = new Float64Array(3);
  * rows of the matrix that turns by the seat bone's turn from rest and then by the creature's yaw. At rest the turn is the
  * yaw alone and the origin is straight below the socket.
  */
-export function seatFrame(solved: Solved, socket: Socket, x: number, y: number, z: number, yaw: number, out: Float64Array, drop = SEAT_DROP): void {
+export function seatFrame(solved: Solved, socket: Socket, x: number, y: number, z: number, yaw: number, out: Float64Array, drop = SEAT_DROP, rearFacing = false): void {
   boneToModel(solved, socket.bone, socket.x, socket.y, socket.z, socketAt);
   const q = solved.rot;
   const b = socket.bone * 4;
@@ -54,10 +62,11 @@ export function seatFrame(solved: Solved, socket: Socket, x: number, y: number, 
   out[9] = c * r20 - s * r00;
   out[10] = c * r21 - s * r01;
   out[11] = c * r22 - s * r02;
+  if (rearFacing) faceTail(out);
 }
 
 /** As seatFrame for a seat with no socket to follow: at its anchor on the creature, turned by the creature's yaw alone. */
-export function anchorFrame(anchor: readonly [number, number, number], x: number, y: number, z: number, yaw: number, out: Float64Array): void {
+export function anchorFrame(anchor: readonly [number, number, number], x: number, y: number, z: number, yaw: number, out: Float64Array, rearFacing = false): void {
   const s = detSin(yaw);
   const c = detCos(yaw);
   out[0] = x + c * anchor[0] + s * anchor[2];
@@ -72,6 +81,7 @@ export function anchorFrame(anchor: readonly [number, number, number], x: number
   out[9] = -s;
   out[10] = 0;
   out[11] = c;
+  if (rearFacing) faceTail(out);
 }
 
 /** The registry's two lists of seats: a saddle's by its item, a species' own by the species. */
@@ -108,11 +118,11 @@ export function profileSeat(reg: SeatLists, profile: number): Seat | null {
 export function seatOn(anim: CreatureAnim | null, seat: Seat, st: AnimState, tick: number, x: number, y: number, z: number, yaw: number, out: Float64Array, world?: CollisionWorld): void {
   const rig = anim?.rig;
   const socket = seat.socket !== undefined ? rig?.sockets.get(seat.socket) : undefined;
-  if (!anim || !rig || !socket) return anchorFrame(seat.anchor, x, y, z, yaw, out);
+  if (!anim || !rig || !socket) return anchorFrame(seat.anchor, x, y, z, yaw, out, seat.rearFacing);
   // What is sat on has a rider.
   st.ridden = true;
   poseCreatureOn(anim, st, tick, world, x, y, z, yaw);
-  seatFrame(rig.solved, socket, x, y, z, yaw, out);
+  seatFrame(rig.solved, socket, x, y, z, yaw, out, SEAT_DROP, seat.rearFacing);
 }
 
 
@@ -131,7 +141,7 @@ export function riderTargets(rig: Rig, solved: Solved, seat: Seat, out: Float64A
   }
   const controls = seat.rider, socket = seat.socket ? rig.sockets.get(seat.socket) : undefined;
   if (!controls || !socket) return false;
-  seatFrame(solved, socket, 0, 0, 0, 0, fitFrame);
+  seatFrame(solved, socket, 0, 0, 0, 0, fitFrame, SEAT_DROP, seat.rearFacing);
   if (controls.headRoom) {
     const head = rig.sockets.get("head");
     if (head) {

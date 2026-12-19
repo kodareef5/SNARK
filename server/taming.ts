@@ -1,21 +1,21 @@
-// Taming state. The arithmetic is ARK's (shared/sim/taming.ts). Nothing steps. Each bite is a deadline computed
+// A knockout tame uses the arithmetic in shared/sim/taming.ts. Each bite is a deadline computed
 // from the creature's hunger, so a tame finishes on the same tick watched or not (D77).
 
 import { SHELL_MODE, SHELL_SPECIES } from "../shared/anim/shell.ts";
 import { reachBarred } from "./place.ts";
 import { TICK_RATE } from "../shared/coords.ts";
 import type { BitReader } from "../shared/net/codec.ts";
-import { CUE_DEAD } from "../shared/anim/pose.ts";
-import { BOX_OPEN, EVENT_TAMED, EVENT_WHISTLE, MAX_NAME_BYTES, MOVE_AUTO, ORDER_ALL, ORDER_ATTACK, ORDER_FOLLOW, ORDER_LAND, ORDER_LEVEL, ORDER_MATE, ORDER_MOVE, ORDER_PATROL, ORDER_RETRACT, ORDER_EMERGE, ORDER_STANCE, ORDER_STAY, ORDER_UNMATE, ORDER_UNSADDLE, ORDER_WANDER, ORDER_YOURS, RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_FULL, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OK, RESULT_STALE, S_EVENT, WHISTLE_RANGE } from "../shared/net/protocol.ts";
-import { GOAL_NONE, STANCE_YOURS } from "./behavior.ts";
+import { CUE_DEAD, CUE_NONE, CUE_STARTLE } from "../shared/anim/pose.ts";
+import { BOX_OPEN, EVENT_TAMED, EVENT_WHISTLE, MAX_NAME_BYTES, MOVE_AUTO, ORDER_ALL, ORDER_ATTACK, ORDER_FOLLOW, ORDER_LAND, ORDER_LEVEL, ORDER_MATE, ORDER_MOVE, ORDER_PATROL, ORDER_RETRACT, ORDER_EMERGE, ORDER_SEED, ORDER_STANCE, ORDER_STAY, ORDER_UNMATE, ORDER_UNSADDLE, ORDER_WANDER, ORDER_YOURS, RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_FULL, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OK, RESULT_STALE, SESSION_ALIVE, S_EVENT, WHISTLE_RANGE } from "../shared/net/protocol.ts";
+import { GOAL_NONE, MIND_FLEE, STANCE_YOURS } from "./behavior.ts";
 import type { TameOrders } from "./courses.ts";
 import type { Creatures } from "./creatures.ts";
 import type { Progression } from "./progression.ts";
 import { Rng } from "../shared/rng.ts";
-import { MF_DOWN, MODE_WALK, STAMINA_UNITS, stanceEye } from "../shared/sim/character.ts";
+import { MF_DOWN, MODE_WALK, STAMINA_UNITS, STANCE_STAND, stanceEye } from "../shared/sim/character.ts";
 import { STAT_COUNT } from "../shared/sim/genome.ts";
 import { F_ALIVE, F_GROUNDED, F_HELD, F_PROP } from "../shared/sim/entities.ts";
-import { FLAG_BLUEPRINT } from "../shared/sim/items.ts";
+import { FLAG_BLUEPRINT, HOTBAR_SLOTS } from "../shared/sim/items.ts";
 import type { DeadlineHeap } from "../shared/sim/schedule.ts";
 import { bonusLevels, effectiveness, harmCost, pieceCost, pieceWorth, tameNeeded } from "../shared/sim/taming.ts";
 import { V_FOOD, V_HEALTH, V_OXYGEN, V_TORPOR } from "../shared/sim/vitals.ts";
@@ -24,6 +24,7 @@ import type { Client, GameServer } from "./game.ts";
 import type { Items } from "./items.ts";
 import type { EntityRecord, Records } from "./records.ts";
 import { saved } from "./saved.ts";
+import type { Riding } from "./riding.ts";
 import type { Rules } from "./settings/rules.ts";
 import type { Lists } from "./settings/lists.ts";
 import { STAT_MELEE, STAT_SPEED, statOf, type Survival } from "./survival.ts";
@@ -53,6 +54,7 @@ export interface TamingContext {
   readonly tribes: Tribes;
   readonly deadlines: DeadlineHeap;
   readonly creatures: Creatures;
+  readonly riding: Riding;
   readonly progression: Progression;
   openOf(c: Client): EntityRecord | null;
   /** Recomputes what derives from a record: its body's level, name, team and limits. */
@@ -162,8 +164,7 @@ export class Taming {
   /** Breeding hooks. `onMate` gets ORDER_MATE or ORDER_UNMATE and returns a RESULT code. `bred` fills a Subject's breeding fields. */
   onMate: ((rec: EntityRecord, what: number, by: number) => number) | null = null;
   bred: ((rec: EntityRecord) => typeof NO_BREEDING) | null = null;
-  /** Whether anyone sits on creature `e` or is getting on or off it, steering or not (server/riding.ts). */
-  ridden: ((e: number) => boolean) | null = null;
+  private readonly equus = new Map<number, { rider: Client; phase: "mount" | "wait" | "rear" }>();
   /** ORDER_MOVE and ORDER_PATROL (server/courses.ts). Without it they are refused. */
   courses: TameOrders | null = null;
   private readonly ctx: TamingContext;
@@ -190,8 +191,12 @@ export class Taming {
   resume(): void {
     for (const rec of this.ctx.records.byPid.values()) {
       if (rec.tame) {
-        if (rec.out) this.lying.add(rec.pid);
-        else rec.tame = null;
+        // Seats do not survive a restart, so a wild Equus cannot keep a rider's claim.
+        if (this.ctx.world.reg.ids[rec.kind] === "core:equus" && !this.ctx.rules.on("bDisableDinoRiding")) {
+          rec.tame = null;
+          this.ctx.records.dirty.add(rec.pid);
+        } else if (rec.out) this.lying.add(rec.pid);
+        else if (!this.ctx.world.reg.taming[rec.kind]?.handSeconds) rec.tame = null;
       } else if (rec.team !== 0 && rec.keyHash === null && this.ctx.world.reg.eats[rec.kind]) {
         rec.mealDue = 0;
         this.meal(rec);
@@ -201,7 +206,7 @@ export class Taming {
 
   /** Sets a body's next meal again once its hunger's rate has changed: a creature being tamed, or an owned one. */
   rerate(rec: EntityRecord): void {
-    if (rec.tame && !rec.dead) this.schedule(rec);
+    if (rec.tame && rec.out && !rec.dead) this.schedule(rec);
     else this.meal(rec);
   }
 
@@ -248,8 +253,191 @@ export class Taming {
     return rec.team === 0 && rec.keyHash === null && rec.grown === 0 && this.ctx.world.reg.taming[rec.kind] !== null && this.ctx.world.reg.taming[rec.kind] !== undefined;
   }
 
+  /** Use reaches a wild animal on foot along the same unobstructed ray as a saddle. */
+  offer(c: Client, e: number, rec: EntityRecord): number {
+    const { world, records, creatures, rules, onNotice } = this.ctx;
+    const hyena = world.reg.ids[rec.kind] === "core:hyaenodon";
+    if (hyena && rec.team && !rec.dead && !rec.out) {
+      const owner = records.byPid.get(c.pid);
+      if (!owner || owner.dead || owner.out || !this.ctx.tribes.may(owner, rec.team)) return -1;
+      this.ctx.buffs.give(rec, world.reg.index.get("core:pet_hyaena")!, owner.pid);
+      creatures.cue(e, CUE_STARTLE, false);
+      onNotice?.(c.pid, "Petted Hyaenodon · stronger bite and defence for two minutes.");
+      return RESULT_OK;
+    }
+    if (!world.reg.taming[rec.kind]?.handSeconds || rec.team || rec.out || rec.dead) return -1;
+    const owner = records.byPid.get(c.pid);
+    if (!this.wild(rec) || !owner?.team || owner.out || owner.dead || c.drive >= 0 || c.ent < 0 ||
+        world.ents.seat[c.ent] || (world.ents.mflags[c.ent]! & MF_DOWN)) return RESULT_DENIED;
+    const afterShock = world.reg.ids[rec.kind] === "core:electrophorus" &&
+      this.ctx.buffs.has(owner, world.reg.index.get("core:eel_guard")!);
+    if (creatures.mind.targetOf(e) >= 0 && !afterShock) {
+      onNotice?.(owner.pid, "Lose its attention before feeding it.");
+      return RESULT_BUSY;
+    }
+    if (hyena && (creatures.mind.mind[e] === MIND_FLEE || world.ents.stance[c.ent] === STANCE_STAND || world.ents.creatureMode[e] === 1)) {
+      onNotice?.(c.pid, world.ents.creatureMode[e] === 1 ? "Separate the leader from its pack first." : "Crouch and approach a calm Hyaenodon.");
+      return RESULT_BUSY;
+    }
+    const equus = world.reg.ids[rec.kind] === "core:equus";
+    if (equus && creatures.mind.mind[e] === MIND_FLEE) {
+      onNotice?.(c.pid, "Let the Equus settle before you feed it.");
+      return RESULT_BUSY;
+    }
+    const trial = this.equus.get(rec.pid);
+    if (trial) {
+      if (trial.rider !== c || trial.phase !== "mount") {
+        onNotice?.(c.pid, "Another rider is calming this Equus.");
+        return RESULT_BUSY;
+      }
+      return this.ctx.riding.mount(c, e);
+    }
+    const last = rec.tame, tick = world.tick;
+    if (last && tick < last.due) {
+      onNotice?.(owner.pid, `${hyena ? "Pet" : "Feed"} again in ${Math.ceil((last.due - tick) / TICK_RATE)} s.`);
+      return RESULT_BUSY;
+    }
+    return this.handFeed(c, owner, e, rec, equus && !rules.on("bDisableDinoRiding") ? "start" : "ordinary");
+  }
+
+  /** Only the feeder's live connection can claim and keep the wild seat. */
+  training(c: Client, e: number): boolean {
+    if (!this.equus.size || e < 0 || !c.active || c.closed || c.state !== SESSION_ALIVE || c.ent < 0 || c.drive >= 0) return false;
+    const { world, records, rules, creatures } = this.ctx;
+    const pid = world.ents.pid[e]!, trial = this.equus.get(pid);
+    if (trial?.rider !== c || rules.on("bDisableDinoRiding")) return false;
+    const rec = records.byPid.get(pid), owner = records.byPid.get(c.pid);
+    return !!owner?.team && !owner.dead && !owner.out && !!rec && rec.tame?.by === c.pid &&
+      this.wild(rec) && !rec.out && !rec.dead && creatures.mind.mind[e] !== MIND_FLEE &&
+      (trial.phase !== "mount" || world.tick < rec.tame.due);
+  }
+
+  /** Outside the brief rear, Use still gets off. Only the current rider can answer the cue. */
+  calm(c: Client): boolean {
+    if (!this.equus.size || c.ent < 0) return false;
+    const e = this.ctx.riding.mountOf(c.ent);
+    if (!this.training(c, e)) return false;
+    const { world, records } = this.ctx;
+    const rec = records.byPid.get(world.ents.pid[e]!)!;
+    if (this.equus.get(rec.pid)!.phase !== "rear") return false;
+    if (world.tick < rec.tame!.due) this.handFeed(c, records.byPid.get(c.pid)!, e, rec, "calm");
+    return true;
+  }
+
+  private stepEquus(): void {
+    const { world, creatures, records, riding, onNotice } = this.ctx;
+    for (const [pid, trial] of this.equus) {
+      const c = trial.rider, e = records.entOf.get(pid) ?? -1, rec = records.byPid.get(pid);
+      const seated = e >= 0 && riding.riderOf(e)?.pid === c.pid;
+      if (!rec?.tame || !this.training(c, e) || (!seated && trial.phase !== "mount")) {
+        this.equus.delete(pid);
+        if (rec?.tame?.by === c.pid) {
+          if (trial.phase === "mount" && world.tick >= rec.tame.due) onNotice?.(c.pid, "The Equus moved on. Offer another berry to start again.");
+          rec.tame = null;
+          records.dirty.add(pid);
+        }
+        if (seated) riding.standDown(c.pid);
+        continue;
+      }
+      const tame = rec.tame;
+      if (trial.phase === "mount") {
+        if (!seated) continue;
+        trial.phase = "wait";
+        tame.due = world.tick + Math.ceil(world.reg.taming[rec.kind]!.handSeconds! * TICK_RATE);
+        creatures.mind.stay(e, 0);
+        onNotice?.(c.pid, "Let the Equus lead. Press E when it rears.");
+      } else if (world.tick >= tame.due) {
+        if (trial.phase === "wait") {
+          trial.phase = "rear";
+          tame.due = world.tick + 2 * TICK_RATE;
+          creatures.mind.stay(e, tame.due);
+          creatures.cue(e, CUE_STARTLE, false);
+          onNotice?.(c.pid, "Press E now to feed the Equus!");
+        } else {
+          this.equus.delete(pid);
+          rec.tame = null;
+          records.dirty.add(pid);
+          riding.standDown(c.pid);
+          creatures.mind.frighten(e, world.ents.x[c.ent]!, world.ents.z[c.ent]!, 4 * TICK_RATE);
+          onNotice?.(c.pid, "The Equus bucked you off. Let it settle and try again.");
+        }
+      }
+    }
+  }
+
+  private handFeed(c: Client, owner: EntityRecord, e: number, rec: EntityRecord, mode: "ordinary" | "start" | "calm"): number {
+    const { world, records, items, creatures, rules, onNotice } = this.ctx;
+    const p = world.reg.taming[rec.kind]!, seconds = p.handSeconds!, tick = world.tick;
+    const inv = items.inv(owner), eats = world.reg.eats[rec.kind];
+    if (!eats || inv.hotbar < 0) return RESULT_INVALID;
+    const pet = world.reg.ids[rec.kind] === "core:hyaenodon";
+    let slot = -1, k = pet ? 0 : -1;
+    if (!pet) for (const s of [owner.held, HOTBAR_SLOTS - 1]) {
+      if (s < 0 || s >= HOTBAR_SLOTS || inv.flags[inv.hotbar + s]! & FLAG_BLUEPRINT) continue;
+      for (let i = 0; i < eats.length; i += 3) if (eats[i] === inv.item[inv.hotbar + s]) {
+        slot = inv.hotbar + s;
+        k = i;
+        break;
+      }
+      if (k >= 0) break;
+    }
+    if (!pet && slot < 0) {
+      const food = world.reg.defs[eats[0]!];
+      if (food?.type === "item") onNotice?.(owner.pid, `Put ${food.label} in your last hotbar slot, then offer it by hand.`);
+      return RESULT_INVALID;
+    }
+    const full = this.full(owner.team, rec);
+    if (full) {
+      onNotice?.(owner.pid, full);
+      return RESULT_FULL;
+    }
+    const speed = rules.num("TamingSpeedMultiplier");
+    if (!(speed > 0)) return RESULT_DENIED;
+    if (!pet && !items.burn(owner, slot, 1)) return RESULT_STALE;
+    if (pet) creatures.cue(e, CUE_STARTLE, false);
+    const tame = rec.tame ??= { affinity: 0, sum: 0, by: 0, seen: -1, due: 0 };
+    const affinity = eats[k + 2]!;
+    tame.affinity += pieceWorth(affinity, speed);
+    tame.sum += pieceCost(affinity, speed);
+    tame.by = owner.pid;
+    tame.due = tick + Math.ceil(seconds * TICK_RATE);
+    this.bites++;
+    records.dirty.add(rec.pid);
+    const needed = tameNeeded(p, rec.genome?.level ?? 1);
+    if (mode === "start") {
+      // Even a boosted server waits for one successful feed from the saddle.
+      tame.affinity = Math.min(tame.affinity, .8 * needed);
+      tame.due = tick + 5 * TICK_RATE;
+      this.equus.set(rec.pid, { rider: c, phase: "mount" });
+      creatures.mind.stay(e, tame.due);
+      onNotice?.(c.pid, "Press E again within 5 s to mount the Equus.");
+    } else if (tame.affinity >= needed - 1e-6) {
+      this.finish(rec);
+      if (mode === "calm") {
+        this.equus.delete(rec.pid);
+        creatures.cue(e, CUE_NONE, false);
+        if (rec.team === owner.team) this.ctx.riding.handOver(e);
+        else this.ctx.riding.standDown(c.pid);
+      }
+    } else if (mode === "calm") {
+      this.equus.get(rec.pid)!.phase = "wait";
+      creatures.cue(e, CUE_NONE, false);
+      creatures.mind.stay(e, 0);
+      onNotice?.(c.pid, `Taming ${Math.floor(100 * tame.affinity / needed)}% · Wait for the next rear.`);
+    } else {
+      creatures.mind.stay(e, tame.due + TICK_RATE);
+      onNotice?.(owner.pid, `Taming ${Math.floor(100 * tame.affinity / needed)}% · ${pet ? "Pet" : "Feed"} again in ${seconds} s.`);
+    }
+    return RESULT_OK;
+  }
+
   /** A body went unconscious, or came round. */
   out(rec: EntityRecord, out: boolean): void {
+    if (out && this.ctx.world.reg.taming[rec.kind]?.handSeconds) {
+      rec.tame = null;
+      this.ctx.records.dirty.add(rec.pid);
+      return;
+    }
     if (out) {
       if (!this.wild(rec) || rec.tame) return;
       rec.tame = { affinity: 0, sum: 0, by: 0, seen: -1, due: 0 };
@@ -268,6 +456,7 @@ export class Taming {
   }
 
   step(): void {
+    if (this.equus.size) this.stepEquus();
     const { records, game } = this.ctx;
     // A creature somebody was looking into, and no longer is, may eat of what it was left, however it came to be shut.
     for (let i = 0; i < game.clients.length; i++) {
@@ -359,6 +548,7 @@ export class Taming {
         survival.value(rec, V_FOOD);
         if (rec.vitals.at(V_FOOD, world.tick) <= rec.vitals.max[V_FOOD]! - Math.round(food * 1e6) && items.burnItem(rec, item, 1)) {
           survival.add(rec, V_FOOD, food);
+          if (world.reg.ids[rec.kind] === "core:baryonyx") survival.add(rec, V_HEALTH, .3 * food * rules.num("BaryonyxFishHealingMultiplier"));
           this.meals++;
         }
         this.meal(rec);
@@ -576,9 +766,10 @@ export class Taming {
     if (tame.team === 0 || !this.ctx.tribes.may(this.ctx.records.byPid.get(c.pid), tame.team)) return RESULT_NOT_YOURS;
     // Ridden bareback, it keeps the seats it has until its riders are off.
     const e = this.ctx.records.entOf.get(tame.pid);
-    if (e !== undefined && this.ridden?.(e)) return RESULT_BUSY;
+    if (e !== undefined && this.ctx.riding.occupied(e)) return RESULT_BUSY;
     if (!items.burn(holder, slot, 1)) return RESULT_STALE;
     tame.saddle = item;
+    items.packChanged(tame, 0);
     tame.saddleQuality = quality;
     this.ctx.records.dirty.add(tame.pid);
     this.ctx.refresh(tame);
@@ -590,10 +781,16 @@ export class Taming {
     const { world, items } = this.ctx;
     const e = this.ctx.records.entOf.get(rec.pid), inv = items.inv(holder);
     if (rec.saddle === 0) return RESULT_INVALID;
-    if (e !== undefined && (world.ents.driven[e] !== 0 || this.ridden?.(e))) return RESULT_BUSY;
+    if (world.reg.ids[rec.kind] === "core:equus" && rec.jobs.length) return RESULT_BUSY;
+    if (world.reg.ids[rec.saddle] === "core:saddle_bronto_platform") {
+      for (const f of world.structs.frames.carried) if (f.carrier === rec.pid) return RESULT_BUSY;
+    }
+    if (e !== undefined && (world.ents.driven[e] !== 0 || this.ctx.riding.occupied(e))) return RESULT_BUSY;
     const placed = slot >= 0 && slot < inv.cap && inv.item[slot] === 0 ? items.mintAt(holder, slot, rec.saddle, 1, rec.saddleQuality) : 0;
     if (placed === 0 && items.mint(holder, rec.saddle, 1, rec.saddleQuality) === 0) return RESULT_FULL;
+    const previous = rec.saddle;
     rec.saddle = rec.saddleQuality = 0;
+    items.packChanged(rec, previous);
     this.ctx.records.dirty.add(rec.pid);
     this.ctx.refresh(rec);
     return RESULT_OK;
@@ -676,7 +873,7 @@ export class Taming {
       if (seen !== RESULT_OK) return seen;
     }
     const obey = (e: number, rec: EntityRecord): number => {
-      const order = shell ? (what === ORDER_RETRACT ? "retract" : "emerge") : what === ORDER_MOVE ? "move" : what === ORDER_PATROL ? "patrol" : what === ORDER_STAY ? "stay" : what === ORDER_FOLLOW ? "follow" : what === ORDER_WANDER ? "wander" : what === ORDER_ATTACK ? "attack" : what === ORDER_LAND ? "land" : what === ORDER_UNSADDLE ? "unsaddle" : what === ORDER_MATE ? "mate" : what === ORDER_UNMATE ? "unmate" : what >= ORDER_LEVEL ? "level" : "stance";
+      const order = what === ORDER_SEED ? "seed" : shell ? (what === ORDER_RETRACT ? "retract" : "emerge") : what === ORDER_MOVE ? "move" : what === ORDER_PATROL ? "patrol" : what === ORDER_STAY ? "stay" : what === ORDER_FOLLOW ? "follow" : what === ORDER_WANDER ? "wander" : what === ORDER_ATTACK ? "attack" : what === ORDER_LAND ? "land" : what === ORDER_UNSADDLE ? "unsaddle" : what === ORDER_MATE ? "mate" : what === ORDER_UNMATE ? "unmate" : what >= ORDER_LEVEL ? "level" : "stance";
       const refused = this.ctx.game.bus.before(CREATURE_ORDER, { pid: rec.pid, byPid: me.pid, order });
       if (refused !== "") {
         this.ctx.onNotice?.(me.pid, refused);
@@ -684,6 +881,22 @@ export class Taming {
       }
       const companion = this.companionOrder?.(e, rec, me, what, target);
       if (companion !== undefined) return companion;
+      if (what === ORDER_SEED) {
+        if (world.reg.ids[rec.kind] !== "core:iguanodon" || this.ctx.openOf(c) !== rec || rec.dead || rec.out || me.out) return RESULT_DENIED;
+        const items = this.ctx.items, inv = items.inv(rec);
+        let total = 0;
+        for (const fruit of ["berry", "narcoberry", "stimberry"]) {
+          const item = world.reg.index.get("core:" + fruit)!, seed = world.reg.index.get("core:" + fruit + "_seed")!;
+          for (let i = 0; i < inv.bag; i++) {
+            if (inv.item[i] !== item || (inv.flags[i]! & FLAG_BLUEPRINT)) continue;
+            const count = inv.count[i]!;
+            if (count > items.table.stack[seed]! + inv.room(seed, 0, items.table)) continue;
+            if (items.burn(rec, i, count)) total += items.mint(rec, seed, count);
+          }
+        }
+        this.ctx.onNotice?.(c.pid, total ? `Extracted ${total} seeds.` : "Put berries in the Iguanodon's inventory first.");
+        return total ? RESULT_OK : RESULT_INVALID;
+      }
       if (shell) {
         if (me.out) return RESULT_DENIED;
         // Given from its open inventory, or from its wheel within reach.
@@ -837,7 +1050,7 @@ export class Taming {
     const { reg, ents } = this.ctx.world;
     if (reg.ids[rec.kind] !== SHELL_SPECIES || rec.team === 0) return RESULT_INVALID;
     if (rec.out || rec.dead || (ents.mflags[e]! & MF_DOWN) || (ents.flags[e]! & F_HELD)) return RESULT_DENIED;
-    if (ents.driven[e] || this.ridden?.(e)) return RESULT_BUSY;
+    if (ents.driven[e] || this.ctx.riding.occupied(e)) return RESULT_BUSY;
     if (retract && (ents.mode[e] !== MODE_WALK || !(ents.flags[e]! & F_GROUNDED))) return RESULT_DENIED;
     return RESULT_OK;
   }

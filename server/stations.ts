@@ -484,6 +484,12 @@ export class Stations {
   }
 }
 
+export function workbench(reg: Registry, rec: EntityRecord): number {
+  if (rec.at >= 0) return rec.kind;
+  if (!rec.team || rec.dead || rec.out || reg.ids[rec.kind] !== "core:equus" || reg.ids[rec.saddle] !== "core:saddle_equus") return 0;
+  return reg.index.get("core:mortar") ?? 0;
+}
+
 /**
  * Registers what a session is told of the station it has open (OWN_STATION). It is sent when the station, its queue, the
  * tick its fire is due to go out or what its fire makes by itself changed: the station's kind and ref, that tick (0 when it
@@ -496,20 +502,21 @@ export function tellStation(game: GameServer, records: Records): void {
 
 /** `open` is the box the session has open: the open box's kinds, sent before this one, have closed one it may not have open. */
 function sendStation(game: GameServer, c: Client, open: EntityRecord | null): void {
-  const def = open ? game.world.reg.defs[open.kind] : null;
-  const station = open && open.at >= 0 && def?.type === "structure" && def.class === "station" ? open : null;
+  const kind = open ? workbench(game.world.reg, open) : 0;
+  const def = game.world.reg.defs[kind];
+  const station = open && def?.type === "structure" && def.class === "station" ? open : null;
   const fire = station?.fire ?? null;
   const lanes = (fire?.lanes ?? []).slice(0, 255);
   // The tick each lane's unit is done, worked out from the fire as it was last advanced; 0 says it waits, for what it needs
   // or for room.
   const ends = lanes.map((l) => laneEnd(game.world.reg, station!, l));
   // What the session was last told: the station's record id, its progVersion, its out tick and its lanes.
-  const now = station ? `${station.pid}:${station.kind}:${station.progVersion}:${fire ? fire.out : 0}:${lanes.map((l, k) => `${l.item}/${ends[k]}`).join(",")}` : "";
+  const now = station ? `${station.pid}:${kind}:${station.progVersion}:${fire ? fire.out : 0}:${lanes.map((l, k) => `${l.item}/${ends[k]}`).join(",")}` : "";
   if (now === ((c.sent[OWN_STATION] as string | undefined) ?? "")) return;
   c.sent[OWN_STATION] = now;
   const w = game.beginOwn(OWN_STATION);
-  w.u16(station ? station.kind : 0);
-  w.u32(station ? station.at : 0);
+  w.u16(station ? kind : 0);
+  w.u32(station ? (station.at < 0 ? 0x80000000 | station.pid : station.at) : 0);
   w.u32(fire ? fire.out : 0);
   w.u8(lanes.length);
   for (let k = 0; k < lanes.length; k++) {

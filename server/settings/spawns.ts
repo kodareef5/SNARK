@@ -12,6 +12,7 @@ import type { Rules } from "./rules.ts";
 /** A group a region may add, drawn by weight: each member's content index, the chance it comes, and its offset in metres. */
 export interface Entry {
   readonly kinds: readonly number[];
+  readonly together?: boolean;
   readonly chances: readonly number[];
   readonly offsets: readonly (readonly [number, number])[];
   readonly weight: number;
@@ -31,7 +32,7 @@ interface Member {
 }
 
 interface Table {
-  entries: { members: Member[]; weight: number }[];
+  entries: { members: Member[]; weight: number; together?: boolean }[];
   limits: Map<string, number>;
   excluded: Set<string>;
 }
@@ -47,7 +48,7 @@ function fromDef(d: SpawnsDef): Table {
   // An entry or limit that waits for a feature is not in the table until its package builds the feature.
   return {
     excluded: new Set(),
-    entries: d.entries.filter((e) => e.waits === undefined).map((e) => ({ weight: e.weight, members: e.group.map((id, i) => ({ id, chance: e.chances?.[i] ?? 1, offset: e.offsets?.[i] ?? [0, 0] })) })),
+    entries: d.entries.filter((e) => e.waits === undefined).map((e) => ({ weight: e.weight, together: e.together, members: e.group.map((id, i) => ({ id, chance: e.chances?.[i] ?? 1, offset: e.offsets?.[i] ?? [0, 0] })) })),
     limits: new Map((d.limits ?? []).filter((l) => l.waits === undefined).map((l) => [l.species, l.share])),
   };
 }
@@ -157,7 +158,7 @@ export function spawnTables(reg: Registry, rules: Rules, lists: Lists): { tables
         return kind === 0 ? [] : [{ kind, chance: m.chance, offset: m.offset }];
       });
       const weight = members.length === 0 ? 0 : e.weight * (scale.get(members[0]!.kind)?.weight ?? 1);
-      if (weight > 0) entries.push({ kinds: members.map((m) => m.kind), chances: members.map((m) => m.chance), offsets: members.map((m) => m.offset), weight });
+      if (weight > 0) entries.push({ ...(e.together && { together: true }), kinds: members.map((m) => m.kind), chances: members.map((m) => m.chance), offsets: members.map((m) => m.offset), weight });
     }
     const limits = new Map<number, number>();
     for (const [id, share] of t.limits) {

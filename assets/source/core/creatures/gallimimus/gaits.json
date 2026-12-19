@@ -1,0 +1,5 @@
+{
+  "walk": {"frames": 20, "stride": 3, "duty": 0.48, "speed": 4.5},
+  "trot": {"frames": 14, "stride": 5.25, "duty": 0.32, "speed": 11.25},
+  "run": {"frames": 12, "stride": 9.22, "duty": 0.202, "speed": 23.05}
+}

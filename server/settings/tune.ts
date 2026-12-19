@@ -1,6 +1,8 @@
 // Turns the settings that change content into a Tuning (shared/content/tuning.ts). Names are content ids (DEV81). An entry that names
 // something this build does not have, or that makes no sense, is skipped and reported. It never stops the server.
 
+import { ANKYLO_WALK } from "../../content/creatures/ankylo.ts";
+import { TEK_ANKY_HEALTH } from "../../content/creatures/tek_anky.ts";
 import { TYRE_RANGES, type VehicleTyreSpec } from "../../shared/sim/vehicle-tyre.ts";
 import { TURRET_MODELS, type TurretTier } from "../../shared/content/turret-models.ts";
 import type { Registry } from "../../shared/content/registry.ts";
@@ -291,8 +293,27 @@ export function tuningOf(rules: Rules, lists: Lists, reg: Registry): { tuning: T
   if (uplinkHours !== rowOf("UplinkElementHours")!.def) burns[UPLINK] = burns[`${UPLINK}_lit`] = { [ELEMENT]: uplinkHours * 3600 };
   const weight = rules.num("CastoroidesWoodWeightMultiplier"), wood = rules.num("CastoroidesWoodHarvestMultiplier");
   const changeWood = weight !== rowOf("CastoroidesWoodWeightMultiplier")!.def || wood !== rowOf("CastoroidesWoodHarvestMultiplier")!.def;
+  const changeRock = ["AnkylosaurusMetalWeightMultiplier", "AnkylosaurusMetalHarvestMultiplier",
+    "AnkylosaurusRockWeightMultiplier", "AnkylosaurusRockHarvestMultiplier"].some(name => changed(name) !== undefined);
+  const changeTek = changeRock || changed("TekAnkyWeightMultiplier") !== undefined || changed("TekAnkyHarvestMultiplier") !== undefined;
+  const mining = (weight: number, amount: number) => ({
+    item: "core:ore", weight: weight * rules.num("AnkylosaurusMetalWeightMultiplier"), yield: amount * rules.num("AnkylosaurusMetalHarvestMultiplier"),
+    others: { weight: weight * rules.num("AnkylosaurusRockWeightMultiplier"), yield: amount * rules.num("AnkylosaurusRockHarvestMultiplier") },
+  });
+  const tekSpeed = changed("TekAnkySpeedMultiplier"), tekHp = changed("TekAnkyHealth");
+  const gainsOf = {
+    ...(some(wild) || some(tamed) || some(spent) || some(base) ? { [SURVIVOR]: people } : {}),
+    ...(tekHp !== undefined ? { "core:tek_anky": { ...creatures, base: { health: tekHp / TEK_ANKY_HEALTH } } } : {}),
+  };
+  const spin = rules.num("BaryonyxSpinCooldown");
   const tuning: Tuning = {
-    ...(changeWood ? { gathering: { "core:castoroides": { item: "core:wood", weight, yield: wood } } } : {}),
+    ...(spin !== rowOf("BaryonyxSpinCooldown")!.def ? { secondaryCooldown: { "core:baryonyx": spin } } : {}),
+    ...(tekSpeed !== undefined ? { walkSpeed: { "core:tek_anky": ANKYLO_WALK * tekSpeed } } : {}),
+    ...(changeWood || changeTek ? { gathering: {
+      ...(changeWood ? { "core:castoroides": { item: "core:wood", weight, yield: wood } } : {}),
+      ...(changeRock ? { "core:ankylo": mining(1, 1) } : {}),
+      ...(changeTek ? { "core:tek_anky": mining(rules.num("TekAnkyWeightMultiplier"), rules.num("TekAnkyHarvestMultiplier")) } : {}),
+    } } : {}),
     stack: rules.num("ItemStackSizeMultiplier"),
     stacks,
     costs,
@@ -308,7 +329,7 @@ export function tuningOf(rules: Rules, lists: Lists, reg: Registry): { tuning: T
     ...(own !== stamina ? { staminaOf: { [SURVIVOR]: own } } : {}),
     ...(Object.keys(creatures).length > 0 ? { gains: creatures } : {}),
     imprint: rules.num("BabyImprintingStatScaleMultiplier"),
-    ...(some(wild) || some(tamed) || some(spent) || some(base) ? { gainsOf: { [SURVIVOR]: people } } : {}),
+    ...(Object.keys(gainsOf).length ? { gainsOf } : {}),
     spoil: rules.num("GlobalSpoilingTimeMultiplier"),
     fuel: rules.num("FuelConsumptionIntervalMultiplier"),
     burns,

@@ -160,6 +160,16 @@ export class Items {
     return true;
   }
 
+  private storageLife(rec: EntityRecord): number {
+    return this.reg.keeps[rec.kind]! * (rec.saddle && this.reg.ids[rec.saddle] === "core:meat_pack" ? 2 : 1);
+  }
+
+  packChanged(rec: EntityRecord, previous: number): void {
+    if (this.reg.ids[previous] !== "core:meat_pack" && this.reg.ids[rec.saddle] !== "core:meat_pack") return;
+    const now = this.storageLife(rec);
+    this.rekeep(rec, this.world.tick, rec.kind, rec.kind, previous ? now*2 : now/2, now);
+  }
+
   /** The record's inventory, settled for spoilage up to this tick. Created on first use. */
   inv(rec: EntityRecord): Inventory {
     let inv = rec.inv;
@@ -168,7 +178,7 @@ export class Items {
       const bag = (def?.type === "species" || def?.type === "prop" || def?.type === "structure" ? def.slots : undefined) ?? DEFAULT_SLOTS;
       inv = rec.inv = new Inventory(bag + (def?.type === "species" && (def as SpeciesDef).equips ? GEAR_SLOTS : 0), bag);
     }
-    inv.keep = this.reg.keeps[rec.kind]!;
+    inv.keep = this.storageLife(rec);
     inv.charges = this.reg.charges[rec.kind] === 1;
     inv.dedicated = this.reg.dedicated[rec.kind] === 1;
     // A burning fire is worked out first, so cooking happens before the leftovers spoil.
@@ -226,7 +236,7 @@ export class Items {
     for (const rec of this.records.byPid.values()) {
       const inv = rec.inv;
       if (!inv) continue;
-      inv.keep = this.reg.keeps[rec.kind]!;
+      inv.keep = this.storageLife(rec);
       inv.charges = this.reg.charges[rec.kind] === 1;
       const before = inv.version;
       this.settle(rec, inv, tick, old);
@@ -249,10 +259,8 @@ export class Items {
    * and nothing is fresher. What lies under a top item has not started, and keeps by `to` from then on. Called with `t`
    * the tick it happened, however long ago, so a bin that went out unobserved is worked out exactly when next looked at.
    */
-  rekeep(rec: EntityRecord, t: number, from: number, to: number): void {
+  rekeep(rec: EntityRecord, t: number, from: number, to: number, was = this.reg.keeps[from]!, is = this.reg.keeps[to]!): void {
     const inv = rec.inv;
-    const was = this.reg.keeps[from]!;
-    const is = this.reg.keeps[to]!;
     // The two kinds may also differ in whether they hold a charge full (a soul vault burning and out): a charge is held
     // from `t` where `to` does, and runs down from full from `t` where only `from` did.
     const held = this.reg.charges[from] === 1;
@@ -284,7 +292,7 @@ export class Items {
   spoilTo(rec: EntityRecord, at: number): void {
     const inv = rec.inv;
     if (!inv) return;
-    inv.keep = this.reg.keeps[rec.kind]!;
+    inv.keep = this.storageLife(rec);
     inv.charges = this.reg.charges[rec.kind] === 1;
     this.settle(rec, inv, at, this.table);
   }
@@ -497,6 +505,20 @@ export class Items {
     if (inv.add(ammo, n, 0, 0, this.world.tick, this.table) !== 0) throw new Error("room was checked");
     this.changed(rec);
     return true;
+  }
+
+  /** Convert one Element in place so the remaining charge follows the saw between inventories. */
+  cut(rec: EntityRecord, slot: number): boolean {
+    const inv = this.inv(rec);
+    if (this.reg.ids[inv.item[slot]!] !== "core:tek_chainsaw" || inv.flags[slot] || !inv.dur[slot]) return false;
+    const shard = this.reg.index.get("core:element_shard")!;
+    if (!inv.loaded[slot]) {
+      const element = this.reg.index.get("core:element")!;
+      if (!inv.total(element) || this.asked(rec, shard, 100, "chainsaw") !== 100 || !this.burnItem(rec, element, 1)) return false;
+      inv.setGear(slot, shard, 100, 0);
+      this.minted[shard] = this.minted[shard]! + 100;
+    }
+    return inv.ammo[slot] === shard && this.spend(rec, slot);
   }
 
   /** Burns one loaded round (it was fired). False if the weapon holds none. */

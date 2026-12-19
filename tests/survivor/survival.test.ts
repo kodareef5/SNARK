@@ -7,11 +7,15 @@ import { SWING_TICKS } from "../../shared/sim/weapon.ts";
 import type { EntityRecord } from "../../server/records.ts";
 import { BOX_OPEN, BOX_SELF, CMD_CRAFT, CMD_LEARN, CMD_MOVE, CMD_RESPAWN, CMD_SPEND, CMD_USE, RESULT_FULL, RESULT_INVALID, RESULT_OK, SESSION_ALIVE, SESSION_DEAD } from "../../shared/net/protocol.ts";
 import { BTN_JUMP, BTN_USE, MODE_SWIM } from "../../shared/sim/character.ts";
+import { offsetForHour } from "../../shared/sim/clock.ts";
+import { F_HELD } from "../../shared/sim/entities.ts";
 import { STAT_NAMES } from "../../shared/sim/genome.ts";
 import type { Inventory } from "../../shared/sim/items.ts";
-import { V_FOOD, V_HEALTH } from "../../shared/sim/vitals.ts";
+import { V_FOOD, V_HEALTH, V_OXYGEN, V_WATER } from "../../shared/sim/vitals.ts";
+import { writeMap } from "../../shared/world/mapfile.ts";
 import { PROVING_POOL } from "../../shared/world/proving.ts";
 import { nodesOf, standFacing, swing, takeInHand } from "../fixtures/gather.ts";
+import { flatMap } from "../fixtures/map.ts";
 import { Harness } from "../fixtures/net.ts";
 import { camp, count, id as itemId, record, send, until } from "../kit/kit.ts";
 
@@ -192,6 +196,71 @@ test("a survivor gathers, crafts, eats, levels up, learns, swims, drowns, dies, 
   // The survivor, and its old body until it decays.
   expect(h2.host.records.byPid.size).toBe(2);
   h2.host.shutdown();
+});
+
+test("nearby Kairuku slow hunger at night and while swimming", () => {
+  const h = new Harness({}, 1, 30, { wild: false, map: writeMap(flatMap()) });
+  try {
+    const s = h.join("eve");
+    h.run(500);
+    const rec = record(h, s), e = h.ent(s), a = h.world.ents;
+    const rates = rec.vitals!.rate, food = rates[V_FOOD]!, water = rates[V_WATER]!;
+    const bird = (x: number, z: number): number => {
+      const i = h.host.spawnCreature("core:kairuku", x, z, 1);
+      h.host.creatures.claimed(i);
+      h.host.creatures.mind.stay(i, 0xffffffff);
+      return i;
+    };
+    const sample = (): number => {
+      h.host.survival.warmth(rec, e);
+      return rates[V_FOOD]! / food;
+    };
+    // The wild bird stands just across the chunk boundary.
+    a.setPosition(e, 128, 0, 128);
+    h.world.history.discontinuity(e);
+    const wild = bird(127, 128);
+    expect(sample()).toBe(1);
+    h.world.dayOffset = offsetForHour(h.world.tick, 23, h.world.clock);
+    h.run(1100);
+    expect(rates[V_FOOD]! / food).toBeCloseTo(0.9);
+    expect(rates[V_WATER]).toBe(water);
+    expect(h.host.setSetting("PlayerCharacterFoodDrainMultiplier", "0")).toBe("");
+    h.run(100);
+    expect(rates[V_FOOD]!).toBeCloseTo(0);
+    expect(h.host.setSetting("PlayerCharacterFoodDrainMultiplier", "1")).toBe("");
+    h.run(100);
+    expect(rates[V_FOOD]! / food).toBeCloseTo(0.9);
+    h.world.dayOffset = offsetForHour(h.world.tick, 12, h.world.clock);
+    h.run(1100);
+    expect(rates[V_FOOD]).toBe(food);
+
+    a.mode[e] = MODE_SWIM;
+    h.host.survival.setSubmerged(rec, true);
+    const oxygen = rates[V_OXYGEN]!;
+    expect(sample()).toBeCloseTo(0.9);
+    expect(rates[V_OXYGEN]).toBe(oxygen);
+    a.setPosition(wild, 126, 0, 128);
+    expect(sample()).toBeCloseTo(0.95);
+    a.setPosition(wild, 128, 3, 128);
+    expect(sample()).toBe(1);
+    a.setPosition(wild, 127, 0, 128);
+    const tame = bird(129, 128), other = bird(128, 127);
+    const tamed = h.host.records.byPid.get(a.pid[tame]!)!;
+    tamed.team = rec.team;
+    expect(sample()).toBeCloseTo(0.8);
+    let changes = 0;
+    h.host.survival.onRated.on((body) => { if (body === rec) changes++; });
+    a.flags[other]! |= F_HELD;
+    expect(sample()).toBeCloseTo(0.8);
+    expect(changes).toBe(0);
+    tamed.out = true;
+    expect(sample()).toBeCloseTo(0.9);
+    expect(changes).toBe(1);
+    h.host.records.byPid.get(a.pid[wild]!)!.dead = true;
+    expect(sample()).toBe(1);
+  } finally {
+    h.host.shutdown();
+  }
 });
 
 test("repeat hand crafts join the last job; count 0 takes back units not begun", () => {

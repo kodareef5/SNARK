@@ -9,9 +9,10 @@ import { isSkateboard, isWheelVehicle } from "../../../shared/sim/vehicle.ts";
 // being made is shown from the front. The last row of the director's three (director.ts).
 
 import { makeHandle } from "../../../shared/ids.ts";
+import { MODE_SWIM } from "../../../shared/sim/character.ts";
 import { youngScale } from "../../../shared/sim/breeding.ts";
 import { GEAR_COUNT, GEAR_WORN } from "../../../shared/sim/entities.ts";
-import { DOOR_SLOT, IMPALE_SLOT, type Seat } from "../../../shared/sim/seats.ts";
+import { DOOR_SLOT, pinned, type Seat } from "../../../shared/sim/seats.ts";
 import { vehiclePoint, type VehicleFrame } from "../../../shared/sim/vehicle-frame.ts";
 import type { AppFrame } from "../frame.ts";
 import { bodySeed } from "../render/scene.ts";
@@ -221,6 +222,16 @@ function riding(d: Director, f: AppFrame): void {
       motion.waterFloor = crossing - span;
       motion.waterCeiling = crossing + span;
     }
+  } else if (o.mode === MODE_SWIM && (def?.id === "core:baryonyx" || def?.id === "core:basilosaurus")) {
+    // Keep the camera with the rider as the saddle goes under, even on a steep dive.
+    const surface = world.hf.waterTop(px, f.by + view.up, pz);
+    if (Number.isFinite(surface)) {
+      const crossing = def.id === "core:basilosaurus" ? pivot - .65 : pivot;
+      const height = crossing - surface;
+      motion.carryHeight = true;
+      motion.focusY = pivot - .95;
+      motion.waterCeiling = crossing + (height < 0 ? -.5 : 3) * height;
+    }
   }
   d.view.placeVehicle(f.cam, world, px, pivot, pz, orbit ? orbit.yaw : yaw, orbit ? orbit.pitch + CHASE_TILT : pitch, lookYaw, Math.hypot(o.vx, o.vy, o.vz), dt, false,
     motion, obstruction);
@@ -271,7 +282,7 @@ function seated(d: Director, f: AppFrame): void {
       r.pose(ms, i);
       ms.seed = bodySeed(r.id[i]!);
       if (ch.seat(r.kind[i]!, r.x[i]!, r.y[i]!, r.z[i]!, heading, ms, r.tick, spot, session.own.seatSlot, undefined, r.gear[i * GEAR_COUNT + GEAR_WORN]!, -1, false, r.grown[i] ? youngScale(reg.birthScale[r.kind[i]!]!, r.span[i]!, r.grown[i]!, r.tick) : 1)) {
-        if (session.own.seatSlot === IMPALE_SLOT) spot[1]! -= ch.impaleDrop(session.ownKind);
+        if (pinned(session.own.seatSlot)) spot[1]! -= ch.impaleDrop(session.ownKind);
         px = spot[0]!; py = spot[1]! + eye; pz = spot[2]!;
       }
     }

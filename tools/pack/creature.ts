@@ -168,7 +168,7 @@ export function withMotion(rig: PackRig, spec: CreatureAsset, clips: readonly Cl
     out.ground = { maxTilt: ground.maxTilt, maxStep: ground.maxStep, probe: ground.probe,
       legs: ground.legs.map(l => ({ upper: bone(l.upper, "ground upper"), lower: bone(l.lower, "ground lower"), end: bone(l.end, "ground end"), socket: l.socket })) };
     if (!(ground.maxTilt >= 0 && ground.maxTilt <= 45 && ground.maxStep > 0 && ground.maxStep <= 1 && ground.probe >= ground.maxStep && ground.probe <= 3)) faults.push("ground fitting requires a finite tilt 0..45, step 0..1 and probe step..3");
-    if (ground.legs.length < 3 || ground.legs.length > 8) faults.push("ground fitting requires 3..8 legs");
+    if (ground.legs.length < 2 || ground.legs.length > 8) faults.push("ground fitting requires 2..8 legs");
     for (const leg of out.ground.legs) {
       const socket = rig.sockets?.find(s => s.name === leg.socket);
       let b = socket?.bone ?? -1;

@@ -2,6 +2,7 @@
 // The caller solves the authored pose first. Flat ground preserves it; unsupported limbs never stretch to a ledge.
 import { TAU, detCos, detSin } from '../math/scalar.ts';
 import { quatMul, quatMulConj, quatNlerp, quatNormalize, quatRotate, quatUnrotate } from '../math/quat.ts';
+import { ACT_COOL, ACT_EQUIP } from '../sim/weapon.ts';
 import { MODE_WALK } from '../sim/character.ts';
 import type { CollisionWorld } from '../world/collide.ts';
 import { castWorld, HIT_NONE, rayHit } from '../world/ray.ts';
@@ -35,6 +36,50 @@ function sample(world: CollisionWorld, x: number, y: number, z: number, probe: n
   return distance<1e-8 || castWorld(world,originX,up,originZ,dx/distance,0,dz/distance,distance)===HIT_NONE;
 }
 
+// A crawler leans with the surface under its chest. The snake's tail can cross several different grades.
+const previousLink = new Float64Array(4), nextLink = new Float64Array(4);
+function crawler(rig: Rig, st: AnimState, pose: Pose, solved: Solved, world: CollisionWorld, x: number, y: number, z: number, yaw: number, size: number): void {
+  const snake = rig.id === "core:basilisk", act = st.action & 7;
+  if (snake && (act === ACT_EQUIP || act === ACT_COOL || (st.action >>> 4) === 1)) return;
+  const co = detCos(yaw), sn = detSin(yaw), probe = .8 * size;
+  castTop = y + probe;
+  if (!sample(world, x, y, z, probe, co, sn, x, z, .02 * size)) return;
+  const rise = (surface-y)/size;
+  if (Math.abs(rise) > .5) return;
+  let changed = Math.abs(nx)+Math.abs(nz)+Math.abs(rise) > .00001;
+  normal[0] = nz; normal[1] = 0; normal[2] = -nx; normal[3] = 1+ny;
+  quatNormalize(normal, 0);
+  if (changed) {
+    quatRotate(normal, 0, solved.pos[0]!, solved.pos[1]!, solved.pos[2]!, rotated, 0);
+    for (let i = 0; i < 3; i++) pose.root[i]! += rotated[i]! - solved.pos[i]!;
+    pose.root[1]! += rise;
+    quatMul(pose.rot, 0, normal, 0, pose.rot, 0);
+  }
+  if (snake && Math.abs(world.hf.heightAt(x,z)-surface) < .04) {
+    const start = rig.names.indexOf("tail_1");
+    quatMul(previousLink, 0, normal, 0, solved.rot, 0);
+    for (let i = start; i > 0 && i+1 < rig.bones && rig.parent[i+1] === i; i++) {
+      const at = 3*i, px = solved.pos[at]!, pz = solved.pos[at+2]!;
+      const dx = solved.pos[at+3]! - px, dz = solved.pos[at+5]! - pz;
+      const ax = x + (co*px + sn*pz)*size, az = z + (co*pz - sn*px)*size;
+      const delta = world.hf.heightAt(ax+(co*dx+sn*dz)*size, az+(co*dz-sn*dx)*size) - world.hf.heightAt(ax,az);
+      if (!changed && delta === 0) {
+        for (let j = 0; j < 4; j++) previousLink[j] = solved.rot[i*4+j]!;
+        continue;
+      }
+      const span = Math.sqrt(dx*dx+dz*dz) || 1;
+      const slope = Math.max(-.65, Math.min(.65, delta/(span*size)));
+      if (Math.abs(slope) > .00001) changed = true;
+      q[0] = -dz*slope/span; q[1] = 0; q[2] = dx*slope/span; q[3] = 1+Math.sqrt(1+slope*slope);
+      quatNormalize(q, 0);
+      quatMul(nextLink, 0, q, 0, solved.rot, i*4);
+      if (changed) quatMulConj(pose.rot, i*4, previousLink, 0, nextLink, 0);
+      previousLink.set(nextLink);
+    }
+  }
+  if (changed) solve(rig, pose, solved);
+}
+
 /**
  * Metres along a walkable support plane per horizontal metre, also used by the server's stateless gait phase. A body that
  * `turns` goes only forward or backward (CreatureAnim.turns).
@@ -58,7 +103,11 @@ export function groundSpeedScale(rig: Rig, st: AnimState, world: CollisionWorld 
  */
 export function conformCreature(rig: Rig, st: AnimState, pose: Pose, solved: Solved, world: CollisionWorld | null | undefined, x: number, y: number, z: number, yaw: number, size=1): void {
   const g=rig.ground;
-  if(!g || !world || st.mode!==MODE_WALK || !st.grounded || st.out || st.dead || st.held || st.cue===CUE_TORPOR || !(size>0) || !Number.isFinite(x+y+z+yaw+size)) return;
+  if(!world || st.mode!==MODE_WALK || !st.grounded || st.out || st.dead || st.held || st.cue===CUE_TORPOR || !(size>0) || !Number.isFinite(x+y+z+yaw+size)) return;
+  if (!g) {
+    if (rig.id === "core:arthropluera" || rig.id === "core:basilisk") crawler(rig, st, pose, solved, world, x, y, z, yaw, size);
+    return;
+  }
   const co=detCos(yaw),sn=detSin(yaw),probe=g.probe*size,n=g.legs.length;
   const clearance=.02*size;
   castTop=y+probe;

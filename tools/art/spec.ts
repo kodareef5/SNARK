@@ -164,8 +164,7 @@ export interface MaterialSpec {
   /** Whether its glow is held down in the dark as a status light's is (`MATERIAL_INDICATOR`), so by night it keeps its colour. */
   readonly indicator?: boolean;
   /**
-   * Light with no surface of its own, drawn blended over what is behind it after everything opaque (`MATERIAL_BLEND`):
-   * a supply drop's shaft and jets. What it shows is worked out by its street material, not painted.
+   * A translucent surface draws after the opaque meshes. Its shader supplies the opacity.
    */
   readonly blend?: boolean;
   /** Multiplied over the base colour: linear, 0 to 1. Nothing is, where not given. */

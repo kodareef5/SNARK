@@ -3,14 +3,14 @@
 // stepping then meets the nearest of them, each rounded as the snapshot rounds it (Replication.viewAround), so that a
 // client predicting its own walk meets them in the same places (client/core/session.ts).
 //
-// Adult Carbonemys also block survivors of their tribe and keep a solid shell when knocked out.
+// Solid adults also stop their own tribe and keep their space when knocked out.
 // A young body neither blocks nor is blocked: the stadium is a grown body's, far past where a hatchling stands.
 
-import { DECK_REACH, GRAYZER_ID } from "../shared/grayzer.ts";
+import { BRONTO_ID, DECK_REACH, GRAYZER_ID } from "../shared/grayzer.ts";
 import { dequantX, dequantY, quantX, quantY, type SentView } from "../shared/net/view.ts";
 import { BLOCK_LIGHT, BLOCK_MOST, Blockers, blockingReach, bodyBlocks, hasDeck, mostBlockingReach, pairing } from "../shared/sim/blockers.ts";
 import { bodyMass } from "../shared/sim/body-mass.ts";
-import { F_ALIVE, F_HELD, F_PROP } from "../shared/sim/entities.ts";
+import { GEAR_WORN, F_ALIVE, F_HELD, F_PROP } from "../shared/sim/entities.ts";
 import { Past } from "./history.ts";
 import { BodyGrid } from "./bodies.ts";
 import { TICK_DT } from "../shared/coords.ts";
@@ -29,12 +29,12 @@ export function travel(ents: { vx: Float32Array; vy: Float32Array; vz: Float32Ar
 }
 
 /** Whether body `j` blocks a walker of team `team`, as the snapshot shows it: the client's rule too. */
-export function blocks(world: ServerWorld, j: number, team: number, walker = 0): boolean {
+export function blocks(world: ServerWorld, j: number, team: number): boolean {
   const ents = world.ents, reg = world.reg;
   if ((ents.flags[j]! & (F_ALIVE | F_PROP | F_HELD)) !== F_ALIVE) return false;
   if (!(reg.footRadius[ents.kind[j]!]! > 0) || reg.vehicle[ents.kind[j]!]) return false;
   if (ents.seat[j] !== 0 || ents.grown[j] !== 0) return false;
-  return bodyBlocks(reg, ents.kind[j]!, ents.cue[j]!, world.trust.sameTribe(team, ents.team[j]!), walker);
+  return bodyBlocks(reg, ents.kind[j]!, ents.cue[j]!, world.trust.sameTribe(team, ents.team[j]!));
 }
 
 export class BodyBlocking {
@@ -42,6 +42,7 @@ export class BodyBlocking {
   private readonly grid: BodyGrid;
   private readonly past = new Past();
   private readonly carrier: number;
+  private readonly bronto: number;
   private deckPad = 0;
   readonly list = new Blockers();
   /** SurvivorsBlock is off: survivors pass through one another. The host sets it from the rules each tick. */
@@ -60,6 +61,7 @@ export class BodyBlocking {
   constructor(world: ServerWorld) {
     this.world = world;
     this.grid = new BodyGrid(world.dims, BLOCK_CELL);
+    this.bronto = world.reg.index.get(BRONTO_ID) ?? -1;
     this.carrier = world.reg.index.get(GRAYZER_ID) ?? -1;
     const reg = world.reg;
     this.reachOf = new Float64Array(reg.footRadius.length);
@@ -156,13 +158,14 @@ export class BodyBlocking {
       const dx = ents.x[j]! - x, dz = ents.z[j]! - z, reach = own + reachOf[ents.kind[j]!]!;
       const far = dx * dx + dz * dz;
       if (j === e || j === skip) continue;
-      if (ents.kind[j] === this.carrier && hasDeck(world.reg, ents.kind[j]!, ents.cue[j]!, ents.kind[e]!) && !ents.seat[j] && !ents.grown[j] &&
+      if ((ents.kind[j] === this.carrier || ents.kind[j] === this.bronto) &&
+          hasDeck(world.reg, ents.kind[j]!, ents.cue[j]!, ents.kind[e]!, ents.gears.get(j)?.[GEAR_WORN]) && !ents.seat[j] && !ents.grown[j] &&
           (ents.flags[j]! & (F_ALIVE | F_HELD | F_PROP)) === F_ALIVE)
-        list.addDeck(dequantX(quantX(ents.x[j]!)), dequantY(quantY(ents.y[j]!)), dequantX(quantX(ents.z[j]!)), ((ents.yaw[j]! >>> 6) * TAU) / 1024);
-      if (far > reach * reach || !blocks(world, j, team, ents.kind[e]!) || pairing(ents.emote[e]!, ents.emote[j]!)) continue;
+        list.addDeck(dequantX(quantX(ents.x[j]!)), dequantY(quantY(ents.y[j]!)), dequantX(quantX(ents.z[j]!)), ((ents.yaw[j]! >>> 6) * TAU) / 1024, ents.kind[j] !== this.carrier);
+      if (far > reach * reach || !blocks(world, j, team) || pairing(ents.emote[e]!, ents.emote[j]!)) continue;
       if (!creature && this.survivorsPass && this.survivor[ents.kind[j]!] === 1 && this.survivor[ents.kind[e]!] === 1) continue;
       const always = creature && (ents.driven[j] !== 0 || this.survivor[ents.kind[j]!] === 1);
-      if (!always && bodyMass(world.reg, ents.kind[j]!) < light) continue;
+      if (!always && !world.reg.solidBody[ents.kind[j]!] && bodyMass(world.reg, ents.kind[j]!) < light) continue;
       near[m] = j;
       nearFar[m++] = far;
     }
@@ -190,7 +193,7 @@ export class BodyBlocking {
   inView(e: number, view: SentView, x: number, y: number, z: number, r: number, team: number): Blockers | null {
     const world = this.world, ents = world.ents, reg = world.reg, list = this.list;
     list.clear();
-    const far = this.reach + r + 1 + travel(ents, e);
+    const far = this.reach + Math.max(r, this.reachOf[ents.kind[e]!]!) + 1 + travel(ents, e);
     for (let j = 0; j < view.count; j++) {
       const id = view.id[j]!, kind = view.kind[j]!;
       if (id === e || !(reg.footRadius[kind]! > 0) || reg.vehicle[kind] || (view.flags[j]! & (F_PROP >>> 1)) !== 0) continue;
@@ -200,19 +203,19 @@ export class BodyBlocking {
       const shown = this.shown;
       if (shown[1] !== 0 || shown[2] !== 0) continue;
       const bx = dequantX(view.qx[j]!), bz = dequantX(view.qz[j]!);
-      const deck = hasDeck(reg, kind, view.cue[j]!, ents.kind[e]!);
+      const deck = hasDeck(reg, kind, view.cue[j]!, ents.kind[e]!, kind === this.bronto ? ents.gears.get(id)?.[GEAR_WORN] : 0);
       const reach = deck ? far + DECK_REACH : far;
       if (Math.abs(bx - x) > reach || Math.abs(bz - z) > reach) continue;
       const by = dequantY(view.qy[j]!), yaw = (view.yaw[j]! * TAU) / 1024;
       if (deck) {
         // An old acknowledgement cannot leave a floor where a carrier vanished or teleported.
-        if ((ents.flags[id]! & (F_ALIVE | F_HELD | F_PROP)) !== F_ALIVE || !hasDeck(reg, ents.kind[id]!, ents.cue[id]!, ents.kind[e]!)) continue;
+        if ((ents.flags[id]! & (F_ALIVE | F_HELD | F_PROP)) !== F_ALIVE || !hasDeck(reg, ents.kind[id]!, ents.cue[id]!, ents.kind[e]!, ents.gears.get(id)?.[GEAR_WORN])) continue;
         const moved = quantX(ents.x[id]!) !== view.qx[j] || quantX(ents.z[id]!) !== view.qz[j] ||
           quantY(ents.y[id]!) !== view.qy[j] || (ents.yaw[id]! >>> 6) !== view.yaw[j];
         if (moved && !world.history.at(view.tick, id, this.past)) continue;
-        list.addDeck(bx, by, bz, yaw);
+        list.addDeck(bx, by, bz, yaw, kind !== this.carrier);
       }
-      if (!bodyBlocks(reg, kind, view.cue[j]!, world.trust.sameTribe(team, shown[0]!), ents.kind[e]!)) continue;
+      if (!bodyBlocks(reg, kind, view.cue[j]!, world.trust.sameTribe(team, shown[0]!))) continue;
       if (this.survivorsPass && this.survivor[kind] === 1 && this.survivor[ents.kind[e]!] === 1) continue;
       list.add(reg, id, kind, bx, by, bz, yaw, (view.anim[j]! & 15) !== 0, ents.kind[e]!, x, y, z, ents.yaw[e]!, false, false, view.anim[j]!, view.cue[j]!, view.tick);
     }

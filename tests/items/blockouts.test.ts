@@ -187,10 +187,10 @@ test("chitin has a source: the trilobite, a box on the beach, and the drop book 
   // ARK's: 160 health and a fifth more a wild level, 450 food, 150 weight, 50 torpidity, no attack to speak of, 4 xp.
   expect([t.mesh, t.temper, t.stats!.health, t.stats!.food![0], t.stats!.weight![0], t.stats!.torpidity![0], t.killXp, t.drag]).toEqual(["box", "flees", [160, 0.2, 0.054], 450, 150, 50, 4, 30]);
   expect(t.drops!.map((d) => [d.item.slice(5), d.weight, d.favoured])).toEqual([["chitin", 6, "wood"], ["meat", 3, "stone"], ["silica_pearls", 0.5, "stone"], ["oil", 0.5, "wood"]]);
-  // It is the only body that gives chitin, and the beach's table has it five together.
+  // The beach still has its groups of five alongside the other sources of chitin.
   const givers = CORE_CONTENT.filter((d): d is SpeciesDef => d.type === "species" && (d.drops ?? []).some((x) => x.item === "core:chitin")).map((d) => d.id);
   const beach = byId.get("core:spawns_beach") as Extract<Def, { type: "spawns" }>;
-  expect([givers, beach.entries.find((e) => e.group[0] === "core:trilobite")?.group.length, beach.limits?.find((l) => l.species === "core:trilobite")?.share]).toEqual([["core:trilobite"], 5, 0.15]);
+  expect([givers.sort(), beach.entries.find((e) => e.group[0] === "core:trilobite")?.group.length, beach.limits?.find((l) => l.species === "core:trilobite")?.share]).toEqual([["core:ammonite", "core:arthropluera", "core:karkinos", "core:trilobite"], 5, 0.15]);
   // The bush gives the stimberry the stimulant is made of.
   const bush = byId.get("core:bush") as Extract<Def, { type: "node" }>;
   expect(bush.yields.some((y) => y.item === "core:stimberry")).toBe(true);

@@ -2,6 +2,8 @@
 // That is saved per chunk, and clients are sent the used-up slots. Everything else about nodes comes from the map on both sides.
 // A tree a blade cut is used up too. Its slot keeps the word of its cut, which is saved and sent with it.
 
+import { QUALITY_MUL } from "../shared/sim/items.ts";
+import { isAnky } from "./ankylo.ts";
 import { keptClear } from "./keep-clear.ts";
 import type { CreatureHarvestFacet, ItemDef, NodeDef } from "../shared/content/defs.ts";
 import { stanceEye } from "../shared/sim/character.ts";
@@ -278,7 +280,8 @@ export class Harvest {
     if (kind === 0 || !this.field.store.chunks[chunk]) return false;
     const node = reg.defs[kind] as NodeDef;
     if (!node.material || !profile.materials.includes(node.material) || !(profile.damage > 0) || !Number.isFinite(profile.damage) || !(profile.power >= 0) || !Number.isFinite(profile.power)) return false;
-    const force = profile.damage * statOf(reg, rec, STAT_MELEE, 1) * (this.rules?.num("DinoHarvestingDamageMultiplier") ?? 1);
+    const shatter = node.material === "stone" && isAnky(def.id) && (this.rules?.on("AnkylosaurusOneHitRocks") ?? true);
+    const force = shatter ? this.field.store.chunks[chunk]!.hp[index]! : profile.damage * statOf(reg, rec, STAT_MELEE, 1) * (this.rules?.num("DinoHarvestingDamageMultiplier") ?? 1);
     return this.gather(rec, chunk, index, profile.power, force, -1, profile, fuel);
   }
 
@@ -352,8 +355,10 @@ export class Harvest {
     const held = inv.hotbar >= 0 && rec.held >= 0 ? inv.hotbar + rec.held : -1;
     if (!byHand && held >= 0 && inv.item[held] !== 0 && inv.dur[held]! > 0) {
       const tool = (reg.defs[inv.item[held]!] as ItemDef).tool;
+      const saw = reg.ids[inv.item[held]!] === "core:tek_chainsaw";
+      if (saw && (def.material !== "wood" || !this.items.cut(rec, held))) return false;
       if (tool && tool.on === def.material) {
-        power = tool.power;
+        power = tool.power * (saw ? QUALITY_MUL[inv.quality[held]!] ?? 1 : 1);
         toolSlot = held;
       }
     }

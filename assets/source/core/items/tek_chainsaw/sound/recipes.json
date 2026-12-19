@@ -1,0 +1,18 @@
+{
+  "takes": {
+    "takes/drive/motor.wav": {
+      "model": "motor",
+      "writer": "motor.py",
+      "seed": 571,
+      "seconds": 2,
+      "sha256": "3d4d40416b5faa1bd617296f68863361d5918f45c532a8870b5969203e636e30"
+    },
+    "takes/cut/motor.wav": {
+      "model": "motor",
+      "writer": "motor.py",
+      "seed": 572,
+      "seconds": 2,
+      "sha256": "3a86dfca6b8980a401c095a78c3dfe0bc7ddc9ab729deb55dd5b06ff3ce28bb7"
+    }
+  }
+}

@@ -1,9 +1,11 @@
 // Colour sets: the colours each region of a species may roll, by weight, and what a species without one still rolls.
 import { expect, test } from "bun:test";
+import { TEK_ANKY_REGIONS } from "../../content/creatures/tek_anky-fit.ts";
 import type { Def, SpeciesDef } from "../../shared/content/defs.ts";
 import { compilePacks } from "../../shared/content/packs.ts";
 import { MUTATION_COLORS, WILD_COLORS, compileContent } from "../../shared/content/registry.ts";
 import { deriveRegistry } from "../../shared/content/tuning.ts";
+import { defaultPalette } from "../../shared/pack/palette.ts";
 import { Rng } from "../../shared/rng.ts";
 import { COLOR_REGIONS, rollWild } from "../../shared/sim/genome.ts";
 
@@ -89,4 +91,12 @@ test("a colour set that cannot be rolled is refused, and only a creature has one
   for (const mutations of [[], [256], [1.5], ["8"]]) expect([mutations, bad({ mutations })]).toEqual([mutations, ["t:dyed: mutations must be palette indices, and at least one"]]);
   expect(bad({ regions: "all", mutations: 8 })).toEqual(['t:dyed: "regions" must be a list', 't:dyed: "mutations" must be a list']);
   expect(bad({ class: "target", skeleton: "human", still: true })).toEqual(['t:dyed: class species/target may not declare "regions"', 't:dyed: class species/target may not declare "mutations"']);
+});
+
+test("Tek Anky plating rolls warm and cool finishes after palette matching", () => {
+  const palette = defaultPalette();
+  const plating = TEK_ANKY_REGIONS.find(r => r.name === "Plating")!;
+  const warmth = plating.colors.map(([colour]) => palette[4 * colour]! - palette[4 * colour + 2]!);
+  expect(Math.min(...warmth)).toBeLessThan(-50);
+  expect(Math.max(...warmth)).toBeGreaterThan(50);
 });

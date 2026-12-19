@@ -1,3 +1,4 @@
+import { contacts, trail } from "../trail_tack.ts";
 import { distanceLods } from "./distance.ts";
 import { BRACHIO_REGIONS } from "../../../../../content/creatures/brachio.ts";
 import type { CreatureAsset, Vec3, ZoneName, ZoneSpec } from "../../../../../tools/art/spec.ts";
@@ -37,8 +38,6 @@ const sockets = (["l", "r"] as const).flatMap((s) => {
     );
   }
   return [
-    { name: "grip_" + s, bone: "spine", offset: [0.16 * sign, 2.39, 0.76] as Vec3 },
-    { name: "rest_" + s, bone: "spine", offset: [0.67 * sign, 1.33, 0.56] as Vec3 },
     ...(["fore", "hind"] as const).map((k) => ({
       name: k + "_foot_" + s,
       bone: k + "_foot_" + s,
@@ -87,7 +86,8 @@ export default {
     ...limbs,
   ],
   sockets: [
-    { name: "seat", bone: "spine", offset: [0, 2.14, 0.47] },
+    { name: "seat", bone: "spine", offset: [0, 1.94, 0.47] },
+    ...contacts("spine", [.16, 2.235, .76], [.68, 1.71, .52], [.445, 1.909, .692]),
     { name: "head", bone: "skull", offset: [0, 0.5, 0.81] },
     { name: "overhead", bone: "skull", offset: [0, 1.05, 0.62] },
     { name: "mouth", bone: "skull", offset: [0, 0.24, 1.3] },
@@ -132,7 +132,7 @@ export default {
     {
       item: "core:saddle_brachio",
       object: "saddle",
-      materials: { brachio_tack: { base: "tex/tack.png" } },
+      materials: { brachio_tack: trail },
       budgets: { triangles: [4000, 1250, 440, 170] },
       flat: 2,
     },

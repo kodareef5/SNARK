@@ -16,6 +16,7 @@ import { Rng } from "../shared/rng.ts";
 import { statOf, wildLevels } from "./survival.ts";
 import type { DeadlineHeap } from "../shared/sim/schedule.ts";
 import type { Items } from "./items.ts";
+import { workbench } from "./stations.ts";
 import { part, type EntityRecord, type Job, type Records } from "./records.ts";
 import { moved, saved } from "./saved.ts";
 import type { Rules } from "./settings/rules.ts";
@@ -295,15 +296,20 @@ export class Progression {
     return RESULT_OK;
   }
 
+  private makes(by: EntityRecord, on: EntityRecord, item: number): boolean {
+    if (by === on || (on.at < 0 && !this.world.trust.mayUse(by.team, on.team))) return false;
+    return stationMakes(this.world.reg, workbench(this.world.reg, on), item);
+  }
+
   /**
-   * Made at `station` (a structure's record) for the survivor `by`: queued on the station's record, from what lies in it,
+   * Made at `station` for the survivor `by`: queued on the station's record, from what lies in it,
    * and landing in it. Only an item whose craft names the station's kind, or one it makes as, is made there; a lit station
    * and the same station out are one kind to it (stationMakes).
    */
   craftAt(by: EntityRecord, station: EntityRecord, item: number, count: number): number {
     const craft = this.craftOf(item);
     if (!craft || !(count >= 1 && count <= 100)) return RESULT_INVALID;
-    if (station.at < 0 || station === by || !stationMakes(this.world.reg, station.kind, item)) return RESULT_INVALID;
+    if (!this.makes(by, station, item)) return RESULT_INVALID;
     return this.queue(station, by, craft, item, count);
   }
 
@@ -322,7 +328,7 @@ export class Progression {
     if (!craft) return RESULT_INVALID;
     // Made where its craft says: in the hands from the survivor's own, or at a station of the right kind from the station's.
     const at = this.world.reg.craftAt[item]!;
-    if (at === 0 ? on !== by : on === by || on.at < 0 || !stationMakes(this.world.reg, on.kind, item)) return RESULT_INVALID;
+    if (at === 0 ? on !== by : !this.makes(by, on, item)) return RESULT_INVALID;
     return this.queue(on, by, craft, item, count, inv.quality[slot]!);
   }
 

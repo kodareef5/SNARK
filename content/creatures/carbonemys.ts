@@ -40,7 +40,7 @@ export const CARBONEMYS: readonly Def[] = [
   },
   ...eggs("carbonemys", "m", color, .09, .24, 12, 55),
   { type: "item", class: "saddle", id: "core:saddle_carbonemys", label: "Carbonemys saddle", color: 3, stack: 1, weight: 20,
-    saddle: { fits: "core:carbonemys", armor: 25, seats: [{ id: "rider", driver: true, socket: "seat", anchor: [0, 2.16, .68], entry: [1.72, 0, .68],
+    saddle: { fits: "core:carbonemys", armor: 25, seats: [{ id: "rider", driver: true, socket: "seat", anchor: [0, 1.978, .68], entry: [1.72, 0, .68],
       rider: { hands: ["grip_l", "grip_r"], knees: ["knee_l", "knee_r"], feet: ["rest_l", "rest_r"],
         grips: { radius: .018, span: [-.07, .075], forearmAlignment: 75 },
         soles: { sockets: ["sole_l", "sole_r"], half: [.077, .097] } } }] } },

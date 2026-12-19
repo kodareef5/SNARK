@@ -1,0 +1,4 @@
+Electrophorus
+
+Tencent HY 3D 3.6 generated the base AI model supplied by the project owner.
+SNARK reduced and unwrapped the mesh, baked the maps, and built the rig and motion.

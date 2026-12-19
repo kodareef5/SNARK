@@ -5,7 +5,7 @@ import { deflectTire, tireShadow } from "../../client/core/render/tire-contact.t
 
 import { paneOptics } from "../../client/core/render/windscreens.ts";
 import { glassAt, glassCovers, glassReflected, opticsGlass } from "../../client/core/render/vehicle-glass.ts";
-import { CHANNEL, DROP_ALLOY, DROP_GLOW, DROP_LIGHT, ENAMEL_ARMOR, EXHAUST, EYE, HAIR, INSTRUMENT, LENS, MACHINED, SKIN } from "../../content/street-finishes.ts";
+import { CHANNEL, CHITIN, DROP_ALLOY, DROP_GLOW, DROP_LIGHT, ENAMEL_ARMOR, EXHAUST, EYE, HAIR, INSTRUMENT, LENS, MACHINED, SKIN } from "../../content/street-finishes.ts";
 import { dropGlass, dropGlow, dropLight, dropMetal, flatVault } from "../../client/core/render/supply-light.ts";
 import { dropStreaks } from "../../client/core/render/supply-sky.ts";
 import { exhaustLight, polishedSky, polishMask, submergedMirror } from "../../client/core/render/suit-finish.ts";
@@ -69,7 +69,7 @@ import { FACE_MRO, FELL_IN, FELL_LOW, FELL_STEEP, fellAsh, fellGrain, fellHeat }
 import { Felling } from "./felling.ts";
 import { printPicture, printedOver, type PrintPicture } from "../../client/core/render/print-term.ts";
 import { PRINT_REGION } from "../../client/core/render/prints.ts";
-import { heatOfShown, LAYER_LEVELS, NEUTRAL, bodyMirror, bounce, bumped, direct, dyed, glowAt, glowShare, glowCap, capGlow, GLASS_CLEAR, GLASS_EDGE, GLASS_GLOW, GLASS_ROUGH, MACHINED_SATIN, hairBand, hairShine, lampsOn, materialEmission, lit, moonCasts, normalUnder, regionDyes, scattered, skinNear, DIELECTRIC, EYE_COAT, EYE_RIM, EYE_UNDER, SKIN_F0, shown, skinMode, skyFrom, skyLight, skyOn, srgbToLinear, through, wounded } from "../../client/core/render/surface.ts";
+import { heatOfShown, LAYER_LEVELS, NEUTRAL, bodyMirror, bounce, bumped, direct, dyed, glowAt, glowShare, glowCap, capGlow, GLASS_CLEAR, GLASS_EDGE, GLASS_GLOW, GLASS_ROUGH, MACHINED_SATIN, chitinFilm, hairBand, hairShine, lampsOn, materialEmission, lit, moonCasts, normalUnder, regionDyes, scattered, skinNear, DIELECTRIC, EYE_COAT, EYE_RIM, EYE_UNDER, SKIN_F0, shown, skinMode, skyFrom, skyLight, skyOn, srgbToLinear, through, wounded } from "../../client/core/render/surface.ts";
 import type { AssetUpload } from "../../client/core/assets/residency.ts";
 import type { Manifest } from "../../shared/pack/manifest.ts";
 import { finishTable, type FinishTable } from "../../shared/pack/finish.ts";
@@ -1692,7 +1692,7 @@ export class Rasterizer {
     const lod = this.decode(p.drawMesh[d]!, p.drawLod[d]!, p.drawSlot[d]!);
     const target: FireTarget = { width: this.width, height: this.height, color: this.color, depth: this.depth, matrix: this.matrix, near: this.nearClip, far: this.farClip, from: this.from, stored: (z) => this.stored(z) };
     const tint = p.drawGlow.subarray(d * 4, d * 4 + 4);
-    for (let k = 0; k < p.drawInstances[d]!; k++) this.fragments += drawField(target, lod.positions, lod.indices, p.transient, p.drawFirst[d]! + k, p.frame, tint, !p.lit, false, p.fogStart, p.fogEnd);
+    for (let k = 0; k < p.drawInstances[d]!; k++) this.fragments += drawField(target, lod.positions, lod.colors, lod.indices, p.transient, p.drawFirst[d]! + k, p.frame, tint, !p.lit, false, p.fogStart, p.fogEnd);
   }
 
   /** A DRAW_FIRE draw: each instance as the fire program draws it (client/core/render/fire-light.ts), as a display shows its light. */
@@ -3026,7 +3026,9 @@ export class Rasterizer {
             for (let c = 0; c < 3; c++) mirrored[c]! += albedo2[c]!;
           }
           let alpha = 1;
-          if (polished > 0) {
+          if (s.label === CHITIN) {
+            coat = chitinFilm(albedo, mirrored, mro[2]!, edge);
+          } else if (polished > 0) {
             const rough = glossRoughness(lens ? 0.12 : mro[1]! + (0.20-mro[1]!)*specularLayer, 1, gloss);
             plainSky.set(mirrored);
             polishedSky(mirrored, p.frame, reflected, rough);

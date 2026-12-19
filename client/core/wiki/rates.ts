@@ -102,6 +102,10 @@ export function tamingRow(t: TamingInput, level: number, s: ServerSaid = AT_DEFA
     const pieces = piecesNeeded(t.p, level, affinity, speed);
     return { pieces, seconds: tameSeconds(t.p, pieces, food) };
   });
+  if (t.p.handSeconds) {
+    const delay = t.p.handSeconds;
+    return [String(level), ...eats.map(e => `${e.pieces} in ${time((e.pieces - 1) * delay)}`)];
+  }
   const longest = Math.max(...eats.map((e) => e.seconds));
   const kept = t.doses.map(([torpor, seconds]) => String(narcoticsNeeded(most, drain, longest, torpor, seconds)));
   return [String(level), num(most, 0), time(most / drain), ...eats.map((e) => `${e.pieces} in ${time(e.seconds)}`), ...kept];

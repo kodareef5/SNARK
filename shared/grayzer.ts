@@ -1,4 +1,8 @@
 /** Grayzer dimensions, in metres in its level chassis frame. */
+export const BRONTO_ID = "core:bronto";
+export const BRONTO_PLATFORM = "core:saddle_bronto_platform";
+export const BRONTO_BED = 5.875, BRONTO_TOP = 6.25, BRONTO_CENTER = -1.5;
+export const BRONTO_FLOOR = "core:foundation_wood";
 export const GRAYZER_ID = "core:grayzer";
 export const MAST_FORWARD = 4.26;
 export const MAST_HEIGHT = 11.25;
@@ -15,9 +19,9 @@ export const DECK_TOP = DECK_BED + .375;
 const DECK_REAR = 12, DECK_SIDE = 3;
 export const DECK_REACH = Math.hypot(DECK_REAR, DECK_SIDE);
 /** The stock surface extends past the foundation grid to either side of the seat. */
-export function onDeck(dx: number, dz: number, s: number, c: number): boolean {
+export function onDeck(dx: number, dz: number, s: number, c: number, bronto = false): boolean {
   const along = dx * s + dz * c;
-  return along >= -DECK_REAR && along <= 5 && Math.abs(dx * c - dz * s) <= DECK_SIDE;
+  return (bronto ? Math.abs(along - BRONTO_CENTER) <= 3 : along >= -DECK_REAR && along <= 5) && Math.abs(dx * c - dz * s) <= DECK_SIDE;
 }
 export const DRIVE_ID = "core:grayzer_driveway";
 export const DRIVE_RUN = 21;

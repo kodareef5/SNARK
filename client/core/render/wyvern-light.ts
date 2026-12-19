@@ -27,6 +27,26 @@ vec4 wyvernLight(vec2 c, int kind, float sec, vec3 hot, vec3 rim) {
   float px=clamp(fwidth(x)*.66,.001,.095);
   float ends=smoothstep(0.0,.014,t)*(1.0-smoothstep(.976,1.0,t));
   float halo=1.0-smoothstep(.69,1.0,r);
+  if(kind==13) {
+    float fringe = wyBell(2.45*x);
+    float streak = wyBell(8.0*x)*(.62+.38*sin(6.283*t-16.0*sec));
+    vec3 light = mix(rim,hot,.72)*fringe*.67+hot*streak*.87;
+    return vec4(light, .17*fringe+.28*streak)*ends;
+  }
+  if(kind==12) {
+    // Forks crawl out along the bell. Each pair shares its first bend.
+    float sector = atan(c.y,c.x+.00001)*1.27324 + .23*sin(5.0*sec);
+    float seed = floor(sector) + 8.0*floor(sec*11.0);
+    float bend = .65*wyBolt(r,seed,6.0)+.35*wyBolt(r,seed,18.0);
+    float d = (fract(sector)-.5-bend)*r;
+    float fork = d + max(0.0,r-.31)*(.29+.43*wyBolt(r,seed+19.0,15.0));
+    float span = max(.002,px);
+    float wire = wyLine(d,.009,span)+.61*wyLine(fork,.005,span);
+    float aura = .38*wyBell(15.0*d)+.28*wyBell(20.0*fork);
+    float core = wyBell(r*6.7);
+    vec3 light = vec3(.83,.98,1.0)*wire+hot*(aura+.63*core)+rim*.44*wyBell(2.2*r);
+    return vec4(light,clamp(.85*wire+.31*aura+.37*core,0.0,1.0))*halo;
+  }
   if(kind==11) {
     // The socket's plasma dial carries its completed fraction in the red byte of the second colour.
     float a=fract(atan(c.x,c.y+.00001)*.159155+1.0);
@@ -48,13 +68,17 @@ vec4 wyvernLight(vec2 c, int kind, float sec, vec3 hot, vec3 rim) {
     vec3 glow=hot*(.39*wyBell(2.2*r)+.22*wyBell((r-.82)*12.0)*lit);
     return vec4(sphere*power+track*dial*segment+glow,.83*sphere+track*(.38+.52*lit)*segment);
   }
-  if(kind==2 || kind==3) {
+  if(kind==2 || kind==3 || kind==14) {
     // A linked hierarchy of angular discharges. The main conductor stays
     // lit while the two side paths restrike on different clocks.
     float n=kind==2 ? 22.0 : 10.0;
     float seed=floor(sec*14.0), fine=floor(sec*31.0);
     float swell=sin(3.14159*t);
     float path=(.76*wyBolt(t,seed,n*.32)+.31*wyBolt(t,fine,n)+.21*wyBolt(t,fine+11.0,2.4*n))*swell;
+    if(kind==14) {
+      float signArc = sin(sec*3.1) > 0.0 ? 1.0 : -1.0;
+      path = path*.79 + signArc*swell*.43;
+    }
     float dx=x-path;
     float side=dx-swell*(.70*wyBolt(t,seed+5.0,n)+.27*sin(t*16.0+sec*17.0));
     float whip=dx+swell*(.43*wyBolt(t,fine+7.0,n*1.5)+.14);

@@ -1,3 +1,4 @@
+import { TRAIL_RIDER } from "./trail-fit.ts";
 import type { Def } from "../../shared/content/defs.ts";
 import { defaultPalette, nearestColour } from "../../shared/pack/palette.ts";
 import { eggs } from "../creature-traits.ts";
@@ -113,9 +114,9 @@ export const SPINO: readonly Def[] = [
           id: "rider",
           driver: true,
           socket: "seat",
-          anchor: [0, 3.45, 3.47],
+          anchor: [0, 3.32, 3.47],
           entry: [1.8, 0, 3.35],
-          rider: { hands: ["grip_l", "grip_r"], feet: ["rest_l", "rest_r"] },
+          rider: TRAIL_RIDER,
         },
       ],
     },

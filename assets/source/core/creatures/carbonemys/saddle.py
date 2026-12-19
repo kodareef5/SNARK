@@ -1,19 +1,22 @@
 """A riding tree bridges the forward shell plates. Two girths follow the plastron."""
 import json
 import math
+import sys
 from pathlib import Path
 
 import bpy
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
-from mesh import Surface, tube, uvbox
+from mesh import tube, uvbox
 from rig import B, source
 
-LEATHER = (.02, .52, .46, .46)
-PAD = (.51, .52, .47, .46)
-WOOD = (.02, .035, .46, .42)
-BRASS = (.54, .04, .42, .38)
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from field_skirts import Leather, irons
+from castoroides.tack import uv
+
+LEATHER = (.38, .012, .108, .24)
+BRASS = (.51, .012, .12, .18)
 TREE_ANGLE = 13
 SHELL_CENTER_Y = 1.17
 RIDER = json.loads((Path(__file__).parent / 'ref' / 'rider.json').read_text())
@@ -151,13 +154,14 @@ def leather_band(s, profiles, rows, stations, liner_weights):
         length += (last - rows[i][1]).length
         rings.append((ring, length))
         last = rows[i][1]
-    uvs = (.156, .233, .310, .306, .233, .16)
+    uvs = (0, .5, 1, .97, .5, .03)
     for (a, d), (b, e) in zip(rings, rings[1:]):
-        v = .52 + .45 * (d % .68) / .68
-        w = min(.98, v + .45 * (e - d) / .68)
+        v = (d % .68) / .68
+        w = min(1, v + (e - d) / .68)
         for j in range(6):
             q = (j + 1) % 6
-            s.f([a[j], a[q], b[q], b[j]], [(uvs[j], v), (uvs[q], v), (uvs[q], w), (uvs[j], w)], 0)
+            s.f([a[j], a[q], b[q], b[j]], [uv('girth', x, y) for x, y in
+                 ((uvs[j], v), (uvs[q], v), (uvs[q], w), (uvs[j], w))], 0)
     for i in (0, -1):
         ring, _ = rings[i]
         for cap in ((0, 1, 4, 5), (1, 2, 3, 4)):
@@ -240,72 +244,27 @@ def build():
     def roof(x, z):
         return cast((x, 3, z), (0, -1, 0))[1]
 
-    s = Surface('saddle', ['turtle_saddle'])
+    s = Leather('saddle', ['turtle_saddle'])
 
-    # Two blankets leave a channel for the median spikes under the saddle tree.
-    for sign in [-1, 1]:
-        grid = []
-        for iz in range(12):
-            z = .145 + .735 * iz / 11
-            width = .19 + .21 * math.sin(math.pi * (.045 + .91 * iz / 11)) ** .7
-            row = []
-            for ix in range(8):
-                x = sign * (.072 + (width - .072) * ix / 7)
-                y = max(roof(x + dx, z + dz) for dx, dz in [(0, 0), (-.017, 0), (.017, 0), (0, -.02), (0, .02)])
-                row.append([s.v((x, y + h, z), 'shell') for h in [.014, .044]])
-            grid.append(row)
-        for iz in range(11):
-            for ix in range(7):
-                corners = [(iz, ix), (iz, ix + 1), (iz + 1, ix + 1), (iz + 1, ix)]
-                for layer in [0, 1]:
-                    s.f([grid[z][x][layer] for z, x in corners],
-                        [uvbox(PAD, x / 7, z / 11) for z, x in corners], 0)
-        border = ([(0, x) for x in range(7)] + [(z, 7) for z in range(11)] +
-                  [(11, x) for x in range(7, 0, -1)] + [(z, 0) for z in range(11, 0, -1)])
-        for k, (z, x) in enumerate(border):
-            a, b = border[(k + 1) % len(border)]
-            quad(s, [*grid[z][x], *reversed(grid[a][b])], PAD)
+    def cut(u, v, layer, depth):
+        a = (2*u-1)*(1-.08*layer)
+        b = (2*v-1)*(1-.09*layer)
+        z = .613+.368*a*(1-.25*b**6)-.049*b*b
+        x = .449*b*(1-.125*a-.208*a**4)
+        # The mantle bridges the midline spikes but turns down before the scutes.
+        _, sy, sz = RIDER['seat']
+        crown = sy+.476*max(0, sz-z-.059)-.822*max(0, z-sz-.067)-1.15*x*x
+        envelope = max(roof(x+dx,z+dz)-.39*math.hypot(dx,dz)
+                       for dx in (-.058, 0, .058) for dz in (-.052, 0, .052))
+        y = max(crown, envelope+.055)-.042*(1-layer)-depth
+        return (x, y, z)
 
+    s.panel('quilt', lambda u, v, d: cut(u, v, 0, d), 8, 12, .061)
+    s.panel('skirt', lambda u, v, d: cut(u, v, 1, d), 8, 12, .049)
+    irons(s, RIDER, light=True)
+    s.weights[:] = [{'shell': 1} for _ in s.weights]
     girth(s, cast, liner_weights, .36, -.48, -.34, 52)
     girth(s, cast, liner_weights, .74, .03, .23, 48)
-
-    _, seat_y, seat_z = RIDER['seat']
-    cushion = [(-.37, .12, .07, .06), (-.32, .22, .09, .07), (-.23, .21, .07, .045),
-               (-.12, .19, .054, .013), (0, .17, .05, 0), (.12, .15, .05, .014),
-               (.19, .13, .069, .044), (.24, .08, .06, .056)]
-    sections = [((0, seat_y + rise - depth, seat_z + dz), width, depth)
-                for dz, width, depth, rise in cushion]
-    tube(s, sections, ['shell'] * len(sections), 0, LEATHER, 20, 'z', .76)
-    beam(s, [(x, seat_y + y, seat_z - .32) for x, y in
-             [(-.19, -.05), (-.18, .04), (-.13, .09), (0, .12), (.13, .09), (.18, .04), (.19, -.05)]],
-         WOOD, .025, .025)
-    for sign in [-1, 1]:
-        x = sign * .128
-        rails = []
-        for z in [.32, .40, .52, .65, .77, .85]:
-            bottom = roof(x, z) + .034
-            top = seat_y - .059
-            rails.append(((x, (top + bottom) / 2, z), .066, (top - bottom) / 2))
-        tube(s, rails, ['shell'] * len(rails), 0, WOOD, 10, 'z', .75)
-        gx, gy, gz = RIDER['grip']
-        beam(s, [(sign * x, y, z) for x, y, z in [
-            (.12, seat_y - .075, .83), (.16, seat_y + .03, .91), (gx, gy - .07, gz),
-            (gx, gy + .075, gz), (gx + .025, gy + .092, gz - .03),
-            (.22, seat_y + .04, .84), (.18, roof(sign * .18, .80) + .04, .80)]],
-             WOOD, .018, .018)
-
-        sx, sy, sz = RIDER['sole']
-        for dz in [-.09, .09]:
-            beam(s, [(sign * .15, seat_y - .05, .78), (sign * .27, seat_y - .12, .87),
-                     (sign * .34, seat_y - .28, .98), (sign * sx, sy + .10, sz + dz),
-                     (sign * sx, sy - .012, sz + dz)], LEATHER, .02, .012)
-        corners = [(sx + dx, sz + dz) for dx, dz in [(-.077, -.097), (.077, -.097), (.077, .097), (-.077, .097)]]
-        planes = [[s.v((sign * x, y, z), 'shell') for x, z in corners] for y in [sy - .028, sy]]
-        quad(s, planes[0], BRASS)
-        quad(s, planes[1], BRASS)
-        for k in range(4):
-            q = (k + 1) % 4
-            quad(s, [planes[0][k], planes[0][q], planes[1][q], planes[1][k]], BRASS)
     return s.done()
 
 

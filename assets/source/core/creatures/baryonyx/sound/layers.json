@@ -1,0 +1,651 @@
+{
+  "voices": {
+    "thud": {
+      "seconds": 0.39,
+      "attackMs": 3.2,
+      "seed": 57190,
+      "noise": [
+        1.7,
+        57,
+        920
+      ],
+      "modes": [
+        [
+          79,
+          0.3,
+          70
+        ],
+        [
+          131,
+          0.16,
+          52
+        ],
+        [
+          308,
+          0.19,
+          28
+        ]
+      ]
+    }
+  },
+  "layers": {
+    "call": {
+      "rasp": [
+        {
+          "take": "creatures/kapro/sound/takes/call/moss-pt-9170-01700",
+          "start": 0.05,
+          "end": 1.275,
+          "rate": 0.87,
+          "gain": 0,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.03
+        },
+        {
+          "take": "creatures/spino/sound/takes/call/moss-pt-7851-00300",
+          "start": 0.05,
+          "end": 1.355,
+          "rate": 1.23,
+          "gain": -4,
+          "at": 0.06,
+          "rise": 0.005,
+          "fade": 0.03
+        }
+      ],
+      "rattle": [
+        {
+          "take": "creatures/spino/sound/takes/call/moss-pt-7851-02830",
+          "start": 0.05,
+          "end": 1.545,
+          "rate": 1.29,
+          "gain": 0,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.03
+        },
+        {
+          "take": "creatures/kapro/sound/takes/call/moss-pt-9171-05845",
+          "start": 0.05,
+          "end": 0.945,
+          "rate": 0.91,
+          "gain": -4,
+          "at": 0.095,
+          "rise": 0.005,
+          "fade": 0.03
+        }
+      ],
+      "croak": [
+        {
+          "take": "creatures/kapro/sound/takes/call/moss-pt-9170-00100",
+          "start": 0.05,
+          "end": 0.915,
+          "rate": 0.79,
+          "gain": 0,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.03
+        },
+        {
+          "take": "creatures/dilophosaur/sound/takes/call/moss-pt-6221-00255",
+          "start": 0.05,
+          "end": 0.845,
+          "rate": 0.77,
+          "gain": -5,
+          "at": 0.06,
+          "rise": 0.005,
+          "fade": 0.03
+        }
+      ]
+    },
+    "startled": {
+      "bark": [
+        {
+          "take": "creatures/kapro/sound/takes/startled/moss-pt-9180-00080",
+          "start": 0.05,
+          "end": 1.02,
+          "rate": 0.82,
+          "gain": 0,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.03
+        },
+        {
+          "take": "creatures/spino/sound/takes/call/moss-pt-7850-05920",
+          "start": 0.05,
+          "end": 1.21,
+          "rate": 1.38,
+          "gain": -6,
+          "at": 0.05,
+          "rise": 0.005,
+          "fade": 0.03
+        }
+      ],
+      "warn": [
+        {
+          "take": "creatures/spino/sound/takes/call/moss-pt-7850-01720",
+          "start": 0.05,
+          "end": 1.12,
+          "rate": 1.21,
+          "gain": 0,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.03
+        },
+        {
+          "take": "creatures/raptor/sound/takes/startled/moss-pt-6021-00115",
+          "start": 0.05,
+          "end": 1.07,
+          "rate": 0.88,
+          "gain": -3,
+          "at": 0.02,
+          "rise": 0.005,
+          "fade": 0.03
+        }
+      ]
+    },
+    "hurt": {
+      "cry": [
+        {
+          "take": "creatures/kapro/sound/takes/hurt/moss-pt-9190-04385",
+          "start": 0.05,
+          "end": 1.015,
+          "rate": 0.9,
+          "gain": 0,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.03
+        },
+        {
+          "take": "creatures/spino/sound/takes/hurt/moss-pt-7870-06020",
+          "start": 0.05,
+          "end": 1.665,
+          "rate": 1.38,
+          "gain": -4,
+          "at": 0.04,
+          "rise": 0.005,
+          "fade": 0.03
+        }
+      ],
+      "choke": [
+        {
+          "take": "creatures/spino/sound/takes/hurt/moss-pt-7870-03980",
+          "start": 0.05,
+          "end": 1.545,
+          "rate": 1.3,
+          "gain": 0,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.03
+        },
+        {
+          "take": "creatures/raptor/sound/takes/hurt/moss-pt-6040-04565",
+          "start": 0.05,
+          "end": 0.755,
+          "rate": 0.76,
+          "gain": -6,
+          "at": 0.09,
+          "rise": 0.005,
+          "fade": 0.03
+        }
+      ]
+    },
+    "death": {
+      "last": [
+        {
+          "take": "creatures/spino/sound/takes/death/moss-pt-7880-00080",
+          "start": 0.05,
+          "end": 2.49,
+          "rate": 1.16,
+          "gain": 0,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.03
+        },
+        {
+          "take": "creatures/dilophosaur/sound/takes/death/moss-pt-3410-00910",
+          "start": 0.05,
+          "end": 1.48,
+          "rate": 0.76,
+          "gain": -3,
+          "at": 0.17,
+          "rise": 0.005,
+          "fade": 0.03
+        }
+      ]
+    },
+    "attack": {
+      "snap": [
+        {
+          "take": "creatures/spino/sound/takes/attack/moss-pt-7890-02875",
+          "start": 0.05,
+          "end": 0.85,
+          "rate": 1.17,
+          "gain": 0,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.03
+        },
+        {
+          "take": "creatures/kapro/sound/takes/attack/moss-pt-9210-00020",
+          "start": 0.18,
+          "end": 1.11,
+          "rate": 1.18,
+          "gain": -3,
+          "at": 0.01,
+          "rise": 0.005,
+          "fade": 0.03
+        }
+      ],
+      "bite": [
+        {
+          "take": "creatures/kapro/sound/takes/attack/moss-pt-9210-03990",
+          "start": 0.2,
+          "end": 1.175,
+          "rate": 1.1,
+          "gain": 0,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.03
+        },
+        {
+          "take": "creatures/raptor/sound/takes/attack/moss-pt-6030-00025",
+          "start": 0.025,
+          "end": 0.63,
+          "rate": 0.78,
+          "gain": -4,
+          "at": 0.045,
+          "rise": 0.005,
+          "fade": 0.03
+        }
+      ],
+      "lunge": [
+        {
+          "take": "creatures/spino/sound/takes/attack/moss-pt-7890-04730",
+          "start": 0.05,
+          "end": 1.025,
+          "rate": 1.2,
+          "gain": 0,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.03
+        },
+        {
+          "take": "creatures/kapro/sound/takes/call/moss-pt-9171-00360",
+          "start": 0.05,
+          "end": 0.68,
+          "rate": 0.86,
+          "gain": -4,
+          "at": 0.09,
+          "rise": 0.005,
+          "fade": 0.03
+        }
+      ]
+    },
+    "chase": {
+      "breath": [
+        {
+          "take": "creatures/spino/sound/takes/chase/moss-pt-9353-05940",
+          "start": 0.05,
+          "end": 2.06,
+          "rate": 1.35,
+          "gain": 0,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.03
+        },
+        {
+          "take": "creatures/raptor/sound/takes/chase/moss-pt-6060-06650",
+          "start": 0.05,
+          "end": 1.195,
+          "rate": 0.77,
+          "gain": -5,
+          "at": 0.08,
+          "rise": 0.005,
+          "fade": 0.03
+        }
+      ],
+      "hiss": [
+        {
+          "take": "creatures/spino/sound/takes/chase/moss-pt-9340-06005",
+          "start": 0.05,
+          "end": 1.675,
+          "rate": 1.29,
+          "gain": 0,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.03
+        },
+        {
+          "take": "creatures/dilophosaur/sound/takes/chase/moss-pt-6270-03380",
+          "start": 0.05,
+          "end": 0.81,
+          "rate": 0.72,
+          "gain": -4,
+          "at": 0.07,
+          "rise": 0.005,
+          "fade": 0.03
+        }
+      ]
+    },
+    "growl": {
+      "low": [
+        {
+          "take": "creatures/spino/sound/takes/growl/moss-pt-9373-06250",
+          "start": 0.05,
+          "end": 1.495,
+          "rate": 1.14,
+          "gain": 0,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.03
+        },
+        {
+          "take": "creatures/raptor/sound/takes/growl/moss-pt-6070-00300",
+          "start": 0.05,
+          "end": 0.75,
+          "rate": 0.7,
+          "gain": -6,
+          "at": 0.11,
+          "rise": 0.005,
+          "fade": 0.03
+        }
+      ],
+      "deep": [
+        {
+          "take": "creatures/spino/sound/takes/growl/moss-pt-9372-05995",
+          "start": 0.05,
+          "end": 2.055,
+          "rate": 1.2,
+          "gain": 0,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.03
+        },
+        {
+          "take": "creatures/kapro/sound/takes/call/moss-pt-9170-05440",
+          "start": 0.05,
+          "end": 1.385,
+          "rate": 0.76,
+          "gain": -7,
+          "at": 0.07,
+          "rise": 0.005,
+          "fade": 0.03
+        }
+      ]
+    },
+    "step": {
+      "walk": [
+        {
+          "take": "creatures/allosaur/sound/takes/step/moss-pt-7960-00627",
+          "start": 0.05,
+          "end": 0.438,
+          "rate": 0.94,
+          "gain": 0,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.03
+        },
+        {
+          "voice": "thud",
+          "rate": 1.07,
+          "gain": -8,
+          "at": 0.028,
+          "fade": 0.05
+        }
+      ],
+      "pace": [
+        {
+          "take": "creatures/spino/sound/takes/step/moss-pt-7900-05987",
+          "start": 0.05,
+          "end": 0.518,
+          "rate": 1.14,
+          "gain": 0,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.03
+        },
+        {
+          "voice": "thud",
+          "rate": 1.03,
+          "gain": -7,
+          "at": 0.013,
+          "fade": 0.05
+        }
+      ],
+      "step": [
+        {
+          "take": "creatures/allosaur/sound/takes/step/moss-pt-7960-02552",
+          "start": 0.05,
+          "end": 0.353,
+          "rate": 0.89,
+          "gain": 0,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.03
+        },
+        {
+          "voice": "thud",
+          "rate": 0.98,
+          "gain": -8,
+          "at": 0.017,
+          "fade": 0.05
+        }
+      ],
+      "stomp": [
+        {
+          "take": "creatures/spino/sound/takes/step/moss-pt-7900-00987",
+          "start": 0.05,
+          "end": 0.553,
+          "rate": 1.21,
+          "gain": 0,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.03
+        },
+        {
+          "voice": "thud",
+          "rate": 1.09,
+          "gain": -7,
+          "at": 0.021,
+          "fade": 0.05
+        }
+      ]
+    },
+    "roar": {
+      "bellow": [
+        {
+          "take": "creatures/spino/sound/takes/startled/moss-pt-7860-04445",
+          "start": 0.34,
+          "end": 2.7,
+          "rate": 1.42,
+          "gain": 0,
+          "at": 0,
+          "rise": 0.07,
+          "fade": 0.16
+        },
+        {
+          "take": "creatures/kapro/sound/takes/startled/moss-pt-9180-00080",
+          "start": 0.05,
+          "end": 1.02,
+          "rate": 0.71,
+          "gain": -1,
+          "at": 0.14,
+          "rise": 0.005,
+          "fade": 0.03
+        }
+      ]
+    },
+    "swim": {
+      "sweep": [
+        {
+          "take": "sfx/body/sound/takes/swim/stroke/moss-pt-1361-02498",
+          "start": 0.05,
+          "end": 0.577,
+          "rate": 0.74,
+          "gain": 0,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.03
+        },
+        {
+          "take": "sfx/body/sound/takes/swim/stroke/moss-pt-1360-03892",
+          "start": 0.05,
+          "end": 0.513,
+          "rate": 1.17,
+          "gain": -7,
+          "at": 0.082,
+          "rise": 0.005,
+          "fade": 0.03
+        }
+      ],
+      "trail": [
+        {
+          "take": "sfx/body/sound/takes/swim/stroke/moss-pt-1360-03357",
+          "start": 0.05,
+          "end": 0.571,
+          "rate": 0.81,
+          "gain": 0,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.03
+        },
+        {
+          "take": "sfx/body/sound/takes/swim/stroke/moss-pt-1361-06808",
+          "start": 0.05,
+          "end": 0.542,
+          "rate": 0.94,
+          "gain": -6,
+          "at": 0.12,
+          "rise": 0.005,
+          "fade": 0.03
+        }
+      ]
+    },
+    "wade": {
+      "plop": [
+        {
+          "take": "sfx/body/sound/takes/splash/in/small/moss-pt-1330-01970",
+          "start": 0.05,
+          "end": 0.685,
+          "rate": 0.91,
+          "gain": 0,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.03
+        },
+        {
+          "take": "creatures/allosaur/sound/takes/step/moss-pt-7960-01632",
+          "start": 0.05,
+          "end": 0.428,
+          "rate": 0.88,
+          "gain": -5,
+          "at": 0.008,
+          "rise": 0.005,
+          "fade": 0.03
+        }
+      ],
+      "splash": [
+        {
+          "take": "sfx/body/sound/takes/swim/stroke/moss-pt-1361-06808",
+          "start": 0.05,
+          "end": 0.542,
+          "rate": 0.72,
+          "gain": 0,
+          "at": 0,
+          "rise": 0.005,
+          "fade": 0.03
+        },
+        {
+          "take": "creatures/spino/sound/takes/step/moss-pt-7900-00987",
+          "start": 0.05,
+          "end": 0.553,
+          "rate": 1.16,
+          "gain": -6,
+          "at": 0.02,
+          "rise": 0.005,
+          "fade": 0.03
+        }
+      ]
+    },
+    "spin": {
+      "lash": [
+        {
+          "take": "sfx/body/sound/takes/swim/stroke/moss-pt-1360-03357",
+          "start": 0.08,
+          "end": 0.56,
+          "rate": 0.87,
+          "gain": -1,
+          "at": 0.005,
+          "rise": 0.11,
+          "fade": 0.12
+        },
+        {
+          "take": "creatures/griffin/sound/takes/swipe/layer-b-00000",
+          "start": 0.0,
+          "end": 0.465,
+          "rate": 0.83,
+          "gain": 3,
+          "at": 0.163,
+          "rise": 0.005,
+          "fade": 0.03
+        },
+        {
+          "voice": "thud",
+          "rate": 0.88,
+          "gain": 1,
+          "at": 0.13,
+          "fade": 0.05
+        },
+        {
+          "take": "sfx/body/sound/takes/splash/in/large/moss-pt-1340-06650",
+          "start": 0.05,
+          "end": 0.67,
+          "rate": 1.16,
+          "gain": 0,
+          "at": 0.115,
+          "rise": 0.005,
+          "fade": 0.03
+        }
+      ],
+      "surge": [
+        {
+          "take": "sfx/body/sound/takes/swim/stroke/moss-pt-1361-02498",
+          "start": 0.05,
+          "end": 0.51,
+          "rate": 0.76,
+          "gain": 0,
+          "at": 0.01,
+          "rise": 0.115,
+          "fade": 0.09
+        },
+        {
+          "take": "creatures/griffin/sound/takes/swipe/layer-a-00000",
+          "start": 0.0,
+          "end": 0.465,
+          "rate": 0.78,
+          "gain": 3,
+          "at": 0.163,
+          "rise": 0.005,
+          "fade": 0.03
+        },
+        {
+          "voice": "thud",
+          "rate": 0.96,
+          "gain": 1,
+          "at": 0.13,
+          "fade": 0.05
+        },
+        {
+          "take": "sfx/body/sound/takes/splash/in/small/moss-pt-1330-01970",
+          "start": 0.05,
+          "end": 0.685,
+          "rate": 0.99,
+          "gain": -2,
+          "at": 0.142,
+          "rise": 0.005,
+          "fade": 0.03
+        }
+      ]
+    }
+  }
+}

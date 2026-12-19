@@ -31,7 +31,7 @@ import type { ItemDef } from "../../../shared/content/defs.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
 import { otherModal, type Screen, type ScreenCtx } from "./screen.ts";
 import { writeDeviceAct } from "../../../shared/net/panel.ts";
-import { CMD_STRUCT, RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_FULL, RESULT_NO_SUPPORT, RESULT_NOT_YOURS, RESULT_OBSTRUCTED, RESULT_OK, RESULT_SHORT, BOX_OPEN, BOX_SELF, CMD_ATTACH, CMD_CLOSE, CMD_DETACH, CMD_DROP, CMD_LOAD, CMD_MOVE, CMD_NAME, CMD_SPEND, MAX_NAME_BYTES, MOVE_AUTO, CMD_REPAIR, CMD_UNLOAD, CMD_FEED, CMD_ORDER, CMD_SADDLE, ORDER_FOLLOW, ORDER_LEVEL, ORDER_MATE, ORDER_RETRACT, ORDER_EMERGE, ORDER_STANCE, ORDER_STAY, ORDER_UNMATE, ORDER_UNSADDLE, ORDER_WANDER, ORDER_YOURS, CMD_USE, CMD_CRAFT_BLUEPRINT, CMD_VEHICLE, VEHICLE_REFUEL, VEHICLE_REPAIR, VEHICLE_RECOVER, VEHICLE_FLIP, VEHICLE_PULL } from "../../../shared/net/protocol.ts";
+import { CMD_STRUCT, RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_FULL, RESULT_NO_SUPPORT, RESULT_NOT_YOURS, RESULT_OBSTRUCTED, RESULT_OK, RESULT_SHORT, BOX_OPEN, BOX_SELF, CMD_ATTACH, CMD_CLOSE, CMD_DETACH, CMD_DROP, CMD_LOAD, CMD_MOVE, CMD_NAME, CMD_SPEND, MAX_NAME_BYTES, MOVE_AUTO, CMD_REPAIR, CMD_UNLOAD, CMD_FEED, CMD_ORDER, CMD_SADDLE, ORDER_FOLLOW, ORDER_LEVEL, ORDER_MATE, ORDER_RETRACT, ORDER_EMERGE, ORDER_SEED, ORDER_STANCE, ORDER_STAY, ORDER_UNMATE, ORDER_UNSADDLE, ORDER_WANDER, ORDER_YOURS, CMD_USE, CMD_CRAFT_BLUEPRINT, CMD_VEHICLE, VEHICLE_REFUEL, VEHICLE_REPAIR, VEHICLE_RECOVER, VEHICLE_FLIP, VEHICLE_PULL } from "../../../shared/net/protocol.ts";
 import { VEHICLE_FUEL_PER_GASOLINE, VEHICLE_REPAIR_BILL, VEHICLE_REPAIR_STEP } from "../../../shared/sim/vehicle-maintenance.ts";
 import { ARMOR_SLOTS, FLAG_BLUEPRINT, FLAG_ON, HOTBAR_SLOTS, QUALITY_MUL, QUALITY_NAMES, WARDROBE_NAMES, WARDROBE_SLOTS, blueprintCost, fitsSlot, type Inventory } from "../../../shared/sim/items.ts";
 import { joins } from "../../../shared/sim/item-moves.ts";
@@ -799,6 +799,10 @@ export class InventoryScreen implements Screen {
       session.command(CMD_ORDER, (w) => (w.u32(subject.id), w.u8(subject.wandering ? ORDER_STAY : ORDER_WANDER)));
       return;
     }
+    if (kind === 0 && subject?.owned && subject.id >= 0 && key === KEY_OPEN_SHELL && this.registry?.ids[session.open?.kind ?? 0] === "core:iguanodon") {
+      session.command(CMD_ORDER, w => { w.u32(subject.id); w.u8(ORDER_SEED); });
+      return;
+    }
     if (kind === 0 && subject?.owned && subject.id >= 0 && subject.shell && key === KEY_OPEN_SHELL) {
       session.command(CMD_ORDER, w => { w.u32(subject.id); w.u8(subject.shell === 2 ? ORDER_EMERGE : ORDER_RETRACT); });
       return;
@@ -1077,7 +1081,7 @@ export class InventoryScreen implements Screen {
   }
 
   /** The row of orders on an owned tame's sheet. */
-  private orders(subject: Subject): { key: number; text: string; lit?: boolean }[] {
+  private orders(subject: Subject, seeds: boolean): { key: number; text: string; lit?: boolean }[] {
     if (!subject.owned || subject.taming) return [];
     const out = [
       { key: KEY_OPEN_ORDER, text: subject.following ? "Stay" : "Follow" },
@@ -1085,6 +1089,7 @@ export class InventoryScreen implements Screen {
       { key: KEY_OPEN_WANDER, text: subject.wandering ? "Stop wandering" : "Wander", lit: subject.wandering },
     ];
     if (subject.breeds && subject.stage >= 3) out.push({ key: KEY_OPEN_MATE, text: subject.mating ? "Disable mating" : "Enable mating", lit: subject.mating });
+    if (seeds) out.push({ key: KEY_OPEN_SHELL, text: "Seed all berries" });
     if (subject.shell) out.push({ key: KEY_OPEN_SHELL, text: shellOrderLabel(subject.shell) });
     return out;
   }
@@ -1094,7 +1099,7 @@ export class InventoryScreen implements Screen {
     const open = session.open!;
     const sheet = tameSheet(subject, reg, open.kind ?? 0, open.name, KEY_OPEN_UNSADDLE, session.serverTick ?? 0);
     sheet.rename &&= this.tameHandle(session) !== 0;
-    sheet.actions = this.orders(subject);
+    sheet.actions = this.orders(subject, reg.ids[open.kind ?? 0] === "core:iguanodon");
     return { sheet, typed: this.typed, mid: cols?.mid ? this.middle(f, cols) : null };
   }
 
@@ -1224,7 +1229,8 @@ export class InventoryScreen implements Screen {
     }
     this.beside = false;
     // An owned one has a row of buttons under that, and a second for its shell.
-    const orderH = !boardHealth && !this.service && subject?.owned ? 28 + (subject.shell ? 28 : 0) : 0;
+    const seeds = reg.ids[container?.kind ?? 0] === "core:iguanodon";
+    const orderH = !boardHealth && !this.service && subject?.owned ? 28 + (subject.shell || seeds ? 28 : 0) : 0;
     const loot = container?.takeOnly && !subject;
     const subjectH = this.service ? this.service.lines.length * infoH + (this.service.boat || this.service.car ? 58 : 30) : subject || loot ? infoH + 2 + orderH : 0;
     if (this.service && other) {
@@ -1391,9 +1397,9 @@ export class InventoryScreen implements Screen {
             b.text = (subject.mating ? "Mating on" : "Mating off").slice(0, Math.max(4, Math.floor((half - 6) / 8.4)));
             b.interactive = true;
           }
-          if (subject.shell) {
+          if (subject.shell || seeds) {
             const b = f.add(KEY_OPEN_SHELL, K_BUTTON, x0 + PAD, top + 28, w - PAD * 2, 24, S_BUTTON);
-            b.text = shellOrderLabel(subject.shell);
+            b.text = seeds ? "Seed all berries" : shellOrderLabel(subject.shell ?? 0);
             b.interactive = true;
           }
         }

@@ -1,3 +1,4 @@
+import { trail } from "../trail_tack.ts";
 import type { CreatureAsset } from "../../../../../tools/art/spec.ts";
 import { defaultPalette, nearestColour } from "../../../../../shared/pack/palette.ts";
 
@@ -35,7 +36,7 @@ const loop = new Set(["idle", "walk", "run", "swim", "swim_idle", "fall", "plate
 const feet = ["hind_foot_l", "fore_foot_l", "hind_foot_r", "fore_foot_r"] as const;
 const footfalls = (duty: number) => feet.map((foot, i) => { const plant = [0, .75, .5, .25][i]!; return { foot, plant, lift: (plant + duty) % 1 }; });
 const clips = ["idle", "idle_look", "idle_graze", "walk", "run", "turn", "attack", "attack_right", "impale_in", "impale_hold", "impale_out", "plate_switch", "plate_hardened", "plate_heavy", "plate_sharpened", "call", "startled", "flinch", "swim", "swim_idle", "startled_swim", "land_swim", "torpor_out_swim", "fall", "land", "torpor_in", "torpor_idle", "torpor_eat", "torpor_out", "death"];
-const skin = (name: string) => ({
+export const skin = (name: string) => ({
   base: `tex/${name}_base.png`, normal: `tex/${name}_normal.png`, packed: `tex/${name}_packed.png`, regions: name === "stego_saddle" ? `tex/${name}_regions.png` : { mask: `tex/${name}_mask.png`, mask2: `tex/${name}_mask2.png` }, height: `tex/${name}_height.png`, hurt: `tex/${name}_hurt.png`, decay: `tex/${name}_decay.png`,
 });
 
@@ -102,10 +103,11 @@ export default {
     })),
   ],
   sockets: [
-    { name: "seat", bone: "chest", offset: [0, .89, .75] },
+    { name: "seat", bone: "chest", offset: [0, .63, .75] },
     ...(["l", "r"] as const).flatMap((side, i) => [
-      { name: `grip_${side}`, bone: "chest", offset: [(i === 0 ? 1 : -1) * .17, 1.20, 1.02] as const },
-      { name: `rest_${side}`, bone: "chest", offset: [(i === 0 ? 1 : -1) * .29, .40, 1.05] as const },
+      { name: `grip_${side}`, bone: "chest", offset: [(i === 0 ? 1 : -1) * .17, .94, 1.02] as const },
+      { name: `knee_${side}`, bone: "chest", offset: [(i === 0 ? 1 : -1) * .36, .53, 1.11] as const },
+      { name: `rest_${side}`, bone: "chest", offset: [(i === 0 ? 1 : -1) * .29, .14, 1.05] as const },
     ]),
     { name: "mouth", bone: "skull", offset: [0, -.13, .5695] },
     { name: "head", bone: "skull", offset: [0, .07, .1675] },
@@ -114,8 +116,8 @@ export default {
     { name: "tail_mid", bone: "tail_4", offset: [0, 0, 0] },
     { name: "tail_tip", bone: "tail_7", offset: [0, .05, -.48] },
     { name: "impale", bone: "tail_7", offset: [.78, .04, -.732] },
-    { name: "sole_l", bone: "chest", offset: [.29, .325, 1.1805] },
-    { name: "sole_r", bone: "chest", offset: [-.29, .325, 1.1805] },
+    { name: "sole_l", bone: "chest", offset: [.29, .065, 1.1805] },
+    { name: "sole_r", bone: "chest", offset: [-.29, .065, 1.1805] },
     { name: "nostril_l", bone: "skull", offset: [.125, .015, .335] },
     { name: "nostril_r", bone: "skull", offset: [-.125, .015, .335] },
     { name: "breath_l", bone: "skull", offset: [.10119128, -.002, .335] },
@@ -135,7 +137,7 @@ export default {
   // Retain the weighted, textured flank while the medium-tier silhouette is 38 px tall.
   flat: 4,
   preserveBones: [...Array.from({ length: 16 }, (_, i) => `plate_${String(i).padStart(2, "0")}`), ...["front", "rear"].flatMap((pair) => ["l", "r"].map((side) => `spike_${pair}_${side}`))],
-  worn: [{ item: "core:saddle_stego", object: "stego_saddle", materials: { stego_saddle: skin("stego_saddle") }, budgets: { triangles: [5000, 2200, 900, 300] } }],
+  worn: [{ item: "core:saddle_stego", object: "stego_saddle", materials: { stego_riding: trail }, budgets: { triangles: [5000, 2200, 900, 300] } }],
   ragdoll: {
     limp: 52,
     contacts: [...["front", "rear"].flatMap((pair) => ["l", "r"].map((side) => `spike_${pair}_${side}`)), ...Array.from({ length: 12 }, (_, i) => `plate_${String(i + 2).padStart(2, "0")}`)],

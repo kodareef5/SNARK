@@ -9,12 +9,42 @@
 // `keeps: 4` is the reference game's: food keeps four times as long in a creature as in a survivor's hands.
 
 import type { Def } from "../../shared/content/defs.ts";
+import { ARCHAEOPTERYX } from "./archaeopteryx.ts";
+import { AMMONITE } from "./ammonite.ts";
+import { ALLOSAUR } from "./allosaur.ts";
+import { ANKYLO } from "./ankylo.ts";
+import { ARTHROPLUERA } from "./arthropluera.ts";
+import { BASILOSAURUS } from "./basilosaurus.ts";
 import { ANGLERFISH } from "./anglerfish.ts";
 import { ARGENTAVIS } from "./argentavis.ts";
 import { CASTOROIDES } from "./castoroides.ts";
 import { CARBONEMYS } from "./carbonemys.ts";
+import { BASILISK } from "./basilisk.ts";
+import { BARYONYX } from "./baryonyx.ts";
+import { YUTYRANNUS } from "./yutyrannus.ts";
 import { REX } from "./rex.ts";
 import { DAEODON } from "./daeodon.ts";
+import { CARNO } from "./carno.ts";
+import { DEINONYCHUS } from "./deinonychus.ts";
+import { DILOPHOSAUR } from "./dilophosaur.ts";
+import { DIREBEAR } from "./direbear.ts";
+import { DIREWOLF } from "./direwolf.ts";
+import { DIMETRODON } from "./dimetrodon.ts";
+import { COELACANTH } from "./coelacanth.ts";
+import { CNIDARIA } from "./cnidaria.ts";
+import { ELECTROPHORUS } from "./electrophorus.ts";
+import { GALLIMIMUS } from "./gallimimus.ts";
+import { EQUUS } from "./equus.ts";
+import { IGUANODON } from "./iguanodon.ts";
+import { HYAENODON } from "./hyaenodon.ts";
+import { GIGA } from "./giga.ts";
+import { KAPROSUCHUS } from "./kaprosuchus.ts";
+import { KARKINOS } from "./karkinos.ts";
+import { ICHTHYORNIS } from "./ichthyornis.ts";
+import { KENTROSAURUS } from "./kentrosaurus.ts";
+import { KAIRUKU } from "./kairuku.ts";
+import { BRONTO } from "./bronto.ts";
+import { DIMORPH } from "./dimorph.ts";
 import { DODO } from "./dodo.ts";
 import { GREAT_WHITE_SHARK } from "./great_white_shark.ts";
 import { WYVERNS } from "./wyvern.ts";
@@ -36,4 +66,4 @@ import { TEK_PARASAUR } from "./tek_parasaur.ts";
 import { TEK_STEGO } from "./tek_stego.ts";
 import { TEK_TRIKE } from "./tek_trike.ts";
 
-export const CREATURES: readonly Def[] = [...DODO, ...GRAZER, ...GRAYZER, ...PARASAUR, ...PTERANODON, ...RAPTOR, ...TRIKE, ...STEGO, ...CARBONEMYS, ...CASTOROIDES, ...DAEODON, ...REX, ...SPINO, ...BRACHIO, ...TRILOBITE, ...PITBULL, ...TEK_PARASAUR, ...GREAT_WHITE_SHARK, ...ANGLERFISH, ...ARGENTAVIS, ...TEK_SADDLES, ...TEK_ANKY, ...TEK_STEGO, ...TEK_TRIKE, ...GRIFFIN, ...WYVERNS];
+export const CREATURES: readonly Def[] = [...DODO, ...BRONTO, ...DIMORPH, ...COELACANTH, ...CNIDARIA, ...ELECTROPHORUS, ...EQUUS, ...GALLIMIMUS, ...IGUANODON, ...HYAENODON, ...GIGA, ...KAPROSUCHUS, ...KARKINOS, ...ICHTHYORNIS, ...KENTROSAURUS, ...KAIRUKU, ...CARNO, ...DEINONYCHUS, ...DILOPHOSAUR, ...DIREBEAR, ...DIREWOLF, ...DIMETRODON, ...GRAZER, ...GRAYZER, ...PARASAUR, ...PTERANODON, ...RAPTOR, ...TRIKE, ...STEGO, ...ANKYLO, ...CARBONEMYS, ...CASTOROIDES, ...DAEODON, ...BASILISK, ...BASILOSAURUS, ...BARYONYX, ...YUTYRANNUS, ...ALLOSAUR, ...AMMONITE, ...ARCHAEOPTERYX, ...ARTHROPLUERA, ...REX, ...SPINO, ...BRACHIO, ...TRILOBITE, ...PITBULL, ...TEK_PARASAUR, ...GREAT_WHITE_SHARK, ...ANGLERFISH, ...ARGENTAVIS, ...TEK_SADDLES, ...TEK_ANKY, ...TEK_STEGO, ...TEK_TRIKE, ...GRIFFIN, ...WYVERNS];

@@ -18,12 +18,34 @@ A test reads every folder here and fails if anything in one is refused, unknown 
 effect (`tests/server/round5.test.ts`). Every setting is in the
 [settings reference](../planning/reference/settings.md), which `bun run settings` writes.
 
+## Ankylosaurus mining
+
+Both Anky clubs gather the rest of a rock in one swing. An idle adult facing a rock mines while below half load. These settings apply live under `[ServerSettings]` in `GameUserSettings.ini`.
+
+- `AnkylosaurusOneHitRocks=True` includes every drop from the rock’s remaining health. Set it to `False` to use melee and creature harvest damage.
+- `AnkylosaurusMetalHarvestMultiplier=3` triples ore yield after other harvest rates. `AnkylosaurusMetalWeightMultiplier=0.15` makes ore weigh 15% of normal in an Anky bag. Ingots keep their usual weight.
+- `AnkylosaurusRockHarvestMultiplier=2` doubles stone, flint, obsidian, crystal and oil. `AnkylosaurusRockWeightMultiplier=0.5` halves their weight.
+- `TekAnkyHarvestMultiplier=1.2` and `TekAnkyWeightMultiplier=0.8` multiply the regular Anky rates for all six resources. A Tek Anky gets 3.6 times the usual ore and carries it at 12% weight. Set both to 1 to match a regular Anky.
+- `TekAnkySpeedMultiplier=0.8` sets walking and sprinting to 80% of regular Anky speed. `TekAnkyHealth=8000` sets base health before levels and taming bonuses.
+
 ## Castoroides wood gathering
 
 Set both rates under `[ServerSettings]` in `GameUserSettings.ini`. Both can change during play.
 
 - `CastoroidesWoodHarvestMultiplier=4` multiplies the wood from each bite after the server's harvest rates. Set it to 1 for ordinary yield. The tree takes the same number of bites either way.
 - `CastoroidesWoodWeightMultiplier=0.2` makes wood in the animal's bag weigh one fifth of normal. Use 0 for weightless wood, 0.5 for half weight or 1 for full weight. A change reweighs existing stacks.
+
+## Baryonyx fishing and Yutyrannus roars
+
+These rates change live in `[ServerSettings]` in `GameUserSettings.ini`.
+
+- `BaryonyxSpinCooldown=6` sets seconds between tailspins in water. `BaryonyxStunSeconds=4` roots hostile swimmers up to drag weight 300. Zero leaves the damage alone.
+- `BaryonyxFishHealingMultiplier=1` scales the 25 health recovered per fish kill and the 7.5 per raw fish meal or 3.75 per cooked meal.
+- `YutyrannusRoarRadius=25` sets the range in metres for up to 30 creatures in sight. The two roars share `YutyrannusRoarCooldown=4` seconds and each costs the mount `YutyrannusRoarStamina=40`.
+- `YutyrannusCourageSeconds=20` protects allies from fear. They deal 25% more damage and take 20% less.
+- `YutyrannusFearSeconds=6` weakens enemies up to `YutyrannusFearMaxDrag=400`. They deal 30% less damage and take 50% more. Unridden creatures flee. Apex creatures resist fear. `YutyrannusFearImmunity=12` gives another 12 seconds of protection after fear wears off.
+
+Set either roar duration to zero to disable that roar.
 
 ## Daeodon healing and manure
 

@@ -687,7 +687,7 @@ export class Teleports {
   // A pad proves space for a body. Its carried frame can extend far beyond that footprint.
   private carriesDeck(e: number): boolean {
     const { ents, reg, structs } = this.ctx.world;
-    if (reg.ids[ents.kind[e]!] !== GRAYZER_ID) return false;
+    if (reg.ids[ents.kind[e]!] !== GRAYZER_ID && reg.ids[ents.kind[e]!] !== "core:bronto") return false;
     for (const f of structs.frames.carried) if (f.carrier === ents.pid[e]) return true;
     return false;
   }

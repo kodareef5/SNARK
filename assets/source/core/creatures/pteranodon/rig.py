@@ -149,10 +149,10 @@ SOCKETS = {
     "overhead":    ("skull",  (0.000, 2.200, 0.480)),   # above the crest: marks over it
     # The top of the saddle pad on the midline, under the rider's hips: the rider's hip joints sit RIDER["hips"] above it.
     "seat":        ("chest",  (0.000, 1.000, -0.200)),
-    "grip_l":      ("chest",  (0.170, 1.060, 0.150)),   # where the seated rider's hands close on the grips
-    "grip_r":      ("chest",  (-0.170, 1.060, 0.150)),
-    "rest_l":      ("chest",  (0.270, 0.430, 0.320)),   # under the ball of the seated rider's feet
-    "rest_r":      ("chest",  (-0.270, 0.430, 0.320)),
+    "grip_l":      ("chest",  (0.170, 1.232, 0.109)),   # where the seated rider's hands close on the grips
+    "grip_r":      ("chest",  (-0.170, 1.232, 0.109)),
+    "rest_l":      ("chest",  (0.310, 0.521, 0.227)),   # under the ball of the seated rider's feet
+    "rest_r":      ("chest",  (-0.310, 0.521, 0.227)),
     # Where a grabbed body hangs, between the feet as they close in `grab` and `carry`. On the pelvis: the clips put
     # the feet here.
     "grab":        ("pelvis", (0.000, 0.300, -0.420)),
@@ -370,12 +370,12 @@ SADDLE = {
     "pad": {"centre": (0.0, 0.952, -0.190), "half": (0.210, 0.050, 0.260)},
     "cantle": {"path": [(0.150, 0.970, -0.400), (0.095, 1.090, -0.410), (0.0, 1.130, -0.415), (-0.095, 1.090, -0.410),
                         (-0.150, 0.970, -0.400)], "radius": 0.028},
-    "grip_l": [(0.120, 0.940, 0.070), (0.160, 1.020, 0.130), (0.170, 1.060, 0.150), (0.175, 1.110, 0.165)],
+    "grip_l": [(0.120, 0.940, 0.070), (0.160, 1.020, 0.130), (0.170, 1.232, 0.109), (0.175, 1.110, 0.165)],
     # Nothing goes round the body behind the wing roots, where the membrane grows along the flank: the girth goes round
     # the chest in front of the shoulder joints, the collar round the base of the neck.
     "girth": {"z": 0.085, "pad": 0.020, "half_width": 0.030},
     "collar": {"z": 0.170, "pad": 0.016, "half_width": 0.025},
-    "rest_l": {"strap": [(0.190, 0.780, 0.150), (0.255, 0.580, 0.270), (0.270, 0.430, 0.320)], "peg": 0.07},
+    "rest_l": {"strap": [(0.190, 0.780, 0.150), (0.255, 0.580, 0.270), (0.310, 0.521, 0.227)], "peg": 0.07},
     "halter": [{"z": 0.840, "pad": 0.010}, {"z": 0.490, "pad": 0.012}],
     "rein_l": [(0.060, 1.330, 0.840), (0.090, 1.290, 0.580), (0.130, 1.180, 0.350), (0.165, 1.090, 0.190),
                (0.170, 1.070, 0.155)],

@@ -9,6 +9,8 @@ export interface TameParams {
   readonly foodBase: number;
   readonly proneMult: number;
   readonly k: number;
+  /** If set, feed the awake animal by hand, this many seconds apart. */
+  readonly handSeconds?: number;
 }
 
 /** Multiplies every food's affinity for a knockout tame. */

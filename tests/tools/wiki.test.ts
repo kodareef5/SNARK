@@ -37,11 +37,21 @@ test("the wiki is of what a player meets: no scenery, no target, no creature wit
     if (d.type === "structure" || d.type === "engram") expect(ids.has(d.id)).toBe(false);
   }
   expect(entries.filter((e) => ["creatures", "vehicles", "characters"].includes(e.kind)).map((e) => e.id).sort()).toEqual([
-    "core:air_carrier", "core:air_trailer", "core:anglerfish", "core:argentavis",
-    "core:belvedere", "core:berlinetta", "core:boat", "core:boat_police", "core:boat_rescue", "core:brachio", "core:bus", "core:caravan", "core:carbonemys", "core:castoroides", "core:civilian", "core:compact", "core:concept003", "core:daeodon", "core:dodo", "core:fastback", "core:grayzer", "core:great_white_shark", "core:griffin", "core:helicopter",
-    "core:helicopter_police", "core:helicopter_rescue", "core:jon_boat", "core:lagoon", "core:manta", "core:meridian", "core:monster_truck", "core:muscle_car", "core:needle",
-    "core:panel_van", "core:parasaur", "core:patrol_jeep", "core:patrol_sedan", "core:pitbull", "core:pteranodon", "core:raptor", "core:rex", "core:riptide", "core:semi", "core:solstice", "core:sovereign", "core:spino", "core:stego", "core:survey_drone", "core:survivor", "core:tanker", "core:taxi", "core:tek_anky", "core:tek_parasaur", "core:tek_stego", "core:tek_trike", "core:thunderbolt",
-    "core:trike", "core:veloce", "core:zephyr", "core:zzzzzskateboard", ...WYVERNS.map((d) => d.id),
+    "core:air_carrier", "core:air_trailer", "core:allosaur", "core:ammonite", "core:anglerfish", "core:ankylo",
+    "core:archaeopteryx", "core:argentavis", "core:arthropluera", "core:baryonyx", "core:basilisk", "core:basilosaurus",
+    "core:belvedere", "core:berlinetta", "core:boat", "core:boat_police", "core:boat_rescue", "core:brachio", "core:bronto",
+    "core:bus", "core:caravan", "core:carbonemys", "core:carno", "core:castoroides", "core:civilian", "core:cnidaria",
+    "core:coelacanth", "core:compact", "core:concept003", "core:daeodon", "core:deinonychus", "core:dilophosaur",
+    "core:dimetrodon", "core:dimorph", "core:direbear", "core:direwolf", "core:dodo", "core:electrophorus", "core:equus",
+    "core:fastback", "core:gallimimus", "core:giga", "core:grayzer", "core:great_white_shark", "core:griffin",
+    "core:helicopter", "core:helicopter_police", "core:helicopter_rescue", "core:hyaenodon", "core:ichthyornis",
+    "core:iguanodon", "core:jon_boat", "core:kairuku", "core:kaprosuchus", "core:karkinos", "core:kentrosaurus",
+    "core:lagoon", "core:manta", "core:meridian", "core:monster_truck", "core:muscle_car", "core:needle", "core:panel_van",
+    "core:parasaur", "core:patrol_jeep", "core:patrol_sedan", "core:pitbull", "core:pteranodon", "core:raptor", "core:rex",
+    "core:riptide", "core:semi", "core:solstice", "core:sovereign", "core:spino", "core:stego", "core:survey_drone",
+    "core:survivor", "core:tanker", "core:taxi", "core:tek_anky", "core:tek_parasaur", "core:tek_stego", "core:tek_trike",
+    "core:thunderbolt", "core:trike", "core:veloce", "core:yutyrannus", "core:zephyr", "core:zzzzzskateboard",
+    ...WYVERNS.map((d) => d.id),
   ].sort());
   expect(entries.filter((e) => e.kind === "landmarks").map((e) => e.id).sort()).toEqual(LANDMARKS.map((l) => l.name).sort());
   const foundation = byId("core:piece_foundation_wood");
@@ -68,8 +78,8 @@ test("a creature's page has its stats by level, the wiki's taming table, its dro
   const raptor = byId("core:raptor");
   expect(raptor.tables.find((t) => t.title === "Stats")!.rows[0]).toEqual(["Health", "200", "+40 (20%)", "+5.4%"]);
   expect(raptor.tables.find((t) => t.title === "Harvesting")!.rows).toEqual([
-    // Each favoured by the stone tool and the metal one blocked out after it, in one cell.
-    [{ id: "core:hide" }, { rate: "body", v: "1 1", text: "1" }, "55.6%", [{ id: "core:hatchet" }, { id: "core:hatchet_metal" }]],
+    // The saw favours hide alongside both hatchets.
+    [{ id: "core:hide" }, { rate: "body", v: "1 1", text: "1" }, "55.6%", [{ id: "core:hatchet" }, { id: "core:hatchet_metal" }, { id: "core:tek_chainsaw" }]],
     [{ id: "core:meat" }, { rate: "body", v: "1 1", text: "1" }, "44.4%", [{ id: "core:pick" }, { id: "core:pick_metal" }]],
   ]);
   expect(raptor.facts.find((f) => f.label === "Maturation")!.value).toEqual([{ rate: "mature", v: "133333", text: "1 d 13 h" }]);
@@ -152,7 +162,12 @@ test("a node, a status and a landmark added get their entries, and the links run
   const hut: Landmark = { name: "hut", defs: LANDMARKS[0]!.defs, pieces: [{ kind: piece.id, at: [0, 0, 0], yaw: 0 }], vehicles: [{ kind: "core:compact", id: "hut/car", at: [4, 0, 0], yaw: 0 }], ground: [] };
   const list = buildCatalogue({ defs: [...CORE_CONTENT, ...added], landmarks: [...LANDMARKS, hut] });
   const of = (id: string) => list.find((e) => e.id === id)!;
-  expect(of("wiki:cactus").tables[0]!.rows.map((r) => r.map((c) => (typeof c === "string" ? c : Array.isArray(c) ? "" : "rate" in c ? c.text : c.id)))).toEqual([["core:fiber", "1 to 2", "3 to 6", "5 to 10"], ["core:wood", "", "3", "5"]]);
+  const harvest = of("wiki:cactus").tables[0]!;
+  expect(harvest.head).toEqual(["Gives", "By hand", { id: "core:hatchet" }, { id: "core:hatchet_metal" }, { id: "core:tek_chainsaw" }]);
+  expect(harvest.rows.map((r) => r.map((c) => (typeof c === "string" ? c : Array.isArray(c) ? "" : "rate" in c ? c.text : c.id)))).toEqual([
+    ["core:fiber", "1 to 2", "3 to 6", "5 to 10", "10 to 20"],
+    ["core:wood", "", "3", "5", "10"],
+  ]);
   expect(of("core:hatchet").related.find((r) => r.relation === "Works")!.refs).toContainEqual({ id: "wiki:cactus" });
   expect(of("core:fiber").related.find((r) => r.relation === "Gathered from")!.refs).toContainEqual({ id: "wiki:cactus" });
   expect(of("wiki:prickled").related).toContainEqual({ relation: "Given by", refs: [{ id: "wiki:needle" }] });
@@ -186,8 +201,11 @@ test("a world's settings change the figures they rule, worked out on the page as
   const banyan = byId("core:banyan");
   const cells = banyan.tables[0]!.rows.flat().filter((c): c is { rate: string; v: string; text: string } => typeof c === "object" && "rate" in c);
   for (const c of cells) expect(rated(c.rate, c.v)).toBe(c.text);
-  // Thatch is flat: a hatchet gives what a hand does. Wood takes the hatchet's power and the setting.
-  expect(cells.map((c) => rated(c.rate, c.v, fifty))).toEqual(["100 to 200", "100 to 200", "100 to 200", "0 to 50", "150 to 450", "250 to 750"]);
+  // Tool power scales wood yield while thatch stays flat.
+  expect(cells.map((c) => rated(c.rate, c.v, fifty))).toEqual([
+    "100 to 200", "100 to 200", "100 to 200", "100 to 200",
+    "0 to 50", "150 to 450", "250 to 750", "500 to 1,500",
+  ]);
   const fact = (e: string, label: string) => byId(e).facts.find((f) => f.label === label)!.value.find((c) => typeof c === "object" && "rate" in c) as { rate: string; v: string };
   expect(rated(fact("core:banyan", "Grows back").rate, fact("core:banyan", "Grows back").v, fifty)).toBe("12 min");
   expect(rated(fact("core:wood", "Stack").rate, fact("core:wood", "Stack").v, fifty)).toBe("1,000");
@@ -411,4 +429,20 @@ test("the Daeodon page separates healing fuel from manure production", () => {
   expect(value("Manure")).toContainEqual({ id: "core:stimberry" });
   expect(value("Manure")).toContainEqual({ id: "core:feces_medium" });
   expect(value("Rideable")).toContainEqual({ id: "core:saddle_daeodon" });
+});
+
+test("the river hunter and the war mount explain their abilities", () => {
+  const bary = byId("core:baryonyx").facts, yuty = byId("core:yutyrannus").facts;
+  expect(bary.find(f => f.label === "Fishing")!.value).toContainEqual({ id: "core:meat_fish" });
+  expect(bary.find(f => f.label === "Tailspin")!.value.join("")).toContain("while swimming");
+  expect(yuty.find(f => f.label === "Courage")!.value.join("")).toContain("crouch");
+  expect(yuty.find(f => f.label === "Fear")!.value.join("")).toContain("secondary attack");
+});
+
+test("the wiki explains the leader’s bite and unattended mining", () => {
+  const allo = byId("core:allosaur").facts, anky = byId("core:ankylo").facts;
+  expect(allo.find(f => f.label === "Pack leader")!.value.join("")).toContain("20 m");
+  expect(allo.find(f => f.label === "Gash")!.value.join("")).toContain("10 seconds");
+  expect(anky.find(f => f.label === "Mining")!.value).toContainEqual({ id: "core:ore" });
+  expect(anky.find(f => f.label === "Unattended mining")!.value.join("")).toContain("half");
 });

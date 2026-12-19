@@ -229,8 +229,9 @@ export class Balls {
     if (this.sick !== 0 && buffs.has(rec, this.sick)) return SICK;
     if (rec.out || rec.tame || (ents.mflags[e]! & MF_DOWN) !== 0) return NOT_AWAKE;
     if (riding.occupied(e)) return RIDDEN;
-    if (reg.ids[rec.kind] === "core:grayzer") {
-      for (const f of world.structs.frames.carried) if (f.carrier === rec.pid) return "Remove Grayzer’s deck before storing it in a soul ball.";
+    if (rec.jobs.length) return "Finish crafting before storing it in a soul ball.";
+    if (reg.ids[rec.kind] === "core:grayzer" || reg.ids[rec.saddle] === "core:saddle_bronto_platform") {
+      for (const f of world.structs.frames.carried) if (f.carrier === rec.pid) return "Remove the deck before storing it in a soul ball.";
     }
     if (ents.driven[e] !== 0 && driver?.drive !== e) return this.playedBy?.(e) ?? RIDDEN;
     if (carry.held(e)) return IN_ARMS;

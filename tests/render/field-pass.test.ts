@@ -6,7 +6,7 @@ import { expect, test } from "bun:test";
 import { heapStats } from "bun:jsc";
 import { tierOf } from "../../client/core/assets/tiers.ts";
 import { Camera } from "../../client/core/render/camera.ts";
-import { LOOK_RIM, RADIUS_STEPS, SHELL_DRY, SHELL_FRIENDLY, SHELL_INSIDE, SHELL_WHOLE, STRIKE_STEP, putShell, readShell, shellLight, shellPoint, type ShellInstance } from "../../client/core/render/field-shell.ts";
+import { LOOK_CANOPY, LOOK_RIM, RADIUS_STEPS, SHELL_DRY, SHELL_FRIENDLY, SHELL_INSIDE, SHELL_WHOLE, STRIKE_STEP, putCanopy, putShell, readShell, shellLight, shellPoint, type ShellInstance } from "../../client/core/render/field-shell.ts";
 import { DRY_COUNT, DRY_INSIDE, DRY_LEVEL, DRY_SHELLS, DRY_SHOWN } from "../../client/core/render/dry-path.ts";
 import { INSTANCE_BYTES } from "../../shared/pack/pack.ts";
 import { fieldCast, fieldSees } from "../../client/core/render/field-line.ts";
@@ -19,6 +19,7 @@ import { FIELD_BAR_IN, FIELD_DRY, FIELD_HIDDEN, FIELD_STOP_IN } from "../../shar
 import { FIELD_CHARGING, FIELD_DOWN, FIELD_LEAD, FIELD_UP, FieldStanding, Fields, RULE_TEAM } from "../../shared/sim/fields.ts";
 import { PROVING_DIMS } from "../../shared/world/proving.ts";
 import { provingView, type ProvingView } from "../../tools/snap.ts";
+import { drawField } from "../../tools/snap/field.ts";
 import { fieldMeshes } from "../../tools/pack/field.ts";
 import { BTN_PRIMARY } from "../../shared/sim/character.ts";
 import { ClientFields } from "../../client/core/fields-late.ts";
@@ -653,4 +654,59 @@ test("a frame full to its last draw still draws the shells, which held room for 
   expect(p.drawCount).toBeGreaterThanOrEqual(MAX_DRAWS - 2 * MOST_DRAWN);
   expect(shells(p).length).toBe(2);
   view.scene.fieldsSeen = null;
+});
+
+test("the Tek canopy uses the chest bone to turn the windshield with the hull", () => {
+  const { view } = scene(table());
+  view.scene.fieldsSeen = null;
+  const p = frames(view, 2);
+  const frame = (view.scene as unknown as { frame: Frame }).frame;
+  const pass = new FieldShells(view.scene.assets);
+  const first = p.drawCount;
+  p.bones.set([0,0,1,0, 0,1,0,-2, -1,0,0,8], 12);
+  pass.canopies(frame, Uint16Array.of(1), 1);
+  expect(p.drawCount).toBeGreaterThan(first);
+  const dome = shells(p)[0]!;
+  expect([dome.flags, dome.blink, dome.strikes]).toEqual([SHELL_WHOLE, 1, 0]);
+  expect(dome.look).toBe(LOOK_CANOPY);
+  const mesh = fieldMeshes().find(m => m.id === "core:tek_canopy")!.lods[0]!;
+  expect(mesh.indices.length / 3).toBeLessThan(100);
+  const at = new Float64Array(6);
+  shellPoint(at, mesh.positions[0]!, mesh.positions[1]!, mesh.positions[2]!, dome);
+  expect(at[0]).toBeCloseTo(.925, 3);
+  expect(at[1]).toBeCloseTo(.637, 3);
+  expect(at[2]).toBeCloseTo(7.705, 3);
+});
+
+test("the software canopy lights pane edges and sweeps blue across the glass", () => {
+  const frame = new Float32Array(FRAME_FLOATS), bytes = new Uint8Array(INSTANCE_BYTES);
+  const matrix = Float32Array.of(1,0,0,0, 0,1,0,0, 0,0,1,1, 0,0,0,0);
+  const color = new Uint8ClampedArray(128*128*4);
+  const target = { width: 128, height: 128, color, matrix, depth: null, near: .1, far: 10, from: 0, stored: Number };
+  const panel = Float32Array.of(-.5,0,0, .5,0,0, -.5,1,0, .5,1,0);
+  const corners = Uint8Array.of(0, 1, 2, 3), cap = Uint8Array.of(4, 4, 4, 4);
+  const tint = [.048, .46, 1.38];
+  const draw = (colors: Uint8Array, time = 0, flat = false, yaw = 0) => {
+    color.fill(0);
+    frame[FIELDS_AT + 10] = time;
+    putCanopy(bytes, 0, Float32Array.of(Math.cos(yaw),0,Math.sin(yaw),0, 0,1,0,-.5, -Math.sin(yaw),0,Math.cos(yaw),1), 0);
+    drawField(target, panel, colors, [0,1,2, 2,1,3], bytes, 0, frame, tint, flat, false, 0, 0);
+  };
+  const blue = (x: number) => color[4*(64*128+x)+2]!;
+  draw(corners);
+  const clear = blue(64);
+  expect(clear).toBeGreaterThan(15);
+  expect(blue(32)).toBeGreaterThan(clear + 80);
+  expect(blue(34)).toBeCloseTo(clear, 0);
+  expect(blue(63)).toBe(clear);
+  draw(Uint8Array.of(8, 9, 10, 11));
+  expect(blue(64)).toBeGreaterThan(clear + 80);
+  draw(cap);
+  expect(blue(32)).toBe(clear);
+  draw(corners, (.48*.5 + .5)/.31);
+  expect(blue(64)).toBeGreaterThan(clear + 8);
+  draw(corners, 0, false, Math.PI/3);
+  expect(blue(64)).toBeGreaterThan(clear + 20);
+  draw(corners, 0, true);
+  expect(blue(32)).toBeLessThan(clear);
 });

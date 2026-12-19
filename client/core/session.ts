@@ -1,3 +1,4 @@
+import { electricSwimmer } from "../../shared/sim/school.ts";
 import { readTekStorage, type TekStorageSummary } from "../../shared/net/tek-storage.ts";
 import { StrikeRing } from "./strike-ring.ts";
 import { STAT_COUNT } from "../../shared/sim/genome.ts";
@@ -6,13 +7,13 @@ import { makeBuildPreview, readBuildPreview } from "../../shared/net/build-previ
 import { PREDICTED_REACH } from "./map-first.ts";
 export { PREDICTED_REACH } from "./map-first.ts";
 import { DECK_REACH } from "../../shared/grayzer.ts";
-import { Blockers, bodyBlocks, hasDeck, mostBlockingReach, survivorKind } from "../../shared/sim/blockers.ts";
+import { Blockers, blockingReach, bodyBlocks, hasDeck, mostBlockingReach, survivorKind } from "../../shared/sim/blockers.ts";
 import "./fields-load.ts";
 import type { SessionFields } from "./fields-load.ts";
 import { chainedEmote, bedCarriesBody, emoteAt } from "../../shared/anim/emote.ts";
 import { ANIM_ACTION_SHIFT, CUE_DEAD, CUE_DOWN, CUE_OUT, EMOTE_BITS, OWN_STRIDE_BITS, blendPitch, fallFrameChanged, predictedStride, type AnimState } from "../../shared/anim/pose.ts";
 import { JACK_FREE, JACK_HAUL, JACK_WIND, JACKED_OUT, reactFrames, reactStart, seatMoveOf } from "../../shared/anim/reactions.ts";
-import { atDoor, IMPALE_SLOT, seatIndexOf } from "../../shared/sim/seats.ts";
+import { atDoor, pinned, seatIndexOf } from "../../shared/sim/seats.ts";
 // One client's connection, with no DOM, clock or socket. The shell or a test supplies a Connection and calls update().
 // It runs ahead of the server so input T arrives before tick T, and steers its tick clock to keep the reported margin small and positive.
 
@@ -128,7 +129,7 @@ import {
   EVENT_DEATH,
   EVENT_CRASH,
   EVENT_HIT,
-  EVENT_BREATH, EVENT_HEAL, HEAL_TARGETS, EVENT_STRIKE, EVENT_GAINED, EVENT_GATHER_NOTICE, EVENT_HAND_PICK, EVENT_CLASH, EVENT_CRESCENT, EVENT_FELL, EVENT_GUARD, EVENT_HORN, EVENT_WHISTLE, GATHER_BROKE,
+  EVENT_BREATH, EVENT_HEAL, HEAL_TARGETS, EVENT_ROAR, ROAR_TARGETS, EVENT_STRIKE, EVENT_GAINED, EVENT_GATHER_NOTICE, EVENT_HAND_PICK, EVENT_CLASH, EVENT_CRESCENT, EVENT_FELL, EVENT_GUARD, EVENT_HORN, EVENT_WHISTLE, GATHER_BROKE,
   EVENT_TAMED,
   OWN_SUBJECT,
   OWN_PLATFORM_BRAKE,
@@ -503,7 +504,7 @@ export class RemoteSample {
     if (this.satAt !== this.tick) {
       this.satAt = this.tick;
       this.sat.clear();
-      for (let j = 0; j < this.count; j++) if (this.seat[j] !== 0 && this.seatSlot[j] !== 0 && this.seatSlot[j] !== IMPALE_SLOT && !atDoor(this.seatSlot[j]!)) this.sat.add(this.seat[j]!);
+      for (let j = 0; j < this.count; j++) if (this.seat[j] !== 0 && this.seatSlot[j] !== 0 && !pinned(this.seatSlot[j]) && !atDoor(this.seatSlot[j]!)) this.sat.add(this.seat[j]!);
     }
     return this.sat.has(this.id[i]! + 1);
   }
@@ -846,7 +847,7 @@ export class ClientSession {
     if (this.driving >= 0) return !this.registry.vehicle[this.own.kind];
     const b = this.own;
     if (!b.seat || !b.seatSlot) return true;
-    if (b.seatSlot === IMPALE_SLOT || atDoor(b.seatSlot)) return false;
+    if (pinned(b.seatSlot) || atDoor(b.seatSlot)) return false;
     const view = this.views.find(this.latestSnapshot);
     if (!view) return false;
     const parent = b.seat - 1;
@@ -957,6 +958,7 @@ export class ClientSession {
   readonly impacts: Impact[] = [];
   /** Paid healing pulses since the last frame. The scene resolves handles against the bodies in view. */
   readonly heals: { healer: number; radius: number; targets: number[] }[] = [];
+  readonly roars: { caller: number; radius: number; targets: number[]; seconds: number }[] = [];
   /** Bodies near that went out cold or came round, oldest first (EVENT_OUT). Sound takes them (sound/people.ts). */
   readonly outs: { id: number; out: boolean }[] = [];
   readonly strikes = new StrikeRing();
@@ -1955,7 +1957,7 @@ export class ClientSession {
       this.bumped(t);
       this.meetVehicles(t, p);
       const brake = this.platformBrake;
-      if (brake && this.driving >= 0 && this.registry.ids[this.own.kind] === "core:grayzer" &&
+      if (brake && this.driving >= 0 && (this.registry.ids[this.own.kind] === "core:grayzer" || this.registry.ids[this.own.kind] === "core:bronto") &&
           (brake === 3 || (brake === 1 ? inp.moveZ[i]! > 0 : inp.moveZ[i]! < 0))) {
         const b = this.own, was = this.footBefore;
         b.x = was.x; b.z = was.z; b.vx = b.vz = 0;
@@ -1994,8 +1996,9 @@ export class ClientSession {
     const acts = armed ? suitButtons(this.own, buttons, punch) : 0;
     stepAction(this.own, acts, acts & ~before, w);
     stepAim(this.own, w, t);
-    // A gun's trigger pressed with no rounds, which did nothing, not even a reload: nothing to load with.
-    if (w.kind === W_GUN && (acts & ~before & BTN_PRIMARY) !== 0 && this.own.rounds === 0 && this.own.act === ACT_NONE && t > this.dryTick) {
+    // A saw without fuel clicks on a cut or a press of its motor key.
+    const trigger = w.saw ? BTN_PRIMARY | BTN_RELOAD : BTN_PRIMARY;
+    if ((w.kind === W_GUN || w.saw) && (acts & ~before & trigger) !== 0 && this.own.rounds === 0 && this.own.act === ACT_NONE && t > this.dryTick) {
       this.dryTick = t;
       this.dry++;
     }
@@ -2088,18 +2091,18 @@ export class ClientSession {
     // The own body is not in its view: its team is the survivor's, which the server meets bodies by too.
     const own = this.driving >= 0 ? this.driving : handleIndex(this.ownHandle), team = this.tribe.team;
     // As the server gathers them (server/blocking.ts inView), with the own body's travel this tick.
-    const x = this.own.x, z = this.own.z, far = this.blockReach + p.radius + 1 + Math.hypot(this.own.vx, this.own.vy, this.own.vz) * TICK_DT + 0.05;
+    const x = this.own.x, z = this.own.z, far = this.blockReach + Math.max(p.radius, blockingReach(reg, this.own.kind)) + 1 + Math.hypot(this.own.vx, this.own.vy, this.own.vz) * TICK_DT + 0.05;
     for (let j = 0; j < v.count; j++) {
       const id = v.id[j]!, kind = v.kind[j]!;
       if (id === own || !(reg.footRadius[kind]! > 0) || reg.vehicle[kind] || (v.flags[j]! & (F_PROP >>> 1)) !== 0) continue;
       if (v.seat[j] !== 0 || v.grown[j] !== 0) continue;
       const bx = dequantX(v.qx[j]!), bz = dequantX(v.qz[j]!);
-      const deck = hasDeck(reg, kind, v.cue[j]!, this.own.kind);
+      const deck = hasDeck(reg, kind, v.cue[j]!, this.own.kind, v.gear[j]?.[GEAR_WORN]);
       const reach = deck ? far + DECK_REACH : far;
       if (Math.abs(bx - x) > reach || Math.abs(bz - z) > reach) continue;
       const by = dequantY(v.qy[j]!), yaw = (v.yaw[j]! * TAU) / 1024;
-      if (deck) list.addDeck(bx, by, bz, yaw);
-      if (!bodyBlocks(reg, kind, v.cue[j]!, team !== 0 && v.team[j] === team, this.own.kind)) continue;
+      if (deck) list.addDeck(bx, by, bz, yaw, reg.ids[kind] === "core:bronto");
+      if (!bodyBlocks(reg, kind, v.cue[j]!, team !== 0 && v.team[j] === team)) continue;
       if (this.survivorsPass && survivorKind(reg, kind) && survivorKind(reg, this.own.kind)) continue;
       list.add(reg, id, kind, bx, by, bz, yaw, (v.anim[j]! & 15) !== 0, this.own.kind, x, this.own.y, z, this.own.yaw, false, false, v.anim[j]!, v.cue[j]!, v.tick);
     }
@@ -3059,19 +3062,27 @@ export class ClientSession {
       // A survivor near whistled to its creatures: `id` its handle, `reason` the order (client/core/sound/actions.ts).
       ev.id = r.u32();
       ev.reason = r.u8();
-    } else if (kind === EVENT_HEAL) {
-      const healer = r.u32(), radius = r.f32(), n = r.u8();
-      if (!healer || !(radius >= 1 && radius <= 100) || n > HEAL_TARGETS) return;
+    } else if (kind === EVENT_HEAL || kind === EVENT_ROAR) {
+      const source = r.u32(), radius = r.f32(), n = r.u8();
+      if (!source || !(radius >= 1 && radius <= 100) || n > (kind === EVENT_HEAL ? HEAL_TARGETS : ROAR_TARGETS)) return;
       const targets: number[] = [];
       for (let i = 0; i < n; i++) targets.push(r.u32());
-      if (r.overflow) return;
-      if (this.heals.length >= 8) this.heals.shift();
-      this.heals.push({ healer, radius, targets });
+      if (kind === EVENT_ROAR) {
+        const seconds = r.f32();
+        if (r.overflow || !seconds || Math.abs(seconds) > 300) return;
+        if (this.roars.length >= 8) this.roars.shift();
+        this.roars.push({ caller: source, radius, targets, seconds });
+      } else {
+        if (r.overflow) return;
+        if (this.heals.length >= 8) this.heals.shift();
+        this.heals.push({ healer: source, radius, targets });
+      }
       return;
     } else if (kind === EVENT_BREATH) {
       ev.id = r.u8(); ev.item = r.u16(); ev.seed = r.u32();
       ev.x = r.f32(); ev.y = r.f32(); ev.z = r.f32();
       ev.vx = r.f32(); ev.vy = r.f32(); ev.vz = r.f32();
+      if (electricSwimmer(this.registry.ids[ev.item])) ev.thrower = r.u32();
       if (!Number.isFinite(ev.x + ev.y + ev.z + ev.vx + ev.vy + ev.vz)) return;
     } else if (kind === EVENT_CLASH) {
       ev.x = r.f32();
@@ -3172,6 +3183,7 @@ export class ClientSession {
     this.arms.now = null; this.arms.warned = 0;
     this.play.reset();
     this.heals.length = 0;
+    this.roars.length = 0;
     this.platformBrake = 0;
     this.adminGun = null;
     this.hasCompanion = false;

@@ -44,7 +44,7 @@ export const DAEODON: readonly Def[] = [
   },
   { type: "item", class: "saddle", id: "core:saddle_daeodon", label: "Daeodon saddle", color: 3, stack: 1, weight: 20,
     saddle: { fits: "core:daeodon", armor: 25, seats: [{ id: "rider", driver: true, socket: "seat",
-      anchor: [0, 2.36, -.30], entry: [1.42, 0, -.30],
+      anchor: [0, 2.194, -.30], entry: [1.42, 0, -.30],
       rider: { hands: ["grip_l", "grip_r"], knees: ["knee_l", "knee_r"], feet: ["rest_l", "rest_r"],
         grips: { radius: .018, span: [-.07, .075], forearmAlignment: 75 },
         soles: { sockets: ["sole_l", "sole_r"], half: [.077, .097] } } }] } },

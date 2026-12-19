@@ -22,6 +22,7 @@ import { TICK_RATE } from "../coords.ts";
 import { PI, TAU, detAtan2, detCos, detSin } from "../math/scalar.ts";
 import { quatAxis, quatMul, quatMulConj, quatNlerp, quatRotate, quatUnrotate } from "../math/quat.ts";
 import { MODE_FLYER, MODE_SWIM, MODE_WALK } from "../sim/character.ts";
+import { DIG_TICKS } from "../sim/burrow.ts";
 import { ACT_COOL, ACT_DRAW, ACT_EQUIP, ACT_HOLD, ACT_RELOAD, ACT_SWING, HOLD_CARRY } from "../sim/weapon.ts";
 import { HOLD_WIELD } from "../sim/creature-actions.ts";
 import { blendPose, sampleClip, type Clip, type Pose } from "./clip.ts";
@@ -147,6 +148,7 @@ export class CreatureAnim<C extends CreatureGroundActions = CreatureGroundAction
   readonly swimDescend: Clip | null;
   /** Its strided ground loops, slowest first. A walk or run played by time keeps the legacy gait switch. */
   readonly gaits: readonly GaitClip[];
+  readonly quadruped: readonly GaitClip[] | null;
   /** The bones a flinch, a gulp and a bite turn: of those each clip turns, the ones above its legs. */
   readonly flinchBones: Uint8Array;
   readonly beam: Clip | null;
@@ -191,6 +193,7 @@ export class CreatureAnim<C extends CreatureGroundActions = CreatureGroundAction
   readonly neck: Uint8Array;
 
   readonly combat: C | null;
+  readonly stones: number;
   /** Its attacks while it holds an item in its jaws (SpeciesDef.wields), and the layer that closes its jaw on the grip. */
   wield: CreatureGroundActions | null = null;
   wieldHold: Clip | null = null;
@@ -210,6 +213,7 @@ export class CreatureAnim<C extends CreatureGroundActions = CreatureGroundAction
 
   constructor(rig: Rig, runAt: number, swimSpeed: number, combat: C | null = null, turns = false, aquatic = false) {
     this.combat = combat;
+    this.stones = combat?.burrow ? rig.names.indexOf("stones") * 4 : -1;
     this.turns = turns;
     this.aquatic = aquatic;
     this.beachedDrop = rig.id === "core:great_white_shark" ? .86 : 0;
@@ -274,6 +278,9 @@ export class CreatureAnim<C extends CreatureGroundActions = CreatureGroundAction
       gait(named("trot"), "trot"), gait(named("canter"), "canter")];
     this.gaits = this.walk && !this.walkGait || this.run && !this.runGait
       ? [] : moving.filter(g => g !== null).sort((p, r) => p.speed - r.speed);
+    const quad = named("quad_idle") && this.gaits.map(g => g === this.walkGait ? named("quad_walk") : g === this.runGait ? named("quad_run") : null);
+    this.quadruped = quad && quad.length && quad.every((clip, i) => clip?.loop && clip.frames === this.gaits[i]!.clip.frames)
+      ? this.gaits.map((g, i) => ({ ...g, clip: quad[i]! })) : null;
     const corners = this.gaits.map(g => g === this.walkGait ? named("walk_turn") : g === this.runGait ? named("run_turn") : null);
     this.cornerGaits = turns && corners.length > 0 && corners.every((c, i) => c?.loop && c.frames === this.gaits[i]!.clip.frames)
       ? [this.gaits.map((g, i) => ({ ...g, clip: corners[i]! })),
@@ -713,14 +720,18 @@ export function creatureFootfalls(a: CreatureAnim, domain: number, speed: number
  * made. A body seen for the first time starts at the phase the server poses it at. One with a clip to turn on the spot,
  * or with feet it plants, does not step round with its walk.
  */
-export function advanceCreature(a: CreatureAnim, g: Gait, st: AnimState, tick: number, x: number, z: number, yaw: number, size: number, distanceScale = 1): void {
+export function advanceCreature(a: CreatureAnim, g: Gait, st: AnimState, tick: number, x: number, z: number, yaw: number, size: number, distanceScale = 1, y = Number.NaN): void {
   const before = g.tick;
   const submerged = a.aquatic && afloat(a, st);
-  const metres = g.track(x, z, yaw, tick, motionPace(a, st), a.turn || a.rig.planted.length > 0 ? 0 : a.rig.turn, size, distanceScale, !submerged && !aloft(a, st), !!a.rig.gaitSpeeds && st.mode === MODE_WALK);
+  // Amphibious sprint strokes can outrun the speed word, which also omits vertical travel.
+  const swim = !a.aquatic && st.mode === MODE_SWIM && a.swimGaits.length > 1 && Number.isFinite(y);
+  const rise = swim && Number.isFinite(g.swimHeight) ? y - g.swimHeight : 0;
+  g.swimHeight = swim ? y : Number.NaN;
+  const metres = g.track(x, z, yaw, tick, motionPace(a, st), a.turn || a.rig.planted.length > 0 ? 0 : a.rig.turn, size, distanceScale, !submerged && !aloft(a, st), swim || (!!a.rig.gaitSpeeds && st.mode === MODE_WALK), rise);
   const stride = creatureStride(a, st, g.speed);
   if (metres < 0) g.phase = tickPhase(tick + st.seed, g.speed, stride);
   // Its speed through water includes vertical travel, even when it stays over one point on the bed.
-  else g.step(submerged ? g.speed * (tick - before) / TICK_RATE : metres, stride);
+  else g.step(submerged || swim ? g.speed * (tick - before) / TICK_RATE : metres, stride);
   if (afloat(a, st) && (a.swimTurn || a.swimAscend || a.swimDescend)) {
     const seconds = (tick - before) / TICK_RATE;
     const k = metres < 0 || !Number.isFinite(g.swimBank) ? 1 : seconds / (SHARE_EASE + seconds);
@@ -843,8 +854,8 @@ function onFoot(a: CreatureAnim, st: AnimState, t: number, out: Pose, gait: Gait
   const moves = speed > 0 ? movesAt(a, speed, backward(st.dir)) : null;
   const clip = speed > 0 && !moves ? (speed >= a.runAt && a.run ? a.run : (a.walk ?? a.run)) : null;
   const stride = moves ? creatureStride(a, st, speed) : 0;
-  // The idle is under whatever share the gaits leave.
-  if (moves ? rig.w[0]! + (moves.length > 1 ? rig.w[1]! : 0) < 1 : !clip || (speed < EASE_IN && clip === a.walk)) {
+  // Only below the slowest gait can idle have a share.
+  if (moves ? speed < moves[0]!.speed && rig.w[0]! < 1 : !clip || (speed < EASE_IN && clip === a.walk)) {
     idleAt(a, st.seed, t, out);
     const share = gait && a.turn && !a.heavyTurns && st.speed === 0 ? Math.abs(gait.spin) / a.spinAt : 0;
     if (share > 0.01) {
@@ -1036,7 +1047,28 @@ function steady(a: CreatureAnim, st: AnimState, tick: number, out: Pose, gait: G
     }
   }
   else if (a.sit && st.rivalry && !lying && st.grounded && st.speed === 0) sampleClip(a.sit, t, out);
-  else onFoot(a, st, t, out, gait, distanceScale, yaw);
+  else if (a.quadruped && !lying) {
+    const mode = (st.action >>> 4) & 1;
+    let weight = mode;
+    if ((st.action & 7) === ACT_EQUIP) {
+      const total = a.combat?.switchTicks ?? 30;
+      const s = since(tick, st.actionStart);
+      const from = s < Math.floor(total / 2) ? mode : 1 - mode;
+      const f = smooth(Math.min(1, s / total));
+      weight = from ? 1 - f : f;
+    }
+    if (weight < 1) onFoot(a, st, t, out, gait, distanceScale, yaw);
+    if (weight > 0) {
+      const rig = a.rig, quad = weight === 1 ? out : rig.d;
+      const speed = gait ? gait.speed : motionPace(a, st) * distanceScale;
+      if (speed < a.quadruped[0]!.speed) sampleClip(rig.clips.get("quad_idle")!, t, quad);
+      if (speed > 0) {
+        const stride = gaitShares(a.quadruped, speed, true, rig.w, !!rig.gaitSpeeds);
+        playGaits(a.quadruped, rig.w, gait ? gait.phase : tickPhase(t, speed, stride), backward(st.dir), quad, rig.b, rig.c);
+      }
+      if (weight < 1) blendPose(out, out, quad, weight);
+    }
+  } else onFoot(a, st, t, out, gait, distanceScale, yaw);
   if (!lying && !st.grounded && st.mode === MODE_WALK && st.cue === CUE_TAKEOFF && a.jump) {
     oneShot(a.rig, a.jump, since(tick, st.cueStart), out, null, 0);
   }
@@ -1089,6 +1121,15 @@ function groundMask(a: CreatureAnim, c: CreatureGroundActions, act: number): Uin
 /** Ground action names are content; action/hold/start are the same words on authority and observers. */
 function groundAction(a: CreatureAnim, st: AnimState, tick: number, out: Pose, gait: Gait | null, distanceScale = 1): boolean {
   const c = combatOf(a, st)!, act = st.action & 7, s = since(tick, st.actionStart), clip = groundClip(a, st);
+  if (c.primary?.impale && c.secondary?.impale && a.primaryBones && a.secondaryBones) {
+    const hold = st.action >>> 3;
+    const l = act === ACT_DRAW ? "grab_l" : act === ACT_HOLD ? "throw_l" : hold & 1 ? "hold_l" : "";
+    const r = act === ACT_EQUIP ? "grab_r" : act === ACT_COOL ? "throw_r" : hold & 2 ? "hold_r" : "";
+    const left = l && a.rig.clips.get(l), right = r && a.rig.clips.get(r);
+    if (left) layer(out, left, l === "hold_l" ? tick : s, a.primaryBones);
+    if (right) layer(out, right, r === "hold_r" ? tick : s, a.secondaryBones);
+    if (act !== ACT_SWING && act !== ACT_RELOAD) return !!(left || right);
+  }
   if (act === ACT_SWING && !c.primary) return strike(a, st, tick, out);
   if (!clip) return false;
   const bones = groundMask(a, c, act);
@@ -1111,7 +1152,7 @@ function groundAction(a: CreatureAnim, st: AnimState, tick: number, out: Pose, g
 
 function plateMode(a: CreatureAnim, st: AnimState, tick: number, out: Pose): void {
   const c = a.combat!, modes = c.modes;
-  if (!modes?.length) return;
+  if (!modes?.length || a.quadruped) return;
   const mode = ((st.action >> 4) & 3) % modes.length;
   const act = st.action & 7;
   if (act === ACT_EQUIP) {
@@ -1141,6 +1182,24 @@ export function creaturePose(a: CreatureAnim, st: AnimState, tick: number, out: 
     const frame = shellFrame(!!(st.action & SHELL_ACTION), st.layer === LAYER_SHELL, st.layerStart, tick);
     sampleClip(a.retract, frame * (a.retract.frames - 1) / SHELL_TICKS, out);
     return;
+  }
+  if (a.combat?.burrow && !st.out && !st.dead && !st.held) {
+    const act = st.action & 7, down = (st.action >>> 4) === 1;
+    if (down || act === ACT_EQUIP || act === ACT_COOL) {
+      const surface = act === ACT_COOL && !(st.action & 8);
+      const clip = rig.clips.get(surface ? "emerge" : "burrow");
+      if (clip) {
+        const elapsed = Math.min(DIG_TICKS, since(tick, st.actionStart));
+        const frame = down ? DIG_TICKS : act === ACT_EQUIP || surface ? elapsed : DIG_TICKS - elapsed;
+        sampleClip(clip, frame * (clip.frames - 1) / DIG_TICKS, out);
+        if (down && st.speed && a.stones >= 0 && out.joint) {
+          const t = (tick + st.seed) * .42;
+          out.joint[a.stones + 1]! += .065 * Math.abs(detSin(t));
+          out.joint[a.stones + 2]! += .07 * detCos(t);
+        }
+        return;
+      }
+    }
   }
   const trick = dogTrick(a, st, tick);
   if (trick) {
@@ -1197,11 +1256,12 @@ export function creaturePose(a: CreatureAnim, st: AnimState, tick: number, out: 
       if (st.cue === CUE_TORPOR) gettingUp(a, st, tick, out);
       else if (st.cue === CUE_ROAR && a.call && !mouthFull) {
         const elapsed = since(tick, st.cueStart);
-        if (elapsed < a.call.frames - 1 + FADE) {
+        const call = st.rivalry ? rig.clips.get("rage") ?? a.call : a.call;
+        if (elapsed < call.frames - 1 + FADE) {
           // The moving body keeps its planted feet. As it stops, its torso joins the neck and jaw in the call.
           const body = 1 - Math.min(1, (gait?.speed ?? st.speed * SPEED_STEP) / EASE_IN);
           blendPose(rig.e, out, out, 0);
-          oneShot(rig, a.call, elapsed, rig.e, null);
+          oneShot(rig, call, elapsed, rig.e, null);
           blendPose(out, out, rig.e, body);
           for (const bone of a.neck) blendPose(out, out, rig.e, 1, bone, bone + 1);
         }

@@ -13,7 +13,7 @@ import { TRANSFER_VERTEX, TRANSFER_HEIGHT, TRANSFER_FRAGMENT, TRANSFER_CLIP, TRA
 import { MATERIAL_FLARE, MATERIAL_INDICATOR, MATERIAL_NIGHT, type PackMaterial } from "../../../shared/pack/pack.ts";
 import { linearToSrgb, srgbToLinear } from "./color-space.ts";
 import { EXHAUST_GLSL, POLISHED_SKY, WATER_ABSORPTION } from "./suit-finish.ts";
-import { CHANNEL, DROP_ALLOY, DROP_GLOW, DROP_LIGHT, ENAMEL_ARMOR, EXHAUST, EYE, INSTRUMENT, LENS, MACHINED, SKIN } from "../../../content/street-finishes.ts";
+import { CHANNEL, CHITIN, DROP_ALLOY, DROP_GLOW, DROP_LIGHT, ENAMEL_ARMOR, EXHAUST, EYE, INSTRUMENT, LENS, MACHINED, SKIN } from "../../../content/street-finishes.ts";
 import { DROP_ALLOY_GLSL, DROP_GLSL } from "./supply-light.ts";
 import { SHIMMER_GLSL } from "./shimmer-glsl.ts";
 import { CHANNEL_DIM, CHANNEL_STRIP, EYE_ENERGY_GLSL, EYE_GLINT_GLSL, EYE_STRIKE_GLSL } from "./tide-eye.ts";
@@ -139,6 +139,18 @@ export const GLOW_DAY = 1.3, GLOW_NIGHT = 2.6;
 export const GLASS_ROUGH = 0.08, GLASS_CLEAR = 0.7, GLASS_GLOW = 0.8, GLASS_EDGE = 0.25;
 /** The least roughness of machined metal (content/street-finishes.ts MACHINED): satin, so it shows its form and not a mirror of the sky. */
 export const MACHINED_SATIN = 0.34;
+
+// Plate thickness varies across the metallic mask. The reflected band shifts towards violet at a glance.
+export function chitinFilm(albedo: Float64Array | number[], mirror: Float64Array | number[], metal: number, edge: number): number {
+  const t = Math.min(1, Math.max(0, (metal-.16)/.13));
+  const shell = t*t*(3-2*t), phase = 3.9*edge + 3.2*(metal-.31);
+  for (let i = 0; i < 3; i++) {
+    const wave = Math.cos(phase - (i === 0 ? 4.1 : i === 1 ? .52 : 2.25));
+    albedo[i]! *= 1 + shell*(.32*wave - .035);
+    mirror[i]! *= 1 + shell*.72*wave;
+  }
+  return shell*(.095+.32*edge*edge);
+}
 /** The exposure from which a glow takes GLOW_NIGHT: a deep dusk's. Between noon's 1 and it, the cap rises with its log. */
 const GLOW_DARK = 1000;
 const FLARE_CAP = 1e9;
@@ -1283,7 +1295,13 @@ ${drops ? GLASS_COVER + "  if (cover == 0.0) discard;\n" : "  float cover = 1.0,
   float edge = 1.0-clamp(dot(coatNormal,v),0.0,1.0);
   // Its own display overhead shows in it, in the site's colour.
   if (instrument) mirror += eyeGlint(vRel,ray);
-  if (polished > 0.0) {
+  if (int(uStreetMaterial) == ${CHITIN}) {
+    float shell = smoothstep(0.16,0.29,mro.b);
+    vec3 wave = cos(vec3(3.9*edge + 3.2*(mro.b-0.31)) - vec3(4.1,0.52,2.25));
+    albedo *= 1.0 + shell*(0.32*wave - 0.035);
+    mirror *= 1.0 + shell*0.72*wave;
+    coat = shell*(0.095+0.32*edge*edge);
+  } else if (polished > 0.0) {
     float coatRough = glossRoughness(lens ? 0.12 : mix(mro.g,0.20,specularLayer),1.0);
     vec3 banded = polishedSky(mirror,ray,coatRough);
     // Machined metal mirrors the sky as it is, without the lacquer's bright horizon.

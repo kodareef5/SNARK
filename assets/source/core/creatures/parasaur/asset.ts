@@ -1,3 +1,4 @@
+import { trail } from "../trail_tack.ts";
 import { PARASAUR_DYES } from "../../../../../content/creatures/parasaur.ts";
 import type { CreatureAsset, MaterialSpec, Vec3, ZoneSpec } from "../../../../../tools/art/spec.ts";
 import { distanceLods } from "./distance.ts";
@@ -80,6 +81,6 @@ export default {
   distanceLods,
   flat: 4,
   budgets: { triangles: [17100,9200,4400,1850,750,324,164], texture: { top: 1024, megabytes: 18, layer: 256 } },
-  worn: [{ item: "core:saddle_parasaur", object: "saddle", materials: { parasaur_tack: material("parasaur_tack",false) },
-    budgets: { triangles: [10500,2600,850,275,175,110,80] }, flat: 2, distanceLods: saddleDistance }],
+  worn: [{ item: "core:saddle_parasaur", object: "saddle", materials: { parasaur_tack: trail },
+    budgets: { triangles: [4000,1600,850,275,175,110,80] }, flat: 2, distanceLods: saddleDistance }],
 } satisfies CreatureAsset;

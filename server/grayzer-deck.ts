@@ -3,7 +3,7 @@ import type { Combat } from "./combat.ts";
 import type { Harvest } from "./harvest.ts";
 import { GrayzerStride } from "./grayzer-stride.ts";
 import { CHUNK_SIZE, chunkAt, STRUCT_UNITS as U } from "../shared/coords.ts";
-import { DECK_BED, DECK_COST, DECK_FLOOR, DECK_TOP, DRIVE_ID, DRIVE_BACK, DRIVE_RUN, HEAD_POST, HEAD_BED, GRAYZER_ID } from "../shared/grayzer.ts";
+import { BRONTO_BED, BRONTO_CENTER, BRONTO_TOP, BRONTO_ID, BRONTO_FLOOR, BRONTO_PLATFORM, DECK_BED, DECK_COST, DECK_FLOOR, DECK_TOP, DRIVE_ID, DRIVE_BACK, DRIVE_RUN, HEAD_POST, HEAD_BED, GRAYZER_ID } from "../shared/grayzer.ts";
 import { TAU } from "../shared/math/scalar.ts";
 import { BTN_CROUCH, BTN_PRONE, BTN_MOD, MF_DOWN, MF_OUT, MF_ROOTED, MODE_WALK } from "../shared/sim/character.ts";
 import { F_ALIVE, F_GROUNDED } from "../shared/sim/entities.ts";
@@ -39,7 +39,7 @@ interface DeckContext {
 
 const units = (v: number): number => Math.round(v * U);
 
-/** One level, yaw-only chassis. The ten starter panels are ordinary destructible foundations. */
+/** A carried base starts with ordinary destructible foundations on the mount's level deck. */
 export class GrayzerDeck {
   private readonly near = new Found();
   private readonly extents = new WeakMap<Frame,{width:number;height:number;count:number;limitX:number;limitY:number}>();
@@ -47,6 +47,8 @@ export class GrayzerDeck {
   private readonly head = { fr: 0, k0: 0, k1: 0 };
   private readonly rear = [{ fr: 0, k0: 0, k1: 0 }, { fr: 0, k0: 0, k1: 0 }];
   private readonly kind: number;
+  private readonly bronto: number;
+  private readonly timber: number;
   private readonly plate: number;
   private readonly drive: number;
   private readonly post: number;
@@ -59,6 +61,8 @@ export class GrayzerDeck {
   constructor(ctx: DeckContext) {
     this.ctx = ctx;
     const reg = ctx.world.reg;
+    this.bronto = reg.index.get(BRONTO_ID) ?? -1;
+    this.timber = reg.index.get(BRONTO_FLOOR) ?? -1;
     this.kind = reg.index.get(GRAYZER_ID) ?? -1;
     this.drive = reg.index.get(DRIVE_ID) ?? -1;
     this.post = reg.index.get("core:pillar_metal") ?? -1;
@@ -83,7 +87,7 @@ export class GrayzerDeck {
       },
     });
     game.own.group(OWN_PLATFORM_BRAKE, c => {
-      const code = c.drive >= 0 && world.ents.kind[c.drive] === this.kind ? this.brakes.get(c) ?? 0 : 0;
+      const code = c.drive >= 0 && world.stride?.supports(world.ents.kind[c.drive]!) ? this.brakes.get(c) ?? 0 : 0;
       if ((c.sent[OWN_PLATFORM_BRAKE] ?? 0) === code) return;
       game.beginOwn(OWN_PLATFORM_BRAKE).bits(code, 2);
       game.endOwn(c);
@@ -91,7 +95,10 @@ export class GrayzerDeck {
     });
     this.watchDecks();
     ctx.game.players.onMountInput.on((e, c) => {
-      if (ctx.world.ents.kind[e] !== this.kind || !(c.pressed & (BTN_CROUCH | BTN_PRONE | BTN_MOD))) return;
+      const bronto = world.ents.kind[e] === this.bronto;
+      if (bronto) {
+        if (!(c.pressed & BTN_CROUCH) || reg.ids[records.byPid.get(world.ents.pid[e]!)?.saddle ?? 0] !== BRONTO_PLATFORM) return;
+      } else if (world.ents.kind[e] !== this.kind || !(c.pressed & (BTN_CROUCH | BTN_PRONE | BTN_MOD))) return;
       if ((this.installed.get(c) ?? 0) > ctx.world.tick) return;
       this.installed.set(c, ctx.world.tick + 30);
       ctx.notice(c.pid, this.install(e, c));
@@ -109,22 +116,30 @@ export class GrayzerDeck {
     const { world, records, tribes, items, limits, tameLimits } = this.ctx;
     const { ents, structs, reg } = world;
     const rec = records.byPid.get(ents.pid[e]!);
+    const bronto = rec?.kind === this.bronto;
+    const floor = bronto ? this.timber : this.plate, cost = bronto ? 4 : DECK_COST;
     if (c.drive !== e || c.apart || c.ent < 0 || !c.active || c.closed || !rec || !rec.team || rec.out || rec.dead ||
-        !tribes.may(records.byPid.get(c.pid), rec.team) || ((ents.mflags[e]! | ents.mflags[c.ent]!) & (MF_DOWN | MF_OUT | MF_ROOTED))) return "Only Grayzer’s driver can fit a deck.";
+        !tribes.may(records.byPid.get(c.pid), rec.team) || ((ents.mflags[e]! | ents.mflags[c.ent]!) & (MF_DOWN | MF_OUT | MF_ROOTED))) return "Only the driver can fit a deck.";
     if (!(ents.flags[e]! & F_GROUNDED) || ents.mode[e] !== MODE_WALK || Math.hypot(ents.vx[e]!, ents.vz[e]!) > .08 ||
-        ents.act[e] !== ACT_NONE) return "Stop Grayzer on dry ground before fitting the deck.";
+        ents.act[e] !== ACT_NONE) return "Stop on dry ground before fitting the deck.";
     for (const f of structs.frames.carried) if (f.carrier === rec.pid) {
       if (f.team !== rec.team) return "Deck ownership has changed.";
+      if (bronto) return "Deck fitted. Dismount to build on its foundations.";
       if (c.pressed & BTN_PRONE) return this.driveway(e, f);
       if (c.pressed & BTN_MOD) return this.pillar(rec, f);
       return "Deck fitted. Dismount to build on its foundations.";
     }
     if (!(c.pressed & BTN_CROUCH)) return "For building and the driveway, load ten metal foundations and press C. You can already stand on the deck.";
-    const item = reg.pieceItem[this.plate]!;
-    if (!item || items.inv(rec).total(item) < DECK_COST) return "You can land here now. For building, load ten metal foundations into Grayzer, park and press C.";
+    const item = reg.pieceItem[floor]!;
+    if (!item || items.inv(rec).total(item) < cost) return bronto
+      ? "Put four wood foundations in the Bronto, park and press C."
+      : "You can land here now. For building, load ten metal foundations into Grayzer, park and press C.";
     const x = ents.x[e]!, y = ents.y[e]!, z = ents.z[e]!, yaw = ents.yaw[e]!;
     if (this.blocked(e, 0, x, y, z, yaw)) return "Find a clear area away from other buildings.";
-    const f = structs.frames.make(units(x), units(y) + this.top, units(z), yaw, rec.team);
+    // Put the lattice origin between the panels so their corners fall on full grid lines.
+    const offset = bronto ? BRONTO_CENTER : 0, angle = yaw * TAU / 65536;
+    const f = structs.frames.make(units(x + offset * Math.sin(angle)), units(y) + (bronto ? units(BRONTO_TOP) : this.top),
+      units(z + offset * Math.cos(angle)), yaw, rec.team);
     const refs: number[] = [], k = { fr: f.gid, k0: 0, k1: 0 }, p = { x: 0, y: 0, z: 0, yaw: 0, tw: 0 };
     let done = false;
     structs.hold();
@@ -133,18 +148,18 @@ export class GrayzerDeck {
       if (why) return why;
       f.carrier = rec.pid;
       f.mount = (e+1)*4;
-      for (let j = -7; j <= 1; j += 2) for (const i of [-1, 1]) {
-        if (!keyAt(reg.forms, this.plate, Int32Array.of(i, 0, 0, j), 0, 0, 0, k)) return "Invalid deck layout.";
-        poseOf(f, k.k0, k.k1, reg.forms, this.plate, p);
+      for (let j = bronto ? -1 : -7; j <= 1; j += 2) for (const i of [-1, 1]) {
+        if (!keyAt(reg.forms, floor, Int32Array.of(i, 0, 0, j), 0, 0, 0, k)) return "Invalid deck layout.";
+        poseOf(f, k.k0, k.k1, reg.forms, floor, p);
         const px = p.x / U, pz = p.z / U;
         if (world.claims.enemyNear(rec.team, px, pz, ENEMY_FOUNDATION, ENEMY_PILLAR)) return "Too close to another tribe.";
-        const refusal = limits.words(this.plate, px, p.y / U, pz, f, rec.team);
+        const refusal = limits.words(floor, px, p.y / U, pz, f, rec.team);
         if (refusal) return refusal;
-        const ref = structs.place(this.plate, f.gid, k.k0, k.k1, rec.team, reg.maxHp[this.plate]!);
+        const ref = structs.place(floor, f.gid, k.k0, k.k1, rec.team, reg.maxHp[floor]!);
         if (ref < 0) return "No room for these foundations.";
         refs.push(ref);
       }
-      if (!items.burnItem(rec, item, DECK_COST)) return "Missing metal foundations.";
+      if (!items.burnItem(rec, item, cost)) return "Missing foundations.";
       done = true;
       return "Deck fitted. Dismount to build. Keep the driver’s end clear.";
     } finally {
@@ -173,7 +188,8 @@ export class GrayzerDeck {
       if (!f?.carrier) return;
       this.extents.delete(f);
       this.driveRefs.delete(f);
-      if (f.live !== 1 || !structs.frameAt(ref) || records.byPid.get(f.carrier)?.kind !== this.kind) return;
+      const kind = records.byPid.get(f.carrier)?.kind;
+      if (f.live !== 1 || !structs.frameAt(ref) || (kind !== this.kind && kind !== this.bronto)) return;
       for (const loose of structs.deck.of(gid).keys()) {
         falling.set(loose, structs.chunks[loose >>> 16]!.mod[loose & 65535]!);
       }
@@ -303,8 +319,9 @@ export class GrayzerDeck {
   private blocked(e: number, gid: number, x: number, y: number, z: number, yaw: number): boolean {
     const { world } = this.ctx, { structs, dims } = world;
     const angle = yaw * TAU / 65536, s = Math.sin(angle), c = Math.cos(angle);
-    let radius = Math.max(5,this.ctx.rules.num("GrayzerDeckWidth")/2+1.5);
-    let height = Math.max(9,this.ctx.rules.num("GrayzerMaxFloors")*3);
+    const bronto = world.ents.kind[e] === this.bronto;
+    let radius = bronto ? 3.1 : Math.max(5,this.ctx.rules.num("GrayzerDeckWidth")/2+1.5);
+    let height = bronto ? 3.5 : Math.max(9,this.ctx.rules.num("GrayzerMaxFloors")*3);
     const frame=structs.frames.get(gid);
     if(frame){
       // Existing rooms still occupy space after a live INI change. Measure
@@ -329,13 +346,14 @@ export class GrayzerDeck {
       radius=Math.max(radius,bounds.width);
       height=Math.max(height,bounds.height);
     }
-    const cx = x + s*3, cz = z + c*3;
-    const w = radius*Math.abs(c)+17*Math.abs(s), d=radius*Math.abs(s)+17*Math.abs(c);
+    const center = bronto ? BRONTO_CENTER : 3, length = bronto ? (frame ? 6.1 : 3.1) : 17;
+    const cx = x + s*center, cz = z + c*center;
+    const w = radius*Math.abs(c)+length*Math.abs(s), d=radius*Math.abs(s)+length*Math.abs(c);
     if (cx < w || cz < d || cx + w >= dims.chunksX * CHUNK_SIZE || cz + d >= dims.chunksZ * CHUNK_SIZE) return true;
-    const lo=y+DECK_BED-.35;
-    const hi=y+DECK_TOP+height+1;
+    const lo=y+(bronto ? BRONTO_BED : DECK_BED)-.35;
+    const hi=y+(bronto ? BRONTO_TOP : DECK_TOP)+height+1;
     if(this.occupied(e,cx,cz,w,d,lo,hi))return true;
-    for(let i=-radius;i<=radius;i+=2)for(let j=-13;j<=19;j+=2)
+    for(let i=-radius;i<=radius;i+=2)for(let j=center-length;j<=center+length;j+=2)
       if(world.hf.heightAt(x+c*i+s*j,z+c*j-s*i)>=lo)return true;
     const n = structs.query(cx - w, cz - d, cx + w, cz + d, this.near, lo, hi);
     for (let i = 0; i < n; i++) {
@@ -349,7 +367,7 @@ export class GrayzerDeck {
   /** The chassis is the support. Remove its fittings before the last keyed row forgets
    * the frame. The ordinary collapse hooks handle recoverable equipment and spill cargo. */
   lost(pid: number, kind: number): void {
-    if (kind !== this.kind) return;
+    if (kind !== this.kind && kind !== this.bronto) return;
     const { structs, tick } = this.ctx.world;
     for (const f of structs.frames.carried) if (f.carrier === pid) {
       const found = new Found(f.live), n = structs.rowsOf(f.gid, found);
@@ -367,26 +385,31 @@ export class GrayzerDeck {
     const { world, records, game, pin } = this.ctx, { structs, ents } = world;
     for (const f of structs.frames.carried) {
       const rec = records.byPid.get(f.carrier);
-      if (!rec || rec.kind !== this.kind) continue;
+      if (!rec || (rec.kind !== this.kind && rec.kind !== this.bronto)) continue;
+      const bronto = rec.kind === this.bronto;
+      if (bronto && world.reg.ids[rec.saddle] !== BRONTO_PLATFORM) continue;
+      const top = bronto ? units(BRONTO_TOP) : this.top;
       const e = records.entOf.get(rec.pid);
       if (rec.dead) { this.lost(rec.pid,rec.kind); continue; }
       if (rec.team !== f.team) {
         f.carrier = 0;
         continue;
       }
-      const ramp = this.driveRef(f);
+      const ramp = bronto ? -1 : this.driveRef(f);
       const drive = ramp >= 0 && this.supported(f);
       if (ramp >= 0 && !drive) structs.remove(ramp, GONE_FELL, world.tick);
       if (e === undefined || e < 0 || ents.pid[e] !== f.carrier || !(ents.flags[e]! & F_ALIVE)) continue;
-      const braced = structs.refAt(f.gid, this.head.k0, this.head.k1) >= 0;
+      const braced = !bronto && structs.refAt(f.gid, this.head.k0, this.head.k1) >= 0;
       const mount=(e+1)*4+Number(drive)+2*Number(braced);
       structs.setFrameMount(f, mount);
       const x = ents.x[e]!, y = ents.y[e]!, z = ents.z[e]!, yaw = ents.yaw[e]!;
-      const ox = units(x), oy = units(y) + this.top, oz = units(z);
+      const offset = bronto ? BRONTO_CENTER : 0, angle = yaw * TAU / 65536;
+      const ox = units(x + offset * Math.sin(angle)), oy = units(y) + top, oz = units(z + offset * Math.cos(angle));
       if (f.ox === ox && f.oy === oy && f.oz === oz && f.yaw === yaw) continue;
       if (!drive && !this.blocked(e, f.gid, x, y, z, yaw) &&
           (structs.slideFrame(f.gid, ox, oy, oz, yaw) || structs.moveFrame(f.gid, ox, oy, oz, yaw))) continue;
-      ents.setPosition(e, f.ox / U, (f.oy - this.top) / U, f.oz / U);
+      const old = f.yaw * TAU / 65536;
+      ents.setPosition(e, f.ox / U - offset * Math.sin(old), (f.oy - top) / U, f.oz / U - offset * Math.cos(old));
       ents.yaw[e] = f.yaw;
       ents.vx[e] = ents.vy[e] = ents.vz[e] = 0;
       for (const c of game.clients) if (c?.drive === e) {

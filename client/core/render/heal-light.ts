@@ -18,6 +18,17 @@ export const HEAL_LIGHT = `vec4 healLight() {
       shine = 0.58 * thread;
       glow = halo * (0.39 - 0.27 * vCorner.x);
     }
+  } else if (style == 7) {
+    float r = length(p);
+    float halo = 1.0 - smoothstep(0.08, 1.0, r);
+    glow = halo * halo * 0.92;
+    shine = 0.2 * (1.0 - smoothstep(0.0, 0.45, r));
+  } else if (style >= 5) {
+    float h = (style == 5 ? vCorner.y : -vCorner.y) + 0.62 * p.x;
+    float d = max(abs(abs(h - 0.16) - 0.23) - 0.102, p.x - 0.58);
+    float aa = clamp(fwidth(d), 0.025, 0.27);
+    shine = 1.0 - smoothstep(-aa * 0.5, aa * 0.5, d);
+    glow = 0.54 * (1.0 - smoothstep(0.0, 0.38, d));
   } else if (style == 4) {
     float r = length(p);
     float edge = abs(r - 0.68);
@@ -33,7 +44,8 @@ export const HEAL_LIGHT = `vec4 healLight() {
     glow = 0.45 * (1.0 - smoothstep(0.0, 1.0, r));
   }
   float a = covers(1.0);
-  vec3 light = vec3(0.14, 1.0, 0.48) * glow + vec3(0.57, 1.0, 0.69) * shine;
+  vec3 light = vA.r > 0.5 ? vA * glow + mix(vA, vec3(1.0), 0.34) * shine
+                           : vec3(0.14, 1.0, 0.48) * glow + vec3(0.57, 1.0, 0.69) * shine;
 #ifdef LIGHT_TARGET
   light = ${UNGRADED("light * light")};
 #endif

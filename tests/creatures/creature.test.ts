@@ -2,11 +2,11 @@
 import { expect } from "bun:test";
 import { ROYAL_SCALE } from "../../content/creatures/wyvern.ts";
 import { sampleClip, type Clip } from "../../shared/anim/clip.ts";
-import { CreatureAnim, FADE, advanceCreature, creaturePose, rayCreature } from "../../shared/anim/creature.ts";
+import { CreatureAnim, FADE, advanceCreature, creaturePose, idleOf, rayCreature } from "../../shared/anim/creature.ts";
 import { Gait } from "../../shared/anim/gait.ts";
-import { ZONE_HAND_L, ZONE_HEAD, ZONE_NONE } from "../../shared/anim/human.ts";
+import { type Socket, ZONE_HAND_L, ZONE_HEAD, ZONE_NONE } from "../../shared/anim/human.ts";
 import { AnimState, CLIMB_DIVE, CUE_LAND, CUE_ROLL, CUE_TAKEOFF, CUE_TORPOR } from "../../shared/anim/pose.ts";
-import { buildRigs } from "../../shared/anim/rigs.ts";
+import { buildRigs, type Rig } from "../../shared/anim/rigs.ts";
 import { boneToModel, solve, zoneHit } from "../../shared/anim/skeleton.ts";
 import { quatAxis, quatRotate } from "../../shared/math/quat.ts";
 import { lodVertices, VERTEX_BYTES } from "../../shared/pack/pack.ts";
@@ -23,7 +23,20 @@ const pack = corePack();
 const rigs = buildRigs(pack.header.rigs, pack.clips);
 const reg = coreRegistry();
 
-test("the pack carries each creature as its asset describes it: a rig that is a whole skeleton, one mesh on it with every vertex on one bone, and its clips", () => {
+function modelPoint(rig: Rig, point: Socket): number[] {
+  const out = [0, 0, 0];
+  boneToModel(rig.solved, point.bone, point.x, point.y, point.z, out);
+  return out;
+}
+
+// An ankle can drive a separate toe bone with the contact socket on it.
+function solePoint(rig: Rig, foot: string): Socket {
+  const bone = rig.names.indexOf(foot);
+  const leg = rig.ground?.legs.find(l => l.end === bone || l.foot.bone === bone);
+  return leg?.foot ?? rig.sockets.get(foot) ?? { bone, x: 0, y: 0, z: 0 };
+}
+
+test("the pack carries the authored skeleton, mesh and clips of each creature", () => {
   expect(RIG_OWNERS.length).toBeGreaterThan(0);
   const bosses = Object.keys(ROYAL_SCALE).map(rank => "core:wyvern_" + rank);
   expect([...rigs.keys()].sort()).toEqual([...RIG_OWNERS.map(a => a.id), ...bosses].sort());
@@ -51,11 +64,11 @@ test("the pack carries each creature as its asset describes it: a rig that is a 
     solve(rig, rig.a, rig.solved);
     for (const foot of spec.feet) {
       // A planted leg can name its sole socket separately from its ankle bone.
-      const bone = rig.names.indexOf(foot), leg = spec.ground?.legs.find(l => l.end === foot);
-      const name = leg?.socket ?? foot, contact = rig.sockets.get(name), sole = [0, 0, 0];
+      const leg = spec.ground?.legs.find(l => l.end === foot || spec.sockets.some(s => s.name === l.socket && s.bone === foot));
+      const name = leg?.socket ?? foot, contact = rig.sockets.get(name);
       if (leg) {
         expect(contact, id + "/" + name).toBeDefined();
-        expect(rig.ground?.legs.find(l => l.end === bone)?.foot).toEqual(contact);
+        expect(rig.ground?.legs.find(l => l.end === rig.names.indexOf(leg.end))?.foot).toEqual(contact);
       }
       if (contact) {
         const named = spec.sockets.find(s => s.name === name)!;
@@ -65,14 +78,19 @@ test("the pack carries each creature as its asset describes it: a rig that is a 
           expect(contact.y).toBeCloseTo(named.offset[1], 4);
           expect(contact.z).toBeCloseTo(named.offset[2], 4);
         }
-        boneToModel(rig.solved, contact.bone, contact.x, contact.y, contact.z, sole);
-      } else boneToModel(rig.solved, bone, 0, 0, 0, sole);
+      }
+      const sole = modelPoint(rig, solePoint(rig, foot));
       expect(Math.abs(sole[1]!), id + "/" + foot).toBeLessThan(rig.mid * 0.2);
       if (/[._]L$/i.test(foot)) expect(at(foot)[0]!).toBeGreaterThan(0);
       if (/[._]R$/i.test(foot)) expect(at(foot)[0]!).toBeLessThan(0);
     }
     const head = spec.zones.find((z) => z.zone === "head");
-    if (head) expect(at(head.on)[2]!).toBeGreaterThan(at(spec.skeleton.root)[2]!);
+    // A weak spot can sit under the body, as on a jellyfish. Its head socket gives the facing.
+    const face = rig.sockets.get("head");
+    if (head) {
+      const z = face ? rig.rest[face.bone * 3 + 2]! + face.z : at(head.on)[2]!;
+      expect(z, id).toBeGreaterThan(at(spec.skeleton.root)[2]!);
+    }
     // A capsule for each zone the asset lists, a socket for each it names, and each of its clips.
     expect(Array.from(rig.zone).filter((z) => z !== 0).sort()).toEqual(spec.zones.map((z) => ZONES[z.zone]).sort());
     for (const z of spec.zones) expect([z.on, rig.zone[rig.names.indexOf(z.on)], rig.capR[rig.names.indexOf(z.on)]! > 0]).toEqual([z.on, ZONES[z.zone], true]);
@@ -107,7 +125,7 @@ test("the pack carries each creature as its asset describes it: a rig that is a 
   }
 });
 
-test("a creature stands, walks, runs and strikes on its clips: its feet stay by the ground and its head stays ahead of it", () => {
+test("feet stay by the ground and heads face forward through gaits and attacks", () => {
   const st = new AnimState();
   for (const { id, spec } of RIG_OWNERS) {
     const rig = rigs.get(id)!;
@@ -116,9 +134,9 @@ test("a creature stands, walks, runs and strikes on its clips: its feet stay by 
     // A high browsing neck raises the overall midpoint without lengthening a leg.
     const root = rig.names.indexOf(spec.skeleton.root);
     const hipScale = Math.min(scale, Math.abs(rig.rest[root * 3 + 1]!) || scale);
-    const feet = spec.feet.map((name) => rig.names.indexOf(name));
+    const feet = spec.feet.map(name => solePoint(rig, name));
     const headZone = spec.zones.find((z) => z.zone === "head");
-    const head = headZone ? rig.names.indexOf(headZone.on) : -1;
+    const head = rig.sockets.get("head") ?? (headZone && { bone: rig.names.indexOf(headZone.on), x: 0, y: 0, z: 0 });
     for (const [speed, strike] of [[0, false], [3, false], [13, false], [0, true]] as const) {
       let low = Infinity;
       let high = -Infinity;
@@ -131,14 +149,29 @@ test("a creature stands, walks, runs and strikes on its clips: its feet stay by 
         solve(rig, rig.a, rig.solved);
         const pos = rig.solved.pos;
         for (let k = 0; k < pos.length; k++) expect(Number.isFinite(pos[k]!)).toBe(true);
-        // The lower of its feet.
-        const lower = Math.min(...feet.map((b) => pos[b * 3 + 1]!));
+        const soles = feet.map(foot => modelPoint(rig, foot));
+        const lower = Math.min(...soles.map(p => p[1]!));
         if (lower < low) low = lower;
         if (lower > high) high = lower;
-        feet.forEach((b, i) => { nearest[i] = Math.min(nearest[i]!, pos[b * 3 + 2]!); farthest[i] = Math.max(farthest[i]!, pos[b * 3 + 2]!); });
-        if (head >= 0) {
-          expect(pos[head * 3 + 2]!).toBeGreaterThan(pos[2]!);
-          expect(pos[head * 3 + 1]!).toBeGreaterThan(scale * 0.5);
+        soles.forEach((p, i) => {
+          nearest[i] = Math.min(nearest[i]!, p[2]!);
+          farthest[i] = Math.max(farthest[i]!, p[2]!);
+        });
+        if (head) {
+          const face = modelPoint(rig, head);
+          expect(face[2]!, id).toBeGreaterThan(pos[2]!);
+          const attacking = strike && a.attack && tick >= 205 && tick < 205 + a.attack.frames - 1;
+          const t = tick + st.seed, idle = a.idles[idleOf(a, st.seed, t)], frame = t % a.slot;
+          // A grazer returns to its lowered head when the attack clip ends.
+          if (!speed && !attacking && idle && idle === rig.clips.get("idle_graze") && frame >= FADE && frame <= idle.frames - 1) {
+            sampleClip(idle, frame, rig.b);
+            solve(rig, rig.b, rig.solved);
+            expect(face[1]!, id).toBeCloseTo(modelPoint(rig, head)[1]!, 5);
+            expect(face[1]!, id).toBeGreaterThan(rig.capR[head.bone]!);
+          } else {
+            const browsing = id === "core:bronto" && speed === 0 && (!strike || tick < 205);
+            expect(face[1]!, id).toBeGreaterThan(browsing ? .6 : scale * .5);
+          }
         }
       }
       const where = `${id} speed ${speed} strike ${strike}`;
@@ -166,7 +199,20 @@ test("a creature stands, walks, runs and strikes on its clips: its feet stay by 
   }
 });
 
-test("a creature is hit where it is: its head from in front, every zone from some side, and nothing where it is not", () => {
+test("the Iguanodon bill reaches the grass without dipping underground", () => {
+  const rig = rigs.get("core:iguanodon")!, graze = rig.clips.get("idle_graze")!;
+  const tip = rig.sockets.get("bite")!, jaw = rig.sockets.get("mouth")!;
+  let low = Infinity;
+  for (let frame = 0; frame < graze.frames; frame++) {
+    sampleClip(graze, frame, rig.a);
+    solve(rig, rig.a, rig.solved);
+    low = Math.min(low, modelPoint(rig, tip)[1]!, modelPoint(rig, jaw)[1]!);
+  }
+  expect(low).toBeGreaterThan(0);
+  expect(low).toBeLessThan(.1);
+});
+
+test("rays hit exposed zones, reach heads from the front and miss clear space", () => {
   const st = new AnimState();
   st.setAction(ACT_NONE, HOLD_HANDS, 0);
   for (const { id, spec } of RIG_OWNERS) {
@@ -190,11 +236,19 @@ test("a creature is hit where it is: its head from in front, every zone from som
       });
       expect([id, zone, first.length > 0]).toEqual([id, zone, true]);
     }
-    expect(ray(-30, rig.mid * 4, 0, 1, 0, 0)).toBe(ZONE_NONE);
+    // A sail can rise above every joint.
+    const mesh = pack.header.meshes[pack.meshIndex.get(id)!]!;
+    const above = Math.max(rig.mid * 4, mesh.center[1] + mesh.half[1] + rig.mid);
+    expect(ray(-30, above, 0, 1, 0, 0), id).toBe(ZONE_NONE);
     const headZone = spec.zones.find((z) => z.zone === "head");
     if (!headZone) continue;
-    const h = middle(rig.names.indexOf(headZone.on));
-    expect(ray(h[0]!, h[1]!, 40, 0, 0, -1)).toBe(ZONE_HEAD);
+    // The bell of a jellyfish covers the middle of its weak spot from the front.
+    const b = rig.names.indexOf(headZone.on);
+    const targets = [middle(b), ...[rig.capA, rig.capB].map(cap => modelPoint(rig, {
+      bone: b, x: cap[b * 3]!, y: cap[b * 3 + 1]!, z: cap[b * 3 + 2]!,
+    }))];
+    const h = targets.find(p => ray(p[0]!, p[1]!, 40, 0, 0, -1) === ZONE_HEAD)!;
+    expect(h, id).toBeDefined();
     expect(zoneHit.t).toBeLessThan(40 - h[2]!);
     expect(ray(-30, h[1]!, rig.reach + 1, 1, 0, 0)).toBe(ZONE_NONE);
     // Turned a quarter and moved, it is hit by the same ray turned and moved with it, and not by the old ray.

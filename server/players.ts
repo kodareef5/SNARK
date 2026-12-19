@@ -7,7 +7,7 @@ import { chainedEmote, bedCarriesBody } from "../shared/anim/emote.ts";
 import { fieldRadiusOf } from "../shared/sim/field-set.ts";
 import { TICK_DT, TICK_RATE, chunkAt } from "../shared/coords.ts";
 import type { BitReader } from "../shared/net/codec.ts";
-import { atDoor, IMPALE_SLOT } from "../shared/sim/seats.ts";
+import { atDoor, pinned } from "../shared/sim/seats.ts";
 import {
   CMD_HAVE,
   CMD_CHUNK_AGAIN,
@@ -33,13 +33,13 @@ import {
   readInputs,
 } from "../shared/net/protocol.ts";
 import { CH_RELIABLE } from "../shared/net/transport.ts";
-import { BTN_AIR_REMOTE, BTN_RELOAD, BTN_SECONDARY, Body, MODE_WALK, stepBody, stepOut, stillJet, suitCoasting, type MoveParams } from "../shared/sim/character.ts";
+import { BTN_AIR_REMOTE, BTN_RELOAD, BTN_SECONDARY, Body, MODE_SWIM, MODE_WALK, stepBody, stepOut, stillJet, suitCoasting, type MoveParams } from "../shared/sim/character.ts";
 import { stepVehicleBody } from "../shared/sim/vehicle-body.ts";
 import type { VehicleDefinition } from "../shared/sim/vehicle.ts";
 import { cancelSportThrow } from "../shared/sim/sport-action.ts";
 import { soarPitch } from "../shared/sim/soar.ts";
 import { HOLD_WIELD, actionsOf, cancelCreatureAction, holdAfter, stepCreature, usesBite } from "../shared/sim/creature-actions.ts";
-import { ACT_NONE, ACT_SWING, FISTS, actionOut, biteCost, stepAction, suitButtons } from "../shared/sim/weapon.ts";
+import { ACT_NONE, ACT_RELOAD, ACT_SWING, FISTS, actionOut, biteCost, stepAction, suitButtons } from "../shared/sim/weapon.ts";
 import { stepAim } from "../shared/sim/aim.ts";
 import { F_ALIVE, F_PLAYER, F_PROP, GEAR_WORN } from "../shared/sim/entities.ts";
 import { BodyBlocking } from "./blocking.ts";
@@ -268,7 +268,7 @@ export class Players {
         c.inputAt = T;
       }
       c.edges();
-      if (c.ent >= 0 && ents.seatSlot[c.ent] === IMPALE_SLOT && ents.seat[c.ent] !== 0) {
+      if (c.ent >= 0 && pinned(ents.seatSlot[c.ent]) && ents.seat[c.ent] !== 0) {
         c.heldButtons = c.pressed = 0;
         c.heldX = c.heldZ = 0;
       }
@@ -330,7 +330,7 @@ export class Players {
           if (led) this.ledStepped?.(c, b.x - this.footBefore.x, b.z - this.footBefore.z, moving);
           world.blockers = null;
           hitVehicle = this.feet.meet(e, this.footBefore, b, moving);
-          if (driving && world.stride?.kind === b.kind) world.stride.move(e, b, c.heldZ, c);
+          if (driving && world.stride?.supports(b.kind)) world.stride.move(e, b, c.heldZ, c);
           breached = driving && !!moving.breach && stepOut.breachHit > 0;
         } else {
           if (!atDoor(b.seatSlot)) b.yaw = c.heldYaw;
@@ -342,7 +342,7 @@ export class Players {
           // Enclosed cabins stow weapons while preserving the held inventory slot for exit.
           // Both hands are on an open glider, which stows what they held as a cabin does.
           const slot = ents.seatSlot[e]!, seat = passenger ? world.reg.vehicle[ents.kind[parent]!]?.seats[slot - 1] : undefined;
-          const stowed = resting || remote || b.glide !== 0 || (passenger && (slot === IMPALE_SLOT || atDoor(slot) || seat?.driver === true || seat?.weapons === false));
+          const stowed = resting || remote || b.glide !== 0 || (passenger && (pinned(slot) || atDoor(slot) || seat?.driver === true || seat?.weapons === false));
           if (stowed) { b.act = ACT_NONE; b.actTicks = 0; }
           // Hits are resolved later, once every body has moved.
           if (punch >= 0) { c.punch = punch; c.punchAt = T; }
@@ -361,7 +361,8 @@ export class Players {
             biteCost(b, world.reg.biteStamina[b.kind]!);
           }
           if (stepOut.rolled) c.did |= DID_ROLL;
-          if (combat?.soar && combat.primary && b.act === ACT_SWING && b.actTicks === combat.primary.lands && b.mode === MODE_WALK) c.did |= DID_GNAW;
+          if (combat?.primary && b.act === ACT_SWING && b.actTicks === combat.primary.lands && ents.hold[e] !== HOLD_WIELD &&
+            (b.mode === MODE_WALK || b.mode === MODE_SWIM)) c.did |= DID_GNAW;
         }
         ents.storeBody(e, b);
         if (combat) ents.hold[e] = holdAfter(ents.hold[e]!, b);
@@ -376,7 +377,9 @@ export class Players {
         }
         if (!breached && driving && !vehicle) this.onMountInput.emit(e, c);
         if (!breached && driving && !vehicle && (c.pressed & BTN_SECONDARY) !== 0 && b.act === ACT_NONE && ents.hold[e] !== HOLD_WIELD) this.onMountSecondary.emit(e, c);
-        if (!breached && (c.pressed & pulseButton) !== 0 && b.act === ACT_NONE) this.onSaddlePulse.emit(e, c);
+        if (!breached && pulse && (pulse.volley
+          ? b.act === ACT_RELOAD && (b.actTicks === 0 || b.actTicks === pulse.volley)
+          : (c.pressed & pulseButton) !== 0 && b.act === ACT_NONE)) this.onSaddlePulse.emit(e, c);
         if (!driving && (stepOut.glideOpened || stepOut.glideFolded)) this.onGlide.emit(c, stepOut.glideOpened);
         if (stepOut.landSpeed > 0) {
           if (driving) this.onMountLand.emit(e, stepOut.landSpeed);

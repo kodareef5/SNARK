@@ -169,3 +169,17 @@ test("the beaver wood bonus multiplies a whole tree without spending more hits",
     expect(h.world.reg.combat[rec.kind]!.weight).toEqual(h.reg.combat[rec.kind]!.weight);
   } finally { h.host.shutdown(); }
 });
+
+test("a dire bear's swipe gathers fibre at four times its normal plant rate", () => {
+  const { h, rec, strike, hp, total } = setup([], [], "core:bush", "core:direbear");
+  try {
+    const profile = h.reg.combat[rec.kind]!.secondary!.harvest!;
+    expect(profile).toBeDefined();
+    const before = hp();
+    expect(strike(profile)).toBe(true);
+    const blows = before - hp();
+    expect(blows).toBeGreaterThan(0);
+    expect(total("fiber")).toBe(8 * blows);
+    expect(total("berry")).toBe(4 * blows);
+  } finally { h.host.shutdown(); }
+});

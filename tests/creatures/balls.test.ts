@@ -277,6 +277,12 @@ test("a ball does nothing to what is not hers to keep, and says why", () => {
   click(h, pilot);
   expect(notices(ada, from)).toEqual(["It must be awake to go into a soul ball."]);
   own.out = false;
+  own.jobs.push({ item: id("sparkpowder"), left: 1, doneAt: h.world.tick + 100 });
+  from = ada.logVersion;
+  lookAt(h, ada, pilot, e);
+  click(h, pilot);
+  expect(notices(ada, from)).toEqual(["Finish crafting before storing it in a soul ball."]);
+  own.jobs.length = 0;
   h.world.ents.setPosition(e, at.x - 8, h.world.ents.y[e]!, at.z + KEEP_REACH + 6);
   h.run(100);
   from = ada.logVersion;

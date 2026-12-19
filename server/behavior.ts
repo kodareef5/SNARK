@@ -5,11 +5,12 @@
 // A flyer keeps itself up by holding its jump (D496). In the open air it needs no way: it looks ahead along its course and
 // climbs over or turns round what is in it, and holds its height over the ground and over what is built or grows there.
 
+import { electricSwimmer } from "../shared/sim/school.ts";
 import type { Registry } from "../shared/content/registry.ts";
 import { CHUNK_SIZE, TICK_RATE, chunkCount } from "../shared/coords.ts";
 import { Rng } from "../shared/rng.ts";
 import { DMG_MELEE } from "../shared/sim/damage.ts";
-import { BTN_BRAKE, BTN_JUMP, BTN_PRIMARY, BTN_SPRINT, MF_OUT, MODE_FLY, MODE_FLYER, MODE_SWIM, MODE_WALK, aquaticFloor, stanceEye, swimDepth, type MoveParams } from "../shared/sim/character.ts";
+import { BTN_BRAKE, BTN_JUMP, BTN_PRIMARY, BTN_SPRINT, MF_OUT, MODE_FLY, MODE_FLYER, MODE_SWIM, MODE_WALK, STANCE_STAND, aquaticFloor, stanceEye, swimDepth, type MoveParams } from "../shared/sim/character.ts";
 import { F_ALIVE, F_AWAKE, F_GROUNDED, F_HELD, F_PLAYER, wider } from "../shared/sim/entities.ts";
 import { ACT_COOL, ACT_NONE } from "../shared/sim/weapon.ts";
 import { capsuleFree, groundUnder } from "../shared/world/collide.ts";
@@ -59,6 +60,7 @@ export const MIND_HUNT = 2;
 /** A creature thinks once every THINK_TICKS. One that hunts, follows or flees corrects its heading every STEER_TICKS, and every tick on a way. */
 export const THINK_TICKS = 15;
 const STEER_TICKS = 3;
+const STING_ANGLES = [0, .55, 1.1, 1.57, 2, 2.45, -.55, -1.1, -1.57, -2, -2.45, Math.PI];
 const SWIM_ANGLES = [0, .55, -.55, 1.1, -1.1, 1.8, -1.8, Math.PI];
 const FLEE_TICKS = 5 * TICK_RATE;
 /** A hunt ends after HUNT_TICKS. After giving one up, a creature looks for no new prey for REST_TICKS. */
@@ -438,6 +440,7 @@ export class Behavior {
    * the call a hunter going for one makes first. One that leaves the set (asleep, nobody near) is let go.
    */
   readonly quarry = new Set<number>();
+  berserk?: (e: number) => boolean;
   onHunt: ((hunter: number, prey: number) => void) | null = null;
   /** Animals another system minds (Cast's creature roles): they take no fright from their kind's alarm, and go for nobody
    * of their own; their story does. */
@@ -445,7 +448,11 @@ export class Behavior {
   /** 1 while its hunt is for a body of `quarry`. */
   private quarried = new Uint8Array(0);
   /** Every awake creature, set by Creatures. The grid of wild creatures is filled from it. */
-  herd: { readonly awake: Int32Array; awakeCount: number } | null = null;
+  herd: {
+    readonly awake: Int32Array;
+    awakeCount: number;
+    schoolmates(e: number): readonly number[] | undefined;
+  } | null = null;
   /** Called when a creature takes fright and stands through its startle before it runs. */
   onStartle: ((e: number) => void) | null = null;
   /** The decider (server/decide), and the ladder and points the stuck movers' questions go to; null and -1 while unset. */
@@ -483,6 +490,7 @@ export class Behavior {
   private readonly world: ServerWorld;
   private readonly game: GameServer;
   private rng: Rng;
+  private readonly frightened = new Set<number>();
   /**
    * The hunted entity and its generation, where the hunt began (for a fleeing creature, the point it makes for), the tick the
    * current state ends, and the tick it may next look for prey.
@@ -603,6 +611,7 @@ export class Behavior {
   }
 
   reset(e: number, deferSteering = false): void {
+    this.frightened.delete(e);
     this.mind[e] = MIND_WANDER;
     this.move[e] = 0;
     this.buttons[e] = this.pressed[e] = 0;
@@ -811,6 +820,7 @@ export class Behavior {
   stay(e: number, until: number): void {
     this.prepare(e);
     if (this.flightOf[e]) this.flight(e).still = until;
+    this.frightened.delete(e);
     this.mind[e] = MIND_WANDER;
     this.target[e] = -1;
     this.move[e] = 0;
@@ -895,7 +905,7 @@ export class Behavior {
     if (this.mind[e] !== MIND_HUNT) return -1;
     const prey = this.target[e]!, ents = this.world.ents;
     return prey >= 0 && (ents.flags[prey]! & F_ALIVE) !== 0 && ents.gen[prey] === this.targetGen[e]
-      && this.world.trust.isTarget(ents.team[e]!, ents.team[prey]!) ? prey : -1;
+      && (this.world.trust.isTarget(ents.team[e]!, ents.team[prey]!) || this.berserk?.(e)) ? prey : -1;
   }
 
   /** How many points of a way `e` has left to follow, 0 if it heads straight. */
@@ -1177,6 +1187,10 @@ export class Behavior {
   }
 
   private hunt(e: number, prey: number, tick: number): void {
+    if (this.frightened.has(e)) {
+      if (tick < this.until[e]!) return;
+      this.frightened.delete(e);
+    }
     this.prepare(e);
     const ents = this.world.ents;
     const aquatic = this.reg.move[ents.kind[e]!]?.aquatic;
@@ -1203,6 +1217,7 @@ export class Behavior {
   /** It drops what it was doing and stands, and looks for no prey for `rest` ticks. */
   private rest(e: number, tick: number, rest: number): void {
     if (this.mind[e] === MIND_HUNT) this.gaveUp++;
+    this.frightened.delete(e);
     this.mind[e] = MIND_WANDER;
     this.target[e] = -1;
     this.move[e] = 0;
@@ -1213,12 +1228,23 @@ export class Behavior {
     this.lose(e);
   }
 
+  /** A roar overrides a tame's orders until it wears off or courage breaks it. */
+  frighten(e: number, x: number, z: number, ticks: number): void {
+    this.flee(e, x, z, this.world.tick, true, ticks);
+    this.frightened.add(e);
+  }
+
+  rally(e: number): void {
+    if (this.frightened.has(e)) this.rest(e, this.world.tick, 0);
+  }
+
   /**
    * Runs from (x, z) for FLEE_TICKS, toward a point as far off as it runs in that time, or the way it faces when (x, z) is
    * where it stands. One that takes fright with `startle` stands through its kind's startled clip first, so its feet do not
    * slide under it, and then turns away.
    */
-  private flee(e: number, x: number, z: number, tick: number, startle = false): void {
+  private flee(e: number, x: number, z: number, tick: number, startle = false, duration = 0): void {
+    if (!duration && this.frightened.has(e) && tick < this.until[e]!) return;
     this.prepare(e);
     if (e >= this.fleeX.length) {
       this.fleeX = wider(this.fleeX, this.way.length);
@@ -1242,8 +1268,8 @@ export class Behavior {
     this.pitch[e] = 0;
     this.move[e] = hold !== 0 ? 0 : 127;
     this.buttons[e] = hold !== 0 ? 0 : BTN_SPRINT | (flyer ? BTN_JUMP : 0);
-    const ticks = flyer ? FLEE_AIR_TICKS : FLEE_TICKS;
-    this.until[e] = Math.max(tick, hold) + ticks;
+    const ticks = duration || (flyer ? FLEE_AIR_TICKS : FLEE_TICKS);
+    this.until[e] = (duration ? tick : Math.max(tick, hold)) + ticks;
     const p = youngMove(this.world, e, this.reg.move[ents.kind[e]!]!);
     const run = ((flyer ? p.flySpeed * p.flySprintMul : p.walkSpeed * p.sprintMul) * ticks) / TICK_RATE;
     this.homeX[e] = ents.x[e]! + Math.sin(a) * run;
@@ -1357,6 +1383,21 @@ export class Behavior {
     return best;
   }
 
+  /** A marked body attracts wild attackers, even the ones that normally wait to be hit. */
+  scent(prey: number, radius: number): void {
+    const { ents } = this.world, grid = this.wildNow();
+    const x = ents.x[prey]!, y = ents.y[prey]!, z = ents.z[prey]!;
+    const n = grid.near(x, z, radius + 1);
+    for (let i = 0; i < n; i++) {
+      const e = grid.found[i]!, kind = ents.kind[e]!;
+      if (e === prey || ents.team[e] || ents.grown[e] || ents.driven[e] || this.minded.has(e) ||
+          (ents.flags[e]! & (F_HELD | F_ALIVE)) !== F_ALIVE || (ents.mflags[e]! & MF_OUT) ||
+          !this.reg.weapon[kind] || this.targetOf(e) >= 0 || !this.world.trust.isTarget(0, ents.team[prey]!)) continue;
+      const dx = ents.x[e]! - x, dy = ents.y[e]! - y, dz = ents.z[e]! - z;
+      if (dx * dx + dy * dy + dz * dz <= radius * radius) this.hunt(e, prey, this.world.tick);
+    }
+  }
+
   /** The awake wild creatures, likewise. Only an aggressive tame looks among them. */
   private wildNow(): BodyGrid {
     const grid = this.wild;
@@ -1375,7 +1416,7 @@ export class Behavior {
   }
 
   /** The nearest target `e` can see within its sight range, as an entity index, or -1. */
-  private prey(e: number): number {
+  private prey(e: number, frenzy = false): number {
     const ents = this.world.ents;
     const kind = ents.kind[e]!;
     const sight = this.reg.sight[kind]!;
@@ -1392,11 +1433,13 @@ export class Behavior {
       for (let k = 0; k < n; k++) {
         const o = grid.found[k]!;
         // Unclaimed young have no tribe and are always spared.
-        if (o === e || (ents.flags[o]! & F_ALIVE) === 0 || !this.world.trust.isTarget(team, ents.team[o]!) || (ents.team[o] === 0 && ents.grown[o] !== 0)) continue;
+        if (o === e || (ents.flags[o]! & F_ALIVE) === 0 || (!frenzy && !this.world.trust.isTarget(team, ents.team[o]!)) || (ents.team[o] === 0 && ents.grown[o] !== 0)) continue;
         const dx = ents.x[o]! - ex;
         const dz = ents.z[o]! - ez;
         const d2 = dx * dx + dz * dz;
         if (d2 >= near || (this.reg.move[kind]?.aquatic && !this.waterTarget(o))) continue;
+        if (team === 0 && this.reg.ids[kind] === "core:arthropluera" && ents.stance[o] !== STANCE_STAND) continue;
+        if (team === 0 && this.reg.ids[kind] === "core:hyaenodon" && (!ents.creatureMode[e] || ents.stance[o] !== STANCE_STAND)) continue;
         // The target must be in line of sight, with nothing castWorld hits between the eye and the target's middle.
         if (this.between(e, o) !== HIT_NONE) continue;
         near = d2;
@@ -1430,6 +1473,14 @@ export class Behavior {
     const turn = (tick + e) % THINK_TICKS === 0;
     const heading = turn || (tick + e) % STEER_TICKS === 0 || this.way[e] === WAY_ON;
     const ents = this.world.ents;
+    if (turn && this.berserk?.(e)) {
+      const nearest = this.prey(e, true);
+      if (nearest >= 0 && (mind !== MIND_HUNT || this.target[e] !== nearest)) return this.hunt(e, nearest, tick);
+    }
+    if (ents.team[e] === 0 && ents.mode[e] === MODE_SWIM && this.reg.ids[ents.kind[e]!] === "core:arthropluera") {
+      if (mind !== MIND_WANDER || this.move[e] || this.buttons[e]) this.stay(e, tick);
+      return;
+    }
     const flyer = this.flyer(e);
     const move = this.reg.tamedMove[ents.kind[e]!];
     if (move?.breach && ents.mode[e] === MODE_WALK && ents.team[e] !== 0) {
@@ -1450,7 +1501,7 @@ export class Behavior {
       const kind = ents.kind[e]!;
       const prey = this.target[e]!;
       // A new alliance can end a hunt already under way.
-      if (prey < 0 || (ents.flags[prey]! & F_ALIVE) === 0 || ents.gen[prey] !== this.targetGen[e] || !this.world.trust.isTarget(ents.team[e]!, ents.team[prey]!)) return this.rest(e, tick, 0);
+      if (prey < 0 || (ents.flags[prey]! & F_ALIVE) === 0 || ents.gen[prey] !== this.targetGen[e] || (!this.world.trust.isTarget(ents.team[e]!, ents.team[prey]!) && !this.berserk?.(e))) return this.rest(e, tick, 0);
       // One of Cast's people nobody is near any more is never hunted down.
       if (this.quarried[e] !== 0 && !this.quarry.has(prey)) return this.rest(e, tick, REST_TICKS);
       if (reg.move[kind]?.aquatic && !this.waterTarget(prey)) return this.rest(e, tick, REST_TICKS);
@@ -1466,6 +1517,7 @@ export class Behavior {
         if (how === AFOOT_NOT) return this.stoop(e, tick, act, prey);
         if (how === AFOOT_DOWN) return;
       }
+      if (reg.ids[kind] === "core:cnidaria") return this.sting(e, prey, act, flat);
       // Within reach it stops and bites, else it runs at the prey. Reach counts from its eye to half a radius inside the prey,
       // along the bite's slant: a tall hunter's eye is well above a small prey.
       const reach = reg.reach[kind]! * creatureSize(this.world, e) + reg.bodyRadius[ents.kind[prey]!]! * creatureSize(this.world, prey) * 0.5;
@@ -1493,7 +1545,7 @@ export class Behavior {
       return;
     }
     if (this.goalPace[e] !== GOAL_NONE && mind !== MIND_FLEE) return this.seek(e, tick, turn, heading);
-    if (ents.team[e] !== 0) {
+    if (ents.team[e] !== 0 && mind !== MIND_FLEE) {
       // An owned creature follows its leader, wanders, or stands. An aggressive one first looks for prey on its turn.
       if (turn && this.stance[e] === STANCE_AGGRESSIVE && tick >= this.rested[e]!) {
         const prey = this.prey(e);
@@ -1542,6 +1594,7 @@ export class Behavior {
         return;
       }
       this.rest(e, tick, Math.max(0, this.rested[e]! - tick));
+      if (ents.team[e] !== 0) return;
       // Over its fright, a flyer flies on a while before it thinks of landing.
       if (flyer) this.cruise(this.flight(e), tick);
     }
@@ -1558,6 +1611,14 @@ export class Behavior {
         if (prey >= 0) return this.hunt(e, prey, tick);
       }
       return this.patrol(e, tick, heading);
+    }
+    if (this.leader[e]! >= 0 && this.reg.combat[ents.kind[e]!]?.secondary?.leaderOnly) {
+      if (turn && tick >= this.rested[e]!) {
+        const prey = this.prey(e);
+        if (prey >= 0) return this.hunt(e, prey, tick);
+      }
+      if (heading) this.go(e, tick, turn);
+      return;
     }
     if (this.rung[e] !== 0 && this.holding(e, tick)) {
       if (turn && this.temper(e) === TEMPER_HUNTS && tick >= this.rested[e]!) {
@@ -1599,11 +1660,83 @@ export class Behavior {
   /** A slow circuit revisits its home while the animal ranges up and down the water column. */
   private patrol(e: number, tick: number, heading: boolean): void {
     if (!heading || (this.move[e] === 0 && tick < this.until[e]!)) return;
+    const lead = this.leader[e]!;
+    const { ents } = this.world;
+    if (lead >= 0 && ents.gen[lead] === this.leaderGen[e] && (ents.flags[lead]! & F_ALIVE) &&
+        !ents.team[e] && electricSwimmer(this.reg.ids[ents.kind[e]!])) {
+      const angle = e * 2.4 + tick / (18 * TICK_RATE);
+      const x = ents.x[lead]! + 1.95 * Math.cos(angle), z = ents.z[lead]! + 1.95 * Math.sin(angle);
+      const y = ents.y[lead]! + .52 * Math.sin(angle * 2);
+      const gap = Math.hypot(x - ents.x[e]!, y - ents.y[e]!, z - ents.z[e]!);
+      this.buttons[e] = gap > 3 ? BTN_SPRINT : 0;
+      this.move[e] = gap < .28 ? 0 : Math.min(127, Math.round(48 + gap * 60));
+      return this.swimTo(e, x, y, z);
+    }
     const phase = tick / (7.5 * TICK_RATE) + e * 2.4;
     const gx = this.homeX[e]! + 18 * Math.sin(phase), gz = this.homeZ[e]! + 14 * Math.cos(phase);
     this.move[e] = 87;
     this.buttons[e] = 0;
-    this.swimTo(e, gx, this.world.hf.waterAt(gx, gz) - 6 - 3 * Math.sin(phase * .7), gz);
+    const hf = this.world.hf;
+    if (this.reg.ids[this.world.ents.kind[e]!] === "core:ammonite") {
+      const x = this.homeX[e]! + 4 * Math.sin(phase), z = this.homeZ[e]! + 4 * Math.cos(phase);
+      this.swimTo(e, x, hf.heightAt(x, z) + .65 + .2 * Math.sin(2 * phase), z);
+    } else this.swimTo(e, gx, hf.waterAt(gx, gz) - 6 - 3 * Math.sin(phase * .7), gz);
+  }
+
+  // The stinging tip lands .62 m ahead and .63 m above the base, well below the eye.
+  private sting(e: number, prey: number, act: number, flat: number): void {
+    const { ents, hf } = this.world, p = this.walker(e)!;
+    const x = ents.x[e]!, y = ents.y[e]!, z = ents.z[e]!;
+    const radius = this.reg.bodyRadius[ents.kind[prey]!]! * creatureSize(this.world, prey);
+    const gap = flat - (.62 + radius);
+    const level = Math.min(hf.waterAt(x, z) - swimDepth(p), y + aimed.dy + p.eyeHeight - .63);
+    const dy = level - y;
+    this.move[e] = this.buttons[e] = this.pitch[e] = 0;
+    const delta = ((ents.yaw[e]! - this.look[e]! + 32768) & 65535) - 32768;
+    const screened = gap <= .32 && !this.sees(e, prey);
+    const close = gap <= .32 && Math.abs(dy) < .45 && !screened;
+    if (close && Math.abs(delta) < 4096) this.bite(e, act);
+    if (close && gap <= 0 && Math.abs(dy) < .13) return;
+    // A bell that rises alongside the swimmer clears their feet.
+    const aside = gap < -.11 && Math.abs(dy) > 1;
+    const run = aside || screened ? .52 : Math.max(0, gap);
+    const travel = Math.hypot(run, dy);
+    const slope = Math.atan2(aside ? Math.sign(dy) * .35 : dy, run);
+    const step = Math.min(.52, travel);
+    const bearing = this.look[e]! * Math.PI / 32768 + (aside ? Math.PI : 0);
+    // Keep circling the same end of a wall until the direct route clears.
+    const side = Math.abs(delta) > 2048 ? Math.sign(delta) : (e & 1) ? 1 : -1;
+    const school = this.herd?.schoolmates(e);
+    for (const offset of STING_ANGLES) {
+      if (offset && close) return;
+      const a = bearing + side * offset;
+      const pitch = offset ? Math.max(-.72, Math.min(.72, slope)) : slope;
+      const dist = step * Math.cos(pitch);
+      const px = x + dist * Math.sin(a), pz = z + dist * Math.cos(a);
+      const yaw = Math.round(a * 32768 / Math.PI) & 65535;
+      const bottom = aquaticFloor(hf, px, pz, yaw, p);
+      if (!Number.isFinite(bottom)) continue;
+      const py = Math.max(bottom, y + step * Math.sin(pitch));
+      if (!capsuleFree(this.world, px, py, pz, p.radius, p.height)) continue;
+      if (aside && !capsuleFree(this.world, px, level, pz, p.radius, p.height)) continue;
+      if (school && this.crowded(e, school, px, py, pz, p.height)) continue;
+      this.look[e] = yaw;
+      this.pitch[e] = Math.round(pitch * 32768 / Math.PI);
+      const turn = Math.abs(((yaw - ents.yaw[e]! + 32768) & 65535) - 32768);
+      this.move[e] = turn > 8192 && dist > .1 ? 0 : 127;
+      this.buttons[e] = travel > .5 ? BTN_SPRINT : 0;
+      return;
+    }
+  }
+
+  private crowded(e: number, school: readonly number[], x: number, y: number, z: number, height: number): boolean {
+    const { ents } = this.world;
+    for (const o of school) {
+      if (o === e || Math.abs(ents.y[o]! - y) > height) continue;
+      const d = (x - ents.x[o]!) ** 2 + (z - ents.z[o]!) ** 2;
+      if (d < .8 ** 2 && d < (ents.x[e]! - ents.x[o]!) ** 2 + (ents.z[e]! - ents.z[o]!) ** 2) return true;
+    }
+    return false;
   }
 
   /** Look ahead for navigable water and a clear hull, then steer toward the reachable depth. */
@@ -2019,9 +2152,11 @@ export class Behavior {
     const my = ents.y[prey]! + reg.bodyHeight[ents.kind[prey]!]! * creatureSize(this.world, prey) * 0.55;
     const d = Math.hypot(ents.x[prey]! - ents.x[e]!, my - ents.y[e]! - stanceEye(youngMove(this.world, e, reg.move[kind]!), 0), ents.z[prey]! - ents.z[e]!);
     const reach = reg.reach[kind]! * creatureSize(this.world, e) + reg.bodyRadius[ents.kind[prey]!]! * creatureSize(this.world, prey) * 0.5;
+    const peck = reg.ids[kind] === "core:ichthyornis" && ents.mode[e] === MODE_FLYER;
     if (d <= reach) {
       this.move[e] = 0;
       this.buttons[e] = ents.mode[e] === MODE_FLYER ? BTN_JUMP : 0;
+      if (peck) this.buttons[e]! |= BTN_BRAKE;
       if (act === ACT_NONE) {
         if (this.walled(e, prey)) return this.giveUp(e, tick);
         this.pressed[e] = BTN_PRIMARY;
@@ -2031,7 +2166,9 @@ export class Behavior {
     }
     if (f.stalls >= 3) return this.giveUp(e, tick);
     this.pilot(e, f, tick, ents.x[prey]!, my, ents.z[prey]!, d > SLOW_NEAR, 0, true);
-    if (d < reach + 4 && Math.hypot(ents.vx[e]!, ents.vy[e]!, ents.vz[e]!) > 4) this.buttons[e]! |= BTN_BRAKE;
+    // The fishing bird brakes before the surface so the fish stays under its bill through contact.
+    if (peck && d < 3) this.move[e] = Math.min(70, Math.max(13, Math.round((d - reach) * 34)));
+    if (d < reach + 4 && Math.hypot(ents.vx[e]!, ents.vy[e]!, ents.vz[e]!) > (peck && d < 3 ? 2.5 : 4)) this.buttons[e]! |= BTN_BRAKE;
   }
 
   /**

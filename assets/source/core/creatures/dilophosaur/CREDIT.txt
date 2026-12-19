@@ -1,0 +1,4 @@
+Dilophosaur
+
+Tencent HY 3D 3.6 generated the base AI model supplied by the project owner.
+SNARK fitted the game skin, baked the maps and animated the frill, jaws and body.

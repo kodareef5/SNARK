@@ -1,0 +1,4 @@
+Tek chainsaw
+
+SNARK designed and built the machined saw, chain and surface maps.
+The archived first prototype (body.glb) used an owner-supplied Tencent HY 3D 3.6 sculpt.

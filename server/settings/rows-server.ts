@@ -7,6 +7,9 @@ import { FAR_RADIUS } from "../../shared/world/tactical.ts";
 import { ASPHALT, GRAVEL, MUD, OFFROAD, PAVING, SAND } from "../../shared/world/vehicle-surface.ts";
 import { Sheet, live, none, plan, type Row } from "./row.ts";
 import { JET_ARMS, JET_SPECIES, JET_VEHICLE } from "../../content/vehicles/jet.ts";
+import { BARYONYX_SPIN_COOLDOWN, BARYONYX_STUN_SECONDS } from "../../content/creatures/baryonyx.ts";
+import { ANKYLO_ORE_WEIGHT, ANKYLO_ORE_YIELD, ANKYLO_ROCK_WEIGHT, ANKYLO_ROCK_YIELD } from "../../content/creatures/ankylo.ts";
+import { TEK_ANKY_HEALTH, TEK_ANKY_SPEED, TEK_ANKY_WEIGHT, TEK_ANKY_YIELD } from "../../content/creatures/tek_anky.ts";
 import { CASTOROIDES_WOOD_WEIGHT, CASTOROIDES_WOOD_YIELD } from "../../content/creatures/castoroides.ts";
 import { ELEMENT_HOURS, TEK_FORGE } from "../../content/items/tek-power.ts";
 import { UPLINK_HOURS } from "../../content/items/uplink.ts";
@@ -25,8 +28,20 @@ const s = new Sheet(SERVER_ROWS, "server", "Rates and world");
 s.f("XPMultiplier", 1, "Experience gained by survivors and tames. Higher is more. Each gain is also multiplied by its source's own multiplier.", live({ public: true, live: true }))
   .f("TamingSpeedMultiplier", 1, "What each piece of food is worth to a creature being tamed. Higher is faster.", live({ public: true, live: true }))
   .f("HarvestAmountMultiplier", 1, "What each harvesting blow yields. Higher is more.", live({ public: true, live: true }))
+  .f("AnkylosaurusMetalWeightMultiplier", ANKYLO_ORE_WEIGHT, "The share of normal metal ore weight in an Ankylosaurus bag. Ingots keep their full weight.", live({ live: true, public: true, client: true, min: 0, max: 1, note: "Ours." }))
+  .f("AnkylosaurusMetalHarvestMultiplier", ANKYLO_ORE_YIELD, "Metal ore the Ankylosaurus club gathers on top of server harvest rates. Other drops and rock health stay the same.", live({ live: true, public: true, client: true, min: 0, max: 1000, note: "Ours." }))
+  .f("AnkylosaurusRockHarvestMultiplier", ANKYLO_ROCK_YIELD, "Yield of stone, flint, obsidian, crystal and oil from an Anky club after server harvest rates.", live({ live: true, public: true, client: true, min: 0, max: 1000, note: "Ours." }))
+  .f("AnkylosaurusRockWeightMultiplier", ANKYLO_ROCK_WEIGHT, "Share of normal weight for stone, flint, obsidian, crystal and oil in an Anky bag.", live({ live: true, public: true, client: true, min: 0, max: 1, note: "Ours." }))
+  .b("AnkylosaurusOneHitRocks", true, "Both Anky clubs gather the whole remaining rock in one hit. Disable to use melee and creature harvest damage.", live({ live: true, public: true, note: "Ours." }))
+  .f("TekAnkyHarvestMultiplier", TEK_ANKY_YIELD, "Tek Anky yield relative to the regular Anky for all mined resources. The combined multiplier caps at 1000.", live({ live: true, public: true, client: true, min: 0, max: 1000, note: "Ours." }))
+  .f("TekAnkyWeightMultiplier", TEK_ANKY_WEIGHT, "Weight of mined resources in a Tek Anky bag relative to a regular Anky bag.", live({ live: true, public: true, client: true, min: 0, max: 1, note: "Ours." }))
+  .f("TekAnkySpeedMultiplier", TEK_ANKY_SPEED, "Tek Anky walk and sprint speeds relative to the regular Anky.", live({ live: true, public: true, client: true, min: .05, max: 10, note: "Ours." }))
+  .f("TekAnkyHealth", TEK_ANKY_HEALTH, "Base health of a Tek Anky before levels and taming bonuses.", live({ live: true, public: true, client: true, min: 1, max: 1000000, note: "Ours." }))
   .f("CastoroidesWoodWeightMultiplier", CASTOROIDES_WOOD_WEIGHT, "The share of normal wood weight in a Castoroides bag. Use 0 for weightless wood, 0.5 for half weight or 1 for full weight.", live({ live: true, public: true, client: true, min: 0, max: 1, note: "Ours." }))
   .f("CastoroidesWoodHarvestMultiplier", CASTOROIDES_WOOD_YIELD, "Wood a Castoroides gathers per tree, on top of the server's harvest rates. Use 1 for ordinary yield. Thatch and tree health stay the same.", live({ live: true, public: true, client: true, min: 0, max: 1000, note: "Ours." }))
+  .f("BaryonyxSpinCooldown", BARYONYX_SPIN_COOLDOWN, "Seconds between Baryonyx tailspins.", live({ live: true, public: true, client: true, min: 1, max: 34, note: "Ours." }))
+  .f("BaryonyxStunSeconds", BARYONYX_STUN_SECONDS, "Seconds a tailspin stuns a swimmer. Use 0 for damage alone.", live({ live: true, public: true, min: 0, max: 30, note: "Ours." }))
+  .f("BaryonyxFishHealingMultiplier", 1, "Health a Baryonyx recovers from killing fish and eating fish meat. Use 0 to disable both.", live({ live: true, public: true, min: 0, max: 100, note: "Ours." }))
   .f("HarvestHealthMultiplier", 1, "Health of trees, rocks, bushes and bodies. Higher takes more blows and gives more in all.", live({ live: true, public: true, min: 0.01 }))
   .f("ResourcesRespawnPeriodMultiplier", 1, "Time before a harvested node grows back. Lower is sooner.", live({ live: true, public: true, retime: "period", min: 0.001 }))
   .f("ItemStackSizeMultiplier", 1, "Stack sizes. What stacks to 1 is left alone.", live({ live: true, public: true, client: true, min: 0.01 }))
@@ -77,6 +92,13 @@ s.under("Vitals")
   .f("DaeodonHealingFoodPerHP", 1, "Extra food spent for each point of health a Daeodon restores.", live({ live: true, public: true, note: "Ours." }))
   .f("DaeodonStimberryFoodCost", 25, "Food spent when a tamed Daeodon is fed a Stimberry to produce medium feces.", live({ live: true, public: true, min: 1, note: "Ours." }))
   .f("DaeodonStimberryCooldown", 5, "Seconds a Daeodon waits between Stimberries.", live({ live: true, public: true, min: 1, max: 3600, note: "Ours." }))
+  .f("YutyrannusRoarRadius", 25, "Roars reach up to 30 creatures within this many metres in sight.", live({ live: true, public: true, min: 1, max: 100, note: "Ours." }))
+  .f("YutyrannusRoarCooldown", 4, "Seconds between roars, shared by fear and courage.", live({ live: true, public: true, min: 1.5, max: 300, note: "Ours." }))
+  .f("YutyrannusRoarStamina", 40, "Stamina a ridden Yutyrannus spends per roar.", live({ live: true, public: true, max: 65535, note: "Ours." }))
+  .f("YutyrannusCourageSeconds", 20, "Seconds allied creatures deal 25% more damage, take 20% less and resist fear. Zero disables courage.", live({ live: true, public: true, max: 300, note: "Ours." }))
+  .f("YutyrannusFearSeconds", 6, "Seconds frightened creatures deal 30% less damage and take 50% more. Unridden creatures flee. Zero disables fear.", live({ live: true, public: true, max: 300, note: "Ours." }))
+  .f("YutyrannusFearMaxDrag", 400, "Largest drag weight a fear roar affects. Apex creatures always resist.", live({ live: true, public: true, max: 10000, note: "Ours." }))
+  .f("YutyrannusFearImmunity", 12, "Extra seconds before a creature can be frightened again once fear wears off.", live({ live: true, public: true, max: 3600, note: "Ours." }))
   .f("OxygenSwimSpeedStatMultiplier", 1, "Swimming speed gained by each level of oxygen. Higher is more.", live({ live: true }))
   .f("RaidDinoCharacterFoodDrainMultiplier", 1, "How fast raid creatures hunger.", plan("dinoHarvest"))
   .b("AllowFlyingStaminaRecovery", false, "Stamina comes back while standing on a flyer.", plan("flyers"))

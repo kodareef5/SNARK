@@ -7,7 +7,7 @@ import { ANIM_ACTION_SHIFT } from "../../shared/anim/pose.ts";
 import { handPickable } from "../../shared/world/nodes.ts";
 import { holdIsVehicle, holdWord } from "../../shared/sim/loot.ts";
 import { CMD_STRUCT, RESULT_OK, RESULT_SEARCHED } from "../../shared/net/protocol.ts";
-import { CUE_DEAD, CUE_HELD, CUE_OUT } from "../../shared/anim/pose.ts";
+import { CUE_DEAD, CUE_HELD, CUE_OUT, CUE_STARTLE } from "../../shared/anim/pose.ts";
 import { JACK_FREE, JACK_HELD, JACK_WIND, seatMoveOf } from "../../shared/anim/reactions.ts";
 import { mountSeats } from "../../shared/anim/seat.ts";
 import { isMoored } from "../../content/vehicles/mooring.ts";
@@ -22,7 +22,7 @@ import { WANT_CUDDLE, WANT_FOOD, WANT_WALK, youngScale } from "../../shared/sim/
 import { BTN_MELEE, JET_CUIRASS, MF_WINDED, MODE_FLYER, MODE_SWIM, MODE_WALK } from "../../shared/sim/character.ts";
 import { GEAR_COUNT, GEAR_HELD, GEAR_WORN } from "../../shared/sim/entities.ts";
 import { motionProgress, motionTicks } from "../../shared/sim/motion.ts";
-import { IMPALE_SLOT, type Seat } from "../../shared/sim/seats.ts";
+import { pinned, type Seat } from "../../shared/sim/seats.ts";
 import { supplyName } from "../../shared/sim/supply.ts";
 import { W_MELEE } from "../../shared/sim/weapon.ts";
 import { kindWords, type Buildings } from "../../shared/world/buildings.ts";
@@ -296,7 +296,7 @@ export class Prompts implements FramePart {
   seatPress(session: ClientSession, r: RemoteSample): Ridden | null {
     const s = session, reg = s.registry;
     if (s.driving >= 0) return riddenOf(reg, s.bodyKind, true);
-    if (s.own.seat > 0 && s.own.seatSlot !== 0 && s.own.seatSlot !== IMPALE_SLOT) {
+    if (s.own.seat > 0 && s.own.seatSlot !== 0 && !pinned(s.own.seatSlot)) {
       for (let i = 0; i < r.count; i++) if (r.id[i] === s.own.seat - 1) return riddenOf(reg, r.kind[i]!, true);
       return "creature";
     }
@@ -467,10 +467,49 @@ export class Prompts implements FramePart {
     const mount = reg.defs[s.bodyKind], roar = mount?.type === "species" && mount.roar;
     // A tame ridden opens on F, as the hold of what is driven does (keys.ts); a tame played is the body itself.
     const inv = mount?.type !== "species" || s.play.on || f.device === 2 ? "" : f.device === 1 ? "X inventory   " : "F inventory   ";
+    if (mount?.id === "core:tek_anky" && !s.play.on) {
+      if (f.device === 2) return "E get off";
+      return f.device === 1 ? "RT club   LT cannon   X inventory   Y get off" : "LMB club   RMB cannon   F inventory   E get off";
+    }
+    if (mount?.id === "core:basilisk" && !s.play.on) {
+      if (s.own.creatureMode) return f.device === 2 ? "" : f.device === 1 ? "LT surface" : "RMB surface";
+      if (f.device === 2) return "E get off";
+      return f.device === 1 ? "RT bite   LT burrow   RS rocket   Y get off" : "LMB bite   RMB burrow   C rocket   E get off";
+    }
+    if (mount?.id === "core:arthropluera" && !s.play.on) {
+      if (f.device === 2) return "E get off";
+      return f.device === 1 ? "RT chew   LT acid spit   X inventory   Y get off" : "LMB chew   RMB acid spit   F inventory   E get off";
+    }
+    if (mount?.id === "core:ankylo" && !s.play.on) {
+      if (f.device === 2) return "E get off";
+      return f.device === 1 ? "RT club   LT bite   X inventory   Y get off" : "LMB club   RMB bite   F inventory   E get off";
+    }
+    if (mount?.id === "core:allosaur" && !s.play.on) {
+      if (f.device === 2) return "E get off";
+      const leader = s.own.creatureMode === 1;
+      if (f.device === 1) return leader ? "RT bite   LT gash   RS call   X inventory   Y get off" : "RT bite   X inventory   Y get off";
+      return leader ? "LMB bite   RMB gash   C call   F inventory   E get off" : "LMB bite   F inventory   E get off";
+    }
+    if (mount?.id === "core:yutyrannus" && !s.play.on) {
+      if (f.device === 2) return "E get off";
+      if (f.device === 1) return "RT bite   LT fear   RS courage   X inventory   Y get off";
+      return "LMB bite   RMB fear   C courage   F inventory   E get off";
+    }
+    if (mount?.id === "core:baryonyx" && !s.play.on) {
+      const swimming = s.own.mode === MODE_SWIM;
+      if (f.device === 2) return swimming ? "Aim down to dive   E get off" : "E get off";
+      const spin = swimming ? (f.device === 1 ? "LT spin" : "RMB spin") : "Swim to spin";
+      return f.device === 1 ? `RT bite   ${spin}   X inventory   Y get off` : `LMB bite   ${spin}   F inventory   E get off`;
+    }
     if (mount?.id === "core:daeodon" && !s.play.on) {
       if (f.device === 2) return "E get off";
       if (f.device === 1) return "RT bite   LT heal   X inventory   Y get off";
       return "LMB bite   RMB heal   F inventory   E get off";
+    }
+    if (mount?.id === "core:bronto" && reg.ids[f.body.gear[GEAR_WORN]!] === "core:saddle_bronto_platform" && !s.play.on) {
+      if (f.device === 2) return "Park to fit four wood foundations";
+      if (f.device === 1) return "RT sweep   RS fit four wood foundations   X cargo   Y step onto deck";
+      return "LMB sweep   C fit four wood foundations   F cargo   E deck   Shift+E ground";
     }
     if (mount?.id === "core:grayzer" && !s.play.on) {
       if (f.device === 2) return "Harvest with Element shards   E get off";
@@ -486,6 +525,15 @@ export class Prompts implements FramePart {
     if (combat?.soar && SOAR_CODE.code) return SOAR_CODE.code.words(combat, s.own.mode === MODE_FLYER, inv, f.device, s.own.act);
     if (pulse?.trigger === BTN_MELEE) return `LMB bite   ${roar ? "RMB roar   " : ""}G plasma pulse   ${inv}E get off`;
     if (pulse) return `LMB bite   RMB plasma pulse   ${inv}E get off`;
+    if (combat?.primary?.impale) {
+      const held = s.own.creatureSide || s.own.creatureMode;
+      if (f.device === 1) return held ? "RT / LT throw   Hold A to jump   Y get off" : "RT / LT claws   LS + trigger grab   Hold A to jump";
+      return held ? "Click to throw   Hold Space to jump   E off" : "LMB/RMB claws  Shift+click grab  Hold Space to jump";
+    }
+    if (combat?.modes?.[1]?.clip === "quadruped") {
+      if (f.device === 1) return s.own.creatureMode ? "X stand   LS free sprint   Y get off" : "RT nip   LT jab   X all fours   Y get off";
+      return s.own.creatureMode ? "R stand   Shift free sprint   F inventory   E off" : "LMB nip   RMB jab   R all fours   F inventory   E off";
+    }
     if (combat) return `LMB attack   ${combat.charge ? "hold RMB charge" : combat.secondary ? `RMB ${combat.secondary.name.toLowerCase()}` : ""}   ${inv}E get off`;
     if (reg.vehicle[s.bodyKind]) return "E  exit vehicle";
     return `${roar ? "RMB  roar    " : ""}${inv}E  get off`;
@@ -500,17 +548,27 @@ export class Prompts implements FramePart {
     this.ridden = null;
     const move = seatMoveOf(s.survivorReact);
     if (move && move !== JACK_FREE) return "";
-    if (s.own.seat > 0 && s.own.seatSlot === IMPALE_SLOT) return "Impaled: held by a Stegosaurus";
+    if (s.own.seat > 0 && pinned(s.own.seatSlot)) return "Pinned by a creature";
     // While something too heavy to carry is dragged the key lets it go, and a mount's mouth at one takes it.
     const heavy = HEAVY_CODE.code ? HEAVY_CODE.code.held(f) : "";
     if (heavy !== "") return heavy ?? "";
     if (s.driving >= 0) return playPrompt(s, r, this.drivePrompt(f), f.device);
     // Seats in cars and saddles have a slot; a carried body has none. Who steers is handled above.
     if (s.own.seatSlot !== 0 && s.own.seat > 0) {
-      for (let i = 0; i < r.count; i++) if (r.id[i] === s.own.seat - 1) return reg.vehicle[r.kind[i]!] ? "E  exit passenger seat" : "E  get off";
+      for (let i = 0; i < r.count; i++) if (r.id[i] === s.own.seat - 1) {
+        if (!r.team[i] && reg.ids[r.kind[i]!] === "core:equus") {
+          return ((r.cue[i]! >>> 1) & 7) === CUE_STARTLE ? "E  feed now to calm the Equus" : "Wait for the Equus to rear    E  get off";
+        }
+        return reg.vehicle[r.kind[i]!] ? "E  exit passenger seat" : "E  get off";
+      }
       return "E  get off";
     }
-    if (f.holding >= 0) return "E  set down   click  throw";
+    if (f.holding >= 0) {
+      for (let i = 0; i < r.count; i++) if (r.id[i] === f.holding && reg.ids[r.kind[i]!] === "core:ichthyornis") {
+        return "Aim at a surface fish   Click to send   E set down";
+      }
+      return "E  set down   click  throw";
+    }
     const d = this.look(f.controls);
     const struck = castWorld(world, ox, oy, oz, d[0]!, d[1]!, d[2]!, REACH);
     let best = struck === HIT_NONE ? REACH : rayHit.t;
@@ -539,6 +597,7 @@ export class Prompts implements FramePart {
         return reg.vehicle[r.kind[hit]!]!.seats.length ? "E  get in" : "";
       }
       // A creature of the tribe that has seats, grown and awake, is ridden: its steering seat if it is free, else a passenger's.
+      if (reg.ids[r.kind[hit]!] === "core:hyaenodon" && r.team[hit] && r.team[hit] === s.tribe.team) return "E  pet    F  inventory";
       const seats = mountSeats(reg, r.kind[hit]!, r.gear[hit * GEAR_COUNT + GEAR_WORN]!);
       if (seats) this.ridden = "creature";
       if (reg.ids[r.kind[hit]!] === SHELL_SPECIES && s.tribe.team !== 0 && r.team[hit] === s.tribe.team && !(r.cue[hit]! & (CUE_OUT | CUE_DEAD))) {
@@ -573,6 +632,12 @@ export class Prompts implements FramePart {
       }
       if (reg.ids[r.kind[hit]!] === "core:pitbull" && (r.cue[hit]! & CUE_OUT) === 0) {
         return r.team[hit] === 0 ? "E  offer meat / pet the stray" : "E  greet / answer dog    F  inventory";
+      }
+      if (!r.team[hit] && !r.grown[hit] && !(r.cue[hit]! & CUE_OUT) && reg.taming[r.kind[hit]!]?.handSeconds) {
+        const food = itemLabel(reg, reg.eats[r.kind[hit]!]![0]!);
+        if (reg.ids[r.kind[hit]!] === "core:hyaenodon") return "Crouch and press E to pet";
+        if (reg.ids[r.kind[hit]!] === "core:equus") return `E  offer ${food} from last hotbar slot    E again to ride`;
+        return `E  offer ${food} from last hotbar slot`;
       }
       if (r.team[hit] === 0 && r.grown[hit] !== 0) return `E  take the young ${speciesOf(reg, r.kind[hit]!)}`;
       if (r.grown[hit] !== 0 && s.tribe.team !== 0 && r.team[hit] === s.tribe.team && careMet(s, r.id[hit]!)) return "E  care";

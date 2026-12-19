@@ -5,6 +5,7 @@ import { SEAT_FLOATS, seatFrame } from "../shared/anim/seat.ts";
 import { TAU } from "../shared/math/scalar.ts";
 import { MF_DOWN, MF_OUT, MF_ROOTED, MODE_WALK } from "../shared/sim/character.ts";
 import { F_GROUNDED } from "../shared/sim/entities.ts";
+import { ACT_NONE } from "../shared/sim/weapon.ts";
 import { atDoor } from "../shared/sim/seats.ts";
 import { saddleDirection } from "../shared/sim/aim.ts";
 import type { GameServer } from "./game.ts";
@@ -27,20 +28,32 @@ export function wireSaddlePulses(world: ServerWorld, game: GameServer, records: 
     const airborne = reg.tamedMove[mount.kind]?.breach && ents.mode[e] === MODE_WALK && !(ents.flags[e]! & F_GROUNDED);
     const old = barrels.get(mount), rider = records.byPid.get(c.pid);
     if (!rider || rider.dead || rider.out || tick < (old?.ready ?? 0)) return;
-    if (!progression.knows(rider, pulse.engram)) return notice(c.pid, "Learn the Tek saddle engram to fire its emitters.");
+    if (pulse.volley && !ents.actTicks[e]) {
+      if (!items.inv(mount).total(pulse.fuel)) {
+        ents.act[e] = ACT_NONE;
+        ents.creatureCooldown[e] = 0;
+        ents.pose(e, tick);
+        notice(c.pid, "Load Element into the Tek Anky’s inventory.");
+      }
+      return;
+    }
+    if (!pulse.volley && !progression.knows(rider, pulse.engram)) return notice(c.pid, "Learn the Tek saddle engram to fire its emitters.");
     const side = old?.next ?? 0, anim = world.anims[mount.kind], socket = anim?.rig.sockets.get(pulse.sockets[side]!);
     if (!anim || !socket) return;
-    if (!items.burnItem(mount, pulse.fuel, 1)) return notice(c.pid, "Load Element shards into the mount’s inventory.");
+    if (pulse.volley && !anim.rig.sockets.has(pulse.sockets[1])) return;
+    if (!items.burnItem(mount, pulse.fuel, 1)) return notice(c.pid, pulse.volley ? "Load Element into the Tek Anky’s inventory." : "Load Element shards into the mount’s inventory.");
     const x = ents.x[e]!, y = ents.y[e]!, z = ents.z[e]!, heading = ents.yaw[e]!, yaw = heading * TAU / 65536;
     state.unpack(ents.anim[e]!, ents.cue[e]!);
     state.seed = bodySeed(e);
     poseCreatureOn(anim, state, tick, world, x, y, z, yaw);
-    seatFrame(anim.rig.solved, socket, x, y, z, yaw, muzzle, 0);
-    // The paired apertures converge on the rider's sight line twenty metres ahead.
-    const across = (muzzle[0]! - x) * Math.cos(yaw) - (muzzle[2]! - z) * Math.sin(yaw);
-    saddleDirection(heading, airborne ? ents.tilt[e]! : 0, c.heldYaw, c.heldPitch, across, dir);
-    barrels.set(mount, { ready: tick + pulse.interval, next: 1 - side });
-    shots.vehicleRound(c, rider, e, mount.saddle, pulse.ammo, muzzle[0]!, muzzle[1]!, muzzle[2]!, dir, side);
+    barrels.set(mount, { ready: tick + pulse.interval, next: pulse.volley ? 0 : 1 - side });
+    for (let barrel = side; barrel <= (pulse.volley ? 1 : side); barrel++) {
+      seatFrame(anim.rig.solved, anim.rig.sockets.get(pulse.sockets[barrel]!)!, x, y, z, yaw, muzzle, 0);
+      // The paired apertures converge on the rider's sight line twenty metres ahead.
+      const across = (muzzle[0]! - x) * Math.cos(yaw) - (muzzle[2]! - z) * Math.sin(yaw);
+      saddleDirection(heading, airborne ? ents.tilt[e]! : 0, c.heldYaw, c.heldPitch, across, dir);
+      shots.vehicleRound(c, rider, e, mount.saddle, pulse.ammo, muzzle[0]!, muzzle[1]!, muzzle[2]!, dir, barrel);
+    }
   });
   return (mount, ticks) => {
     const old = barrels.get(mount);

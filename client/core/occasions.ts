@@ -267,7 +267,7 @@ export class Occasions {
     if (!drawn) {
       const size = this.sizeOf(remote, i);
       const metric = groundSpeedScale(a.rig, st, world, remote.x[i]!, remote.y[i]!, remote.z[i]!, remote.yaw[i]!, size, a.turns);
-      advanceCreature(a, b.gait, st, tick, remote.x[i]!, remote.z[i]!, remote.yaw[i]!, size, metric);
+      advanceCreature(a, b.gait, st, tick, remote.x[i]!, remote.z[i]!, remote.yaw[i]!, size, metric, remote.y[i]!);
     }
     const domain = drawn ? drawn.domain : creatureFootfallDomain(a, st, tick);
     b.stepPhase = g.phase; b.stepTick = tick; b.stepDomain = domain;

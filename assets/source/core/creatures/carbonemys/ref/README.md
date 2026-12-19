@@ -1,6 +1,6 @@
 # Carbonemys
 
-The spiked turtle uses the second-pass rig. One source unit is 4.04 m in game. The adult measures 4.71 m from tail to beak, 2.74 m across the hind feet and 2.21 m to the tallest spike. Positive Z points toward the beak. The saddle seat sits 2.16 m above ground. Two leather girths follow the rigid shell and belly. The collar and leg-opening rims follow the shell as the animal moves.
+The spiked turtle uses the second-pass rig. One source unit is 4.04 m in game. The adult measures 4.71 m from tail to beak, 2.74 m across the hind feet and 2.21 m to the tallest spike. Positive Z points toward the beak. The leather seat follows the front scutes, 1.978 m above ground. Two leather girths follow the rigid shell and belly. The collar and leg-opening rims follow the shell as the animal moves.
 
 The close mesh, inner shell and mouth lining share one UV atlas and material. The sculpt supplies the colour, surface normals and roughness. Six dye regions cover hide, markings, shell base, growth ridges, margins and underside. The refitted mesh keeps the original skin weights and the mouth opens on the bite. The game simplifier builds four lower meshes from the same skin. The bake softens the few normal blocks that BC5 cannot hold (`tex/normal_blocks.py`), so the 2048 normal step can ship as AVIF. The inner scutes stay under the armour through retraction.
 

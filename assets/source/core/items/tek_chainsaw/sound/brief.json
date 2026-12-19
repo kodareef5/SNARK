@@ -1,0 +1,19 @@
+{
+  "asset": "core/items/tek_chainsaw",
+  "slots": {
+    "drive": {
+      "kind": "weapon",
+      "range": 24,
+      "level": -21,
+      "vary": 0,
+      "want": "Motor armature with a quiet uneven tooth rattle."
+    },
+    "cut": {
+      "kind": "weapon",
+      "range": 55,
+      "level": -14,
+      "vary": 0,
+      "want": "Tensioned chain, whistling turbine and a heavy cutting rasp."
+    }
+  }
+}

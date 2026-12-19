@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { sawHud } from "../../client/core/hud/saw.ts";
+import { KEY_SAW } from "../../client/core/hud/action.ts";
 import { KEY_NODE_HEALTH } from "../../client/core/hud/crosshair.ts";
 import { fillHotbar, KEY_HOTBAR_RAIL } from "../../client/core/hud/hotbar.ts";
 import { GEAR_SLOTS, Inventory } from "../../shared/sim/items.ts";
@@ -29,7 +31,7 @@ import { DASH_CODE, KEY_VEHICLE } from "../../client/core/dash-load.ts";
 import { parsePack } from "../../shared/pack/pack.ts";
 import { REX_SWORD } from "../../content/creatures/rex-sword.ts";
 import { BTN_PRIMARY, BTN_SECONDARY } from "../../shared/sim/character.ts";
-import { ACT_SWING } from "../../shared/sim/weapon.ts";
+import { ACT_RELOAD, ACT_SWING } from "../../shared/sim/weapon.ts";
 import { CUT_JOINED, POWER_HEIGHT_SHIFT, POWER_STEP } from "../../shared/sim/wield.ts";
 import { corePackBytes } from "../fixtures/pack.ts";
 import { Harness } from "../fixtures/net.ts";
@@ -567,4 +569,23 @@ test("The owner's project opens a reason independently of Stop on desktop and a 
     view.build();
     expect(words()).toEqual([]);
   }
+});
+
+test("the saw reports available cuts, motor state and controls", () => {
+  const d = direct(1280, 720), s = d.session, reg = s.registry;
+  const inv = s.inventory = new Inventory(1 + GEAR_SLOTS, 1);
+  s.held = 0;
+  s.own.held = reg.index.get("core:tek_chainsaw")!;
+  inv.set(inv.hotbar, s.own.held, 1, 0, 2000, 0);
+  inv.set(0, reg.index.get("core:element")!, 2, 0, 0, 0);
+  inv.setGear(inv.hotbar, reg.index.get("core:element_shard")!, 38, 0);
+  s.own.act = ACT_RELOAD;
+  sawHud.fill(d.hud, s);
+  expect(d.build().find(KEY_SAW + 3)?.text).toBe("238 CUTS");
+  expect(d.build().find(KEY_SAW + 2)?.text).toBe("TEK SAW   /   IDLE");
+  s.own.act = ACT_SWING;
+  sawHud.fill(d.hud, s);
+  const f = d.build();
+  expect(f.find(KEY_SAW + 2)?.text).toBe("TEK SAW   /   CUTTING");
+  expect(f.nodes.slice(0, f.count).some(n => n.text === "R  Motor      Hold LMB  Cut")).toBe(true);
 });

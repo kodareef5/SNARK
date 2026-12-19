@@ -23,7 +23,7 @@ export default {
     item: "core:saddle_carbonemys", object: "saddle",
     materials: { turtle_saddle: {
       base: "tex/turtle_saddle_base.png", normal: "tex/turtle_saddle_normal.png",
-      packed: "tex/turtle_saddle_packed.png", height: "tex/turtle_saddle_height.png",
+      packed: "tex/turtle_saddle_packed.png",
     } },
     flat: 2, budgets: { triangles: [4800, 1500, 600, 170] },
   }],

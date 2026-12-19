@@ -100,6 +100,7 @@ cue("hurt", CREATURE, "vocal", "body", "built", "LAYER_FLINCH in the cue word", 
 cue("hurt/badly", CREATURE, "vocal", "body", "fire", "the hurt stage bits rise below half health (shared/anim/pose.ts hurtStage), in place of its pain", { falls: ["{owner}/hurt@0.94"] });
 cue("death", CREATURE, "vocal", "body", "built", "the body leaves the view as the server says it died", { falls: ["{owner}/hurt@0.88"] });
 cue("attack", CREATURE, "hit", "body", "built", "act=SWING starts; heard as the blow lands (the bite's lands tick)", { falls: ["{owner}/peck", "{owner}/bite", "core:weapon/swing/hands"] });
+cue("spin", CREATURE, "hit", "body", "built", "ACT_RELOAD starts the swimming tailspin", { falls: ["{owner}/attack"] });
 cue("land", CREATURE, "hit", "body", "built", "CUE_LAND in the cue word", { falls: ["{owner}/thump", "core:body/thump/medium"] });
 cue("torpor_in", CREATURE, "vocal", "body", "built", "CUE_TORPOR as it goes out", { falls: ["{owner}/hurt@0.8"] });
 cue("torpor_out", CREATURE, "vocal", "body", "built", "CUE_TORPOR as it comes round", { falls: ["{owner}/call@0.85"] });
@@ -189,6 +190,8 @@ cue("fire/crossbow", "item", "weapon", "world", "hook", "a crossbow's shot", { f
 cue("fire/sling", "item", "weapon", "world", "hook", "a slingshot's shot", { falls: ["{owner}/fire", "core:weapon/fire/sling"] });
 cue("fire/silenced", "item", "weapon", "world", "waits:W0", "EVENT_SHOT's silenced bit (protocol 13)");
 cue("reload/{hold}", ["item", ...BODIES], "weapon", "body", "fire", "act=RELOAD begins", { falls: ["{owner}/reload", "core:weapon/reload/{name}", "core:weapon/reload/{base}", "core:weapon/reload/{hold}", "core:weapon/reload/rifle"] });
+cue("saw/drive", "item", "weapon", "body", "fire", "the chainsaw motor runs", { loop: true, falls: ["{owner}/drive"] });
+cue("saw/cut", "item", "weapon", "body", "fire", "the teeth speed up under load", { loop: true, falls: ["{owner}/cut"] });
 cue("dry", "item", "weapon", "ear", "fire", "the trigger of a gun with no rounds and none to load, for its holder (ClientSession.dry)", { falls: ["{owner}/dry", "core:weapon/dry"] });
 cue("equip", ["item", ...BODIES], "item", "body", "fire", "act=EQUIP begins", { falls: ["{owner}/equip", "core:weapon/equip"] });
 cue("throw", ["item", ...BODIES], "weapon", "body", "fire", "a throw (hold THROW) begins", { falls: ["{owner}/throw", "core:weapon/throw/{name}", "core:weapon/throw"] });

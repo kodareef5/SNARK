@@ -1,0 +1,4 @@
+Yutyrannus
+
+Tencent HY 3D 3.6 generated the base AI model supplied by the project owner.
+SNARK remeshed the sculpt, baked its textures, and added the rig, motion and saddle.

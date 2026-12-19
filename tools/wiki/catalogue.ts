@@ -149,6 +149,10 @@ function tamingTable(d: SpeciesDef, defs: readonly Def[]): Table | null {
     eats: d.eats.map((f) => [f.affinity, f.food] as const),
     doses: doses.map((x) => [x.dose!.torpor, x.dose!.seconds] as const),
   };
+  if (d.taming.handSeconds) {
+    const head = ["Level", ...d.eats.map(f => ({ id: f.item }))];
+    return { title: "Taming", head, rows: tamingRows(taming), note: [`Offer one piece by hand every ${d.taming.handSeconds} seconds.`], taming };
+  }
   const note = "Knocked out, then fed one food alone: how many, and how long. The doses keep it down through the slowest.";
   return { title: "Taming", head, rows: tamingRows(taming), note: [note], taming };
 }
@@ -283,7 +287,7 @@ export function buildCatalogue(input: CatalogueInput = {}): Entry[] {
     } else {
       if (creature) {
         fact("Temperament", TEMPER[d.temper ?? "flees"]);
-        fact("Tameable", d.taming && d.stats?.torpidity ? "By knockout" : "No");
+        fact("Tameable", d.taming?.handSeconds ? "By hand" : d.taming && d.stats?.torpidity ? "By knockout" : "No");
         if (d.family) fact("Wild variant", pct(d.family.chance) + " of ", { id: d.family.base }, ` spawns, at ${num(d.family.levelScale)}× wild level`);
         const saddles = items.filter((s) => s.saddle?.fits === (d.family?.base ?? d.id));
         const rides: Cell[] = [];
@@ -291,10 +295,53 @@ export function buildCatalogue(input: CatalogueInput = {}): Entry[] {
         for (const s of saddles) rides.push(rides.length ? " or a " : "With a ", { id: s.id });
         fact("Rideable", ...(rides.length ? rides : ["No"]));
         for (const { item, mult } of d.combat?.weight ?? []) fact("Carried weight", { id: item }, " weighs ", pct(mult), " of normal in its inventory.");
+        if (d.id === "core:basilisk") {
+          fact("Venom", "A bite adds torpor over ten seconds. Biting again before the dose wears off adds no extra venom.");
+          fact("Burrow", "Use secondary attack on dry earth. Turrets lose track once you are under. The mound gives you away and a hit forces you up. Watch your oxygen and the Basilisk’s stamina.");
+          fact("Ambush", "Equip a loaded ", { id: "core:rocket_launcher" }, " before mounting. Use secondary attack again to surface, then press crouch to fire. Dismount to reload.");
+    }
+        if (d.id === "core:basilosaurus") {
+          fact("Feeding", "Approach the flank of a calm whale. Put meat in the last hotbar slot and press Use. It prefers ", { id: "core:meat_prime" }, ".");
+          fact("Depth", "Swim in the upper 6 m for rapid healing. Pressure hurts at 19 m and deeper. Watch your own oxygen.");
+          fact("Oil", "An active adult tame makes one ", { id: "core:oil" }, " per minute. Collect it before the inventory holds 20 to keep production going.");
+        }
+        if (d.id === "core:arthropluera") {
+          fact("Feeding", "Crouch before it spots you, or lure it into deep water to break pursuit. Put ", { id: "core:spoiled_meat" }, " in the last hotbar slot and press Use near the awake animal.");
+          fact("Water", "It can breathe underwater. Watch your own oxygen.");
+          fact("Raiding", "Bite to chew through buildings, including metal. Use secondary attack on land to spit armour-eating acid.");
+        }
+        if (d.id === "core:allosaur") {
+          fact("Hunting", "Wild trios share a target. Separate one or knock it out to break the pack.");
+          fact("Pack leader", "Keep three conscious adults of your tribe within 20 m. The highest level glows orange, deals 50% more damage and takes 25% less. Press crouch to call the pack.");
+          fact("Gash", "The leader’s secondary bite halves the target’s speed and drains 5% of its maximum health over 10 seconds. Bosses resist the wound. A second gash cannot extend it.");
+        }
+        if (d.id === "core:baryonyx") {
+          fact("Swimming", "Aim down to dive, up to surface. The Baryonyx can stay underwater. Watch your own oxygen.");
+          fact("Tailspin", "Use secondary attack while swimming to sweep the tail around you. It stuns smaller hostile swimmers.");
+          fact("Fishing", "Fish kills heal your mount. Bite the carcass for ", { id: "core:meat_fish" }, ". It also heals when it eats raw or cooked fish.");
+        }
+        if (d.id === "core:yutyrannus") {
+          fact("Fear", "Use secondary attack on land to weaken nearby enemies. Smaller creatures without riders flee. Apex creatures resist fear.");
+          fact("Courage", "Press crouch on land to rally nearby allied tames. They resist fear, deal more damage and take less. Both roars share a cooldown.");
+        }
         if (d.id === "core:daeodon") {
           fact("Healing", "Use secondary attack while riding to heal nearby allied survivors and tames. The Daeodon keeps healing after dismount until everyone is healthy or food runs low.");
           fact("Fuel", "Stock its inventory with ", { id: "core:meat_cooked" }, ". A tamed Daeodon gets twice as much food from cooked meat as raw meat.");
           fact("Manure", "On land, select a ", { id: "core:stimberry" }, " in the Daeodon’s inventory and choose Feed Stimberry. It spends food to leave ", { id: "core:feces_medium" }, ".");
+        }
+        if (d.id === "core:ammonite") {
+          fact("Scent", "A hit marks the attacker for a minute and draws wild attackers within 28 metres. Harvest ", { id: "core:ammonite_bile" }, " to make ", { id: "core:dart_pheromone" }, " for the long rifle.");
+        }
+        if (d.id === "core:archaeopteryx") {
+          fact("Diving strike", "A lone hunter leaps at close range. Step aside as its wings open. A hit unseats exposed riders and stuns for 2.5 seconds. The next 15 seconds protect you against another stun.");
+        }
+        if (d.id === "core:tek_anky") {
+          fact("Siege cannons", "Load ", { id: "core:element" }, " into the mount. Secondary attack braces and fires both barrels for one Element every eight seconds.");
+          fact("Cockpit", "The blue shield absorbs 80% of incoming combat damage to the seated rider. The tank walks on the seabed. The rider still needs air.");
+        }
+        if (d.id === "core:ankylo" || d.id === "core:tek_anky") {
+          fact("Unattended mining", "Leave an adult facing a rock within club reach. It swings while below half its carrying capacity.");
+          fact("Mining", "Face a rock and use primary attack. By default one swing gathers the whole rock. The Anky gathers extra ", { id: "core:ore" }, " and other minerals and carries them at reduced weight.", d.id === "core:ankylo" ? " Secondary attack bites." : " The Tek Anky gathers 20% more than a regular Anky.");
         }
         if (d.id === "core:castoroides") {
           fact("Gathering", "Ride up to a tree and hold the primary attack. Each bite puts wood in the beaver’s bag.");
