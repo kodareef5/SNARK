@@ -48,12 +48,15 @@ export function layFloor(w: RestWorld, reg: Registry, reach: number): { refs: nu
  * side by side along X as a body `reach` long needs to lie across it, an odd number so that it falls on the middle
  * of a piece. `height` is the ramp's top at a place, -Infinity off it.
  */
-export function layRamp(w: RestWorld, reg: Registry, reach: number): { refs: number[]; height(x: number, z: number): number } {
+export function layRamp(w: RestWorld, reg: Registry, reach: number): { refs: number[]; dropY: number; height(x: number, z: number): number } {
   const kind = reg.index.get(slopeKind("ramp"))!, wide = 2 * reg.halfX[kind]!;
   const n = 2 * Math.ceil(Math.max(0, reach - wide) / (2 * wide)) + 1;
   const refs = Array.from({ length: n }, (_, i) => w.structs.add(kind, 60 + (i - (n - 1) / 2) * wide, 1.5, 64, 0, 0, 1));
   const across = (n * wide) / 2;
-  return { refs, height: (x, z) => (Math.abs(x - 60) < across && Math.abs(z - 64) < 3 ? 1.7 + (z - 64) / 3 : -Infinity) };
+  const height = (x: number, z: number) => Math.abs(x - 60) < across && Math.abs(z - 64) < 3 ? 1.7 + (z - 64) / 3 : -Infinity;
+  // A tail longer than the ramp needs to clear its high edge when the body goes limp.
+  const dropY = reach > 2 * reg.halfZ[kind]! ? 1.5 + reg.halfY[kind]! + 0.2 : height(60, 64.5);
+  return { refs, height, dropY };
 }
 
 /** A pitched roof of 32 degrees about (90, 64), 2.75 m high at its ridge along X. `height` is its top at a place. */

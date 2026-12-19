@@ -327,10 +327,10 @@ test("a ragdoll lies on a ramp, on the slope of a pitched roof and across its ri
   // A ramp rising a third toward +Z (18 degrees), its top 0.2 m over its middle line; a roof of 32 degrees, 2.75 m high at its
   // ridge along X.
   // The ramp is as many pieces side by side (along X) as the doll needs to lie across it: one, three or more.
-  let pieces: number[] = [], ramp = (_x: number, _z: number): number => -Infinity;
+  let pieces: number[] = [], dropY = 0, ramp = (_x: number, _z: number): number => -Infinity;
   const lay = (reach: number): void => {
     for (const ref of pieces) w.structs.remove(ref);
-    ({ refs: pieces, height: ramp } = layRamp(w, reg, reach));
+    ({ refs: pieces, height: ramp, dropY } = layRamp(w, reg, reach));
   };
   const roof = layRoof(w, reg).height;
   const above = (d: Ragdoll, on: (x: number, z: number) => number): boolean => Array.from({ length: d.n }, (_, i) => d.x[i * 3 + 1]! > on(d.x[i * 3]!, d.x[i * 3 + 2]!)).every((b) => b);
@@ -340,7 +340,7 @@ test("a ragdoll lies on a ramp, on the slope of a pitched roof and across its ri
     lay(rig.reach * size);
     for (const yaw of [0.4, 1.4, 2.4]) {
       // On the ramp it rests in the time a slope of terrain gives it, on the ramp and not fallen off it.
-      const d = drop(rig, 60, ramp(60, 64.5), 64.5, yaw, size);
+      const d = drop(rig, 60, dropY, 64.5, yaw, size);
       expect([id, yaw, rest(d, w, settles(rig)) > 0, d.deepest(w) < 0.01, above(d, ramp), ramp(d.x[0]!, d.x[2]!) > 0]).toEqual([id, yaw, true, true, true, true]);
       // Dropped onto the roof from over its ridge, so that no limb starts under it. A round body may still be creeping, as on
       // terrain as steep, but it is on the roof.

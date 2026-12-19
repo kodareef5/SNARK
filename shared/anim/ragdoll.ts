@@ -1,5 +1,5 @@
 // A dead body goes limp: a position-based ragdoll of rigid bodies (Müller and others, "Detailed Rigid Body Simulation
-// with Extended Position Based Dynamics", 2020), stepped in short substeps with one pass of the constraints each. A body
+// with Extended Position Based Dynamics", 2020), stepped in short substeps. A body
 // is a bone carrying a hit capsule. Every bone the asset does not list stays rigid with the nearest body above it, as it
 // was when the body went limp. A joint keeps a body within the swing and twist its asset allows from the rest pose, then
 // holds its joint to its parent body. Bodies meet the terrain and the boxes and convex parts of structures and nodes, with
@@ -185,6 +185,7 @@ export class Ragdoll {
   private readonly contactBone: Int16Array;
   private readonly contactOwner: Int16Array;
   private offsetPads = false;
+  private readonly hasChain: boolean;
   private readonly contactCentre: Float64Array;
   private readonly contactSegment: Float64Array;
   private readonly contactRadius: Float64Array;
@@ -313,6 +314,7 @@ export class Ragdoll {
       for (let a = skel.parent[b]!; a >= 0 && up < 0; a = skel.parent[a]!) up = bodyOf[a]!;
       this.parent[bodyOf[b]!] = up;
     }
+    this.hasChain = this.parent.some(p => p >= 0 && this.parent[p]! >= 0);
     const contacts: number[] = [];
     for (const b of def.contacts ?? []) {
       if (!(b >= 0 && b < skel.bones && skel.capR[b]! > 0) || bodyOf[b]! >= 0 || contacts.includes(b)) continue;
@@ -1074,6 +1076,7 @@ export class Ragdoll {
     const { n, x, v, w, q, px, pq, anchored } = this;
     this.h = h;
     const hf = world.hf;
+    let submerged = true;
     for (let i = 0; i < n; i++) {
       if (anchored[i]) {
         for (let k = 0; k < 3; k++) {
@@ -1085,6 +1088,7 @@ export class Ragdoll {
         continue;
       }
       const wet = x[i * 3 + 1]! < hf.waterTop(x[i * 3]!, x[i * 3 + 1]!, x[i * 3 + 2]!);
+      if (!wet) submerged = false;
       // A body held up by its drives is carried by its anchors, so the air does not slow it against the ground.
       const held = this.driveOmega[i]! > 0 && this.lift > 0;
       const damp = 1 - ((held ? 0 : DAMP) + (wet ? WATER_DAMP : 0)) * h;
@@ -1112,6 +1116,10 @@ export class Ragdoll {
       if (this.parent[i]! < 0) continue;
       if (this.driveOmega[i]! > 0) this.drive(i, t);
       this.joint(i);
+    }
+    // A second pass from the feet back to the trunk keeps loaded limbs from rocking against their joints.
+    if (this.hasChain && !pairs && !this.nAnchored && !submerged) {
+      for (let i = n - 1; i >= 0; i--) if (this.parent[i]! >= 0) this.joint(i);
     }
     if (pairs) this.apart();
     if (this.movers.length) this.placeMovers(t);

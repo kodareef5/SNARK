@@ -49,7 +49,7 @@ const SCENES: Scene[] = [
   { name: "flat", make: () => ({ w: slopeWorld(reg, 0), at: [60, 0, 64], size: 1, yaws: six }) },
   { name: "slope", make: () => { const w = slopeWorld(reg, 0.35); return { w, at: [60, w.hf.heightAt(60, 64), 64], size: 1, yaws: six }; } },
   { name: "floor", make: () => { const w = slopeWorld(reg, 0), f = layFloor(w, reg, rig.reach * 0.8); return { w, at: [60, f.top, 64], size: 0.8, yaws: [0.4] }; } },
-  { name: "ramp", make: () => { const w = slopeWorld(reg, 0), r = layRamp(w, reg, rig.reach * 0.8); return { w, at: [60, r.height(60, 64.5), 64.5], size: 0.8, yaws: three, surface: r.height }; } },
+  { name: "ramp", make: () => { const w = slopeWorld(reg, 0), r = layRamp(w, reg, rig.reach * 0.8); return { w, at: [60, r.dropY, 64.5], size: 0.8, yaws: three, surface: r.height }; } },
   { name: "ridge", make: () => { const w = slopeWorld(reg, 0), r = layRoof(w, reg); return { w, at: [90, r.height(90, 64) + 0.2, 64], size: 0.8, yaws: three, surface: r.height }; } },
   // Where a living body's capsule wedges 7 m down the crack, a little off its middle.
   { name: "crack", make: () => ({ w: crackWorld(reg), at: [64.2, -6.8, 60], size: 1, yaws: six }) },
