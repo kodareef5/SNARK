@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { defaultEntrySpawn } from "../../client/core/player-flow.ts";
-import { startSpots } from "../../server/start-spots.ts";
+import { firstStart, startSpots } from "../../server/start-spots.ts";
 import { defaultLook } from "../../shared/anim/look.ts";
 import { startLabel } from "../../shared/start-spots.ts";
 import { parseMap, writeMap } from "../../shared/world/mapfile.ts";
@@ -19,6 +19,8 @@ test("a fresh default starts by native trees while an explicit choice stays on i
   expect(points.map(p => p.woodNearby)).toEqual([false, true, true]);
   expect(startLabel(points[0]!)).toContain("Trees farther away");
   expect(preferred).toBe(2);
+  // The page is told this place to ask ground for before it is welcomed (map.json), and the body lands there.
+  expect(firstStart(h.world)).toBe(h.world.spawns[2]!);
   expect(defaultEntrySpawn(points, null)).toBe(2);
   expect(defaultEntrySpawn(points, "Harbor")).toBe(0);
   const plain = h.join("ada");

@@ -1,0 +1,23 @@
+{
+  "at": "2026-12-18T09:58:45.259Z",
+  "commit": "08e7f738fc1556dd0a7680386fbf5b548941b62d",
+  "total": 1115309,
+  "maps": {
+    "las-vegas": 1115309,
+    "los-angeles": 1115309,
+    "miami": 1122088,
+    "san-francisco": 1115309,
+    "tampa": 1115309
+  },
+  "since": {
+    "at": "2026-12-18T09:58:45.259Z",
+    "total": 1115309,
+    "maps": {
+      "las-vegas": 1115309,
+      "los-angeles": 1115309,
+      "miami": 1122088,
+      "san-francisco": 1115309,
+      "tampa": 1115309
+    }
+  }
+}

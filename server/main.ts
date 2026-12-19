@@ -13,7 +13,7 @@ import { TICK_RATE } from "../shared/coords.ts";
 import { backlog, MESSAGE_BYTES_MAX, VOICE_BACKLOG, type Connection } from "../shared/net/transport.ts";
 import { RESTART_GO, stampWire } from "../shared/net/protocol.ts";
 import { PROBE_BODY, PROBE_CREATURE } from "../shared/world/proving.ts";
-import { startSpots } from "./start-spots.ts";
+import { firstStart, startSpots } from "./start-spots.ts";
 import { createHost, type Host, type HostOptions } from "./host.ts";
 import { LIVE_FILE, formatReport } from "./settings/config.ts";
 import { TUNE_FILE } from "./ee/mind/tune.ts";
@@ -484,7 +484,8 @@ export function startServer(opts: ServerOptions = {}): RunningServer {
     ...Object.fromEntries(directories.map((to) => [to, () => announceTo(to, self)])),
     ...(listings ? { "its own list": () => listings.announce(self, "this world") } : {}),
   }) : () => {};
-  const mapRoute = mapRoutes(opts.map ?? host.mapFile!, host.world.mapId, host.world.mapHash, host.world);
+  // The page asks for ground round this place before it is welcomed: where a first arrival starts (sessions.ts spawnBody).
+  const mapRoute = mapRoutes(opts.map ?? host.mapFile!, host.world.mapId, host.world.mapHash, { get spawn() { return firstStart(host.world); } });
   // The page is told to ask for the map's head, its landmarks' definitions and their files as it is read.
   const pageLink = [mapRoute.link, landmarkLink(clientDir, mapRoute.landmarks)].filter((l) => l !== "").join(", ");
   // The shared families of sounds are the owners the catalogue's fallbacks name.

@@ -115,6 +115,29 @@ const asks = (w: World, slot: number): string[] => w.port.log.filter((line) => l
 const kinds = (w: World, slot: number): string[] => asks(w, slot).map((line) => line.split(" ").slice(4).join(" "));
 const once = (w: World): boolean => [...w.port.over.values()].every((times) => times === 1);
 
+test("a bare texture counts as wide only where it is shown wider than a first step", () => {
+  // The same body seen from 3.5 m, where its hide covers 294 pixels, and from 300 m, where it covers under 4.
+  const near = world([{ mesh: 0, x: 0, z: 300 }]), far = world([{ mesh: 0, x: 0, z: 300 }]);
+  near.frame(296.5);
+  far.frame(0);
+  // The first frame draws each flat, with every texture bare. Only from near are they wider than a first step.
+  expect([near.r.bare(), near.r.bareWide(), far.r.bare(), far.r.bareWide()]).toEqual([MAPS, MAPS, MAPS, 0]);
+  near.run(4, 296.5);
+  expect([near.r.bare(), near.r.bareWide()]).toEqual([0, 0]);
+});
+
+test("while the page holds climbs a texture stays at its first step, and climbs once it lets go", () => {
+  const w = world([{ mesh: 0, x: 0, z: 300 }]);
+  w.r.firstsOnly = true;
+  const z = w.run(4, 296.5);
+  const climbed = (): boolean => w.port.log.some((line) => line.split(" ")[1] === "ask" && Number(line.split(" ")[2]) >= texSlot(SET, 0) && line.split(" ").slice(4).join(" ").startsWith("x"));
+  // The body has its materials at 64 pixels, and nothing finer was asked for.
+  expect([[...w.shown], tops(w, 0), climbed()]).toEqual([[1], NARROW, false]);
+  w.r.firstsOnly = false;
+  w.run(4, z);
+  expect([tops(w, 0), climbed()]).toEqual([WIDE, true]);
+});
+
 test("on a slow, lossy link a body turns from flat to its materials when the card holds all that takes, and its textures then climb straight to the step they are shown at", () => {
   const upload = 16 * 1024;
   const w = world([0, 1, 2].map((i) => ({ mesh: i, x: (i - 1) * 3, z: 300 })), { latencyMs: 80, bytesPerSecond: 1.2e6, loss: 0.1, seed: 4 }, { uploadBytes: upload });

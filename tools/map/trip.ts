@@ -107,11 +107,12 @@ const quantile = (values: readonly number[], q: number): string => ([...values].
 
 /** A page of a headless Chrome spoken to over DevTools. */
 interface Page {
-  send(method: string, params?: object): Promise<any>;
+  /** `session` names a target attached under the page (Target.setAutoAttach, flattened), a worker's for one. */
+  send(method: string, params?: object, session?: string): Promise<any>;
   value<T>(expression: string): Promise<T>;
   shot(path: string): Promise<void>;
-  /** Calls `listener` with the params of each event `method` the page sends from now on. */
-  on(method: string, listener: (params: any) => void): void;
+  /** Calls `listener` with the params of each event `method` the page sends from now on, and the session of an attached target's. */
+  on(method: string, listener: (params: any, session?: string) => void): void;
 }
 
 /** Chrome creates the file before it finishes the line with the port. */
@@ -137,10 +138,10 @@ export async function devtools(profile: string): Promise<Page & { close(): void 
   await new Promise((go) => (ws.onopen = go));
   let id = 0;
   const waiting = new Map<number, { ok: (r: any) => void; fail: (e: Error) => void }>();
-  const listeners = new Map<string, ((params: any) => void)[]>();
+  const listeners = new Map<string, ((params: any, session?: string) => void)[]>();
   ws.onmessage = (e) => {
     const m = JSON.parse(String(e.data));
-    if (!m.id && m.method) for (const listener of listeners.get(m.method) ?? []) listener(m.params);
+    if (!m.id && m.method) for (const listener of listeners.get(m.method) ?? []) listener(m.params, m.sessionId);
     const w = m.id ? waiting.get(m.id) : undefined;
     if (!w) return;
     waiting.delete(m.id);
@@ -151,11 +152,11 @@ export async function devtools(profile: string): Promise<Page & { close(): void 
     for (const w of waiting.values()) w.fail(new Error("Chrome closed during a measurement"));
     waiting.clear();
   };
-  const send = (method: string, params: object = {}): Promise<any> =>
+  const send = (method: string, params: object = {}, session?: string): Promise<any> =>
     new Promise((ok, fail) => {
       const n = ++id;
       waiting.set(n, { ok, fail });
-      ws.send(JSON.stringify({ id: n, method, params }));
+      ws.send(JSON.stringify({ id: n, method, params, ...(session ? { sessionId: session } : {}) }));
     });
   return {
     send,

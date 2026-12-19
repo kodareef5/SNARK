@@ -1,4 +1,4 @@
-// The admin's first-frame page (client/core/admin/first-frame.ts): the budget's bar split into its parts and the room
+// The admin's first-frame page (client/core/admin/first-frame.ts): the bar of what a build warns past, split into its parts and the room
 // left, a map's landmarks on it, the script's folders, the largest modules, and each change against the last build.
 
 import { expect, test } from "bun:test";
@@ -15,7 +15,7 @@ const weighed = (over: Partial<FirstFrameJson> = {}): FirstFrameJson => ({
   ...over,
 });
 
-test("the bar is the budget split into its parts and the room left, each part's share of it in turn", () => {
+test("the bar is the warning line split into its parts and the room left, each part's share in turn", () => {
   const html = barHtml([{ name: "a", bytes: 25 }, { name: "b", bytes: 50 }], 100, 25);
   expect([...html.matchAll(/width:([\d.]+)%/g)].map((m) => Number(m[1]))).toEqual([25, 50, 25]);
   expect(html).toContain('class="room"');
@@ -24,7 +24,7 @@ test("the bar is the budget split into its parts and the room left, each part's 
 
 test("the page says the total, the room and the change, a map with its landmarks, and the script's folders and modules", () => {
   const core = firstFrameView(weighed());
-  expect(core.summary).toContain('<b class="warn">1080.0 KB</b> of 1088.0 KB for every map, 8.0 KB left <span class="well">-2.0 KB</span>');
+  expect(core.summary).toContain('<b class="warn">1080.0 KB</b> for every map; a build warns past 1088.0 KB, the last publish and 48 KB: 8.0 KB left <span class="well">-2.0 KB</span>');
   expect(core.parts).toContain("the &#60;content&#62;");
   expect(core.parts).toContain('<span class="well">-2.0 KB</span>');
   expect(core.maps).toContain('<td class="bad">0.5 KB over</td>');
@@ -32,9 +32,9 @@ test("the page says the total, the room and the change, a map with its landmarks
   expect(core.modules).toContain('<span class="warn">+26.0 KB</span>');
   expect(core.modules).toContain('<span class="well">-1.0 KB</span>');
   const miami = firstFrameView(weighed(), "miami");
-  expect(miami.summary).toContain('<b class="bad">1088.5 KB</b> of 1088.0 KB on miami, <b class="bad">0.5 KB over</b> <span class="well">-1.5 KB</span>');
+  expect(miami.summary).toContain('<b class="bad">1088.5 KB</b> on miami; a build warns past 1088.0 KB, the last publish and 48 KB: <b class="bad">0.5 KB over</b> <span class="well">-1.5 KB</span>');
   expect(miami.parts).toContain("landmark cruise");
-  // Over the budget, the bar's scale is the total, and there is no room.
+  // Over the line, the bar's scale is the total, and there is no room.
   expect(miami.bar).not.toContain('class="room"');
   expect(miami.bar).toContain('class="mark"');
   expect(core.bar).not.toContain('class="mark"');

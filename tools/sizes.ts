@@ -1,4 +1,4 @@
-// The core size is a warning. Measure the full game join with tools/first-wait.ts, including the map.
+// The core size is a warning against the last publish. Measure the full game join with tools/first-wait.ts, including the map.
 //   bun tools/sizes.ts [client folder]                 the rows of a built client (client/dist), as the build prints them
 //   bun tools/sizes.ts --first-frame [client folder]   what its first frame waits for, part by part and the page's
 //                                                      script by module, beside the last build's (tools/first-frame.ts)
@@ -11,26 +11,33 @@ import { parseManifest, readPages, storedStep, type Manifest } from "../shared/p
 import type { ManifestSound } from "../shared/pack/sound.ts";
 import { pageScriptProblems, preloaded } from "./page-script.ts";
 import { STEP0_SIZE, stepOf, topIn, type TextureFormat } from "../shared/pack/texture.ts";
+import published from "./first-frame-published.json";
 
 const KB = 1024;
 const MB = 1024 * KB;
 
 /**
- * The rows that fail a build. The first is 0.44 s at 20 Mbit/s and holds no art past the survivor's: it was 647 KB with
- * 660 meshes and is 658 with ten times as many, a mesh adding 4 bytes of its name and page, so its room is for the
- * script and the content as the game is built. It was 1,024 KB until the script filled it (D933): Miami's client waits
- * for 1,039. It was 1,088 KB until building's pieces and the Vegas orb came (planning/workstreams/first-download.md):
- * Miami's client waits for 1,098. It was 1,104 KB until the soul ball's cast and digitize came
- * (planning/workstreams/soul-show.md), and 1,112 KB until the live tuning, the flight suit's rows and the turret family
- * came on 11-29: Miami's client waits for 1,115, and 1,120 KB until the building limits' words, moving frames and deck
- * rows came the same day, and every shot drawn from its barrel (planning/workstreams/shots.md): Miami's client waits for 1,125. It was 1,200 KB from then
- * until 12-05, when feature code went after the first frame (planning/workstreams/first-download.md): it counts the
- * reaction curves since, and Miami's client waits for 1,050 (1,274 before by the same count). It was 1,064 KB until 12-08,
- * when the menus' second pass (planning/workstreams/menus.md) put its joins in the first frame: key badges, the build
- * choice, the shelves' frame fields, the tab rail and the build strip, about 2.3 KB: Miami's client waits for 1,065. The
- * rest are waste the build can always avoid.
+ * How far the first frame may grow past the last publish before a build remarks on it: 80 ms of a 5 Mbit/s link, about
+ * the least a player could feel. The row never fails a build. A join's time is measured whole, with the map and the
+ * art the splash waits for, by tools/first-wait.ts at a publish (planning/workstreams/first-download.md).
  */
-export const FIRST_FRAME_BUDGET = 1072 * KB;
+export const FIRST_FRAME_GROWTH = 48 * KB;
+/** How far it may grow past the publish the long count began at, so that growth under the line at every publish still shows. */
+export const FIRST_FRAME_LONG_GROWTH = 144 * KB;
+
+/**
+ * What the last publish's client fetched before its first frame, each map's with its landmarks, and the same of the
+ * publish the long count began at (bun tools/first-frame.ts --published, and --since to begin the long count again).
+ */
+export interface PublishedFirstFrame { at: string; commit: string; total: number; maps: Record<string, number>; since?: { at: string; total: number; maps: Record<string, number> } }
+export const PUBLISHED: PublishedFirstFrame = published;
+
+const bytesOf = (p: { total: number; maps: Record<string, number> }, map?: string): number => (map === undefined ? undefined : p.maps[map]) ?? p.total;
+
+/** The bytes a first frame warns past: the last publish's and the growth allowed, or the long count's if that is less. A map is held to its own. */
+export function firstFrameLine(map?: string, from: PublishedFirstFrame = PUBLISHED): number {
+  return Math.min(bytesOf(from, map) + FIRST_FRAME_GROWTH, from.since ? bytesOf(from.since, map) + FIRST_FRAME_LONG_GROWTH : Infinity);
+}
 /** The reaction curves, which a page fetches beside its script and waits for before it joins a world. */
 export const REACTION_CURVES_BUDGET = 96 * KB;
 /** The reaction curves' file in a built client (shared/anim/reaction-late.ts). */
@@ -38,7 +45,7 @@ export const CURVES_FILE = "reaction-late.js";
 /** What a page that boots the renderer for one subject, the wiki's studio or the person stage, fetches before it draws. */
 const PREVIEW_BUDGET = 1200 * KB;
 const BUDGETS: Record<string, number> = {
-  "everything before the first frame, Brotli": FIRST_FRAME_BUDGET,
+  "everything before the first frame, Brotli": firstFrameLine(),
   "the reaction curves a world waits for, Brotli": REACTION_CURVES_BUDGET,
   "title script, style, font, catalogue and poster": 512 * KB,
   "game loading poster": 224 * KB,
@@ -54,6 +61,13 @@ const twice = (hashes: string[]): number => {
   const named = hashes.filter((h) => h !== "");
   return named.length - new Set(named).size;
 };
+
+/** A first frame's bytes beside the last publish's, as a row says it. */
+export function sincePublish(value: number, map?: string, from: PublishedFirstFrame = PUBLISHED): string {
+  const told = (more: number): string => `${more < 0 ? "-" : "+"}${(Math.abs(more) / KB).toFixed(1)} KB`;
+  const long = from.since && from.since.at !== from.at ? `; ${told(value - bytesOf(from.since, map))} since that of ${from.since.at.slice(0, 10)}, warns past +${FIRST_FRAME_LONG_GROWTH / KB} KB` : "";
+  return `${told(value - bytesOf(from, map))} since the publish of ${from.at.slice(0, 10)}, warns past +${FIRST_FRAME_GROWTH / KB} KB${long}`;
+}
 
 /** The first-frame subtotal excludes the map, so only a missing or invalid measurement blocks a build. */
 export function sizeResult(value: number, budget: number | undefined, subtotal = false): "ok" | "WARN" | "MISS" {
@@ -123,7 +137,7 @@ export function weigh(dist: string): boolean {
     const result = sizeResult(value, budget, name === "everything before the first frame, Brotli");
     ok &&= result !== "MISS";
     const shown = (n: number): string => (Math.abs(n) >= 10 * MB ? `${(n / MB).toFixed(1)} MB` : Math.abs(n) >= 10 * KB ? `${(n / KB).toFixed(0)} KB` : n.toFixed(n % 1 === 0 ? 0 : 1));
-    console.log(`  ${name.padEnd(52)} ${shown(value).padStart(10)}  ${budget === undefined ? "" : `${result} (budget ${shown(budget)})`}`);
+    console.log(`  ${name.padEnd(52)} ${shown(value).padStart(10)}  ${budget === undefined ? "" : name === "everything before the first frame, Brotli" ? `${result} (${sincePublish(value)})` : `${result} (budget ${shown(budget)})`}`);
   }
   // The page's script as tools/page-script.ts writes it, or the late files' code is split out of it again.
   for (const problem of pageScriptProblems(dist)) {
@@ -167,7 +181,7 @@ export function firstFrame(dist: string): { script: string[]; curves: string[]; 
 /** Each map subtotal includes every landmark it places, counting each shared boot file once. */
 export function weighLandmarks(dist: string, maps: ReadonlyMap<string, readonly string[]> = new Map()): boolean {
   const dir = join(dist, "assets/landmarks"), core = firstFrame(dist).first;
-  const budget = BUDGETS["everything before the first frame, Brotli"]!;
+  const budget = firstFrameLine();
   const owns = new Map<string, number>(), bootOf = new Map<string, { name: string; bytes: number }>();
   const shown = (n: number): string => (Math.abs(n) >= 10 * MB ? `${(n / MB).toFixed(1)} MB` : Math.abs(n) >= 10 * KB ? `${(n / KB).toFixed(0)} KB` : n.toFixed(0));
   let ok = true;
@@ -192,7 +206,7 @@ export function weighLandmarks(dist: string, maps: ReadonlyMap<string, readonly 
     for (const [row, value, most] of rows) {
       const result = sizeResult(value, most, true);
       ok &&= result !== "MISS";
-      console.log(`  ${row.padEnd(52)} ${shown(value).padStart(10)}  ${most === undefined ? "" : `${result} (budget ${shown(most)})`}`);
+      console.log(`  ${row.padEnd(52)} ${shown(value).padStart(10)}  ${most === undefined ? "" : `${result} (warns past ${shown(most)})`}`);
     }
   }
   for (const [map, names] of maps) {
@@ -204,9 +218,9 @@ export function weighLandmarks(dist: string, maps: ReadonlyMap<string, readonly 
       if (boot) boots.add(boot.name);
       return sum + (owns.get(name) ?? NaN) - (again ? boot.bytes : 0);
     }, core);
-    const result = sizeResult(value, budget, true);
+    const result = sizeResult(value, firstFrameLine(map), true);
     ok &&= result !== "MISS";
-    console.log(`  ${`map ${map}: everything before the first frame, Brotli`.padEnd(52)} ${shown(value).padStart(10)}  ${result} (budget ${shown(budget)})`);
+    console.log(`  ${`map ${map}: everything before the first frame, Brotli`.padEnd(52)} ${shown(value).padStart(10)}  ${result} (${sincePublish(value, map)})`);
   }
   return ok;
 }

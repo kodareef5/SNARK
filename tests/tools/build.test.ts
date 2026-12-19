@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { brotliDecompressSync } from "node:zlib";
 import { audioCatalogues, brotli } from "../../tools/build-client.ts";
-import { FIRST_FRAME_BUDGET, sizeResult } from "../../tools/sizes.ts";
+import { FIRST_FRAME_GROWTH, FIRST_FRAME_LONG_GROWTH, firstFrameLine, sincePublish, sizeResult } from "../../tools/sizes.ts";
 import { inventory } from "../../tools/bench/asset-cost.ts";
 import { describePack } from "../../shared/pack/manifest.ts";
 import { corePack, corePackBytes } from "../fixtures/pack.ts";
@@ -40,9 +40,20 @@ test("the quick Brotli copy reads back the same as the best one, and is a little
   expect(quick.length).toBeLessThan(best.length * 1.3);
 });
 
-test("a large first-frame subtotal warns and missing measurements fail", () => {
-  expect(sizeResult(FIRST_FRAME_BUDGET + 1, FIRST_FRAME_BUDGET, true)).toBe("WARN");
-  expect(sizeResult(NaN, FIRST_FRAME_BUDGET, true)).toBe("MISS");
+test("a first frame grown past the last publish's warns and missing measurements fail", () => {
+  const was = { at: "2026-12-18T09:58:45.259Z", commit: "08e7f738fc", total: 1000 * 1024, maps: { miami: 1007 * 1024 } };
+  // A map with landmarks is set against its own bytes at the publish, any other against the core's.
+  expect([firstFrameLine(undefined, was), firstFrameLine("miami", was), firstFrameLine("tampa", was)]).toEqual([was.total + FIRST_FRAME_GROWTH, was.maps.miami + FIRST_FRAME_GROWTH, was.total + FIRST_FRAME_GROWTH]);
+  expect(sizeResult(firstFrameLine(undefined, was), firstFrameLine(undefined, was), true)).toBe("ok");
+  expect(sizeResult(firstFrameLine(undefined, was) + 1, firstFrameLine(undefined, was), true)).toBe("WARN");
+  expect(sincePublish(1010 * 1024, undefined, was)).toBe("+10.0 KB since the publish of 2026-12-18, warns past +48 KB");
+  expect(sincePublish(1005 * 1024, "miami", was)).toBe("-2.0 KB since the publish of 2026-12-18, warns past +48 KB");
+  // Growth under the line at each publish still warns once it adds up past the long count's.
+  const later = { ...was, at: "2027-02-01T00:00:00.000Z", total: was.total + 3 * 40 * 1024, since: was };
+  expect(firstFrameLine(undefined, later)).toBe(was.total + FIRST_FRAME_LONG_GROWTH);
+  expect(sizeResult(later.total + 30 * 1024, firstFrameLine(undefined, later), true)).toBe("WARN");
+  expect(sincePublish(later.total + 1024, undefined, later)).toBe("+1.0 KB since the publish of 2027-02-01, warns past +48 KB; +121.0 KB since that of 2026-12-18, warns past +144 KB");
+  expect(sizeResult(NaN, firstFrameLine(), true)).toBe("MISS");
   expect(sizeResult(1, 0)).toBe("MISS");
   expect(sizeResult(0, 0)).toBe("ok");
 });

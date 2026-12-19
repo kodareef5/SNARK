@@ -39,3 +39,8 @@ export function startSpots(world: ServerWorld) {
   }
   return value;
 }
+
+/** Where a first arrival with no chosen marker starts: the preferred public start where the map has several, else the spawn. */
+export function firstStart(world: ServerWorld): ServerWorld["spawn"] {
+  return (world.spawns.length > 1 ? world.spawns[startSpots(world).preferred] : undefined) ?? world.spawn;
+}

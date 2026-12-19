@@ -37,7 +37,7 @@ here. Each tool says in its first lines how to run it and what its flags do.
 | `bun run source` | The code as it may be shown outside, as one commit |
 | `bun run cluster-trip`, `bed-trip`, `agent-trip` | An agent plays a cluster trip, beds, or its whole loop on a throwaway server. Too slow for the check |
 | `bun run map-trip --mbit 100` | Miami street detail, a flight, a jump and a lost terrain part. Add `--h2` for local TLS or `--muted` to join quietly |
-| `bun tools/first-wait.ts --runs cold,known,title --mbit 5,20` | A Chrome join on a shaped link. Add `--step` for a direct join with movement or `--unmute` for time to a decoded cue. Both join tools use Node and OpenSSL for `--h2` |
+| `bun tools/first-wait.ts --runs cold,known,title,again,deploy --mbit 5,20` | A Chrome join on a shaped link: when the world is shown, the requests before the first frame and what the workers fetch. `again` is a second visit and `deploy` a visit after a build wrote the same files again. Each run says until when the splash waited for each thing. `--times 5 --against <client folder>` runs two clients in turn and prints medians. Add `--step` for a direct join with movement or `--unmute` for time to a decoded cue. Both join tools use Node and OpenSSL for `--h2` |
 | `bun tools/map/arrival.ts --route pan --tier high` | A fixed 1080p view with frame times and submitted geometry. Routes include jump, turn, pan and rise. Use `--control` to turn off the spatial allowance, `--timing` to time it or `--profile` to trace WebGL calls |
 | `bun tools/bench/asset-cost.ts var/arrival/water-high.json` | Stored and expanded mesh and texture costs plus draws in one or more arrival captures |
 | `bun run title:retake` | Takes the title screen's scenes again from a running world |

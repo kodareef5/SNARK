@@ -1,6 +1,6 @@
 // The client's files over HTTP: a range of one, the whole of one, and one that has not changed.
 import { afterAll, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { brotliCompressSync, brotliDecompressSync } from "node:zlib";
@@ -85,6 +85,14 @@ test("a file named after its hash is kept for good, and any other is checked aga
   const again = await get("/manifest.json", { "if-none-match": tag });
   expect([again.status, (await body(again)).length]).toEqual([304, 0]);
   expect((await get("/manifest.json", { "if-none-match": '"other"' })).status).toBe(200);
+  // A build that writes the same bytes again leaves the browser its copy; other bytes of the same length do not.
+  writeFileSync(join(dir, "manifest.json"), '{"version":1}');
+  utimesSync(join(dir, "manifest.json"), new Date(2030, 0, 1), new Date(2030, 0, 1));
+  expect((await get("/manifest.json", { "if-none-match": tag })).status).toBe(304);
+  writeFileSync(join(dir, "manifest.json"), '{"version":2}');
+  const changed = await get("/manifest.json", { "if-none-match": tag });
+  expect([changed.status, changed.headers.get("etag") === tag]).toEqual([200, false]);
+  writeFileSync(join(dir, "manifest.json"), '{"version":1}');
   // The page itself is the answer to "/".
   expect(await (await get("/")).text()).toBe("<p>hello</p>");
 });
@@ -130,10 +138,13 @@ test("HUD images and the locally hosted font use typed immutable responses and c
   expect(brotliDecompressSync(await body(response))).toEqual(Buffer.from(bytes));
 });
 
-test("a missing file's answer is not kept, and the list of fixed-name scripts leaves out hashed files and chunks", async () => {
+test("a missing file's answer is not kept, a chunk's is, fixed scripts list neither", async () => {
   const missing = await get("/chunk-0a1b2c3d.js");
   expect([missing.status, missing.headers.get("cache-control")]).toEqual([404, "no-store"]);
   for (const name of ["entry.js", "main.js", "person-stage.js", "page.css", "chunk-0a1b2c3d.js", "core.page.0123456789abcdef.js", "build.json"]) writeFileSync(join(dir, name), "x");
   expect(fixedFiles(dir)).toEqual(["entry.js", "main.js", "page.css", "person-stage.js"]);
+  // A chunk is named after its bytes (tests/tools/page-script.test.ts), so it is kept as a hashed file is.
+  const chunk = await get("/chunk-0a1b2c3d.js");
+  expect([chunk.status, chunk.headers.get("cache-control"), chunk.headers.get("etag")]).toEqual([200, "public, max-age=31536000, immutable", null]);
   expect(fixedFiles(join(dir, "none"))).toEqual([]);
 });

@@ -10,7 +10,7 @@ import { dirname, join, relative } from "node:path";
 import { SERVER_CHECKED } from "../../tools/page-script.ts";
 import { SESSION_ALIVE, SESSION_SPECTATING } from "../../shared/net/protocol.ts";
 import { DRAW_TEXTURED } from "../../client/core/render/packet.ts";
-import { afterDraw, presentable, streetReady } from "../../client/core/after-draw.ts";
+import { WAIT_BODY, WAIT_BUILDINGS, WAIT_FINISH, WAIT_FIRSTS, WAIT_MAP, WAIT_SKIN, WAIT_TEXTURED, WAIT_WORLD, afterDraw, presentable, streetReady, waitingFor } from "../../client/core/after-draw.ts";
 import type { GameApp } from "../../client/core/game-app.ts";
 
 const CLIENT = join(import.meta.dir, "../../client");
@@ -354,13 +354,33 @@ test("street readiness checks nearby buildings and outstanding material work", (
   expect(streetReady(app, counts)).toBe(false);
 });
 
+test("the first view names each thing it still waits for", () => {
+  const counts = Uint16Array.of(0, 1, 1, 0, 0, 0);
+  const world = { dims: { chunksX: 3, chunksZ: 2 }, far: { complete: (c: number) => c === 1 } };
+  const session = { own: { x: 65, z: 0, mflags: 0 }, world, sessionState: SESSION_ALIVE, predicting: false, airCamera: { id: 0 } };
+  const packet = { lit: true, drawCount: 1, drawFlags: Uint32Array.of(0, DRAW_TEXTURED) };
+  const scene = { packet, finishNear: { through: false }, assets: { residency: { bare: () => 5, bareWide: () => 3 } } };
+  const mapLoader = { near: false };
+  const app = { scene, session, mapLoader } as unknown as GameApp;
+  // Everything missing is named at once, but the textured draw, which is looked for last.
+  expect(waitingFor(app, counts, false)).toBe(WAIT_SKIN | WAIT_BODY | WAIT_MAP | WAIT_BUILDINGS | WAIT_FINISH | WAIT_FIRSTS);
+  session.predicting = mapLoader.near = scene.finishNear.through = true;
+  session.own.x = 0;
+  // Two bare textures shown no wider than a first step are not waited for.
+  scene.assets.residency.bareWide = () => 0;
+  expect([waitingFor(app, counts, true), presentable(app, counts, true)]).toEqual([WAIT_TEXTURED, false]);
+  packet.drawCount++;
+  expect([waitingFor(app, counts, true), presentable(app, counts, true)]).toEqual([0, true]);
+  expect(waitingFor({ session: { world: null } } as unknown as GameApp, counts, true)).toBe(WAIT_WORLD);
+});
+
 test("the first view waits for visible surfaces, nearby buildings, the body and HUD", () => {
   const counts = Uint16Array.of(0, 1, 1, 0, 0, 0);
   const world = { dims: { chunksX: 3, chunksZ: 2 }, far: { complete: (c: number) => c === 1 } };
   const session = { own: { x: 0, z: 0, mflags: 0 }, world, sessionState: SESSION_ALIVE, predicting: true, airCamera: { id: 0 } };
   const packet = { lit: true, drawCount: 1, drawFlags: Uint32Array.of(0, DRAW_TEXTURED) };
   let missing = 0;
-  const residency = { bare: () => missing, flying: 2 };
+  const residency = { bareWide: () => missing, flying: 2 };
   const scene = { packet, finishNear: { through: true }, assets: { residency } };
   const mapLoader = { near: true };
   const app = { scene, session, mapLoader } as unknown as GameApp;

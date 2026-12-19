@@ -211,6 +211,62 @@ test("while the game's socket is held back the map comes one part at a time, and
   await s.drain();
 });
 
+test("with a first reach the statics are handed over once the parts round the body have come, then with the rest", async () => {
+  const s = heldServer(file);
+  let loader: MapLoader | null = null;
+  void MapLoader.start(s.get, `map/${head.name}`, NOW).then((l) => (loader = l));
+  await s.drain();
+  const body = { x: 100, z: 448, vx: 0, vz: 0 };
+  const reach = 3000, first = 300;
+  const handed: MapStatics[] = [];
+  void loader!.follow(() => body, { arrived: (t) => handed.push(t), want: () => ({ view: 1e5, statics: reach }), first });
+  const waited = (d: number): MapPart[] => head.parts.filter((p) => (p.kind === "statics" || p.kind === "ground" || p.kind === "overview") && off(p, body.x, body.z) <= d);
+  // The map has parts the first hand-over waits for, and more within the statics reach.
+  expect([waited(first).length > 0, waited(first).length < waited(reach).length]).toEqual([true, true]);
+  await settle();
+  const came = new Set<string>();
+  let left = 0;
+  while (handed.length === 0 && s.waiting.length > 0) {
+    expect(loader!.near).toBe(false);
+    left = Math.max(left, loader!.nearBytes());
+    came.add(s.waiting[0]!.url);
+    await s.answer();
+    await settle();
+  }
+  // Handed over as soon as what is within the first reach had come, with parts of the statics reach still to come.
+  // The bytes it said were left were those of the first reach, not of the whole.
+  const bytes = (d: number): number => waited(d).reduce((n, p) => n + p.length, 0);
+  expect([handed.length, loader!.near, loader!.nearBytes(), waited(first).every((p) => came.has(nameOf(p))), waited(reach).every((p) => came.has(nameOf(p)))]).toEqual([1, true, 0, true, false]);
+  expect([left > 0, left <= bytes(first), bytes(first) < bytes(reach)]).toEqual([true, true, true]);
+  await s.drain();
+  await settle();
+  // The next waits for the whole reach, as every one after the first does.
+  expect([handed.length, rowsOfSectors(handed[1]!, waited(reach).filter((p) => p.kind === "statics"))]).toEqual([2, true]);
+});
+
+test("while the far map is held, only overviews are asked for past the first reach", async () => {
+  const s = heldServer(file);
+  let loader: MapLoader | null = null;
+  void MapLoader.start(s.get, `map/${head.name}`, NOW).then((l) => (loader = l));
+  await s.drain();
+  const body = { x: 100, z: 448, vx: 0, vz: 0 };
+  const first = 300;
+  let handed = 0;
+  loader!.holdFar = true;
+  void loader!.follow(() => body, { arrived: () => handed++, want: () => ({ view: 1e5, statics: 3000 }), first });
+  await s.drain();
+  await settle();
+  const past = head.parts.filter((p) => (p.kind === "statics" || p.kind === "ground") && off(p, body.x, body.z) > first && off(p, body.x, body.z) <= 3000);
+  const overviews = head.parts.filter((p) => p.kind === "overview" && off(p, body.x, body.z) > first);
+  // The streets round the body were handed over; nothing of the far ground or statics shared the link with them.
+  expect([handed, past.length > 0, past.some((p) => s.asked.includes(nameOf(p))), overviews.length > 0 && overviews.every((p) => s.asked.includes(nameOf(p)))]).toEqual([1, true, false, true]);
+  loader!.holdFar = false;
+  loader!.look();
+  await s.drain();
+  await settle();
+  expect([handed, past.every((p) => s.asked.includes(nameOf(p)))]).toEqual([2, true]);
+});
+
 test("the statics are handed over once those within reach have come, and again as the body moves on", async () => {
   const s = heldServer(file);
   let loader: MapLoader | null = null;

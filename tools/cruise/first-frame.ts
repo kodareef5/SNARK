@@ -2,7 +2,7 @@
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { parseManifest } from "../../shared/pack/manifest.ts";
-import { FIRST_FRAME_BUDGET, firstFrame } from "../sizes.ts";
+import { firstFrame, firstFrameLine } from "../sizes.ts";
 import { cruiseCourse } from "./course.ts";
 
 export function auditCruiseFirstFrame(names: readonly string[], dist = resolve(import.meta.dir, "../../client/dist")) {
@@ -16,7 +16,7 @@ export function auditCruiseFirstFrame(names: readonly string[], dist = resolve(i
   });
   const bytes = core + landmarks.reduce((sum, landmark) => sum + landmark.bytes, 0);
   return { scope: "Actual built Brotli files required before the cruise map's first frame: the ordinary core census plus every declared landmark's manifest and boot file together. Streamed pages, mesh levels and textures remain outside this startup measure.",
-    coreBytes: core, landmarks, bytes, budgetBytes: FIRST_FRAME_BUDGET, pass: bytes <= FIRST_FRAME_BUDGET };
+    coreBytes: core, landmarks, bytes, budgetBytes: firstFrameLine(), pass: bytes <= firstFrameLine() };
 }
 
 if (import.meta.main) {

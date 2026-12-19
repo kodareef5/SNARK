@@ -1,8 +1,13 @@
-// What a player waits for before the first frame (tools/sizes.ts FIRST_FRAME_BUDGET), weighed part by part, and the
-// page's script by the modules it was built from: the build writes it as first-frame.json beside the client, with the
-// last build's beside it to set the change against, and this prints it.
+// What a player waits for before the first frame, weighed part by part, and the page's script by the modules it was
+// built from: the build writes it as first-frame.json beside the client, with the last build's beside it to set the
+// change against, and this prints it. The line it warns past is the last publish's bytes and tools/sizes.ts
+// FIRST_FRAME_GROWTH.
 //
 //   bun tools/first-frame.ts [client folder]      the weighing of a built client (client/dist), as written or made now
+//   bun tools/first-frame.ts --published [folder] at a publish: keeps that client's bytes as the ones later builds are
+//                                                 set against (tools/first-frame-published.json); with --since the
+//                                                 long count, which warns past 144 KiB over several publishes,
+//                                                 begins again from it
 //   bun tools/sizes.ts --first-frame [folder]     the same
 //   bun tools/first-frame.ts --script <folder>    the modules of a script built alone, in seconds and with no build of
 //                                                 the client: bun tools/page-script.ts --check <folder> makes the folder
@@ -17,7 +22,7 @@ import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { brotliCompressSync, constants } from "node:zlib";
 import { checkoutBuild } from "../server/reports.ts";
-import { FIRST_FRAME_BUDGET, firstFrame, mapLandmarks } from "./sizes.ts";
+import { PUBLISHED, firstFrame, firstFrameLine, mapLandmarks, type PublishedFirstFrame } from "./sizes.ts";
 import { ART, SOURCE } from "./art/source.ts";
 import { ENTRY, SERVER_CHECKED, preloaded } from "./page-script.ts";
 import { pageNoteBytes, scriptNoteBytes } from "./script-notes.ts";
@@ -33,6 +38,7 @@ export interface FirstFrameWeighing {
   commit: string;
   clean: boolean | null;
   quick: boolean;
+  /** The bytes it warns past: the last publish's and the growth allowed (tools/sizes.ts firstFrameLine). */
   budget: number;
   /** The core's first frame: what every map waits for. */
   total: number;
@@ -165,7 +171,7 @@ export function weighFirstFrame(dist: string, quick: boolean): FirstFrameWeighin
       return { name, bytes: statSync(`${manifest}.br`).size + (first ? statSync(join(dist, "assets/landmarks", `${boot}.br`)).size : 0) };
     });
     const total = first + landmarks.reduce((n, l) => n + l.bytes, 0);
-    return { map, total, room: FIRST_FRAME_BUDGET - total, landmarks };
+    return { map, total, room: firstFrameLine(map) - total, landmarks };
   });
   const modules = scriptModules(dist, script.map((f) => f.replace(/\.br$/, "")), scriptBytes);
   const own = checkoutBuild(ROOT);
@@ -173,7 +179,14 @@ export function weighFirstFrame(dist: string, quick: boolean): FirstFrameWeighin
   const previous = last ? { version: last.version, at: last.at, commit: last.commit, clean: last.clean, quick: last.quick, budget: last.budget, total: last.total, room: last.room, parts: last.parts, maps: last.maps, modules: last.modules.slice(0, 200), ...(last.notes === undefined ? {} : { notes: last.notes }) } : null;
   const text = (f: string): string => readFileSync(join(dist, f), "utf8");
   const notes = pageNoteBytes(text("index.html")) + [...script.map((f) => f.replace(/\.br$/, "")), "assets-worker.js"].reduce((n, f) => n + scriptNoteBytes(text(f)), 0);
-  return { version: 1, at: new Date().toISOString(), commit: own.commit ?? "unknown", clean: own.clean ?? null, quick, budget: FIRST_FRAME_BUDGET, total: first, room: FIRST_FRAME_BUDGET - first, parts, maps, modules, folders: byFolder(modules), notes, previous };
+  return { version: 1, at: new Date().toISOString(), commit: own.commit ?? "unknown", clean: own.clean ?? null, quick, budget: firstFrameLine(), total: first, room: firstFrameLine() - first, parts, maps, modules, folders: byFolder(modules), notes, previous };
+}
+
+/** What later builds are set against, from a weighing made at a publish: the long count goes on from `was`, or begins `again`. */
+export function publishedFrom(w: FirstFrameWeighing, was: PublishedFirstFrame | null = null, again = false): PublishedFirstFrame {
+  const now = { at: w.at, total: w.total, maps: Object.fromEntries(w.maps.map((m) => [m.map, m.total])) };
+  const since = again || !was ? now : was.since ?? { at: was.at, total: was.total, maps: was.maps };
+  return { at: now.at, commit: w.commit, total: now.total, maps: now.maps, since };
 }
 
 /** Writes first-frame.json beside the client. */
@@ -187,12 +200,17 @@ const kb = (bytes: number): string => `${(bytes / 1024).toFixed(1)} KB`;
 const change = (now: number, was: number | undefined): string => (was === undefined ? "" : now === was ? "  same" : `  ${now > was ? "+" : "-"}${kb(Math.abs(now - was))}`);
 
 /** The weighing in lines, for a terminal: the parts, each map, and the script's largest modules and folders, beside the last build's. */
-export function firstFrameLines(w: FirstFrameWeighing, most = 30): string[] {
+export function firstFrameLines(w: FirstFrameWeighing, most = 30, from: PublishedFirstFrame = PUBLISHED): string[] {
   const p = w.previous, out: string[] = [];
-  out.push(`First frame of the build at ${w.at.slice(0, 16).replace("T", " ")} (${w.commit.slice(0, 10)}${w.clean === false ? " with changes" : ""}${w.quick ? ", a quick build: its Brotli runs about a tenth over a real build's" : ""}): ${kb(w.total)} of ${kb(w.budget)}, ${kb(w.room)} left${change(w.total, p?.total)}${p ? ` against the build at ${p.at.slice(0, 16).replace("T", " ")}` : ""}`);
-  for (const part of w.parts) out.push(`  ${part.name.padEnd(40)} ${kb(part.bytes).padStart(10)}  ${((part.bytes / w.budget) * 100).toFixed(1).padStart(5)}%${change(part.bytes, p?.parts.find((x) => x.name === part.name)?.bytes)}`);
+  // Against the publish as it stands now, whatever line the weighing was written with.
+  const left = (total: number, map?: string): string => {
+    const room = firstFrameLine(map, from) - total;
+    return room < 0 ? `${kb(-room)} past where it warns` : `${kb(room)} before it warns`;
+  };
+  out.push(`First frame of the build at ${w.at.slice(0, 16).replace("T", " ")} (${w.commit.slice(0, 10)}${w.clean === false ? " with changes" : ""}${w.quick ? ", a quick build: its Brotli runs about a tenth over a real build's" : ""}): ${kb(w.total)},${change(w.total, from.total).replace(/^ +/, " ")} since the publish of ${from.at.slice(0, 10)} (${from.commit.slice(0, 10)}), ${left(w.total)}${change(w.total, p?.total)}${p ? ` against the build at ${p.at.slice(0, 16).replace("T", " ")}` : ""}`);
+  for (const part of w.parts) out.push(`  ${part.name.padEnd(40)} ${kb(part.bytes).padStart(10)}  ${((part.bytes / w.total) * 100).toFixed(1).padStart(5)}%${change(part.bytes, p?.parts.find((x) => x.name === part.name)?.bytes)}`);
   if (w.notes !== undefined) out.push(`  ${"comment and blank text shipped".padEnd(40)} ${`${w.notes} bytes`.padStart(10)}  before compression, in the page and its scripts${p?.notes === undefined ? "" : p.notes === w.notes ? "  same" : `  ${w.notes > p.notes ? "+" : "-"}${Math.abs(w.notes - p.notes)} bytes`}`);
-  for (const m of w.maps) out.push(`  map ${m.map.padEnd(36)} ${kb(m.total).padStart(10)}  ${kb(m.room)} left${m.landmarks.length > 0 ? ` (landmarks ${m.landmarks.map((l) => `${l.name} ${kb(l.bytes)}`).join(", ")})` : ""}${change(m.total, p?.maps.find((x) => x.map === m.map)?.total)}`);
+  for (const m of w.maps) out.push(`  map ${m.map.padEnd(36)} ${kb(m.total).padStart(10)}  ${left(m.total, m.map)}${m.landmarks.length > 0 ? ` (landmarks ${m.landmarks.map((l) => `${l.name} ${kb(l.bytes)}`).join(", ")})` : ""}${change(m.total, p?.maps.find((x) => x.map === m.map)?.total)}`);
   out.push("", `The script's ${kb(w.parts[0]!.bytes)} by folder (estimated Brotli, minified):`);
   for (const f of w.folders.slice(0, 15)) out.push(`  ${f.file.padEnd(48)} ${kb(f.bytes).padStart(10)} ${kb(f.raw).padStart(10)}`);
   out.push("", `Its ${most} largest modules:`);
@@ -236,6 +254,12 @@ if (import.meta.main) {
   const dist = lone ?? resolve(args.find((a, k) => !a.startsWith("--") && args[k - 1] !== "--most" && (at("--leaves") < 0 || k < at("--leaves"))) ?? join(ROOT, "client/dist"));
   if (!existsSync(join(dist, lone ? "page.js" : "index.html"))) throw new Error(lone ? `no script in ${dist}: bun tools/page-script.ts --check ${dist}` : `no built client in ${dist}`);
   const w = lone ? null : existsSync(join(dist, FIRST_FRAME_FILE)) ? (JSON.parse(readFileSync(join(dist, FIRST_FRAME_FILE), "utf8")) as FirstFrameWeighing) : weighFirstFrame(dist, false);
+  if (w && at("--published") >= 0) {
+    if (w.quick) throw new Error("a quick build's Brotli runs a tenth over a real build's: build the client without --quick first");
+    writeFileSync(join(import.meta.dir, "first-frame-published.json"), JSON.stringify(publishedFrom(w, PUBLISHED, at("--since") >= 0), null, 2) + "\n");
+    console.log(`kept as the publish later builds are set against: ${kb(w.total)} (${w.commit.slice(0, 10)})`);
+    process.exit(0);
+  }
   const modules = w ? w.modules : loneScriptModules(dist);
   const row = (m: ModuleWeight): string => `  ${m.file.padEnd(48)} ${kb(m.bytes).padStart(10)} ${kb(m.raw).padStart(10)}`;
   if (leaves.length > 0) {

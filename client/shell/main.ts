@@ -1,5 +1,5 @@
 import { logTo } from "./early-log.ts";
-import { afterDraw, firstView, presentable, streetReady } from "../core/after-draw.ts";
+import { afterDraw, firstView, streetReady, waitingFor } from "../core/after-draw.ts";
 import type { ReportBuild } from "../../shared/report.ts";
 import { launchKey, nearGuess, placeKey, readLaunch, readPlace } from "../core/entry-state.ts";
 import { SETTLED_MS, backAddress, readComeback, readReady, waitKey, waitOut, type Comeback } from "../core/waiting.ts";
@@ -18,7 +18,7 @@ import { GameApp } from "../core/game-app.ts";
 import { KEY_CLOCK, KEY_MINIMAP_FRAME } from "../core/hud/minimap.ts";
 import { playUi } from "../core/ui/bag-load.ts";
 import { fetchBytes, fetchContent, fetchJson, fetchSounds, fetchText, nextTask, withLandmarks } from "../core/fetched.ts";
-import { MapLoader } from "../core/mapload.ts";
+import { MapLoader, RING } from "../core/mapload.ts";
 import { pageWant } from "../core/map-want.ts";
 import { loadIdentity } from "../core/identity.ts";
 import { PassClock } from "../core/passes.ts";
@@ -431,6 +431,14 @@ async function boot(): Promise<void> {
   };
   const release = afterDraw(askLate, askExtras, askAudio, () => streetReady(app, head.counts));
   let presented = tooled, nextReadout = 0, peak = 0;
+  // What the splash waits for, a time and its bits (after-draw.ts WAIT_*) each time they change, for the marks below.
+  const waits: number[] = [];
+  let waited = -1, lifted = tooled;
+  const look = (): boolean => {
+    const w = waitingFor(app, head.counts, skinReady);
+    if (w !== waited && waits.length < 128) waits.push(Math.round(performance.now()), (waited = w));
+    return w === 0;
+  };
   const remaining = () => loader.nearBytes() + app.scene!.assets.residency.pendingBytes();
   const readout = (bytes: number) => {
     if (loadingLine.parentNode !== splash) {
@@ -444,7 +452,10 @@ async function boot(): Promise<void> {
   };
   const reveal = firstView(() => performance.mark("snark-first-world-frame"), (timedOut) => {
     const bytesLeft = remaining();
-    performance.mark("snark-world-shown", { detail: { bare: app.scene!.assets.residency.bare(), bytesLeft, timedOut } });
+    lifted = true;
+    app.scene!.assets.residency.firstsOnly = false;
+    loader.holdFar = false;
+    performance.mark("snark-world-shown", { detail: { bare: app.scene!.assets.residency.bare(), bytesLeft, timedOut, waits: waits.slice() } });
     if (timedOut) {
       splash.after(loadingLine);
       readout(bytesLeft);
@@ -471,6 +482,11 @@ async function boot(): Promise<void> {
     const cssWidth = canvas.clientWidth;
     const cssHeight = canvas.clientHeight;
     const t0 = (marks[0] = performance.now());
+    // While the splash is up, the far map and finer texture steps leave the link to what it waits for.
+    if (!lifted) {
+      loader.holdFar = true;
+      if (app.scene) app.scene.assets.residency.firstsOnly = !loader.near;
+    }
     if (!root.inert) app.gamepads(document.hasFocus() ? navigator.getGamepads?.() ?? [] : [], now);
     if (app.ui.touch && !app.ui.layer && !layering) {
       layering = true;
@@ -569,9 +585,11 @@ async function boot(): Promise<void> {
       if (sent) void Promise.all(sent.map((part) => fetch("__play", { method: "POST", body: part }).then((r) => r.ok, () => false))).then((ok) => say(ok.every(Boolean) ? `Light capture saved in the record of play, ${sent.length} parts` : `Light capture: ${ok.filter((o) => !o).length} of ${sent.length} parts not saved`));
     }
     if (!presented && !(launch?.intent === "create" && session.sessionState === SESSION_CREATING)) {
-      presented = presentable(app, head.counts, skinReady);
+      presented = look();
       reveal(presented);
       if (presented) {
+        // After a splash lifted at its time limit, this is when the world it waited for had come.
+        performance.mark("snark-world-ready", { detail: { waits } });
         if (loadingLine.parentNode !== splash) loadingLine.remove();
       } else if (now >= nextReadout) {
         readout(remaining());
@@ -619,7 +637,7 @@ async function boot(): Promise<void> {
   if(launch && session.state==="closed"){showEntryProblem();return;}
   showStage(3);
   await loader.follow(() => session.mapFocus, {
-    say: (line) => app.ui.console.print(line), arriving: () => session.staticsSteps(),
+    say: (line) => app.ui.console.print(line), arriving: () => session.staticsSteps(), first: RING,
     want: () => pageWant(app), held: () => session.behind, lateAsked: late, progress: (share) => showStage(3, share),
   });
   showStage(4);

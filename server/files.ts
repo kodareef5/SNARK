@@ -12,11 +12,28 @@ import { join, normalize, sep } from "node:path";
 const TYPES: Record<string, string> = { svg: "image/svg+xml", webp: "image/webp", webm: "video/webm", mp4: "video/mp4", jpg: "image/jpeg", html: "text/html; charset=utf-8", css: "text/css; charset=utf-8", js: "text/javascript", snpk: "application/octet-stream", json: "application/json", png: "image/png", ttf: "font/ttf", woff2: "font/woff2", txt: "text/plain; charset=utf-8", opus: "audio/ogg" };
 /** Sixteen hex digits in a name are the start of the SHA-256 of the file, or a map part's hash (shared/world/mapfile.ts). */
 const HASHED = /\.[0-9a-f]{16}\./;
+/** A late script's shared chunk, which the bundler names after its bytes (tools/page-script.ts). */
+const CHUNK = /^chunk-[0-9a-z]{8}\.js$/;
 
 /** What says a file is checked again each time it is asked for, by the browser alone. */
 export const CHECKED = "private, no-cache";
 /** Nothing is kept of an answer that there is no such file: a name that comes with the next build is found then. */
 const NOT_FOUND = { status: 404, headers: { "cache-control": "no-store" } };
+
+/** A larger checked file is tagged by its size and time: a clip or a song is not read whole to answer for it. */
+const TAG_BYTES_MAX = 8 * 1024 * 1024;
+const tags = new Map<string, { size: number; modified: number; tag: string }>();
+
+/** A checked file's tag, from its bytes, so a build that writes the same bytes again leaves browsers their copy. */
+async function tagOf(path: string, file: ReturnType<typeof Bun.file>): Promise<string> {
+  const size = file.size, modified = file.lastModified;
+  if (size > TAG_BYTES_MAX) return `"${size.toString(16)}-${Math.floor(modified).toString(16)}"`;
+  const kept = tags.get(path);
+  if (kept && kept.size === size && kept.modified === modified) return kept.tag;
+  const tag = `"${new Bun.CryptoHasher("sha256").update(await file.arrayBuffer()).digest("hex").slice(0, 16)}"`;
+  tags.set(path, { size, modified, tag });
+  return tag;
+}
 
 /**
  * The client's scripts and styles in `dir` whose names stay the same from build to build (not a file's own hash, nor a
@@ -86,10 +103,11 @@ export async function serveFile(dir: string, req: Request, pathname = new URL(re
   }
   const size = file.size;
   const headers: Record<string, string> = { "content-type": TYPES[path.split(".").pop() ?? ""] ?? "application/octet-stream" };
-  if (HASHED.test(path.slice(path.lastIndexOf("/") + 1))) headers["cache-control"] = "public, max-age=31536000, immutable";
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  if (HASHED.test(name) || CHUNK.test(name)) headers["cache-control"] = "public, max-age=31536000, immutable";
   else {
     headers["cache-control"] = CHECKED;
-    headers.etag = `"${size.toString(16)}-${Math.floor(file.lastModified).toString(16)}"`;
+    headers.etag = await tagOf(path, file);
     if (req.headers.get("if-none-match") === headers.etag) return new Response(null, { status: 304, headers });
   }
   const asset = req.method === "GET" && RANGE_ASSET.test(path);

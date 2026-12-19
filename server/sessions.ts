@@ -47,7 +47,7 @@ import { Client, type GameOptions, type GameStats } from "./game.ts";
 import { Allowance, Guesses, countedAs } from "./guesses.ts";
 import { freeAt, freePlace, placeFree } from "./place.ts";
 import { Signal } from "./signal.ts";
-import { startSpots } from "./start-spots.ts";
+import { firstStart } from "./start-spots.ts";
 import type { ServerWorld } from "./world.ts";
 import { event, type Bus } from "./events/bus.ts";
 
@@ -607,7 +607,7 @@ export class Sessions {
     const saved = at ? null : (this.savedPosition?.(c.name) ?? null);
     const want = at ?? saved;
     // Only a first arrival with no chosen marker may use a different public start.
-    const origin = at ?? (!saved && world.spawns.length > 1 ? world.spawns[startSpots(world).preferred] : undefined) ?? world.spawn;
+    const origin = at ?? (saved ? world.spawn : firstStart(world));
     const cx = origin.x;
     const cz = origin.z;
     let x = cx;

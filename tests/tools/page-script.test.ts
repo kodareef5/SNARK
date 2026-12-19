@@ -3,7 +3,7 @@
 // script and asks these questions of it; here they are asked of small folders made to pass and to fail.
 
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildPageScript, pageScriptProblems, preloaded } from "../../tools/page-script.ts";
@@ -33,6 +33,41 @@ test("two late files take the same state directly from the page", async () => {
     await buildPageScript(dist, {}, root, []);
     expect(pageScriptProblems(dist, [])).toEqual([]);
     for (const file of ["one.js", "two.js"]) expect(preloaded(dist, file)).toEqual(["page.js"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a chunk keeps its name only while it keeps its bytes", async () => {
+  const root = mkdtempSync(join(tmpdir(), "snark-chunk-"));
+  try {
+    const src = join(root, "client/shell");
+    mkdirSync(src, { recursive: true });
+    const write = (state: string, both: string): void => {
+      writeFileSync(join(src, "state.ts"), state);
+      writeFileSync(join(src, "main.ts"), `import { state } from "./state.ts"; state.value++; ${LATE}("./one.ts"); ${LATE}("./two.ts");`);
+      writeFileSync(join(src, "both.ts"), `import { state } from "./state.ts"; export const both = () => state.value + ${both} + __MARK__;`);
+      for (const name of ["one", "two"]) writeFileSync(join(src, `${name}.ts`), `import { both } from "./both.ts"; export const ${name} = both;`);
+    };
+    const STATE = "export const state = { value: 0 };";
+    const chunks = async (dist: string, mark = "7"): Promise<Map<string, string>> => {
+      await buildPageScript(join(root, dist), { __MARK__: mark }, root, []);
+      return new Map(readdirSync(join(root, dist)).filter((n) => /^chunk-.*\.js$/.test(n)).map((n) => [n, readFileSync(join(root, dist, n), "utf8")]));
+    };
+    write(STATE, "1");
+    const first = await chunks("a"), again = await chunks("b");
+    // A value the build gives it changed, then its own code, then the short name it takes from page.js.
+    const defined = await chunks("e", "8");
+    write(STATE, "2");
+    const edited = await chunks("c");
+    write(`export const before = 1; ${STATE}`, "1");
+    const renamed = await chunks("d");
+    expect(first.size).toBeGreaterThan(0);
+    expect([...again]).toEqual([...first]);
+    for (const other of [defined, edited, renamed]) {
+      expect([...other.values()].some((text) => ![...first.values()].includes(text))).toBe(true);
+      for (const [name, text] of other) if (first.has(name)) expect(first.get(name)).toBe(text);
+    }
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

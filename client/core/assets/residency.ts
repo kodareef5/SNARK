@@ -108,7 +108,7 @@ export const RIDING = 5;
  * Why a slot wanted in the last frame was not asked for, or one that had arrived did not yet go on the card (`why`, read
  * by inspect.ts). LANES: as many requests are under way as may be. WAITING: WAITING_LIMIT bytes have arrived and wait for
  * the card. RETRY: it failed and waits to be asked again. FIRSTS: it would climb, and a texture on screen lacks its first
- * step. SHARE: the textures' share of the card is spoken for. LEVEL: a surface whose level is neither here nor coming,
+ * step or the page holds every climb (firstsOnly). SHARE: the textures' share of the card is spoken for. LEVEL: a surface whose level is neither here nor coming,
  * or not yet on the card. LARGE: the lanes for large parts are full. ALLOWANCE: the frame's bytes for the card are spent.
  * FULL: the card is over-full.
  */
@@ -300,6 +300,7 @@ export class Residency {
   private frame = 0;
   /** Textures that can be had shown this frame with no step on the card: while there are any, none climbs past its first. */
   private unstarted = 0;
+  private unstartedWide = 0;
   /** The time the frame began, in milliseconds. */
   private now = 0;
   private readonly reserves = new Map<string, number>();
@@ -307,6 +308,8 @@ export class Residency {
   private spent = 0;
   /** Requests under way for more than SMALL_PART. */
   flyingLarge = 0;
+  /** While set, no texture climbs past its first step. The page sets it while the splash waits for the map round the body. */
+  firstsOnly = false;
   /** Requests too big to share a round trip. */
   private singles = 0;
   /** How many requests may be under way, and how many of them are kept for small parts: more where the port's files come over HTTP/2 or 3. */
@@ -649,6 +652,7 @@ export class Residency {
     this.toTail(this.texMark, this.texRoot);
     this.texMarked = 0;
     this.unstarted = 0;
+    this.unstartedWide = 0;
     if (this.format !== this.made) this.remake();
     this.learned.length = 0;
     for (const slot of this.recopy) this.dropUncopied(slot);
@@ -945,6 +949,11 @@ export class Residency {
     return this.unstarted;
   }
 
+  /** How many of them were shown wider than a first step is: the ones a player sees flat from near. */
+  bareWide(): number {
+    return this.unstartedWide;
+  }
+
   /** How many slots were wanted this frame that the card did not hold and that were not on their way: 0 once all it shows is in. */
   wanting(): number {
     return this.wants.length;
@@ -986,13 +995,17 @@ export class Residency {
       this.urgency[slot] = 0;
       this.px[t] = px;
       this.askedPx[t] = asked;
-      if (have < 0 && this.limit[t]! >= 0) this.unstarted++;
+      if (have < 0 && this.limit[t]! >= 0) {
+        this.unstarted++;
+        if (px > STEP0_SIZE) this.unstartedWide++;
+      }
       if (have >= 0) {
         this.unlink(slot);
         this.toTail(slot, this.texRoot);
         this.texMarked += this.through[t * STEPS + have]!;
       }
     } else {
+      if (have < 0 && this.limit[t]! >= 0 && px > STEP0_SIZE && this.px[t]! <= STEP0_SIZE) this.unstartedWide++;
       if (px > this.px[t]!) this.px[t] = px;
       if (asked > this.askedPx[t]!) this.askedPx[t] = asked;
     }
@@ -1416,9 +1429,9 @@ export class Residency {
       let goal = 0;
       if (this.isTexture(slot)) {
         // A texture comes at its first step, then climbs in one request to the step it is shown at, once no texture
-        // shown lacks its first, and only into room that is not spoken for.
+        // shown lacks its first and the page holds no climbs, and only into room that is not spoken for.
         const t = slot - this.texBase, have = this.has[t]!;
-        if (have >= 0 && this.unstarted > 0) {
+        if (have >= 0 && (this.unstarted > 0 || this.firstsOnly)) {
           this.why[slot] = WHY_FIRSTS;
           continue;
         }

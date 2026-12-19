@@ -7,8 +7,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { brotliCompressSync } from "node:zlib";
-import { byFolder, leavesWith, scriptModules, segments, writeFirstFrame } from "../../tools/first-frame.ts";
-import { firstFrame } from "../../tools/sizes.ts";
+import { byFolder, firstFrameLines, leavesWith, publishedFrom, scriptModules, segments, writeFirstFrame } from "../../tools/first-frame.ts";
+import { FIRST_FRAME_GROWTH, firstFrame, firstFrameLine } from "../../tools/sizes.ts";
 
 test("a source map's runs are read back to their sources", () => {
   // "AAAA" is column 0 of source 0; "KCAA" 5 columns on and the next source; a new line starts its columns again.
@@ -39,6 +39,16 @@ test("a built client is weighed part by part, its script by module, and beside t
     // The reaction curves, preloaded beside the script and waited for, are a part of their own and not the script's.
     expect([w.parts.find((p) => p.name === "the reaction curves")!.files, w.parts[0]!.files]).toEqual([["reaction-late.js.br"], ["main.js.br"]]);
     expect(w.room).toBe(w.budget - w.total);
+    // The line it warns past is the last publish's bytes and the growth allowed, whatever this client weighs.
+    expect(w.budget).toBe(firstFrameLine());
+    // Kept at a publish, this client is what later builds are set against.
+    const kept = publishedFrom(w);
+    expect([kept.total, kept.commit, firstFrameLine(undefined, kept)]).toEqual([w.total, w.commit, w.total + FIRST_FRAME_GROWTH]);
+    // The long count goes on from the publish before, and begins again only when asked.
+    const before = { at: "2026-12-18T09:58:45.259Z", commit: "08e7f738fc", total: w.total - 4096, maps: {} };
+    expect([publishedFrom(w, before).since?.at, publishedFrom(w, { ...before, since: { at: "2026-11-01T00:00:00.000Z", total: 1, maps: {} } }).since?.at, publishedFrom(w, before, true).since?.at]).toEqual([before.at, "2026-11-01T00:00:00.000Z", w.at]);
+    expect(firstFrameLines(w, 5, kept)[0]).toContain(`same since the publish of ${w.at.slice(0, 10)}`);
+    expect(firstFrameLines(w, 5, { ...kept, total: w.total - 2048 - FIRST_FRAME_GROWTH })[0]).toContain("2.0 KB past where it warns");
     // The script is told by its two modules, the larger first, adding up to its own Brotli bytes.
     const names = w.modules.map((m) => m.file);
     expect([names.some((n) => n.endsWith("src/big.ts")), names.some((n) => n.endsWith("src/main.ts"))]).toEqual([true, true]);

@@ -4,7 +4,11 @@
 
 import { expect, test } from "bun:test";
 import { runInNewContext } from "node:vm";
-import { READ_REVEAL, STEP_PROBE } from "../../tools/first-wait.ts";
+import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { READ_READY, READ_REVEAL, STEP_PROBE, byFile, cameIn, median, waitedUntil, writtenAgain } from "../../tools/first-wait.ts";
+import { WAIT_BODY, WAIT_BUILDINGS, WAIT_FIRSTS, WAIT_MAP } from "../../client/core/after-draw.ts";
 import { PASSES, PASS_CHECK, PASS_NEAR } from "../../client/core/passes.ts";
 import { App } from "../../client/core/app.ts";
 import { ARRIVED, LOADING } from "../../client/core/assets/copied.ts";
@@ -181,4 +185,46 @@ test("the movement clock starts on the first draw without late imports", () => {
   expect(global.snarkTrip?.app).toBe(app);
   expect(global.snarkTrip?.marks[0]?.at).toBe(120);
   expect(app.drawn(3)).toBe(5);
+});
+
+test("a build's second writing changes the time of files with fixed names and of no hashed file", () => {
+  const dir = mkdtempSync(join(tmpdir(), "snark-written-again-"));
+  try {
+    mkdirSync(join(dir, "assets"));
+    for (const name of ["page.js", "assets/manifest.json", "assets/core.boot.e12d7aac5b77c4a9.snpk"]) writeFileSync(join(dir, name), name);
+    const then = statSync(join(dir, "assets/core.boot.e12d7aac5b77c4a9.snpk")).mtimeMs;
+    const at = new Date(Date.UTC(2030, 0, 1));
+    expect(writtenAgain(dir, at)).toBe(2);
+    expect(["page.js", "assets/manifest.json", "assets/core.boot.e12d7aac5b77c4a9.snpk"].map((name) => statSync(join(dir, name)).mtimeMs)).toEqual([at.getTime(), at.getTime(), then]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a worker's requests are summed by file, the largest first", () => {
+  const rows = [{ file: "assets/a.sntx", wire: 100, how: "206" }, { file: "assets/b.snpt", wire: 500, how: "cache" }, { file: "assets/a.sntx", wire: 700, how: "206" }];
+  expect(byFile(rows)).toEqual([{ file: "assets/a.sntx", requests: 2, wire: 800, cached: 0 }, { file: "assets/b.snpt", requests: 1, wire: 500, cached: 1 }]);
+});
+
+test("the splash's notes say until when it waited for each thing, the last to come last", () => {
+  // The body came at 900 ms, the first steps at 1,500, the map at 4,000; the buildings went missing again and came at 4,200.
+  const waits = [100, WAIT_BODY | WAIT_MAP | WAIT_FIRSTS, 900, WAIT_MAP | WAIT_FIRSTS, 1500, WAIT_MAP, 4000, WAIT_BUILDINGS, 4200, 0];
+  expect(waitedUntil(waits)).toEqual([
+    { what: "the body", until: 900 }, { what: "first steps of the wide textures", until: 1500 }, { what: "the map round the body", until: 4000 }, { what: "the near buildings", until: 4200 },
+  ]);
+  // What never came is named as such: a splash that lifted at its time limit, read before the world was ready.
+  expect(waitedUntil([100, WAIT_MAP]).map((w) => w.until)).toEqual([Infinity]);
+  expect(waitedUntil([])).toEqual([]);
+  const mark = { startTime: 4200, detail: { waits } };
+  const read = (marks: unknown[]) => runInNewContext(READ_READY, { performance: { getEntriesByName: (name: string) => (name === "snark-world-ready" ? marks : []) } });
+  expect([read([]), read([mark])]).toEqual([null, { startTime: 4200, waits }]);
+});
+
+test("a request's bytes are counted when they came, and an open one counts what it has brought", () => {
+  // 300 bytes at 1.0 s and 500 at 2.0 s of a request that ended at 2.5 s having taken 1,000 with its head.
+  const done = { wire: 1000, end: 2.5, got: [1.0, 300, 2.0, 500] };
+  expect([cameIn(done, 0, 1.5), cameIn(done, 1.5, 3), cameIn(done, 0, 3), cameIn(done, 3, 9)]).toEqual([300, 700, 1000, 0]);
+  const open = { wire: 0, got: [1.0, 300, 2.0, 500] };
+  expect([cameIn(open, 0, 1.5), cameIn(open, 0, 9)]).toEqual([300, 800]);
+  expect([median([3, 1, 2]), median([4, 1, 2, 3]), Number.isNaN(median([]))]).toEqual([2, 2.5, true]);
 });

@@ -476,6 +476,11 @@ export class MapLoader {
   private handedAt = -1;
   private handing = false;
   private handedOnce = false;
+  /** Metres round the body the first hand-over waits for (follow's `first`), and whether one has waited for the whole reach. */
+  private firstReach = Infinity;
+  private handedWhole = false;
+  /** While set, no ground or statics past the first reach is asked for. The page sets it while its splash is up. */
+  holdFar = false;
   private stopped = false;
   private heldBack: () => boolean = () => false;
   private where: () => Place | null = () => null;
@@ -543,7 +548,8 @@ export class MapLoader {
    * copy of the statics held as one table, and `then.arriving`'s steps are taken with a pause between each. While
    * `then.held` says the game's socket is held back, one part at a time is under way. The overviews within FIRST_REACH
    * and the roads wait for `then.lateAsked`, which the page resolves once it has asked for its late code; without it they
-   * go at once.
+   * go at once. With `then.first`, the first hand-over waits only for the parts within that many metres of the body, so
+   * a page can show the streets round it while the far city comes; each later one waits for the whole reach.
    */
   async follow(where: () => Place | null, then: {
     readonly say?: (line: string) => void;
@@ -553,6 +559,7 @@ export class MapLoader {
     readonly held?: () => boolean;
     readonly lateAsked?: Promise<unknown>;
     readonly progress?: (share: number) => void;
+    readonly first?: number;
   } = {}): Promise<void> {
     this.where = where;
     this.heldBack = then.held ?? (() => false);
@@ -570,6 +577,7 @@ export class MapLoader {
     if (then.say) this.asker.say = then.say;
     this.arrived = then.arrived;
     this.arriving = then.arriving;
+    this.firstReach = then.first ?? Infinity;
     this.followed = true;
     this.look();
     // The overviews within FIRST_REACH go next after what is urgent, in the lanes the rest take; they and the roads wait
@@ -733,7 +741,7 @@ export class MapLoader {
   }
 
   /**
-   * Hands the statics held over when they changed and all within the statics reach of the body have come; then asks for
+   * Hands the statics held over when they changed and all within the hand-over's reach of the body have come; then asks for
    * the nearest parts wanted until as many are under way as the nearest allows (URGENT_AT_ONCE while it is urgent or one
    * of the soon overviews, AFTER_AT_ONCE otherwise, or one while the game's socket is held back).
    */
@@ -778,31 +786,42 @@ export class MapLoader {
     return (p.kind === "statics" || p.kind === "ground" || p.kind === "overview") && !this.holds(p) && !this.broken.has(p) && this.off(p) <= reach;
   }
 
+  /** Metres round the body whose parts the next hand-over waits for: the statics reach, and no more than `first` for the first. */
+  private handReach(): number {
+    const reach = this.from().statics;
+    return this.handedOnce ? reach : Math.min(reach, this.firstReach);
+  }
+
   /** Bytes of map data still needed for the first handoff, before transport compression. */
   nearBytes(): number {
     if (this.handedOnce) return 0;
-    const reach = this.from().statics;
+    const reach = this.handReach();
     let bytes = 0;
     for (const p of this.want.parts.keys()) if (this.missingNear(p, reach)) bytes += p.length;
     return bytes;
   }
 
-  private statsIn(): boolean {
-    const reach = this.from().statics;
+  private statsIn(reach: number): boolean {
     for (const p of this.want.parts.keys()) if (this.missingNear(p, reach)) return false;
     return true;
   }
 
-  /** The statics held handed over, a step at a time, where they changed since they last were and those round the body are in. */
+  /**
+   * The statics held handed over, a step at a time, where they changed since they last were and those round the body are
+   * in: within `first` metres for the first hand-over, within the statics reach for each after it.
+   */
   private handOut(): void {
-    if (this.handing || this.stopped || !this.followed || this.held.version === this.handedAt || !this.statsIn()) return;
+    // No statics may be left to come after a first hand-over of the near ring, and the tops still wait for the whole reach.
+    if (this.handedOnce && !this.handedWhole && this.statsIn(this.from().statics)) this.handedWhole = true;
+    if (this.handing || this.stopped || !this.followed || this.held.version === this.handedAt || !this.statsIn(this.handReach())) return;
     this.handing = true;
-    const version = this.held.version;
+    const version = this.held.version, whole = this.statsIn(this.from().statics);
     void (async () => {
       if (this.arrived) this.arrived(await stepped(this.held.table(), this.pause));
       if (this.arriving) await stepped(this.arriving(), this.pause);
       this.handedAt = version;
       this.handedOnce = true;
+      if (whole) this.handedWhole = true;
     })()
       .catch((e: unknown) => this.asker.say(why(e)))
       .finally(() => {
@@ -857,9 +876,10 @@ export class MapLoader {
     let least = Infinity;
     for (const [p, far] of this.want.parts) {
       if (this.came.has(p) || this.going.has(p) || this.waiting.has(p) || this.broken.has(p) || this.musts.has(p)) continue;
-      // Nothing the statics round the body wait for shares the link with the tops.
-      if (p.kind === "tops" && !this.handedOnce) continue;
+      // Nothing the statics within reach of the body wait for shares the link with the tops.
+      if (p.kind === "tops" && !this.handedWhole) continue;
       const off = Math.min(far, this.off(p));
+      if (this.holdFar && p.kind !== "overview" && this.off(p) > this.firstReach && !this.held.needed.has(p)) continue;
       const turn = p.kind === "tops" ? 3 : this.urgent(p) ? 0 : this.soon.has(p) ? 0.25 : (off <= reach ? 1 : 3) + (p.kind === "overview" ? 0 : 1);
       const rank = turn * 1e6 + off + (p.kind === "statics" ? 0.5 : p.kind === "buildings" ? 0.75 : p.kind === "tops" ? 0.25 : 0);
       if (rank < least) [best, least] = [p, rank];
