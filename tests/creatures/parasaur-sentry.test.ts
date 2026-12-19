@@ -198,6 +198,12 @@ test("a sentry honks again after four seconds and falls quiet after five", () =>
     h.run(600);
     expect(notices(ada)).toHaveLength(2);
     expect(h.host.tribes.logOf(me.team).filter(l => l.text.includes(" sees "))).toHaveLength(1);
+    expect(h.host.setSetting("ParasaurSentryNoticeSeconds", "3")).toBe("");
+    expect(h.host.setSetting("ParasaurSentryLogSeconds", "30")).toBe("");
+    h.world.tick += 6 * TICK_RATE;
+    h.run(600);
+    expect(notices(ada)).toHaveLength(3);
+    expect(h.host.tribes.logOf(me.team).filter(l => l.text.includes(" sees "))).toHaveLength(2);
   } finally { h.host.shutdown(); }
 });
 

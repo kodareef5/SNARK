@@ -146,8 +146,11 @@ export function kit(): string {
     else (groups.get(cls) ?? groups.set(cls, []).get(cls)!).push(name);
   }
   groups.set("armor (<set>_hat _shirt _pants _gloves _boots)", [...sets]);
-  const CAP = 36;
-  for (const [cls, names] of groups) out.push(wrap(`  ${cls}`, names.length > CAP ? [...names.slice(0, CAP), `(+${names.length - CAP})`] : names));
+  // The creature list above names every species. Sample the long item families that repeat their names.
+  for (const [cls, names] of groups) {
+    const cap = cls === "egg" || cls === "saddle" || cls === "structure" ? 12 : 36;
+    out.push(wrap(`  ${cls}`, names.length > cap ? [...names.slice(0, cap), `(+${names.length - cap})`] : names));
+  }
   out.push("", "FORMAT 2 (write every new card in it; bun tools/cast/cards.ts check --strict holds you to it):");
   out.push("  format:2 id name pitch(1-2 sentences, a turn, ≤320 chars) roles[{role,who}] place[] player[≥2 that change the outcome]");
   out.push("  could_go (one way it could go, not a set ending) beats[2-6, ≤140 chars] tone[] size repeat needs[] items?[] lines?[≤6, ≤120 chars] hours?[from,to]");

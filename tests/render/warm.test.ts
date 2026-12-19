@@ -44,9 +44,9 @@ test("the passes of their own are warmed as the shell draws them: casters into a
 
 test("the first frame waits for what people, their shadows, blood and fire draw with, and not for the world's own", () => {
   const early = Object.keys(PROGRAM).filter((name) => WARM_DRAWS[PROGRAM[name as keyof typeof PROGRAM]]!.early);
-  // Every textured program draws people's skin, garments, hair or prints, but a cut tree's, which is the world's own:
-  // it is warmed once its late text has come, in the one state its draws set (covered, for the cut's edge).
-  for (const name of Object.keys(PROGRAM)) if (WARM_DRAWS[PROGRAM[name as keyof typeof PROGRAM]]!.form === WARM_FORM.surface && name !== "surfaceFell") expect(early).toContain(name);
-  expect([early.includes("surfaceFell"), WARM_DRAWS[PROGRAM.surfaceFell]!.states]).toEqual([false, WARM_STATE.covered]);
+  const late = Object.keys(PROGRAM).filter(name => WARM_DRAWS[PROGRAM[name as keyof typeof PROGRAM]]!.form === WARM_FORM.surface && !early.includes(name));
+  expect(late.sort()).toEqual(["jelly", "surfaceFell"]);
+  expect(WARM_DRAWS[PROGRAM.surfaceFell]!.states).toBe(WARM_STATE.covered);
+  expect(WARM_DRAWS[PROGRAM.jelly]!.states).toBe(WARM_STATE.blended);
   expect(early.filter((name) => WARM_DRAWS[PROGRAM[name as keyof typeof PROGRAM]]!.form !== WARM_FORM.surface)).toEqual(["details", "fire"]);
 });
