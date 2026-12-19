@@ -50,7 +50,10 @@ import { artTest } from "../fixtures/needs-art.ts";
 // the creature features and of the item and weapons programs (content/items) bring, so that those built side by side do
 // not each move the same numbers.
 const tekBuildings = BUILDING_CONTENT.filter((d) => d.id.endsWith("_tek") || d.id === "core:shape_phase_wall_open");
-const FEATURES_CONTENT = [...KNOCKOUT, ...CORPSES, ...EGGS, ...FOODS, ...ITEMS, ...SKATE_PARK, ...GRAYZER_DRIVE, ...tekBuildings, ...POPULATIONS];
+const seedIds = ["core:berry_seed", "core:narcoberry_seed", "core:stimberry_seed"];
+const buffIds = ["core:giga_rage", "core:pet_hyaena"];
+const creatureExtras = CORE_CONTENT.filter(d => seedIds.includes(d.id) || buffIds.includes(d.id));
+const FEATURES_CONTENT = [...creatureExtras, ...KNOCKOUT, ...CORPSES, ...EGGS, ...FOODS, ...ITEMS, ...SKATE_PARK, ...GRAYZER_DRIVE, ...tekBuildings, ...POPULATIONS];
 const ofCreatures = new Set([...CREATURES, ...FEATURES_CONTENT].map((d) => `${d.type} ${d.id}`));
 // The building pieces past the first nine forms, with their items and engrams, are held by the building tests
 // (tests/build), so a form that goes live moves no number here.
@@ -119,11 +122,17 @@ test("the core pack's definitions fall into the classes, each passing its row", 
   // The base includes the supply drop's capsule (content/core.ts), the template hammer and its engram, air support's three vehicles,
   // the map events' two crates, and the jet's six: its species, two weapons, two rounds and its missile in flight.
   expect(rest.length).toBe(249 + DAMS.length + SPAWNS.length + 2 + 3 + 2 + 6 + CLOUD_GRENADE_PROPS.length + FREIGHT_ORDER.length + SKATEBOARDS.length + ROAD_FLEET.length + MARINE_FLEET.length + RUIN_BLOCKS.length + TERMINALS.length + ORBS.length + SLOPE_BLOCKS.length + LETTER_BLOCKS.length + WRECKS.length + TANKER_WRECKS.length + HARBOUR_WRECKS.length + STREET.length + SCREEN_PROPS.length + DOCKS.length + BREAK_BLOCKS.length + CITY_MATERIALS.length);
-  // Each creature file names a species. Its gear can include eggs, saddles and ammunition.
+  // Each creature file can also supply eggs, gear, food and status effects.
   expect(CORE_CONTENT.length).toBe(rest.length + later.length + CREATURES.length + FEATURES_CONTENT.length);
-  const brought: Record<string, number> = {};
-  for (const d of CREATURES) brought[classOf(d)] = (brought[classOf(d)] ?? 0) + 1;
-  expect(Object.keys(brought).filter((c) => !["species/creature", "prop/egg", "item/egg", "item/saddle", "item/ammo", "engram"].includes(c))).toEqual([]);
+  expect(creatureExtras.filter(d => classOf(d) === "item/resource").map(d => d.id).sort()).toEqual(seedIds);
+  expect(creatureExtras.filter(d => classOf(d) === "buff").map(d => d.id).sort()).toEqual(buffIds);
+  const usual = new Set(["species/creature", "prop/egg", "item/egg", "item/saddle", "item/ammo", "engram"]);
+  const other = CREATURES.filter(d => !usual.has(classOf(d)));
+  const names = (kind: string) => other.filter(d => classOf(d) === kind).map(d => d.id.slice(5)).sort();
+  expect([...new Set(other.map(classOf))].sort()).toEqual(["buff", "item/consumable", "item/resource"]);
+  expect(names("item/resource")).toEqual(["ammonite_bile", "bio_toxin"]);
+  expect(names("item/consumable")).toEqual(["meat_fish", "meat_fish_cooked", "meat_fish_prime", "meat_fish_prime_cooked"]);
+  expect(names("buff")).toContain("jelly_stun");
   // A file named `<species>-<part>.ts` is a part of that species' own file (rex-sword.ts: the Rex's sword clips' ticks).
   const files = readdirSync(join(import.meta.dir, "../../content/creatures")).filter((f) => f !== "index.ts" && !f.includes("-"));
   const expected = files.flatMap(file => file === "wyvern.ts" ? WYVERNS.map(d => d.id) : ["core:" + file.slice(0, -3)]);

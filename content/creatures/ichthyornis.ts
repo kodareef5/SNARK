@@ -37,7 +37,7 @@ export const ICHTHYORNIS: readonly Def[] = [
     tameBonus: { health: [.07, 0], food: [0, .15], melee: [.091, .176], speed: [.365, 0], torpidity: [.5, 0] },
     tamedHealth: 2,
   },
-  ...eggs("ichthyornis", "s", color, .06, .15, 7, 35),
+  ...eggs("ichthyornis", "s", color, .06, .16, 7, 35),
   { type: "item", class: "consumable", id: "core:meat_fish_prime", label: "raw prime fish meat", color: 3, stack: 1, weight: .1,
     spoilHours: 280 / 140, spoilsInto: "core:spoiled_meat", cooks: { into: "core:meat_fish_prime_cooked", seconds: 20 },
     eat: { food: 10 }, use: { adds: [{ stat: "health", amount: -2.5 }] } },

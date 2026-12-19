@@ -4,8 +4,8 @@
 import type { Def, ItemDef } from "../content/defs.ts";
 import { TIER_MARK, type SupplyBook } from "./book.ts";
 
-/** How an item is come by. The first eight need nothing first; the rest need the item or station they name. */
-export type How = "harvested" | "gathered" | "mined" | "salvaged" | "laid" | "left" | "dropped" | "found" | "made" | "cooked" | "spoiled" | "burnt" | "young" | "caught";
+/** Each source names the inputs it requires in Way.needs. */
+export type How = "harvested" | "gathered" | "mined" | "salvaged" | "laid" | "left" | "dropped" | "found" | "made" | "cooked" | "spoiled" | "burnt" | "young" | "caught" | "extracted" | "fished";
 
 export interface Way {
   how: How;
@@ -69,6 +69,13 @@ export function reachOf(defs: readonly Def[], book?: SupplyBook, gives: (item: s
   for (const d of defs) {
     if (d.type === "species") {
       for (const x of d.drops ?? []) way(x.item, "harvested", d.id);
+      if (d.id === "core:iguanodon") {
+        for (const fruit of ["core:berry", "core:narcoberry", "core:stimberry"]) way(fruit + "_seed", "extracted", d.id, [fruit]);
+      }
+      if (d.id === "core:ichthyornis" && defs.some(prey => prey.type === "species" && prey.id === "core:coelacanth" &&
+        prey.drops?.some(drop => drop.item === "core:meat_fish" && drop.max > 0))) {
+        way("core:meat_fish_prime", "fished", d.id);
+      }
       if (d.feces !== undefined) way(d.feces, "left", d.id);
       const egg = d.breeds?.egg === undefined ? undefined : eggs.get(d.breeds.egg);
       if (egg?.item !== undefined) way(egg.item, "laid", d.id);

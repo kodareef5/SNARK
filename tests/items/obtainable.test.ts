@@ -1,6 +1,7 @@
 // Where items come from (planning/workstreams/loot.md): every item has a way into the world or is listed as having none.
 
 import { expect, test } from "bun:test";
+import { CORE_CONTENT } from "../../content/core.ts";
 import { FOUND_NOT_MADE, NEVER_FOUND, WAITING } from "../../content/loot/waiting.ts";
 import type { Def } from "../../shared/content/defs.ts";
 import { lacks, reachOf } from "../../shared/supply/reach.ts";
@@ -23,6 +24,28 @@ test("pelt, organic polymer and angler gel are found somewhere, so fur, ghillie 
   const reach = coreReach();
   for (const id of ["core:pelt", "core:organic_polymer", "core:angler_gel"]) expect(reach.ways.get(id)!.some((w) => w.how === "found"), id).toBe(true);
   for (const id of ["core:fur_hat", "core:ghillie_boots", "core:prod"]) expect(reach.ways.get(id)!.some((w) => w.how === "made" && w.needs.every((n) => reach.reached.has(n))), id).toBe(true);
+});
+
+test("An Iguanodon extracts each seed only from its own berry", () => {
+  const reach = reachOf(CORE_CONTENT);
+  for (const berry of ["core:berry", "core:narcoberry", "core:stimberry"]) {
+    const seed = berry + "_seed";
+    expect(reach.ways.get(seed)).toContainEqual({ how: "extracted", from: "core:iguanodon", needs: [berry] });
+    expect(reach.reached.has(seed)).toBe(true);
+    expect(reachOf(CORE_CONTENT.filter(d => d.id !== berry)).reached.has(seed)).toBe(false);
+  }
+  expect(reachOf(CORE_CONTENT.filter(d => d.id !== "core:iguanodon")).reached.has("core:berry_seed")).toBe(false);
+});
+
+test("A fishing Ichthyornis needs a coelacanth to supply prime fish", () => {
+  const reach = reachOf(CORE_CONTENT);
+  expect(reach.ways.get("core:meat_fish_prime")).toContainEqual({ how: "fished", from: "core:ichthyornis", needs: [] });
+  expect(reach.reached.has("core:meat_fish_prime_cooked")).toBe(true);
+  for (const species of ["core:ichthyornis", "core:coelacanth"]) {
+    const without = reachOf(CORE_CONTENT.filter(d => d.id !== species));
+    expect(without.reached.has("core:meat_fish_prime")).toBe(false);
+    expect(without.reached.has("core:meat_fish_prime_cooked")).toBe(false);
+  }
 });
 
 test("a recipe is a way only when each thing it needs has one", () => {

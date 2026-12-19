@@ -11,6 +11,7 @@ export const NEVER_FOUND: Readonly<Record<string, string>> = {
   "core:turret_heavy_gun": "the heavy turret's own gun",
   "core:turret_tek_gun": "the tek turret's own gun",
   "core:bolt_tek_turret": "what the tek turret fires",
+  "core:bolt_anky_siege": "the Tek Anky converts Element into siege bolts",
   "core:bolt_shark_saddle": "powered saddles convert Element shards into pulses",
   "core:greatsword": "too heavy to carry: an admin spawns it on the ground",
 };
