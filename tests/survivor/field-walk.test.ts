@@ -3,7 +3,7 @@
 // game, predicted.
 
 import { expect, test } from "bun:test";
-import { TICK_DT } from "../../shared/coords.ts";
+import { TICK_DT, TICK_RATE } from "../../shared/coords.ts";
 import { BTN_CROUCH, BTN_JUMP, BTN_SPRINT, Body, JET_CUIRASS, MODE_FLY, MODE_FLYER, MODE_SWIM, MODE_WALK, stanceHeight, stepBody, type MoveParams } from "../../shared/sim/character.ts";
 import { FIELD_BAR_IN, FIELD_STOP_IN } from "../../shared/sim/field-flags.ts";
 import { FIELD_SKIN } from "../../shared/sim/field-set.ts";
@@ -86,7 +86,8 @@ test("no body of any species, in any way it moves, crosses into a shell it does 
   }
   const survivor = land.kind("core:survivor");
   runs.push([survivor, "fly"], [survivor, "jet"], [survivor, "jet"]);
-  const each = Math.ceil(TICKS / runs.length);
+  // A larger roster must still give slow swimmers time to reach the shell.
+  const each = Math.max(12 * TICK_RATE, Math.ceil(TICKS / runs.length));
   let worst = Infinity;
   let worstAt = "";
   let touched = 0;

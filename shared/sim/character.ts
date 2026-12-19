@@ -723,6 +723,26 @@ const DESCENT = 2;
 const BRAKE = 60;
 const found = new Found();
 
+/** Does the face under the starting foot descend to within a step of the ground along this move? */
+function rampExit(w: CollisionWorld, b: Body, x: number, z: number, r: number, height: number, slope: number, lip: number): boolean {
+  const dx = x - b.x, dz = z - b.z, probe = b.y - GROUND_PROBE;
+  const store = w.structs;
+  const count = store.query(b.x - r, b.z - r, b.x + r, b.z + r, found, probe - PAD, b.y + r);
+  for (let i = 0; i < count; i++) {
+    const ref = found.refs[i]!;
+    if (!capsuleBox(store, ref, b.x, probe, b.z, r, height, 0) || !push.face || push.y <= slope * push.depth) continue;
+    const fall = (dx * push.x + dz * push.z) / push.y;
+    if (fall <= 0) continue;
+    // The round foot touches the ramp above its lowest point.
+    const contact = probe + r - (r - push.depth) * push.y / push.depth;
+    const t = Math.max(0, (contact - lip - SKIN) / fall);
+    // The slope must reach that height before the edge, even on a raised ramp.
+    if (t <= 1 && capsuleBox(store, ref, b.x + t * dx, probe - t * fall, b.z + t * dz, r, height, 0)
+      && push.face && push.y > slope * push.depth) return true;
+  }
+  return false;
+}
+
 /** Jump, Sprint and Melee as the suit samples them. */
 const JET_KEY_MELEE = 4;
 export const JET_COAST_EARNED = 1, JET_COAST_ON = 2;
@@ -1886,6 +1906,13 @@ export function stepBody(w: CollisionWorld, b: Body, moveX: number, moveZ: numbe
       let on = restingAt(w, x, y, z, r, height, GROUND_PROBE, slope);
       if (Number.isNaN(on) && walking) on = settleOnto(w, x, z, lowest, low, y, r, height, slope);
       if (!Number.isNaN(on)) {
+        y = on;
+        grounded = true;
+      }
+    }
+    if (!grounded && walking && level && under < low && rampExit(w, b, x, z, r, height, slope, under + p.stepDown)) {
+      const on = settleOnto(w, x, z, under - PAD, under - PAD, y, r, height, slope);
+      if (Number.isFinite(on)) {
         y = on;
         grounded = true;
       }

@@ -719,14 +719,11 @@ export function restingAt(w: CollisionWorld, x: number, y: number, z: number, r:
       if (!capsuleBox(store, found.refs[i]!, x, y - probe, z, r, h, 0) || push.y <= 0) continue;
       const up = push.y > slopeCos * push.depth && push.up > slopeCos;
       // A part's face, or a box's top, which pushes straight up.
-      if (up && (push.face || (push.x === 0 && push.z === 0))) {
+      if (push.face || (push.x === 0 && push.z === 0)) {
         // Raised this much, it would just touch the face.
         const touch = y - probe + (push.depth * push.depth) / push.y;
         if (touch > on) on = touch;
-        stands = true;
-        continue;
-      }
-      faces = false;
+      } else faces = false;
       if (up) stands = true;
       // Past the most it weighs it is not held, whatever order the pieces came in.
       else if (steep < STEEP_MOST) {
@@ -749,8 +746,8 @@ export function restingAt(w: CollisionWorld, x: number, y: number, z: number, r:
     } else steep = STEEP_MOST + 1;
   }
   // A piece of several boxes or parts tells only of the one it is deepest in, so the others are asked before it is lowered.
-  if (stands) return faces && on < y && capsuleFree(w, x, on, z, r, h) ? on : y;
-  return steep > 1 && steep <= STEEP_MOST && noWayDown(steep) ? y : NaN;
+  if (!stands && !(steep > 1 && steep <= STEEP_MOST && noWayDown(steep))) return NaN;
+  return faces && on < y && capsuleFree(w, x, on, z, r, h) ? on : y;
 }
 
 /**

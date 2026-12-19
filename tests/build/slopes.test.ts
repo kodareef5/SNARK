@@ -157,12 +157,14 @@ test("ground creatures keep authored horizontal speed on actual ramp faces in bo
       const p = move(id);
       if (p.lowStance || p.flies) continue;
       for (const speed of SPEEDS) for (const deg of [0, 180]) {
-        const b = bodyAt(w, p, 64, 64 - contactOffset(p, gradient), deg);
         const pace = p.walkSpeed * (speed.move / 127) * (speed.buttons & BTN_SPRINT ? p.sprintMul : 1);
+        // Centre all three ticks on the face, even at a Gallimimus sprint.
+        const vz = (deg === 0 ? 1 : -1) * pace;
+        const b = bodyAt(w, p, 64, 64 - contactOffset(p, gradient) - 1.5 * vz * TICK_DT, deg);
         for (let tick = 0; tick < 3; tick++) stepBody(w, b, 0, 0, b.yaw, 0, 0, p, TICK_DT);
         // Start at steady speed, well inside the real face. Geometry supplies the vertical displacement: this does not
         // ask the footing helper for its normal or use its result to calculate the expected speed.
-        b.vz = (deg === 0 ? 1 : -1) * pace;
+        b.vz = vz;
         b.stamina = b.staminaMax * 1000;
         for (let tick = 0; tick < 3; tick++) {
           const { x, y, z } = b;
@@ -425,6 +427,22 @@ test("a body too fast for its step down follows a ramp down onto a walkable slop
   c.speedQ = 2500;
   const off = walk(ledge, p, c, 0, SPEEDS[3], (body) => body.z > 67);
   expect(off.air).toBeGreaterThan(0);
+});
+
+test("a sprint follows a ramp to its foot but falls from a raised lip", () => {
+  const p = move("core:gallimimus");
+  for (const raise of [0, .1]) {
+    const w = world();
+    piece(w, "ramp", 64, 64, raise);
+    const b = bodyAt(w, p, 64, 61.2, 180);
+    expect(b.y).toBeGreaterThan(p.stepDown);
+    b.vz = -p.walkSpeed * p.sprintMul;
+    b.stamina = b.staminaMax * 1000;
+    stepBody(w, b, 0, 127, b.yaw, 0, BTN_SPRINT, p, TICK_DT);
+    expect(b.z + p.radius).toBeLessThan(61);
+    expect(b.grounded).toBe(raise === 0);
+    expect(capsuleFree(w, b.x, b.y, b.z, p.radius, p.height)).toBe(true);
+  }
 });
 
 test("a tame walks up a heap of 47 degrees that stops a survivor and a wild creature of its species, as ARK's tamed and wild slopes differ", () => {
