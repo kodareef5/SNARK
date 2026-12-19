@@ -9,7 +9,7 @@ import { flyerAnim } from "../fixtures/flyer/flyer.ts";
 import { buildRigs } from "../../shared/anim/rigs.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { MANIFEST_VERSION, parseManifest } from "../../shared/pack/manifest.ts";
-import { decodeTake, decodeTakes, takeFits, type ManifestSound } from "../../shared/pack/sound.ts";
+import { SOUND_HEADER_BYTES, decodeTake, decodeTakes, takeFits, type ManifestSound } from "../../shared/pack/sound.ts";
 import { ACT_SWING } from "../../shared/sim/weapon.ts";
 import { buildProvingHeightfield, PROVING_POOL } from "../../shared/world/proving.ts";
 import { RemoteSample } from "../../client/core/session.ts";
@@ -23,6 +23,7 @@ import { Sounds, type SoundEvent } from "../../client/core/sound/sounds.ts";
 import { SOUND_SLOT, SplitPort } from "../../client/core/sound/split.ts";
 import { bodyDown, groundPecks, mouthOpens, strikeAt } from "../../client/core/sound/timing.ts";
 import { bandwidth, buildSounds, findSheets, loudness, prepareTake, rateFor, readWav, waitingSheets, writeWav } from "../../tools/pack/sound.ts";
+import { soundStorage } from "../../tools/sizes.ts";
 import { codeTake } from "../../tools/pack/transform.ts";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -195,6 +196,37 @@ test("the build names each sound by its owner and occasion, and a manifest that 
   expect(() => parseManifest(wrong((s) => (s.takes[0]!.bytes = 1)))).toThrow("size");
   expect(() => parseManifest(wrong((s) => (s.at = built.file.length)))).toThrow("outside");
   expect(() => parseManifest(wrong((s) => (s.id = "dodo call")))).toThrow("named");
+});
+
+test("two owners share a sound range and keep their own cue settings", () => {
+  const root = mkdtempSync(join(tmpdir(), "snark-shared-sound-"));
+  try {
+    for (const [owner, range] of [["angler", 10], ["shark", 30]] as const) {
+      const dir = join(root, "core", owner, "sound");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "a.wav"), writeWav(chirp(0.2, 32000), 32000));
+      const takes = [{ file: "a.wav", from: owner }, { file: "a.wav", end: 0.1 }];
+      const attack = { range, level: -20, takes };
+      writeFileSync(join(dir, "sounds.json"), JSON.stringify({ sounds: { attack, idle: attack } }));
+    }
+    const heard = new Set(["core:angler/sound/attack", "core:shark/sound/attack"]);
+    const bank = buildSounds(1, root, null, heard)!;
+    const [angler, shark] = bank.sounds as [ManifestSound, ManifestSound];
+    expect(bank.sounds.map((s) => [s.id, s.range, s.takes[0]!.from])).toEqual([
+      ["core:angler/sound/attack", 10, "angler"], ["core:shark/sound/attack", 30, "shark"],
+    ]);
+    expect(shark.at).toBe(angler.at);
+    const bytes = angler.takes.reduce((sum, t) => sum + t.bytes, 0);
+    expect(bank.bytes.length).toBe(SOUND_HEADER_BYTES + bytes);
+    expect(decodeTakes(bank.bytes.subarray(shark.at), shark.takes)).toHaveLength(2);
+    expect(bank.report).toMatchObject({ sounds: 2, takes: 2, made: 2 });
+    expect(bank.loose!.report).toMatchObject({ sounds: 2, takes: 2, made: 2 });
+    expect(soundStorage(bank.sounds)).toEqual({ bytes, seconds: bank.report.seconds, duplicates: 0 });
+    expect(soundStorage([angler, { ...shark, at: shark.at + bytes }]).duplicates).toBe(2);
+    expect(soundStorage([angler, { ...shark, file: 2 }]).duplicates).toBe(2);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("a family whose takes are not installed is left out whole and named, and one with only some of its takes is refused", () => {

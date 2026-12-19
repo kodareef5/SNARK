@@ -400,7 +400,7 @@ export function buildSounds(file: number, root: string = SOURCE, cache: string |
     return hash;
   };
   let coding = 0;
-  const out = [file, -1].map((index) => ({ index, chunks: [] as Uint8Array[], at: SOUND_HEADER_BYTES, sounds: [] as ManifestSound[], report: { sounds: 0, takes: 0, seconds: 0, bytes: 0, made: 0, limited: [] as string[], rates: SOUND_RATES.map(() => 0), decoded: 0 } }));
+  const out = [file, -1].map((index) => ({ index, ranges: new Map<string, ManifestSound>(), chunks: [] as Uint8Array[], at: SOUND_HEADER_BYTES, sounds: [] as ManifestSound[], report: { sounds: 0, takes: 0, seconds: 0, bytes: 0, made: 0, limited: [] as string[], rates: SOUND_RATES.map(() => 0), decoded: 0 } }));
   for (const { owner, dir, sheet } of sheets) {
     for (const [name, cue] of Object.entries(sheet.sounds).sort(([a], [b]) => (a < b ? -1 : 1))) {
       const id = `${owner}/sound/${name}`;
@@ -431,6 +431,17 @@ export function buildSounds(file: number, root: string = SOURCE, cache: string |
       });
       const rate = Math.max(...takes.map((t) => rateFor(t.hz, t.source)));
       const entry: ManifestSound = { id, file: to.index, at: to.at, rate, range: cue.range, vary: cue.vary ?? 0, takes: [] };
+      to.sounds.push(entry);
+      to.report.sounds++;
+      // Each sound is fetched in one range. Share it only when every take has the same coding inputs in order.
+      const key = takes.map((t) => t.key).join("");
+      const shared = to.ranges.get(key);
+      if (shared) {
+        entry.at = shared.at;
+        entry.takes = shared.takes.map((t, i) => ({ ...t, from: takes[i]!.take.from }));
+        continue;
+      }
+      to.ranges.set(key, entry);
       for (const t of takes) {
         const store = kept(cache, sha(`${t.key} ${rate} ${loose ? "loose" : "heard"}`));
         let coded = store.read();
@@ -463,8 +474,6 @@ export function buildSounds(file: number, root: string = SOURCE, cache: string |
         to.report.rates[SOUND_RATES.indexOf(rate)]! += samples / rate;
         to.report.decoded += samples * 4;
       }
-      to.sounds.push(entry);
-      to.report.sounds++;
     }
   }
   const [main, rest] = out.map((f): SoundFile => {

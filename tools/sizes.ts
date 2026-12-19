@@ -90,8 +90,7 @@ export function weigh(dist: string): boolean {
   // drawn: base colour and normal at a tier's side, the packed map at half of it (client/core/assets/tiers.ts `finishes`).
   const world = (m.materials ?? []).filter((x) => x.id.startsWith(SURFACE_PREFIX));
   const finishes = (format: TextureFormat, side: number): number => textures(format, side, world.flatMap((x) => [x.base, x.normal])) + textures(format, side / 2, world.map((x) => x.mro));
-  const sounds = m.sounds ?? [];
-  const seconds = sounds.reduce((s, x) => s + x.takes.reduce((a, t) => a + t.samples, 0) / x.rate, 0);
+  const sounds = soundStorage(m.sounds ?? []);
   const music = join(dist, "assets/music");
   const titleImports = existsSync(join(dist, "entry.js")) ? preloaded(dist, "entry.js").map(name => name + ".br") : [];
   // The title shows Latin text in the game's own face, its Latin part.
@@ -125,9 +124,9 @@ export function weigh(dist: string): boolean {
     ["textures with a 2,048 step", (m.textures ?? []).filter((t) => t.top >= STEP0_SIZE << 5).length],
     ["person stage: what it fetches before it draws, Brotli", previewBytes(dist, "person-stage.html", "person-stage.js")],
     ["sound file", fileOf("sound")],
-    ["sound, kbit/s", (sounds.reduce((s, x) => s + x.takes.reduce((a, t) => a + t.bytes, 0), 0) * 8) / Math.max(1, seconds) / 1000],
+    ["sound, kbit/s", (sounds.bytes * 8) / Math.max(1, sounds.seconds) / 1000],
     ["music", (existsSync(music) ? readdirSync(music, { recursive: true }) : []).reduce((s: number, n) => s + (statSync(join(music, String(n))).isFile() ? statSync(join(music, String(n))).size : 0), 0)],
-    ["sound takes stored twice", twice(sounds.flatMap((x) => x.takes.map((t) => t.hash)))],
+    ["sound takes stored twice", sounds.duplicates],
     ["texture steps stored twice, astc", twice(textureRanges(m, "astc", Infinity).map((range) => range.hash))],
     ["mesh parts stored twice", twice(m.meshes.flatMap((x) => x.levels.flatMap((l) => l.parts.map((p) => p.hash))))],
   ];
@@ -233,6 +232,25 @@ export function mapLandmarks(source: string): Map<string, string[]> {
     if (existsSync(city)) out.set(map, ((JSON.parse(readFileSync(city, "utf8")) as { world?: { landmarks?: { name: string }[] } }).world?.landmarks ?? []).map((l) => l.name));
   }
   return out;
+}
+
+/** Count each stored take once, including a second copy at a different offset or in another file. */
+export function soundStorage(sounds: readonly ManifestSound[]): { bytes: number; seconds: number; duplicates: number } {
+  const ranges = new Map<string, string>();
+  let bytes = 0, seconds = 0;
+  for (const sound of sounds) {
+    let at = sound.at;
+    for (const take of sound.takes) {
+      const key = `${sound.file}/${at}/${take.bytes}`;
+      if (!ranges.has(key)) {
+        ranges.set(key, take.hash);
+        bytes += take.bytes;
+        seconds += take.samples / sound.rate;
+      }
+      at += take.bytes;
+    }
+  }
+  return { bytes, seconds, duplicates: twice([...ranges.values()]) };
 }
 
 /** A physical range is counted once even when several capped textures use it. */
