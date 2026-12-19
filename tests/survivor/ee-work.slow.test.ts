@@ -113,7 +113,7 @@ test("a restart during a return trip preserves the cargo without a new harvest",
   }
 });
 
-test("unload moves only the assigned tame's requested material home", () => {
+test("Unloading walks around the carrier and takes only the requested wood home", () => {
   const { h, ada, st, box, me } = woods({ off: 10 });
   const target = tame(h, ada, "trike");
   h.host.items.mint(target.rec, id("wood"), 20);
@@ -122,7 +122,14 @@ test("unload moves only the assigned tame's requested material home", () => {
   look(h, ada, target.e);
   expect(h.say(ada, "ee carrier")[0]).toContain("Assigned");
   h.say(ada, "ee unload 12 wood");
-  expect(until(h, () => !st.leading, 14)).toBe(true);
+  const e = h.ent(ada), ents = h.world.ents;
+  let passed = false;
+  const finished = () => {
+    if (ents.z[e]! > ents.z[target.e]! && Math.abs(ents.x[e]! - ents.x[target.e]!) > h.reg.footRadius[target.rec.kind]!) passed = true;
+    return !st.leading;
+  };
+  expect(until(h, finished, 14)).toBe(true);
+  expect(passed).toBe(true);
   expect(st.note).toContain("complete");
   expect(boxOf(h, box).wood).toBe(12);
   expect(boxOf(h, target.rec).wood).toBe(8);

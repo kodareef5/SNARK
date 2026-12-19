@@ -8,12 +8,14 @@ import { chainedEmote } from "../shared/anim/emote.ts";
 import { TICK_DT, TICK_RATE } from "../shared/coords.ts";
 import { PITCH_LIMIT, SESSION_ALIVE } from "../shared/net/protocol.ts";
 import { BTN_JUMP, BTN_SPRINT, BTN_USE, JET_CAPACITY, JET_CUIRASS, MF_LADEN, MF_DOWN, MF_LED, MF_NO_JUMP, MF_OUT, MF_ROOTED, MODE_SWIM, STAMINA_UNITS, stanceEye, stepOut, type MoveParams } from "../shared/sim/character.ts";
+import { blockingReach, stadium } from "../shared/sim/blockers.ts";
 import { F_ALIVE, F_GROUNDED } from "../shared/sim/entities.ts";
 import { LED_REST_PITCH } from "../shared/sim/led.ts";
 import { SUIT_STEP_DEFAULT } from "../shared/sim/suit-params.ts";
 import { capsuleFree, groundStands, groundUnder } from "../shared/world/collide.ts";
 import { course } from "../shared/world/course.ts";
 import { openSky, GOAL_NONE, GOAL_RUN, GOAL_WALK, STANCE_PASSIVE, type Behavior } from "./behavior.ts";
+import { blocks } from "./blocking.ts";
 import type { CourseOwner, Courses } from "./courses.ts";
 import type { Flight } from "./flight.ts";
 import type { Client, LedKeys } from "./game.ts";
@@ -1130,8 +1132,39 @@ export class Led implements CourseOwner {
     else if (rung === STALL_PLAN) this.around(l);
     else if (rung === STALL_ASIDE) this.unstick(l.c);
     else if (rung === STALL_JUMP) this.hop(l);
-    // A step too high to walk up and low enough to jump is not in the way's points: the search walks a rise of 0.6 m.
-    else if (rung === STALL_LEAP) this.leap(l);
+    // The search misses small ledges and the bodies of parked tames.
+    else if (rung === STALL_LEAP && !this.aroundTame(l)) this.leap(l);
+  }
+
+  /** The terrain search cannot see a parked tame. Omit its footprint while finding a way past it. */
+  private aroundTame(l: Lead): boolean {
+    const { world, mind } = this.ctx, { ents, reg } = world, e = l.e;
+    const x = ents.x[e]!, y = ents.y[e]!, z = ents.z[e]!, p = reg.tamedMove[ents.kind[e]!]!;
+    if (l.walkMode === WALK_STRAIGHT || l.sideStep) return false;
+    const saved = l.avoid.length;
+    for (const other of mind.owned) {
+      const k = ents.kind[other]!, ox = ents.x[other]!, oy = ents.y[other]!, oz = ents.z[other]!;
+      if (e === other || oy + reg.bodyHeight[k]! <= y || y + p.height <= oy + reg.bellyHeight[k]!) continue;
+      if (Math.hypot(ox - x, oz - z) > blockingReach(reg, k) + p.radius + .5) continue;
+      if (!blocks(world, other, ents.team[e]!)) continue;
+      const segment = new Float64Array(4);
+      stadium(reg, k, ox, oz, ents.yaw[other]! * TAU / 65536, segment);
+      const ax = segment[0]!, az = segment[1]!, bx = segment[2]!, bz = segment[3]!;
+      const dx = bx - ax, dz = bz - az, length2 = dx * dx + dz * dz;
+      const r = reg.footRadius[k]! + p.radius + .5;
+      // Close the metre cells along the torso, leaving the walker's own cell open for retreat.
+      for (let u = Math.floor(Math.min(ax, bx) - r) + .5; u <= Math.max(ax, bx) + r; u++) {
+        for (let v = Math.floor(Math.min(az, bz) - r) + .5; v <= Math.max(az, bz) + r; v++) {
+          if (Math.floor(u) === Math.floor(x) && Math.floor(v) === Math.floor(z)) continue;
+          const t = length2 ? Math.max(0, Math.min(1, ((u - ax) * dx + (v - az) * dz) / length2)) : 0;
+          if (Math.hypot(u - ax - t * dx, v - az - t * dz) < r) l.avoid.push(u, v);
+        }
+      }
+    }
+    if (l.avoid.length === saved) return false;
+    const found = this.walkTo(l, l.tx, l.tz, l.walkReach, l.walkMode, undefined, true) === "";
+    l.avoid.length = saved;
+    return found;
   }
 
   /**
