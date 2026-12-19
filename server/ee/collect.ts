@@ -17,7 +17,7 @@ import { piecesNeeded } from "../../shared/sim/taming.ts";
 import { V_FOOD, V_HEALTH, V_TORPOR, V_WATER } from "../../shared/sim/vitals.ts";
 import type { Client } from "../game.ts";
 import type { EntityRecord } from "../records.ts";
-import { EE, type EeState } from "./ee.ts";
+import { EE, preyReach, type EeState } from "./ee.ts";
 import type { HomeSite } from "./homestead.ts";
 import type { Production, ProductionContext, ProductionStep, ProductionTask } from "./production.ts";
 import type { Works } from "./projects.ts";
@@ -350,13 +350,13 @@ export class Collector {
    * too much for his arrows: `most` of them at the most, where he has them with him already.
    */
   private choose(c: Client, me: EntityRecord, site: HomeSite, home: Spot, most = ARROWS_MOST): { find: Find; game: Beast } | undefined {
-    const { records, world: { reg, ents, hf, tick }, tune, ee } = this.ctx;
+    const { records, world: { reg, ents, hf, tick }, tune, ee } = this.ctx, reach = preyReach(this.ctx.world, tune, c, me.part(EE));
     let judged = 0;
     for (const find of [...site.finds ?? []].sort((a, b) => this.worth(site, b.species, b.level, me) - this.worth(site, a.species, a.level, me))) {
       const game = TAMEABLE.get(find.species), rec = records.byPid.get(find.pid), e = records.entOf.get(find.pid) ?? -1;
       if (!game || !rec || e < 0 || (this.missed.get(c.pid + "/" + find.pid) ?? 0) > tick || !wildOne(this.ctx.world, records, e)) continue;
       const x = ents.x[e]!, z = ents.z[e]!, { arrows } = this.kit(rec, game);
-      if (Math.hypot(x - home.x, z - home.z) > tune.PreyFarMetres || hf.waterAt(x, z) > hf.heightAt(x, z) || !ee.safeTrip(c, x, z, false)) continue;
+      if (Math.hypot(x - home.x, z - home.z) > reach || hf.waterAt(x, z) > hf.heightAt(x, z) || !ee.safeTrip(c, x, z, false)) continue;
       // The arrows that put it to sleep must not be what kills it.
       if (arrows / MARGIN * game.arrow > HARM_MOST * this.health(rec) || arrows / MARGIN > most || arrows > ARROWS_MOST) continue;
       // Another of its kind near by comes to its help when it is struck, and stands in no pen.

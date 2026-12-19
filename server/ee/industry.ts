@@ -4,6 +4,7 @@
 //
 // One walk of the recipes (plan) over what the boxes and stations hold says what can be done now. The planner asks it
 // whether there is work and the round does what it says, so he starts nothing he cannot finish and waits at no station.
+import { carWish } from "./catalogue.ts";
 import { publish, type Detail } from "./programme.ts";
 import { localPlaces } from "./settlement.ts";
 import { observeGoals, goals as recordsOfGoals, reserveFor } from "./goals.ts";
@@ -28,6 +29,7 @@ import { Hauls } from "./haul.ts";
 import { Rounds } from "./round.ts";
 import { geography } from "./geography.ts";
 import { Scrap } from "./scrap.ts";
+import { CHESTS_OVER } from "./consolidate.ts";
 import { siteFor, stageOf, unfinished } from "./stage.ts";
 
 type Spot = { x: number; z: number };
@@ -79,6 +81,9 @@ export const GOALS: readonly (readonly [id: string, count: number])[] = [
   // What he has tamed lives a month in its ball, and for good in a vault that burns.
   ["core:soul_vault", 1],
   ["core:piece_ammo_box", 1], ["core:piece_tek_generator", 1], ["core:element", 2], ["core:piece_turret_auto", 0],
+  // The Tek forge smelts four times what an industrial forge does on the generator's power, with no gasoline: the home
+  // that has one smelts there, and its small forges come down (consolidate.ts).
+  ["core:forge_tek", 1],
 ];
 /**
  * What he keeps topped up, in order. It is spent as it is made, the turrets' rounds above all, so it has no end and has
@@ -88,7 +93,9 @@ export const GOALS: readonly (readonly [id: string, count: number])[] = [
  */
 export const STOCK: readonly (readonly [id: string, count: number])[] = [
   ["core:forge", 0], ["core:round_rifle", 200], ["core:round_advanced_rifle", 200], ["core:round_pistol", 200], ["core:round_shotgun", 100],
-  ["core:gunpowder", 1000], ["core:ingot", Infinity],
+  // Paste is what every turret, vault and metal piece waits on, and its chitin has to be fetched. With every goal met
+  // nothing asked for either: a home with fourteen paste and the prey for more in reach stood idle for over an hour.
+  ["core:gunpowder", 1000], ["core:paste", 600], ["core:ingot", Infinity],
 ];
 /** The pieces of a house or a project that are made ahead of him: about what one good hunt pays for. */
 const PIECES_AHEAD = 10, METAL_RESERVE = 5000;
@@ -154,6 +161,19 @@ type Step =
   | { kind: "move"; item: number; count: number; from: EntityRecord; to: EntityRecord }
   | { kind: "light"; station: EntityRecord }
   | { kind: "craft"; item: number; runs: number; station: EntityRecord };
+
+/**
+ * The chitin (keratin and paste come back to it) that the home waits on: what the goal nearest done lacks, a quarter
+ * over, else the larger of the shortage at hand and what its stations must have fetched. The trap and the supply drops
+ * he goes to for it read this one figure.
+ */
+export function chitinLack(reg: Parameters<typeof canon>[0] & { index: ReadonlyMap<string, number> }, works: Look | undefined,
+  shortage?: { item: number; lack: number }): number {
+  const chitin = canon(reg, reg.index.get("core:chitin") ?? 0);
+  if (!chitin) return 0;
+  const held = shortage && canon(reg, shortage.item) === chitin ? shortage.lack : 0, soon = Math.ceil(1.25 * (works?.next?.lacks.get(chitin) ?? 0));
+  return soon || Math.max(held, works?.wild.get(chitin) ?? 0);
+}
 
 export interface Look {
   installed?: number;
@@ -275,9 +295,10 @@ export class Industry {
   private stations(c: Client, me: EntityRecord, anchor: Spot): Map<number, EntityRecord[]> {
     const { world, fixtures } = this.ctx, { structs, reg } = world, forge = reg.index.get("core:forge")!;
     const bulk = reg.index.get("core:forge_industrial") ?? -1, tek = reg.index.get("core:forge_tek_lit") ?? -1;
+    const tekForge = reg.index.get("core:forge_tek") ?? -1;
     const vault = reg.index.get("core:soul_vault") ?? -1, fridge = reg.index.get("core:piece_soul_vault_tek") ?? -1;
     if (!this.benches) {
-      this.benches = new Set([forge, bulk, vault]);
+      this.benches = new Set([forge, bulk, vault, tekForge]);
       for (let i = 1; i < reg.defs.length; i++) if (reg.craftAt[i]) this.benches.add(reg.craftAt[i]!);
     }
     const { x, z } = anchor, out = new Map<number, EntityRecord[]>();
@@ -288,9 +309,13 @@ export class Industry {
       if (!this.benches.has(base) || !world.trust.sameTribe(me.team, t.owner[s]!) || Math.hypot(t.x[s]! - x, t.z[s]! - z) > (base === bulk ? WORKSHOP_RADIUS : RADIUS)) continue;
       const station = fixtures.ensure(ref);
       if (!this.shop.owns(c, me, station)) continue;
-      const list = out.get(base);
-      if (list) list.push(station);
-      else out.set(base, [station]);
+      // A lit Tek forge smelts as an industrial forge does, and is counted as one for that. Lit or not it is also a
+      // Tek forge, of which the home is to have one (GOALS).
+      for (const key of kind === tek ? [bulk, tekForge] : [base]) {
+        const list = out.get(key);
+        if (list) list.push(station);
+        else out.set(key, [station]);
+      }
     }
     for (const list of out.values()) list.sort((a, b) => reg.charges[b.kind]! - reg.charges[a.kind]! || a.pid - b.pid);
     return out;
@@ -376,7 +401,10 @@ export class Industry {
     const large = (stations.get(bulk) ?? []).filter(f => !taken.has(f.pid));
     large.sort((a, b) => reg.stationGrid[b.kind]! - reg.stationGrid[a.kind]!);
     const output = (kind: number, product: number) => stationRecipe(reg, kind, product)?.makes ?? 1;
-    const forges = (stations.get(forge) ?? []).filter(f => !taken.has(f.pid));
+    // With a Tek forge alight the small forges smelt nothing more and none is built: they are emptied and taken down
+    // (Consolidator.retire), and the ore goes to the Tek forge and the industrial one.
+    const tekLit = (stations.get(id("core:forge_tek")) ?? []).some(f => !!f.fire);
+    const forges = tekLit ? [] : (stations.get(forge) ?? []).filter(f => !taken.has(f.pid));
 
     // What lies loose and who holds it, and what the stations will make of what is in them.
     const { loose } = look, have: Counts = new Map(), coming: Counts = new Map();
@@ -579,17 +607,17 @@ export class Industry {
       for (const kind of reg.places[item] ?? []) n += defences.get(reg.stationBase[kind] || kind)?.length ?? 0;
       return n;
     };
-    const vault = id("core:soul_vault"), tamed = id(TAME_ITEM);
+    const vault = id("core:soul_vault"), tamed = id(TAME_ITEM), tekForge = id("core:forge_tek");
     // Where ore lies in heaps and the industrial forge is out of reach yet, as where pearls are short, more of the small
     // ones burn: one home sat on thirty-one thousand ore for hours with four of them.
     const heap = (hand.get(ore) ?? 0) + forges.reduce((n, f) => n + items.inv(f).total(ore), 0);
-    const kilns = standing(bulk) || (have.get(id("core:piece_forge_industrial")) ?? 0) > 0 ? tune.Forges : Math.max(tune.Forges, Math.min(FORGES_MOST, Math.floor(heap / HEAP)));
+    const kilns = tekLit ? 0 : standing(bulk) || (have.get(id("core:piece_forge_industrial")) ?? 0) > 0 ? tune.Forges : Math.max(tune.Forges, Math.min(FORGES_MOST, Math.floor(heap / HEAP)));
     // Keep two forge kits of uncommitted metal. Named bills still draw from
     // the entire backlog, even with the reserve full.
     look.surplus = !!st?.active && !!site?.finished && (have.get(ingot) ?? 0) + (coming.get(ingot) ?? 0) >= METAL_RESERVE;
     const goals: Want[] = [], stock: Want[] = [], policy = st?.policy ?? EE_DEFAULTS;
     // The house comes first of two that are as near: its next pieces, made by the stations while he is out.
-    const stage = industrial && site.fr && (policy.expand || unfinished(site)) ? stageOf(site, policy) : undefined;
+    const stage = industrial && site.fr && (policy.expand || unfinished(site)) ? stageOf(site, policy, this.shop.projects.tekHome(c, site)) : undefined;
     const pieces = stage ? this.shop.homestead.ahead(c, siteFor(site!, stage), PIECES_AHEAD) : [];
     if (pieces.length) {
       const { item } = pieces[0]!, at = reg.craftAt[item]!;
@@ -618,7 +646,7 @@ export class Industry {
     // The ball and the narcotics of his next taming trip, made here in one go while he is at other things.
     const taming = industrial ? this.shop.collector.wants(c, anchor) : [];
     const emptyBall = id("core:soul_ball");
-    if (industrial && st?.policy?.car && emptyBall && !(have.get(emptyBall) ?? 0) &&
+    if (industrial && (st?.policy?.collect || me && carWish(this.ctx.world, me)) && emptyBall && !(have.get(emptyBall) ?? 0) &&
         !taming.some(r => r.item === emptyBall) && this.makes(me, st, emptyBall))
       goals.push({ key: "collection", item: emptyBall, parts: [{ item: emptyBall, count: 1 }] });
     if (taming.length) goals.push({ key: "tame", item: taming[0]!.item, parts: taming });
@@ -635,8 +663,17 @@ export class Industry {
     look.installed = delivered;
     look.standingStock = placed(turret);
     const rounds = held(advanced) + delivered;
-    for (const [list, lines] of [[goals, GOALS], [stock, STOCK]] as const) for (const [name, most] of industrial ? lines : []) {
-      const item = id(name), tuned = name === "core:forge" ? kilns : item === turret ? tune.Turrets : Infinity;
+    // At the Tek tier every empty place on his buildings for a turret, an ammunition box or a generator is one more of
+    // it wanted (the posts and bunkers of shared/autopilot/projects.ts): the number is what he has built room for.
+    const tekTier = industrial && this.shop.projects.tekHome(c, site);
+    const mounts = (item: number): number => {
+      const kind = tekTier ? reg.places[item]?.[0] : undefined;
+      return kind ? this.shop.projects.empty(site!, reg.ids[kind]!.replace(/^core:/, "")) : 0;
+    };
+    for (const [list, lines] of [[goals, GOALS], [stock, STOCK]] as const) for (const [name, line] of industrial ? lines : []) {
+      // The first turret stays the one goal it was; the rest come by the tuning, raised to what the posts hold.
+      const item = id(name), more = mounts(item), most = more && line === 1 && item !== turret ? placed(item) + more : line;
+      const tuned = name === "core:forge" ? kilns : item === turret ? Math.max(tune.Turrets, more && placed(turret) + more) : Infinity;
       // Of a station the number is how many are to stand, the first one among them; of a thing, how many more he wants. The
       // one forge that is a goal was once taken off the others, and a home that was to have four got three.
       const first = item === advanced ? placed(turret) > 0 && rounds < most :
@@ -649,6 +686,8 @@ export class Industry {
       // Element in store is for a generator, and there is none yet.
       if (item === vault && (!have.get(tamed) && !standing(vault) || !this.makes(me, st, reg.pieceItem[vault]!))) continue;
       if (item === element && !defences.get(generator)?.length && !have.get(id("core:piece_tek_generator"))) continue;
+      // After the industrial forge, whose piece it is made of, and the generator that will power it.
+      if (item === tekForge && (!standing(bulk) || !defences.get(generator)?.length || !this.makes(me, st, reg.pieceItem[tekForge]!))) continue;
       // What a survivor of his level cannot make yet is no want of his: it is not something the list waits on.
       if (LATER.has(name) && !this.makes(me, st, item)) continue;
       if (Number.isFinite(count)) add(asked, item, Math.max(0, count - (have.get(item) ?? 0) - (coming.get(item) ?? 0)));
@@ -676,6 +715,20 @@ export class Industry {
     const plan = industrial ? this.shop.projects.ahead(site, 4 * PIECES_AHEAD) : [], hammer = id("core:template_hammer");
     if (industrial && site.fr && hammer && !have.get(hammer)) plan.unshift({ item: hammer, count: 1 });
     if (plan.length) goals.push({ key: "project", item: plan[0]!.item, parts: plan });
+    // Chests are left over that the vault has no room for. After everything else, since the paste for another is dear.
+    // Once he can make one it is a Tek vault, which holds seven vaults' worth, and stands where a chest would.
+    const tekVault = id("core:piece_tek_vault"), tekKind = id("core:tek_vault");
+    const tek = !!tekVault && !!me && !!st && this.makes(me, st, tekVault);
+    const safe = tek ? tekVault : id("core:piece_vault");
+    if (industrial && me && st && site.finished === "metal" && site.vault && policy.build && policy.expand && policy.stores && !(have.get(safe) ?? 0) &&
+        this.makes(me, st, safe) && this.shop.consolidator.look(c, site, st.home, anchor).over >= CHESTS_OVER &&
+        (tek ? this.shop.homestead.hasTekRoom(c, site, tekKind) : this.shop.homestead.hasVaultSpace(c, site)))
+      goals.push({ key: tek ? "tek-vault" : "second-vault", item: safe, parts: [{ item: safe, count: 1 }] });
+    // A bulk thing that fills a dozen chests and more is given a dedicated box of its own: one box for all the stone.
+    const only = id("core:piece_tek_dedicated_storage");
+    if (industrial && me && st && only && site.finished === "metal" && policy.build && policy.expand && policy.stores && !(have.get(only) ?? 0) &&
+        this.ctx.stores.unserved(c).length && this.makes(me, st, only) && this.shop.homestead.hasTekRoom(c, site, id("core:tek_dedicated_storage")))
+      goals.push({ key: "tek-store", item: only, parts: [{ item: only, count: 1 }] });
 
     // A second set of tools stays at home. Count the ones on the hotbar separately, since
     // the station bill counts only things available in bags. Avoid delaying an early base.

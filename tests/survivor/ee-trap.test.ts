@@ -13,6 +13,7 @@ import { compile } from "../../shared/autopilot/layout.ts";
 import { pen } from "../../shared/autopilot/projects.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { EE_DEFAULTS } from "../../shared/net/ee.ts";
+import { JET_CUIRASS } from "../../shared/sim/character.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
 import { camp, creature, id, pos, restart, survivor, until } from "../kit/kit.ts";
 import type { Harness } from "../fixtures/net.ts";
@@ -235,6 +236,69 @@ test("A carbonemys he shoots in the open, stepping away when it comes near, with
   // It hardly reached him: it walks at two metres a second, and he does not let it come near.
   expect(me.vitals!.at(V_HEALTH, h.world.tick)).toBeGreaterThan(0.8 * most);
   expect(items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+test("He crafts a gun and shells at home before hunting", () => {
+  // Miami, 2026-12-19: no shells at home, so never the gun. The one lone trike in reach for a pen stood by a rex, the
+  // stegos only the gun takes went unlooked at, and the house waited on paste for eight hours.
+  const { h, me, c, at, boxes, items, production, task, hunt } = hunter();
+  const { mind } = h.host.creatures, still = h.world.tick + 3600 * TICK_RATE;
+  for (let i = 0; i < 20; i++) h.host.progression.spend(me, STAT_HEALTH);
+  h.host.survival.add(me, V_HEALTH, 1e4);
+  h.world.structs.add(id("mortar"), at.x - 2, at.y + h.reg.halfY[id("mortar")]!, at.z + 4, 0, me.team, 1000);
+  me.engrams.push(...["shotgun", "round_shotgun", "round_pistol", "gunpowder", "sparkpowder"].map(name => id("engram-" + name)));
+  for (const [name, n] of [["ingot", 260], ["flint", 500], ["charcoal", 400], ["hide", 60]] as const) expect(items.mint(boxes[1]!, id(name), n)).toBe(n);
+  const stego = creature(h, "stego", { x: at.x + 60, z: at.z + 5 });
+  mind.stay(stego.e, still);
+  const has = (name: string) => [me, ...boxes].reduce((n, r) => n + items.inv(r).total(id(name)), 0);
+  expect([has("shotgun"), has("round_shotgun")]).toEqual([0, 0]);
+  expect(production.trap.any(c, at)).toBe(true);
+  task.amount = 5;
+  const said = hunt(8000);
+  expect(`${said[said.length - 1]}: ${said.slice(-14).join(" | ")}`).toMatch(/^done: /);
+  const down = (pid: number) => { const r = h.host.records.byPid.get(pid); return !r || !!r.corpse || !!r.dead; };
+  expect(down(stego.rec.pid)).toBe(true);
+  expect(said).toContain("Shooting the stego · # left");
+  expect(has("shotgun")).toBe(1);
+  expect(said.filter(w => /\bpen\b|fence|railing/.test(w))).toEqual([]);
+  expect(task.made).toBeGreaterThan(5);
+  expect(items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+test("A flight suit extends his range for known prey and never shortens it", () => {
+  const { h, c, at, st, production } = hunter();
+  const trike = creature(h, "trike", { x: at.x + 60, z: at.z + 5 });
+  h.host.creatures.mind.stay(trike.e, h.world.tick + 3600 * TICK_RATE);
+  // What he found is kept for twenty seconds: each question here is asked after that.
+  const any = () => {
+    h.world.tick += 21 * TICK_RATE;
+    return production.trap.any(c, at);
+  };
+  // On foot he goes PreyFarMetres from home and no farther: the trike at 60 m is none of his.
+  h.host.tune.read("PreyFarMetres=40\nPreyFlyMetres=200\n");
+  expect(any()).toBe(false);
+  // With the cuirass on him the suit flies him, and he goes PreyFlyMetres.
+  h.world.ents.jetGear[c.ent] = JET_CUIRASS;
+  expect(any()).toBe(true);
+  // A suit his player forbids him flies him nowhere.
+  st.policy = { ...EE_DEFAULTS, suit: false };
+  expect(any()).toBe(false);
+  st.policy = { ...EE_DEFAULTS };
+  // A file that sets the flying reach under the walking one takes nothing from him: flying he goes no less far than on foot.
+  h.host.tune.read("PreyFarMetres=100\nPreyFlyMetres=20\n");
+  expect(any()).toBe(true);
+  h.host.shutdown();
+});
+
+test("He plans without a gun when he cannot learn its engrams", () => {
+  const { h, me, c, at, production } = hunter();
+  me.own(EE).engram = "ask";
+  const stego = creature(h, "stego", { x: at.x + 60, z: at.z + 5 });
+  h.host.creatures.mind.stay(stego.e, h.world.tick + 3600 * TICK_RATE);
+  // A stego is for the gun alone: with neither the gun nor the knowing of it, there is nothing for him to hunt.
+  expect(production.trap.any(c, at)).toBe(false);
   h.host.shutdown();
 });
 

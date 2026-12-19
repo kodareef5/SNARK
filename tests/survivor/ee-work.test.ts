@@ -154,7 +154,7 @@ test("Old saves shed urgent acts but still reject broken or excess player orders
   const writeAuto = auto.write, writeManual = manual.write;
   const load = (task: unknown, queue: unknown[]) => {
     auto.write = (_, w) => {
-      writePolicy(w, EE_DEFAULTS, true);
+      writePolicy(w, { ...EE_DEFAULTS, car: true }, true);
       w.varint(0);
       w.bool(true);
       w.string(JSON.stringify(task));
@@ -172,6 +172,7 @@ test("Old saves shed urgent acts but still reject broken or excess player orders
     st.policy = { ...EE_DEFAULTS };
     const saved = load(away, [flee, pantry, ...orders()])!.part(EE)!;
     expect(saved.queue).toHaveLength(EE_QUEUE_MAX);
+    expect(saved.policy).toMatchObject({ car: true, collect: true, drops: false });
     expect(saved.paused).toBeUndefined();
     expect(load(pantry, [])!.part(EE)!.paused).toBeUndefined();
     expect(load(away, [...orders(), ...orders()])).toBeNull();
@@ -701,14 +702,27 @@ test("a restart resumes the same survivor with the chosen permissions", () => {
   try {
     const back = survivor(again, "ada", { cheats: false }), c = again.client(back)!;
     const st = again.host.ee.state(c)!;
-    expect(st.policy).toMatchObject({ water: "critical", build: false, car: true });
+    expect(st.policy).toMatchObject({ water: "critical", build: false, car: true, collect: false });
     expect(st.engram).toBe("ask");
     expect(st.leading).toBe(true);
     again.run(500);
-    expect(told(back).pilot).toMatchObject({ active: true, policy: { build: false, car: true } });
+    expect(told(back).pilot).toMatchObject({ active: true, policy: { build: false, car: true, collect: false } });
     expect(told(back).work?.engram).toBe("ask");
     expect(st.site).toBeUndefined();
     expect(st.resumeAfterUpdate).toBeUndefined();
+  } finally {
+    again.host.shutdown();
+  }
+});
+
+test("Car collection survives a restart with driving and drop hunts off", () => {
+  const { h, ada, me } = camp({ save: true });
+  h.say(ada, "ee auto collect on");
+  h.say(ada, "ee auto drops off");
+  const again = restart(h);
+  try {
+    const saved = again.host.records.byPid.get(me.pid)!.part(EE)!;
+    expect(saved.policy).toMatchObject({ car: false, collect: true, drops: false });
   } finally {
     again.host.shutdown();
   }
@@ -1200,7 +1214,8 @@ test("A threat by his work does not stop it: he works round its range", () => {
   const { h, ada, me, st } = woods();
   try {
     h.say(ada, "ee auto");
-    expect(until(h, () => /To the trees|Chopping/.test(st.doing), 5)).toBe(true);
+    // He puts the second hatchet into the box first: it is not of his kit.
+    expect(until(h, () => /To the trees|Chopping/.test(st.doing), 10)).toBe(true);
     const at = pos(h, ada), a = st.queue[0]!, d = Math.hypot(a.x - at.x, a.z - at.z);
     // A blow from the side his work is on. He remembers it for thirty seconds; its range is 14 m.
     const from = { x: at.x + (a.x - at.x) / d * 12, z: at.z + (a.z - at.z) / d * 12 };
@@ -1215,7 +1230,8 @@ test("A threat by his work does not stop it: he works round its range", () => {
       refused ||= st.doing === "the route is unsafe";
       return false;
     };
-    until(h, look, 15);
+    // The way round it from the box is a little longer than from his starting place: his first wood comes at 14 to 16 s.
+    until(h, look, 20);
     expect(refused).toBe(false);
     expect(count(h, ada, "wood")).toBeGreaterThan(wood);
     expect(nearest).toBeGreaterThan(13);

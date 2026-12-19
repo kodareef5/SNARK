@@ -3314,7 +3314,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   const work = new Work({
     world, records, items, led, ee, jobs, beds, containers, move: moveForEe, advice: new Advice(rules, undefined, Date.now, say),
     say: opts.log ?? (opts.dev && !opts.wild && !opts.dbPath ? undefined : say),
-    supply, progression, urban, vehicles, balls, allowed: () => rules.on("SirEEJobs"),
+    supply, progression, urban, vehicles, balls, carPlaces: () => carReturn?.places ?? [], allowed: () => rules.on("SirEEJobs"),
     use: (c, slot, item) => useSlot(own, c, slot, item),
     drink: (c) => use.drink(c),
     behavior: creatures.mind, harm: combat.onHarm, pvp: () => !rules.on("serverPVE"), distress, tune,

@@ -2,7 +2,7 @@
 import { KEEP_REACH } from "../../shared/sim/balls.ts";
 import { FLAG_BLUEPRINT } from "../../shared/sim/items.ts";
 import type { Balls } from "../balls.ts";
-import { carKinds, firsts, recordKind, wish } from "./catalogue.ts";
+import { carKinds, carWish, firsts, recordKind } from "./catalogue.ts";
 import { rememberCatch } from "./ownership.ts";
 import { rare } from "./pack.ts";
 import { CHUNK_SIZE } from "../../shared/coords.ts";
@@ -12,6 +12,7 @@ import { isSkateboard, isWheelVehicle } from "../../shared/sim/vehicle.ts";
 import type { Client } from "../game.ts";
 import { roadworthy } from "../led-rides.ts";
 import { LOOT_TAG } from "../loot.ts";
+import { placeFree } from "../place.ts";
 import type { Urban } from "../urban.ts";
 import { vehicleRestY } from "../vehicle-ball-place.ts";
 import { vehiclePlaceFree, type VehicleService } from "../vehicle-service.ts";
@@ -25,6 +26,13 @@ export interface CarContext extends AfterDeath {
   urban: Urban;
   vehicles: VehicleService;
   balls: Balls;
+  /** Where the map parks its cars: public, as its wrecks and mailboxes are. Whether one stands there now he sees on the spot. */
+  carPlaces?(): readonly CarPlace[];
+}
+
+export interface CarPlace {
+  readonly origin: string;
+  readonly at: { readonly kind: string; readonly x: number; readonly y?: number; readonly z: number };
 }
 
 interface Spot { x: number; z: number }
@@ -43,7 +51,29 @@ export interface CarTrip extends Spot {
 }
 
 const RANGE = 150;
+/** Metres round a parking place he judges its cars over from home: as far as he looks round him when he gets there (closest). */
+const DUD_NEAR = RANGE;
 const LIMIT = 3;
+/**
+ * Metres off a car's corners he rounds it at, how near its sides a straight walk may pass (he slides along one he only
+ * brushes), and how near a corner counts as at it: a walk ends a step short of its place.
+ */
+const ROUND = 1, SKIRT = .15, AT_CORNER = 1.1;
+
+/** Whether the line between two points of a car's own frame passes through a box of half sizes (w, l) about its middle. */
+function crosses(ax: number, az: number, bx: number, bz: number, w: number, l: number): boolean {
+  let from = 0, to = 1;
+  for (const [a, d, half] of [[ax, bx - ax, w], [az, bz - az, l]] as const) {
+    if (Math.abs(d) < 1e-6) {
+      if (Math.abs(a) >= half) return false;
+      continue;
+    }
+    const p = (-half - a) / d, q = (half - a) / d;
+    from = Math.max(from, Math.min(p, q));
+    to = Math.min(to, Math.max(p, q));
+  }
+  return from < to;
+}
 
 export class Cars {
   private readonly ctx: CarContext;
@@ -61,14 +91,64 @@ export class Cars {
     const x = ents.x[e]!, z = ents.z[e]!, home = Math.hypot(x - t.x, z - t.z);
     if (home > 2 * RANGE || Math.abs(ents.y[e]! - ents.y[c.ent]!) > 5 || !ee.safeTrip(c, x, z, false)) return false;
     if (t.mode === "collection") {
-      const me = records.byPid.get(c.pid)!, key = reg.ids[ents.kind[e]!]!, wanted = wish(me);
-      if (!carKinds(world).includes(key) || !roadworthy(world, e, 20)) return false;
-      if (wanted && carKinds(world).includes(wanted)) return key === wanted;
-      return !firsts.list(me).some(row => row.kind === key);
+      return this.wants(c, reg.ids[ents.kind[e]!]!) && roadworthy(world, e, 20);
     }
     if (t.mode === "garage") return home > 22 && roadworthy(world, e, home / 7 + 10);
     const car = records.byPid.get(pid)!;
     return car.extra.has(LOOT_TAG) || !t.only && !!car.inv?.used();
+  }
+
+  /** Whether his collection lacks a car of the kind: the one he was asked for, or else any he never had. */
+  private wants(c: Client, kind: string): boolean {
+    const { world, records } = this.ctx, me = records.byPid.get(c.pid)!, asked = carWish(world, me);
+    return asked ? kind === asked : carKinds(world).includes(kind) && !firsts.list(me).some(row => row.kind === kind);
+  }
+
+  /** The parking place nearest `from`, within `radius` of `home`, of a kind his collection lacks. */
+  place(c: Client, from: Spot, home: Spot, radius: number, rests: (origin: string) => boolean): CarPlace | undefined {
+    const { world: { hf }, ee } = this.ctx;
+    let best: CarPlace | undefined, least = Infinity;
+    for (const p of this.ctx.carPlaces?.() ?? []) {
+      const { kind, x, y, z } = p.at, d = Math.hypot(x - from.x, z - from.z);
+      if (d >= least || Math.hypot(x - home.x, z - home.z) > radius || rests(p.origin) || !this.wants(c, kind) || this.dud(p.at)) continue;
+      // On a deck or in a shed over the ground he would land on its roof.
+      const ground = hf.heightAt(x, z);
+      if (y !== undefined && Math.abs(y - ground) > 3 || hf.waterTop(x, ground, z) > ground || !ee.safeTrip(c, x, z)) continue;
+      best = p;
+      least = d;
+    }
+    return best;
+  }
+
+  /**
+   * Whether the cars of a kind that stand at a parking place would none of them run. Miami's one bus has a dead engine:
+   * he flew two kilometres to it six times, some four minutes each, and found every time that it would not go. The
+   * server knows every parked car, near or far, so he looks from home. Where none stands he goes and sees, as before.
+   */
+  private dud(at: CarPlace["at"]): boolean {
+    const { world, urban } = this.ctx, { ents, dims, reg } = world;
+    const lo = (v: number) => Math.max(0, Math.floor((v - DUD_NEAR) / CHUNK_SIZE));
+    const hi = (v: number, size: number) => Math.min(size - 1, Math.floor((v + DUD_NEAR) / CHUNK_SIZE));
+    let seen = false;
+    for (let cz = lo(at.z); cz <= hi(at.z, dims.chunksZ); cz++) for (let cx = lo(at.x); cx <= hi(at.x, dims.chunksX); cx++) {
+      for (let e = ents.chunkHead[cz * dims.chunksX + cx]!; e >= 0; e = ents.next[e]!) {
+        if (ents.vrow[e]! < 0 || ents.team[e] || reg.ids[ents.kind[e]!] !== at.kind || !urban.freeStreetCar(e) ||
+            Math.hypot(ents.x[e]! - at.x, ents.z[e]! - at.z) > DUD_NEAR) continue;
+        if (roadworthy(world, e, 20)) return false;
+        seen = true;
+      }
+    }
+    return seen;
+  }
+
+  /** Dry, free ground beside a parking place to land on: the suit comes down on the very spot it is sent to, and that is the car's roof. */
+  landing(at: Spot, from: Spot): Spot {
+    const { world } = this.ctx, { hf } = world, toward = Math.atan2(from.x - at.x, from.z - at.z);
+    for (const d of [12, 18]) for (const turn of [0, 1, -1, 2, -2, 3, -3, 4]) {
+      const a = toward + turn * Math.PI / 4, x = at.x + Math.sin(a) * d, z = at.z + Math.cos(a) * d, y = hf.heightAt(x, z);
+      if (hf.waterTop(x, y, z) <= y && placeFree(world, x, y, z, .5, 1.8)) return { x, z };
+    }
+    return { x: at.x, z: at.z };
   }
 
   nearby(c: Client, radius: number, seen?: Map<number, number>): (Spot & { car: number }) | undefined {
@@ -172,6 +252,28 @@ export class Cars {
     return { kind: "done", words: "Bringing the car home in a soul ball" };
   }
 
+  /**
+   * Where he walks next for the door at (x, z) of car `e`: the door, or the corner of the car that is in his way. A way
+   * on foot is planned round buildings alone, and from the far side he pushed at the car until his time ran out.
+   */
+  private toDoor(c: Client, e: number, x: number, z: number): Spot {
+    const { ents, reg } = this.ctx.world, { halfWidth, halfLength } = reg.vehicle[ents.kind[e]!]!.spec;
+    const yaw = ents.vehicleYaw[ents.vrow[e]!]!, s = Math.sin(yaw), k = Math.cos(yaw), cx = ents.x[e]!, cz = ents.z[e]!;
+    const inside = (px: number, pz: number): [number, number] => [(px - cx) * k - (pz - cz) * s, (px - cx) * s + (pz - cz) * k];
+    const [ax, az] = inside(ents.x[c.ent]!, ents.z[c.ent]!), [dx, dz] = inside(x, z);
+    const blocked = (px: number, pz: number, qx: number, qz: number) => crosses(px, pz, qx, qz, halfWidth + SKIRT, halfLength + SKIRT);
+    if (!blocked(ax, az, dx, dz)) return { x, z };
+    let best: [number, number] | undefined, least = Infinity;
+    for (const i of [-1, 1]) for (const j of [-1, 1]) {
+      const px = i * (halfWidth + ROUND), pz = j * (halfLength + ROUND), d = Math.hypot(px - ax, pz - az);
+      // Not the corner he stands at, and none he could reach only through the car.
+      if (d < AT_CORNER || blocked(ax, az, px, pz)) continue;
+      const left = d + Math.hypot(dx - px, dz - pz) + (blocked(px, pz, dx, dz) ? 2 * halfWidth : 0);
+      if (left < least) (best = [px, pz]), (least = left);
+    }
+    return best ? { x: cx + best[0] * k + best[1] * s, z: cz - best[0] * s + best[1] * k } : { x, z };
+  }
+
   cancel(c: Client, t: CarTrip): void {
     if (t.driving && this.ctx.led.riding(c)) this.ctx.led.halt(c);
   }
@@ -213,7 +315,8 @@ export class Cars {
     urban.door(e, seat, reg.move[ents.kind[c.ent]!]!.radius, door);
     const x = door[0]!, z = door[2]!;
     if (Math.hypot(ents.x[c.ent]! - x, ents.z[c.ent]! - z) > 1.1) {
-      return { kind: "go", x, y: NaN, z, reach: 1, words: "Walking to a parked car" };
+      const to = this.toDoor(c, e, x, z), door = to.x === x && to.z === z;
+      return { kind: "go", ...to, y: NaN, reach: door ? 1 : .6, words: "Walking to a parked car" };
     }
     if (t.mode === "cars") {
       delete t.target;
@@ -229,7 +332,7 @@ export class Cars {
       }
     }
     const place = this.spot(c, t, e);
-    if (!place) return { kind: "blocked", words: "No safe parking space by home" };
+    if (!place) return { kind: "blocked", words: t.mode === "collection" ? "No room to drive it here" : "No safe parking space by home" };
     if (!led.park(c, e, place.x, place.z)) {
       delete t.target;
       return { kind: "wait", words: "I could not board that car" };

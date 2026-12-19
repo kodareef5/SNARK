@@ -527,8 +527,10 @@ export class Build {
       c.open = c.open === box.pid && !sit ? 0 : box.pid;
       if (byPin && c.open !== 0) this.entered.set(rec.pid, { box: box.pid, pin });
       else this.entered.delete(rec.pid);
-      // Taken or out of reach, the chair is no matter: the box is open all the same.
-      if (c.open === box.pid && reg.seat[kind] != null) {
+      // Taken or out of reach, the chair is no matter: the box is open all the same. A led body (Sir. EE) is not sat
+      // down by opening it: led, a sitter's next walk is refused ("you are sitting"), and the autopilot stayed paused
+      // at the Tek workstation for 7 h of an 8 h replay (2026-12-18). To `sit` is still his to ask.
+      if (c.open === box.pid && reg.seat[kind] != null && (sit || !c.led)) {
         const seated = this.ctx.sit(c, ref, box);
         if (sit) {
           this.used++;

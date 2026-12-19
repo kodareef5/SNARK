@@ -9,8 +9,8 @@ import { FLAG_BLUEPRINT } from "../../shared/sim/items.ts";
 import { MODE_FLYER, STAMINA_UNITS } from "../../shared/sim/character.ts";
 import { camp, count, id, put, send, survivor, tame, until, type Place } from "../kit/kit.ts";
 
-function field(place?: Place) {
-  const { h, ada, me, at } = camp({ level: 10, place });
+function field(place?: Place, level = 10) {
+  const { h, ada, me, at } = camp({ level, place });
   const { host } = h, c = h.client(ada)!;
   const ctx: DropContext = {
     ...host,
@@ -25,8 +25,8 @@ function field(place?: Place) {
     }),
   };
   const hunt = new DropHunt(ctx), t: HuntTrip = { x: at.x, z: at.z, until: h.world.tick + 900 * TICK_RATE };
-  function drop(x: number, z: number, tier = "white", ringed = false) {
-    const d = host.supply.call({ x: at.x + x, z: at.z + z, tier, cls: "arms", ringed, source: "test" });
+  function drop(x: number, z: number, tier = "white", ringed = false, cls = "arms") {
+    const d = host.supply.call({ x: at.x + x, z: at.z + z, tier, cls, ringed, source: "test" });
     if (typeof d === "string") throw new Error(d);
     host.supply.hurry(d);
     h.run(200);
@@ -61,6 +61,27 @@ test("A trip of his own leaves the drops beneath him, and a new survivor's best 
     expect(hunt.available(c, home, 45)).toBe(false);
     // The levels the book's tiers open at: the best few of those within his level are the ones worth a trip.
     expect(h.host.supply.levels()).toEqual([3, 15, 25, 35, 45, 60, 80]);
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("A home short of chitin chooses the richer drop even below its usual tiers", () => {
+  // Miami, 2026-12-19: the house waited on 1,600 chitin for paste, and his own drop trips were for the best tiers only.
+  const { h, c, at, hunt, drop, t } = field(undefined, 70);
+  try {
+    const home = { x: at.x, z: at.z };
+    const armour = drop(20, 0, "purple", false, "armour").d, arms = drop(-20, 0, "purple").d;
+    // Purple armour holds chitin, some ninety one with another; purple arms next to none.
+    expect(hunt.chitinOf(armour)).toBeGreaterThan(50);
+    expect(hunt.chitinOf(arms)).toBeLessThan(10);
+    expect(hunt.available(c, home, 45)).toBe(false);
+    expect(hunt.available(c, home, 45, 600)).toBe(true);
+    expect(hunt.pick(c, { ...t, least: 45, chitin: 600 })?.id).toBe(armour.id);
+    // Of two of his own tiers the richer in chitin, though further, while the home waits on it; else the nearer.
+    const near = drop(0, 30, "yellow").d, rich = drop(0, -50, "yellow", false, "provisions").d, tried = [armour.id, arms.id];
+    expect(hunt.pick(c, { ...t, least: 45, tried })?.id).toBe(near.id);
+    expect(hunt.pick(c, { ...t, least: 45, chitin: 600, tried })?.id).toBe(rich.id);
   } finally {
     h.host.shutdown();
   }

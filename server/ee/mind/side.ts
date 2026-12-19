@@ -34,7 +34,7 @@ function below(mode: "off" | "critical" | "auto", value: number, auto: number, c
 }
 
 /** Eats from the pack: to the mark when hungry, and what heals while hurt. */
-function eat(ctx: SideContext, f: Facts, refused: Refused): void {
+export function eat(ctx: SideContext, f: Facts, refused: Refused): void {
   const t = ctx.tune, mode = f.policy.food, hungry = below(mode, f.food, t.EatBelow, t.Critical);
   // A hurt body eats what heals while it has room.
   const hurt = mode === "auto" && f.health < t.HealBelow && f.food < t.DrinkTo;

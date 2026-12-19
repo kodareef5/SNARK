@@ -25,6 +25,7 @@ import { EE, EE_PAD_MARKS, type Ee, type EeState } from "./ee.ts";
 import type { Jobs } from "./jobs.ts";
 import type { Plans } from "../plans.ts";
 import { describe, type Assignment, type Work } from "./work.ts";
+import { VAULT } from "./consolidate.ts";
 import { tally } from "./lines.ts";
 
 /** An order's answer: whether it was done, and the words for the one who asked. "" where he says it himself. */
@@ -425,6 +426,10 @@ export class Orders {
     }
     if ((verb === "sort" || verb === "organize") && !words.length) {
       return submit({ mode: "sort", label: "Sort the boxes", ...(home ?? { x, z }) });
+    }
+    if (verb === "consolidate" && !words.length) {
+      if (!home || !st?.site) return no("Set a home with a vault first");
+      return submit({ mode: "sort", material: VAULT, label: "Move the chests into the vault", ...home });
     }
     if ((verb === "store" || verb === "unload") && (!words.length || words.join(" ") === "all" || words.join(" ") === "carrier")) {
       const carrier = words[0] === "carrier" ? st?.carrier : undefined;

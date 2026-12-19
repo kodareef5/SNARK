@@ -326,6 +326,19 @@ export class Items {
     return { got, bagged };
   }
 
+  /**
+   * A harvest with nothing spilled: city salvage, where what the bag cannot hold stays lost. The owner is told of what it
+   * got, and that the bag is full, as at a bush: `mint` alone tells nobody. Returns how many fit.
+   */
+  award(rec: EntityRecord, item: number, n: number): number {
+    const allowed = this.asked(rec, item, n, "harvest", Infinity);
+    if (allowed <= 0) return 0;
+    const got = this.storeYield(rec, item, allowed);
+    if (got > 0) this.onGained?.(rec, item, got);
+    if (got < allowed) this.onFull?.(rec);
+    return got;
+  }
+
   /** The inventory or a dropped bag accepts its share of an approved harvest. */
   storeYield(rec: EntityRecord, item: number, n: number): number {
     return this.storeMint(rec, item, n, 0, 0, -1, 0);

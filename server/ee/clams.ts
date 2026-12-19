@@ -38,9 +38,14 @@ interface Trip {
   until: number;
 }
 
-const SHELF = 3.35, SWIM = 45, CACHE = 20 * TICK_RATE;
-const go = (spot: Spot, words: string, water = false): ProductionStep =>
+const WALKS = 2, SHELF = 3.35, SWIM = 45, CACHE = 20 * TICK_RATE;
+const go = (spot: Spot, words: string, water = false): Extract<ProductionStep, { kind: "go" }> =>
   ({ kind: "go", x: spot.x, z: spot.z, y: NaN, reach: water ? 1 : 2, words, ...(water && { fly: false, pad: false }) });
+/** A walk the trip can do without: with no way there it counts as walked out, and the trip goes on to the next bed or home. */
+const pass = (t: Trip, spot: Spot, words: string, water = false): ProductionStep => ({
+  ...go(spot, words, water),
+  missed: why => /found no way/.test(why) && (t.walks = WALKS, true),
+});
 
 export class Clams {
   private readonly trips = new WeakMap<ProductionTask, Trip>();
@@ -63,6 +68,15 @@ export class Clams {
     if (!harvest || !this.helmet(c) || !geography(world).clams.length) return 0;
     return Math.min(900, Math.round(18 * (harvest.rules?.num("HarvestAmountMultiplier") ?? 1)
       * (harvest.lists?.multipliers("HarvestResourceItemAmountClassMultipliers")?.get(pearl) ?? 1)));
+  }
+
+  /** Leaves a bed alone for so many seconds. */
+  private miss(c: Client, key: number, seconds: number): void {
+    let missed = this.missed.get(c);
+    if (!missed) this.missed.set(c, missed = new Map());
+    if (missed.size >= 128) missed.delete(missed.keys().next().value!);
+    missed.set(key, this.ctx.world.tick + seconds * TICK_RATE);
+    this.seen.delete(c);
   }
 
   private helmet(c: Client): boolean {
@@ -223,8 +237,10 @@ export class Clams {
     }
     const bed = t.bed, bank = bed.bank;
     if (t.phase === "bank") {
-      if (here(bank) > 3 && t.walks++ < 2) return go(bank, "Walking to a clam bed");
+      if (here(bank) > 3 && t.walks++ < WALKS) return pass(t, bank, "Walking to a clam bed");
       t.phase = here(bank) <= 3 ? "pick" : "home";
+      // The same bed is the first choice of the next trip too.
+      if (t.phase === "home") this.miss(c, bed.key, 600);
       t.walks = 0;
     }
     if (t.phase === "pick" && bed.dive) {
@@ -237,7 +253,7 @@ export class Clams {
         const down = ents.y[e]! > bed.y + 1.1 && depth > SHELF;
         if ((down || here(bed) > 1.2) && ents.mode[e] === MODE_SWIM && led.swimTo(c, bed.x, bed.y + .24, bed.z))
           return { kind: "wait", words: "Diving for pearls", wake: tick + 3 };
-        if (here(bed) > 1.4 && t.walks++ < 2) return go(bed, "Swimming to the clam bed", true);
+        if (here(bed) > 1.4 && t.walks++ < WALKS) return pass(t, bed, "Swimming to the clam bed", true);
         if (here(bed) <= 1.4 && t.looks < 5) {
           if (!t.looks || !jobs.pickPlant(c, bed.key)) {
             led.face(c, bed.x, bed.y + .1, bed.z);
@@ -280,7 +296,7 @@ export class Clams {
         && !world.claims.enemyNear(me.team, bed.x, bed.z, ENEMY_FOUNDATION, ENEMY_PILLAR)
         && led.reachable(c, bank.x, NaN, bank.z, 1)) {
         if (here(bed) > 1.4) {
-          if (t.walks++ < 2 && led.reachable(c, bed.x, NaN, bed.z, 1)) return go(bed, "Swimming to a shallow clam", true);
+          if (t.walks++ < WALKS && led.reachable(c, bed.x, NaN, bed.z, 1)) return pass(t, bed, "Swimming to a shallow clam", true);
         } else if (t.looks < 4) {
           if (!t.looks || !jobs.pickPlant(c, bed.key)) {
             led.face(c, bed.x, bed.y + .1, bed.z);
@@ -291,17 +307,12 @@ export class Clams {
         }
       }
       this.seen.delete(c);
-      if (!task.made) {
-        let missed = this.missed.get(c);
-        if (!missed) this.missed.set(c, missed = new Map());
-        if (missed.size >= 128) missed.delete(missed.keys().next().value!);
-        missed.set(bed.key, tick + 120 * TICK_RATE);
-      }
+      if (!task.made) this.miss(c, bed.key, 120);
       t.phase = "back";
       t.walks = 0;
     }
     if (t.phase === "back") {
-      if (here(bank) > 2 && t.walks++ < 2) return go(bank, "Returning to shore", true);
+      if (here(bank) > 2 && t.walks++ < WALKS) return pass(t, bank, "Returning to shore", true);
       if (here(bank) <= 3 && task.made && !t.landing) t.landing = bank;
       // Walk or fly between patches only after surfacing on a safe shore. An isolated shell
       // need not cost a second round trip from home. Keep a hard cap on total detour and misses.
@@ -321,7 +332,7 @@ export class Clams {
       t.walks = 0;
     }
     if (t.phase === "home") {
-      if (here(home) > 4 && t.walks++ < 2) return go(home, "Returning from the shore");
+      if (here(home) > 4 && t.walks++ < WALKS) return go(home, "Returning from the shore");
       if (!task.made || here(home) > 4) return blocked;
       t.phase = "store";
     }

@@ -56,6 +56,31 @@ test("a wreck goes down its rungs under a tool, and each rung gives all it holds
   expect(h.host.items.audit()).toEqual([]);
 });
 
+test("Salvage tells only its owner what each blow gave and when the bag fills", () => {
+  const c = city([{ kind: COMPACT, x: 100, z: 100 }]);
+  const car = c.refs[0]!, { h } = c, items = h.host.items;
+  const ada = hand(h, "ada"), bob = hand(h, "bob");
+  const [mine, his] = [h.client(ada.id)!, h.client(bob.id)!];
+  const told = () => GIVEN.map((item) => mine.gained.get(h.reg.index.get("core:" + item)!) ?? 0);
+  mine.gained.clear();
+  blows(c, ada.src, car, 8);
+  expect([told(), mine.gatherFull]).toEqual([ada.has(), false]);
+  expect(told().slice(0, 4)).toEqual([10, 4, 2, 4]);
+  // No slot left, nor a stack to add to: the goods are lost as before, and she hears why.
+  const inv = items.inv(ada.rec), hatchet = h.reg.index.get("core:hatchet")!;
+  for (const item of GIVEN) {
+    const n = count(h, ada.id, item);
+    if (n > 0) items.burnItem(ada.rec, h.reg.index.get("core:" + item)!, n);
+  }
+  while (items.mint(ada.rec, hatchet, 1) === 1);
+  expect(inv.total(hatchet)).toBeGreaterThan(0);
+  mine.gained.clear();
+  blows(c, ada.src, car, 8);
+  expect([ada.has(), told(), mine.gatherFull]).toEqual([GIVEN.map(() => 0), GIVEN.map(() => 0), true]);
+  expect([his.gained.size, his.gatherFull]).toEqual([0, false]);
+  expect(items.audit()).toEqual([]);
+});
+
 test("a rung gives the same whatever the blows, and bare hands strike 1", () => {
   const c = city([{ kind: COMPACT, x: 100, z: 100 }, { kind: COMPACT, x: 100, z: 120 }]);
   const [one, two] = c.refs as [number, number];

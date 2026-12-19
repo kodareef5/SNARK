@@ -8,6 +8,7 @@ import type { Production, ProductionContext, ProductionTask, ProductionStep, Sup
 import { EE } from "./ee.ts";
 import { draw } from "./blueprints.ts";
 import { localPlaces, settlements, type Settlement } from "./settlement.ts";
+import { seek } from "./plots.ts";
 
 const CAMP: Project = {
   key: "field-camp", title: "Field camp", tier: "stone",
@@ -24,6 +25,9 @@ const CAMP: Project = {
   ],
 };
 
+/** Metres round a field site that its camp may stand, the nearest kept clear when the site has a store or is a bank, and places judged a turn. */
+const CAMP_NEAR = 14, CAMP_FAR = 60, CAMP_TRIES = 200;
+
 const blocked = (words: string): ProductionStep => ({ kind: "blocked", words });
 const wait = (words: string): ProductionStep => ({ kind: "wait", words });
 
@@ -31,6 +35,8 @@ export class Colonies {
   private readonly ctx: ProductionContext;
   private readonly shop: Production;
   private readonly resting = new WeakMap<Settlement, number>();
+  /** Where his look for a camp's ground has got to, by site: rows are replaced as they change, their ids are not. */
+  private readonly looking = new Map<string, { at: number }>();
   constructor(ctx: ProductionContext, shop: Production) {
     this.ctx = ctx;
     this.shop = shop;
@@ -77,20 +83,23 @@ export class Colonies {
     if (!ee.safeTrip(c, s.ground.x, s.ground.z, false)) return blocked("Waiting for a safe way to the field camp");
     const d = draw(world.reg, CAMP);
     if (!s.camp) {
-      const x = s.ground.x, z = s.ground.z;
-      for (let i = 0; i < 12 && !s.camp; i++) {
-        // The bank is the diver's way in and out. Keep it open, like a field store.
-        const r = i === 0 && !s.boxes.length && s.id !== "shore" ? 0 : 14 + 8 * Math.floor(i / 6), angle = i * Math.PI / 3;
-        const px = x + r * Math.sin(angle), pz = z + r * Math.cos(angle);
+      // The bank is the diver's way in and out, and a field store's front is his: keep them open.
+      const near = s.boxes.length || s.id === "shore" ? CAMP_NEAR : 0;
+      let cursor = this.looking.get(s.id);
+      if (!cursor) this.looking.set(s.id, cursor = { at: 0 });
+      // Twelve spots round the site, each just so, found none at the salvage site on 2026-12-18; nudged 5 m, six would do.
+      const w = seek(cursor, s.ground, { near, far: CAMP_FAR }, CAMP_TRIES, (px, pz) => {
         if (s.id === "shore") {
           const y = world.hf.heightAt(px, pz);
-          if (world.hf.waterTop(px, y, pz) > y) continue;
+          if (world.hf.waterTop(px, y, pz) > y) return;
         }
-        const w = projects.groundAt(me, d, px, pz);
-        if (w && settlements.replace(me, settlements.list(me).map(row => row === s ? { ...row, camp: w } : row))) {
-          records.dirty.add(me.pid);
-          return wait("Found a level site for the field camp");
-        }
+        return projects.groundAt(me, d, px, pz);
+      });
+      if (w === undefined) return wait("Looking for ground for the field camp");
+      this.looking.delete(s.id);
+      if (w && settlements.replace(me, settlements.list(me).map(row => row === s ? { ...row, camp: w } : row))) {
+        records.dirty.add(me.pid);
+        return wait("Found a level site for the field camp");
       }
       this.resting.set(s, world.tick + 3600 * TICK_RATE);
       return blocked("No clear ground at the field site");

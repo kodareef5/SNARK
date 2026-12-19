@@ -654,6 +654,22 @@ test("Checking cars for loot and collecting cars issue distinct manual orders", 
   expect(p.rows(KEY_EE_PLACE).some(r => r.includes("Expeditions"))).toBe(false);
 });
 
+test("Car collection can change independently of driving", () => {
+  const p = player();
+  p.tell(1, "", "", null, null, undefined, pilot);
+  p.open();
+  p.choose(3);
+  expect(p.rows(KEY_EE_PLACE)).toContain("Collect new cars · Off");
+  p.choose(7);
+  expect(p.sent.at(-1)?.request).toBe("auto collect on");
+  p.answer(P.RESULT_OK);
+  p.tell(1, "", "", null, null, undefined, { ...pilot, policy: { ...EE_DEFAULTS, collect: true } });
+  expect(p.rows(KEY_EE_PLACE)).toContain("Collect new cars · On");
+  p.key("Escape");
+  p.choose(5);
+  expect(p.rows(KEY_EE_PLACE)).toContain("Tribe cars · Off");
+});
+
 test("The drop switch reaches the menu and leaves saved pad counts in place", () => {
   const p = player();
   p.tell(1, "", "", null, null, undefined, pilot);
@@ -662,7 +678,7 @@ test("The drop switch reaches the menu and leaves saved pad counts in place", ()
   expect(p.sent.at(-1)?.request).toBe("auto drops off");
   p.answer(P.RESULT_OK);
   p.tell(1, "", "", null, null, undefined, { ...pilot, policy: { ...EE_DEFAULTS, drops: false } });
-  expect(p.rows(KEY_EE_PLACE).at(-1)).toBe("Short drop hunts · Off");
+  expect(p.rows(KEY_EE_PLACE)).toContain("Short drop hunts · Off");
   const w = new BitWriter(64);
   writePolicy(w, EE_DEFAULTS, true);
   w.varint(17);
@@ -726,6 +742,12 @@ test("Storage finds the assigned carrier, sort and a chosen box site", () => {
   p.open();
   p.choose(6, 4, 3);
   expect(p.sent.at(-1)?.request).toBe("sort");
+  p.answer(P.RESULT_OK);
+  p.open();
+  p.choose(6, 4);
+  expect(p.rows(KEY_EE_PLACE)[6]).toContain("Remove emptied chests");
+  p.choose(7);
+  expect(p.sent.at(-1)?.request).toBe("consolidate");
   p.answer(P.RESULT_OK);
   p.open();
   p.choose(6, 4, 5);

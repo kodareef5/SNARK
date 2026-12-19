@@ -9,12 +9,13 @@ import { geography } from "./geography.ts";
 import { workshopBill } from "./round.ts";
 import { TAME_ITEM } from "./collect.ts";
 import { restingPen } from "./mind/pen-detour.ts";
+import { chitinLack } from "./industry.ts";
 
 /** Rounds of the stations in a row, after which whatever else there is to do has a turn first. */
 const ROUNDS_MOST = 5;
 const WORKSHOP = [
   ["piece_turret_auto", 2], ["round_advanced_rifle", 200], ["piece_foundation_metal", 12],
-  ["electronics", 70], ["polymer", 90], ["paste", 150], ["ingot", 700],
+  ["electronics", 70], ["polymer", 90], ["paste", 600], ["ingot", 700],
 ] as const;
 
 export function productionOffers(day: Day, plan: HomeNeeds, ctx: Context, state: {
@@ -26,7 +27,10 @@ export function productionOffers(day: Day, plan: HomeNeeds, ctx: Context, state:
 }) {
   const { c, st, pack, jobs, items, reg, me, p, now, boxes, pos, options, eligible, add, bag, load, limit, paused, loaded, site, works, supply } = day;
   const { shortage } = plan;
-  if (!loaded && !options.length && !works?.workshop && !works?.pad && !works?.production?.minimum && site?.progressive && site.finished === "metal" && site.vault && site.compound &&
+  // Only with nothing more pressing to do. Housekeeping (bringing the chests into the vault) is for when there is
+  // nothing at all, below this, so it does not hold the turrets back.
+  const pressing = options.some(o => o.purpose !== "optional");
+  if (!loaded && !pressing && !works?.workshop && !works?.pad && !works?.production?.minimum && site?.progressive && site.finished === "metal" && site.vault && site.compound &&
       p.stock && p.build && p.expand && p.process && p.inventory && p.stores && jobs.stores.free(c, pos, 8)) {
     const shop = ctx.ee.work!.production;
     for (const [name, target] of WORKSHOP) {
@@ -179,7 +183,7 @@ export function productionOffers(day: Day, plan: HomeNeeds, ctx: Context, state:
     // every goal will want he once stayed out for twenty minutes while the house stood waiting for thirty-four.
     const chitin = canon(reg, reg.index.get("core:chitin") ?? 0), keratin = reg.index.get("core:keratin");
     const held = shortage && canon(reg, shortage.item) === chitin ? shortage.lack : 0, soon = Math.ceil(1.25 * (wanted?.get(chitin) ?? 0));
-    const lack = soon || Math.max(held, works.wild.get(chitin) ?? 0);
+    const lack = chitinLack(reg, works, shortage);
     if (keratin && lack && p.gather && p.hunt && p.build && !restingPen(st, "trap", day.world.tick) && eligible("trap") && ctx.ee.work!.production.trap.any(c, pos)) {
       const where = ctx.ee.work!.production.trap.destination(c);
       add("trap", site?.pen ? "recover" : held ? "prerequisite" : soon || works.projectChitin ? "supply" : "reserve", "Pen what gives keratin and shoot it, for the paste the build waits on", {

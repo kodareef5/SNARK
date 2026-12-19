@@ -75,6 +75,8 @@ export function interiorPartition(tier: BaseTier, p: BasePiece): boolean {
 
 export interface HomePiece extends BasePiece {
   prior?: BasePiece[];
+  /** A piece of the Tek hall's storeys over the metal house, asked for once its shell is Tek (tekLayout). */
+  rise?: true;
 }
 
 /** Sir. EE keeps old partitions in place until the owner asks to reclaim them. */
@@ -90,17 +92,80 @@ export function homeLayout(tier: BaseTier): HomePiece[] {
       out.push({ ...p, form: "stairs", up: "n", prior: [p] });
     } else out.push(p);
   }
-  // The middle spans need the adjoining floor in place before they can snap.
+  return out.sort(byStorey(tier));
+}
+
+/** Storey by storey: walls, then the slabs they carry, the middle spans last, as they need the adjoining floor to snap. */
+function byStorey(tier: BaseTier) {
   const west = tier === "stone" ? -1 : -2;
   const order = ({ form, level, cell: [x, z] }: BasePiece) => {
-    if (form === "thing") return 8;
+    if (form === "thing") return 1000;
     const stage = level * 4;
     if (form !== "ceiling") return stage;
     const supported = x === west || x === 3 || z === west - 2 || z === 1 ||
       z === -2 && (x === -1 || x === 0) || z === -1 && x === 2;
     return stage + (supported ? 1 : 2);
   };
-  return out.sort((a, b) => order(a) - order(b));
+  return (a: BasePiece, b: BasePiece) => order(a) - order(b);
+}
+
+/**
+ * Where the Tek hall's dino gateway stands: the outer face of the stairs' column (side e of x = 3), over cells (3,0) and
+ * (3,1) at the front corner, beside the stairs' foot. A gateway reaches from its own cell to the one before it, two
+ * storeys up. Until the four metal walls it replaces come down (Homestead.swaps) they stand for it: the builder hangs no
+ * gate on them.
+ */
+export const TEK_GATE = { cell: [3, 1] as [number, number], side: "e" as Side };
+
+/** Storeys of the Tek hall, the metal house's two among them. Each more is some hundred Tek pieces of polymer and crystal. */
+export const TEK_STOREYS = 3;
+
+/** The slabs of the Tek hall's roof at its four corners, where a turret stands on each (Homestead.roofMounts). */
+export const TEK_ROOF: readonly BasePiece[] = ([[3, 1], [-2, 1], [3, -4], [-2, -4]] as const).map(([x, z]) =>
+  ({ form: "ceiling", cell: [x, z] as [number, number], level: TEK_STOREYS - 1 }));
+
+/**
+ * The Tek hall: the metal house with its old partitions gone (Homestead.surplus), carried up to `storeys` open floors.
+ * Each storey over the metal two has the metal house's outer walls and the two short walls that carry its middle slabs:
+ * a gutted metal house stands on exactly those (tests/survivor/ee-tek-hall.test.ts). The stairs go up as a switchback
+ * from the metal house's own (tekFlight). What stands of an older tier counts as built: the shell is made Tek where it can
+ * be taken down safely (Homestead.swaps).
+ */
+export function tekLayout(storeys = TEK_STOREYS): HomePiece[] {
+  const metal = homeLayout("metal").filter(p => p.form !== "thing");
+  const open = (p: BasePiece) => p.form === "ceiling" && p.level >= 1 && p.level < storeys - 1 &&
+    p.cell[0] === tekFlight(p.level).cell[0] && p.cell[1] === tekFlight(p.level).cell[1];
+  // The dino gate: two storeys by two cells of the west face, which carry nothing but each other.
+  const shut = metal.filter(p => p.form === "wall" && p.side === "e" && p.cell[0] === 3 && p.cell[1] >= 0 && p.cell[1] <= 1 && p.level <= 1);
+  const out: HomePiece[] = metal.filter(p => !open(p) && !shut.includes(p));
+  for (const form of ["gateway", "gate"]) out.push({ form, ...TEK_GATE, level: 0, prior: shut });
+  const walls = metal.filter(p => p.level === 1 && p.form === "wall"), slabs = metal.filter(p => p.level === 1 && p.form === "ceiling");
+  for (let level = 1; level < storeys; level++) {
+    if (level < storeys - 1) out.push({ form: "stairs", ...tekFlight(level), level, rise: true });
+    if (level < 2) continue;
+    for (const w of walls) out.push({ form: "wall", cell: w.cell, side: w.side, level, rise: true });
+    for (const c of slabs) {
+      const p: HomePiece = { form: "ceiling", cell: c.cell, level, rise: true };
+      if (!open(p)) out.push(p);
+    }
+  }
+  return out.sort(byStorey("metal"));
+}
+
+/**
+ * The flight of the hall's stairs on a storey, under the opening it climbs through. The metal house's own (level 0) rises
+ * north in (3,-1) and lands in (3,-2). A flight is walked only from a clear foot to a clear landing (server/led-stairs.ts
+ * landings), and a slab comes out only where nothing hangs on it: the middle slabs hang on their neighbours, the ones on
+ * the west wall do not (tests/survivor/ee-tek-hall.test.ts). So the next flight goes on north from that landing, in
+ * (3,-3) to (3,-4) by the wall, and any over it turn back south beside it, from (2,-4) to (2,-2), and so on.
+ */
+export function tekFlight(level: number): { cell: [number, number]; up: Side } {
+  return level % 2 ? { cell: [3, -3], up: "n" } : { cell: [2, -3], up: "s" };
+}
+
+/** The hall's slabs that come out for its stairs: in the metal house's roof and in each storey's floor but the top one. */
+export function tekOpenings(storeys = TEK_STOREYS): BasePiece[] {
+  return Array.from({ length: Math.max(0, storeys - 2) }, (_, i) => ({ form: "ceiling", cell: tekFlight(1 + i).cell, level: 1 + i }));
 }
 
 export function vaultLayout(): BasePiece[] {

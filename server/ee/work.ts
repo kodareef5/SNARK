@@ -1,5 +1,4 @@
 import { preferenceWarning } from "./memory.ts";
-import { preference } from "./guide.ts";
 // An order survives breaks in control. Only a live lead can act on it.
 
 import { TICK_RATE } from "../../shared/coords.ts";
@@ -9,7 +8,7 @@ import { CHOOSE_DIED, EE_END_ARRIVED, EE_WHY_BYTES, SESSION_ALIVE, SESSION_DEAD 
 import { filledAt } from "../../shared/world/plan.ts";
 import type { Plan } from "../plans.ts";
 import type { Client } from "../game.ts";
-import { LED_ROOTED, LED_TOOK } from "../led.ts";
+import { LED_ROOTED, LED_TOOK, LED_UNSAFE } from "../led.ts";
 import { Autopilot, permitted } from "./autopilot.ts";
 import { Activity } from "./activity.ts";
 import type { Advice } from "./advice.ts";
@@ -28,6 +27,7 @@ import { starterGrove, stowable, sweepResources, type Sweep } from "./foraging.t
 import type { HomeSite, Survey } from "./homestead.ts";
 import { STORAGE_NEAR } from "./storage.ts";
 import { nextMove } from "./organize.ts";
+import { FORGES, VAULT } from "./consolidate.ts";
 import { SAY_JOB_YOURS, SAY_OFF_TO, tally } from "./lines.ts";
 import { starterFloor, unfinished } from "./stage.ts";
 import type { Tune } from "./mind/tune.ts";
@@ -54,6 +54,8 @@ export interface Assignment {
   /** Optional cost inputs for a candidate. A selected job still replans a safe route before leaving. */
   destination?: { x: number; z: number };
   packing?: number;
+  /** The player asked for this one thing, so it is done with the switch for such trips off. */
+  asked?: boolean;
   risk?: number;
   auto?: string;
   project?: HomeSite["project"];
@@ -115,6 +117,8 @@ interface Run {
   training?: { xp: number; batches: number };
   /** The walks he was sent on one after the other, with nothing done between them, and the few places they went to. */
   pacing?: { places: string[]; walks: number };
+  /** What the job does where the walk it is on ends short. */
+  missed?(why: string): boolean;
 }
 
 export class Work {
@@ -197,6 +201,7 @@ export class Work {
     if (warning) return warning;
     const st = rec.own(EE);
     if (st.active) return "";
+    this.pilot.returned(st);
     if (st.leading && led.riding(c)) return "Take over the ride first";
     if (st.leading) ee.stop(c);
     const why = this.takeAuto(c, st);
@@ -675,6 +680,19 @@ export class Work {
     return true;
   }
 
+  /** The job's own answer to a walk that ended short: another place, asked for at its next step. */
+  private elsewhere(c: Client, r: Run, why: string): boolean {
+    const { missed } = r;
+    delete r.missed;
+    if (!missed?.(why)) return false;
+    r.phase = "ready";
+    r.attempts = 0;
+    r.last = this.ctx.world.tick;
+    r.wake = r.last + 1;
+    delete r.distance;
+    return true;
+  }
+
   private stationWalk(c: Client, r: Run, why: string): boolean {
     const a = r.st.queue[0];
     if (r.phase !== "walk" || a?.auto !== "works" || !a.task || /unsafe|danger|\b(?:locked)\b|not yours/i.test(why)) return false;
@@ -709,10 +727,12 @@ export class Work {
     if (!arrived) {
       if (r.phase !== "walk" && r.phase !== "trip") return false;
       if (r.phase === "walk") this.ctx.jobs.stores.walkFailed(c);
+      if (why === LED_UNSAFE) this.pilot.turnedAway(c, r.st, r.st.queue[0]);
       if (this.mind.owns(r.st.queue[0])) {
         this.fail(c, r, why);
         return true;
       }
+      if (r.phase === "walk" && this.elsewhere(c, r, why)) return true;
       if (this.stationWalk(c, r, why)) return true;
       const search = this.sites.get(r.st.queue[0]!), grove = this.groves.get(r.st.queue[0]!);
       if (r.phase === "walk" && (search?.target || grove?.destination)) {
@@ -727,6 +747,7 @@ export class Work {
       this.fail(c, r, why);
       return true;
     }
+    delete r.missed;
     if (r.phase === "trip") {
       if (this.mind.owns(r.st.queue[0])) {
         r.phase = "ready";
@@ -831,7 +852,10 @@ export class Work {
       if (r.st.active && a && !r.outing) this.activity.resume(c, a.known ? "prey" : a.auto ?? "other");
       if (r.st.active) this.activity.sample(c, tick, r.assembling && r.phase === "ready" ? "craft" : r.phase, r.st.doing);
       // Wherever his work takes him he keeps an eye out for an animal worth having.
-      if (r.st.active) this.production.collector.look(c, r.st);
+      if (r.st.active) {
+        this.production.collector.look(c, r.st);
+        this.pilot.watch(c, r.st);
+      }
       if (!a && !r.st.active && !r.outing || (r.st.active || r.outing || a?.mode !== "trip") && !this.ctx.allowed()) {
         this.ctx.led.release(c, "jobs are turned off");
         continue;
@@ -1257,6 +1281,11 @@ export class Work {
       this.progress(c, r);
       return "";
     }
+    // The Tek hall: what it replaces comes down before the builder sets up what goes in its place.
+    if (a.mode === "settle" && this.production.homestead.isHall(site)) {
+      const down = this.production.rebuild(c, site, task);
+      if (down) return this.act(c, r, a, down);
+    }
     const home = this.production.homestead;
     const box = a.menu && a.mode !== "settle" ? home.container(c, st.engram) : undefined;
     if (task.opened) {
@@ -1477,7 +1506,9 @@ export class Work {
     if (a.mode === "storage") {
       if (task.pending) return this.act(c, r, a, this.production.prepare(c, task, []));
       const site = r.st.site;
-      const step = a.auto ? site && (site.progressive ? this.production.homestead.extra(c, site, r.st.engram, true, a.auto === "extra-vault")
+      const tek = a.auto === "tek-store" ? "core:tek_dedicated_storage" : a.auto === "tek-vault" ? "core:tek_vault" : "";
+      const step = tek ? site && this.production.homestead.tekStore(c, site, world.reg.index.get(tek) ?? 0)
+        : a.auto ? site && (site.progressive ? this.production.homestead.extra(c, site, r.st.engram, true, a.auto === "extra-vault")
           : this.production.homestead.yard(c, site, r.st.engram))
         : this.production.homestead.storage(c, a);
       if (!step) return "No free storage floor at home";
@@ -1507,6 +1538,8 @@ export class Work {
       }
       return this.act(c, r, a, step);
     }
+    if (a.mode === "sort" && a.material === VAULT) return this.consolidate(c, r, a, task);
+    if (a.mode === "sort" && a.material === FORGES) return this.consolidate(c, r, a, task, true);
     if (a.mode === "sort") return this.sort(c, r, a, task, item);
     if (a.mode === "empty") return this.empty(c, r, a, task, item);
     if (task.item !== item || (task.pending && !task.pending.item)) return "The recipe changed. Please place this order again";
@@ -1597,34 +1630,20 @@ export class Work {
       a.started = true;
       return this.ctx.ee.care?.supply?.(c, item) ? "" : "No safe prey in reach";
     }
+    if (a.auto && !a.carrier) return this.unload(c, r, a, task);
     if (!a.deposit) {
       const source = a.carrier ? jobs.carrier(c, a.carrier) : records.byPid.get(c.pid);
       if (typeof source === "string") return source;
       if (!source || a.carrier && a.carrier !== r.st.carrier) return "Your assigned carrier changed";
-      const keep = a.auto && !a.carrier ? preference(source, world.mapHash).keep : [];
-      const inv = items.inv(source), raw = a.auto ? stowable(reg, JOB_KINDS).filter(k => !keep.includes(reg.ids[k]!)) : sweepResources(reg, JOB_KINDS).items;
-      // On his own he puts away what still fits and leaves the rest for the next box, so one full item does not hold up the others.
-      const fits = new Map<number, boolean>();
-      const fit = (id: number) => {
-        let ok = fits.get(id);
-        if (ok === undefined) fits.set(id, ok = !a.auto || this.production.inventory(c, task, id).space > 0);
-        return ok;
-      };
-      let n = 0, left = false;
-      const field = a.auto === "empty" && !a.carrier ? this.production.projects.fieldItem(c) : 0;
-      const first = field && raw.includes(field) && fit(field) && inv.total(field) ? field : 0;
+      const inv = items.inv(source), raw = sweepResources(reg, JOB_KINDS).items;
+      let n = 0;
       for (let i = 0; i < inv.bag; i++) {
         const id = inv.item[i]!;
-        if (!id || inv.flags[i] || !raw.includes(id) || first && id !== first || n && item !== id) continue;
-        if (!fit(id)) {
-          left = true;
-          continue;
-        }
+        if (!id || inv.flags[i] || !raw.includes(id) || n && item !== id) continue;
         item = id;
         n += inv.count[i]!;
       }
       if (!n) {
-        if (left && !a.done) return STORAGE_FULL;
         this.complete(c, r, a.done ? `Stored ${a.done} resources` : "No gathered resources to store");
         return "";
       }
@@ -1639,23 +1658,40 @@ export class Work {
       a.deposit = n;
       this.progress(c, r);
     }
-    if (a.auto === "empty" && r.st.site && permission(r.st, "stores") && permission(r.st, "inventory")) {
-      const before = this.bag(c, item);
-      const stage = this.production.projects.stage(c, r.st.site, task, item, before);
+    const { pid, space } = this.production.inventory(c, task, item);
+    if (!space) return this.expand(c, r.st, a) ? "" : STORAGE_FULL;
+    return this.deposit(c, r, a, task, pid, item);
+  }
+
+  /**
+   * His own unloading: whatever is not of his kit goes away (kit.ts), and then he takes the empty ball his kit lacks.
+   * What has no place stays with him, so one full item does not hold up the others.
+   */
+  private unload(c: Client, r: Run, a: Assignment, task: ProductionTask): string {
+    const { st } = r, { production } = this, { world: { reg } } = this.ctx;
+    const free = permission(st, "stores") && permission(st, "inventory"), field = production.projects.fieldItem(c);
+    if (a.auto === "empty" && st.site && free && field && this.bag(c, field)) {
+      const before = this.bag(c, field), stage = production.projects.stage(c, st.site, task, field, before);
       if (stage) {
-        a.deposit! -= before - this.bag(c, item);
+        if (this.bag(c, field) < before) this.progress(c, r);
         return this.act(c, r, a, stage);
       }
     }
-    const { pid, space } = this.production.inventory(c, task, item, !!a.auto);
-    if (!space) {
-      if (this.expand(c, r.st, a)) return "";
-      if (!a.auto || !a.done) return STORAGE_FULL;
-      // The last box filled up under this load. The next look takes what else fits, or ends with what was stored.
-      delete a.deposit;
-      return "";
+    const step = production.putAway(c, task, free ? {} : { only: new Set(stowable(reg, JOB_KINDS)) });
+    if (step) {
+      const { stored } = step;
+      if (stored) {
+        if (st.site && a.auto === "empty") production.projects.delivered(c, st.site, stored.pid, stored.item, stored.held, stored.count);
+        a.done = (a.done ?? 0) + stored.count;
+        this.progress(c, r);
+      }
+      return this.act(c, r, a, step);
     }
-    return this.deposit(c, r, a, task, pid, item);
+    const ball = free && a.auto === "empty" && st.policy?.collect ? production.takeBall(c, task) : undefined;
+    if (ball) return this.act(c, r, a, ball);
+    if (!a.done && this.pilot.encumbered(c, st)) return STORAGE_FULL;
+    this.complete(c, r, a.done ? `Stored ${a.done} things` : "Nothing to put away");
+    return "";
   }
 
   private deposit(c: Client, r: Run, a: Assignment, task: ProductionTask, pid: number, item: number): string {
@@ -1663,12 +1699,19 @@ export class Work {
     const step = this.production.store(c, task, pid, item, a.deposit!);
     const moved = before - this.bag(c, item);
     if (moved > 0) {
-      if (r.st.site && a.auto === "empty") this.production.projects.delivered(c, r.st.site, pid, item, before, moved);
       a.deposit! -= moved;
       a.done = (a.done ?? 0) + moved;
       this.progress(c, r);
       this.production.interrupt(c, task);
     }
+    return this.act(c, r, a, step);
+  }
+
+  private consolidate(c: Client, r: Run, a: Assignment, task: ProductionTask, forges = false): string {
+    const me = this.ctx.records.byPid.get(c.pid)!, { consolidator } = this.production;
+    const step: ReturnType<typeof consolidator.step> = forges ? consolidator.retire(c, me, task) : consolidator.step(c, me, task);
+    if (step.cleared) a.done = (a.done ?? 0) + 1;
+    if (step.stored || step.cleared || step.progress !== undefined) this.progress(c, r);
     return this.act(c, r, a, step);
   }
 
@@ -1773,9 +1816,10 @@ export class Work {
       r.phase = "walk";
       const { stores } = this.ctx.jobs;
       stores.walking(c, step.x, step.z);
+      r.missed = step.missed;
       const why = led.go(c, step.x, step.y, step.z, { reach: step.reach, run: true, fly: step.fly !== false, ...(step.pad === false && { pad: false }) });
       if (why) stores.walkFailed(c);
-      return why;
+      return why && this.elsewhere(c, r, why) ? "" : why;
     }
     if (step.kind === "train") {
       const { jobs } = this.ctx, me = records.byPid.get(c.pid)!;

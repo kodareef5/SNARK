@@ -11,6 +11,7 @@ import { TICK_RATE } from "../../shared/coords.ts";
 import { fitBytes, type BitWriter } from "../../shared/net/codec.ts";
 import { EE_JOB_NONE, EE_LABEL_BYTES, EE_QUEUE_MAX, writeEeNews, writePolicy, readPolicy, EE_DEFAULTS, type EePolicy, type EePilot } from "../../shared/net/ee.ts";
 import { EE_DOING_BYTES, EE_END_ARRIVED, EE_END_OWN, EE_END_STOPPED, EE_WHY_BYTES, MAX_CHAT_CHARS, OWN_EE, TEXT_LOCAL } from "../../shared/net/protocol.ts";
+import { JET_CUIRASS } from "../../shared/sim/character.ts";
 import { F_ALIVE } from "../../shared/sim/entities.ts";
 import type { Chat } from "../chat.ts";
 import type { Client, GameServer } from "../game.ts";
@@ -21,6 +22,7 @@ import type { ServerWorld } from "../world.ts";
 import { playerOrders, readHints, resumable, savedInterruption, validOrder } from "./saved-work.ts";
 import { pending } from "./loads.ts";
 import { validSite, type HomeSite } from "./homestead.ts";
+import type { Tune } from "./mind/tune.ts";
 import type { ProductionTask } from "./production.ts";
 import type { Assignment, Work } from "./work.ts";
 import type { Job, JobEnd } from "./jobs.ts";
@@ -153,8 +155,10 @@ saved({
     w.bool(!!task);
     if (task) w.string(JSON.stringify(remap(task, to.toSaved)));
     const aside = !!st.aside?.length;
-    if (st.resumeAfterUpdate || policy.drops || st.cooking || aside) w.u8(st.resumeAfterUpdate ? 1 : 0);
-    if (policy.drops || st.cooking || aside) w.u8(policy.drops ? 1 : 0);
+    // The switch for collecting cars rides in the same byte, and only where it is not as the one for driving them.
+    const collects = policy.collect === policy.car ? 0 : policy.collect ? 6 : 2, more = policy.drops || !!collects || !!st.cooking || aside;
+    if (st.resumeAfterUpdate || more) w.u8(st.resumeAfterUpdate ? 1 : 0);
+    if (more) w.u8((policy.drops ? 1 : 0) | collects);
     // An empty text stands for no cooking batch when jobs set aside follow it.
     if (st.cooking || aside) w.string(st.cooking ? JSON.stringify(remap(st.cooking, to.toSaved)) : "");
     if (aside) w.string(JSON.stringify(st.aside!.map(job => remap(job, to.toSaved))));
@@ -186,7 +190,11 @@ saved({
     }
     // Older records end with at most seven padding bits.
     if (r.remainingBits >= 8 && r.u8() === 1) st.resumeAfterUpdate = true;
-    if (r.remainingBits >= 8) policy.drops = r.u8() === 1;
+    if (r.remainingBits >= 8) {
+      const bits = r.u8();
+      policy.drops = (bits & 1) !== 0;
+      if (bits & 2) policy.collect = (bits & 4) !== 0;
+    }
     if (r.remainingBits >= 8) {
       try {
         const text = r.string(32768), a: unknown = text ? JSON.parse(text) : undefined;
@@ -350,6 +358,20 @@ export interface EeContext {
   /** The setting (SirEE), and a number that changes when any setting does. */
   allowed(): boolean;
   settings(): number;
+}
+
+/** Whether his suit flies him on his trips: a home past wood, the suit not forbidden him, and its cuirass on him. */
+export function flies(world: ServerWorld, c: Client, st: EeState | undefined): boolean {
+  return !!st?.site?.finished && st.site.finished !== "wood" && st.policy?.suit !== false &&
+    c.ent >= 0 && !!(world.ents.jetGear[c.ent]! & JET_CUIRASS);
+}
+
+/**
+ * Metres from home he goes to prey he knows of: farther where his suit flies him than on foot. One figure for the trap,
+ * the tame and the hunt, so that none of them is fenced nearer than he gets in a few minutes.
+ */
+export function preyReach(world: ServerWorld, tune: Tune, c: Client, st: EeState | undefined): number {
+  return flies(world, c, st) ? Math.max(tune.PreyFlyMetres, tune.PreyFarMetres) : tune.PreyFarMetres;
 }
 
 export class Ee {

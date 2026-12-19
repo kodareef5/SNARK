@@ -142,6 +142,38 @@ test("With no food carried he takes a meal from his box", () => {
   }
 });
 
+test("He eats useful food from a box first and leaves unsuitable meals alone", () => {
+  for (const edible of [true, false]) {
+    const { h, ada, me, at } = camp({ host: { wild: false } });
+    try {
+      const { box } = homeBox(h, ada, { x: at.x + 3, z: at.z }), meat = id("meat_cooked"), { mind } = h.host.ee.work!;
+      h.host.items.mint(box, meat, 10);
+      const st = me.own(EE);
+      h.say(ada, `ee go ${at.x} ${at.z + 30}`);
+      h.run(300);
+      st.active = true;
+      if (!edible) (mind["ctx"] as { use: (...a: unknown[]) => number }).use = () => -1;
+      setShare(h, ada, V_FOOD, 0.3);
+      let trips = 0, was = false, fed = 0;
+      for (let i = 0; i < 20 * 30; i++) {
+        h.run(1000 / 30);
+        const eating = st.queue[0]?.auto === "pantry";
+        if (eating && !was) trips++;
+        // The other work of that very moment: it puts away all the food it finds on him.
+        if (was && !eating) {
+          fed ||= share(h, ada, V_FOOD);
+          const bag = h.host.items.inv(me);
+          h.host.items.mint(box, meat, h.host.items.burnItem(me, meat, bag.total(meat)) ? 1 : 0);
+        }
+        was = eating;
+      }
+      expect(trips).toBe(1);
+      if (edible) expect(fed).toBeGreaterThan(0.6);
+      else expect(fed).toBeLessThan(0.31);
+    } finally { h.host.shutdown(); }
+  }
+});
+
 test("On autopilot stat points are spent as they come, most on weight", () => {
   const { h, me } = walking({ level: 30, auto: true });
   try {

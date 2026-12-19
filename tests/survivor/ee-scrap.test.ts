@@ -7,7 +7,11 @@ import { JET_CUIRASS } from "../../shared/sim/character.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
 import { EE_DEFAULTS } from "../../shared/net/ee.ts";
 import { city } from "../fixtures/city.ts";
-import { count, id, pos, put, record, survivor } from "../kit/kit.ts";
+import type { Assignment } from "../../server/ee/work.ts";
+import { recent } from "../../server/ee/voyage.ts";
+import { count, id, pos, put, record, survivor, until } from "../kit/kit.ts";
+
+const NO_WAY = "he found no way there";
 
 /** A street with a car that still has all of it, and one on its roof that has only its body left. Home is up the street. */
 function street(bus = false) {
@@ -171,4 +175,74 @@ test("A polymer trip describes its wreck, useful oil and remaining rungs", () =>
     expect(route.expected).toContainEqual(["core:polymer", 10]);
     expect(route.expected).toContainEqual(["core:oil", 4]);
   } finally { h.host.shutdown(); }
+});
+
+test("He tries other sides of a wreck and leaves blocked wrecks for later", () => {
+  const { c, h, me, cl, home, scrap } = street();
+  try {
+    const want = new Set([id("crystal")]), car = c.refs[0]!;
+    const task: ProductionTask = { mode: "works", item: id("crystal"), amount: 1, plan: 0, autopilot: true, anchor: home };
+    const next = (): ProductionStep => {
+      let step = scrap.step(cl, me, task, want);
+      for (let i = 0; i < 3 && step.kind === "wait"; i++) step = scrap.step(cl, me, task, want);
+      return step;
+    };
+    const places = new Set<string>();
+    let step = next();
+    for (; step.kind === "go" && step.words === "Going to a wreck"; step = next()) {
+      expect(step.missed!("he was stopped at a fence")).toBe(false);
+      places.add(step.x.toFixed(1) + "," + step.z.toFixed(1));
+      expect(step.missed!(NO_WAY)).toBe(true);
+      expect(places.size).toBeLessThanOrEqual(8);
+    }
+    expect(places.size).toBeGreaterThan(4);
+    // The nearest wreck is the first choice of the next trip, so it is not offered again until it has rested.
+    expect(step).toMatchObject({ kind: "blocked", words: "No wreck I could work" });
+    expect([scrap.find(cl, home, 300, want), scrap.any(cl, home, want)]).toEqual([undefined, false]);
+    h.world.tick += 1801 * TICK_RATE;
+    expect(scrap.find(cl, home, 300, want)).toBe(car);
+  } finally { h.host.shutdown(); }
+});
+
+test("He changes sides on one trip and keeps credit for an interrupted haul", () => {
+  const { h, ada, me, cl, home, items } = street();
+  const { led } = h.host, work = h.host.ee.work!, st = me.own(EE), real = led.go.bind(led);
+  try {
+    const where = { x: 120, z: 120 }, wreckWalks: string[] = [];
+    const salvage = (): Assignment => ({ mode: "make", auto: "salvage", label: "Salvaging", ...home, item: "core:crystal", amount: 4,
+      task: { mode: "works", item: id("crystal"), amount: 4, plan: 0, autopilot: true, anchor: home },
+      voyage: { where, want: [["core:crystal", 4]], expected: [["core:crystal", 4]], work: 45, unload: 15 } } as Assignment);
+    // The way-finder refuses the first two sides he asks for.
+    led.go = ((...a: Parameters<typeof real>) => {
+      const side = a[1].toFixed(1) + "," + a[3].toFixed(1);
+      if (Math.hypot(a[1] - where.x, a[3] - where.z) < 5 && !wreckWalks.includes(side)) wreckWalks.push(side);
+      return wreckWalks.indexOf(side) === 0 || wreckWalks.indexOf(side) === 1 ? NO_WAY : real(...a);
+    }) as typeof led.go;
+    h.host.ee.work!.production.industry.plan = (() => ({ scrap: new Map([[id("crystal"), 4]]), steps: [], stations: new Map(), wild: new Map(), fetch: [] })) as never;
+    h.say(ada, "ee auto");
+    const order = salvage();
+    st.queue.splice(0, Infinity, order);
+    expect(until(h, () => count(h, ada, "crystal") > 0, 40)).toBe(true);
+    expect(st.queue[0]).toBe(order);
+    expect(wreckWalks.length).toBeGreaterThanOrEqual(3);
+
+    const pilot = work.pilot, memory = () => pilot["memory"](st), now = () => pilot["time"]();
+    const finish = (start: number, why?: string) => {
+      const a = salvage();
+      pilot["departed"].set(a, { tick: h.world.tick - 100 * TICK_RATE, counts: [start] });
+      pilot.finish(cl, st, a, why);
+      return recent(h.world, me, where, "salvage", "core:crystal")!;
+    };
+    // He stands far from home with the crystal on him.
+    put(h, ada, { x: home.x, z: home.z + 100 });
+    items.mint(me, id("crystal"), 10);
+    const held = count(h, ada, "crystal");
+    expect(finish(held - 10, NO_WAY)).toMatchObject({ state: "success", amount: 10, misses: 0 });
+    expect(memory().barred("salvage", now())).toBe(false);
+    expect(finish(held, NO_WAY)).toMatchObject({ state: "access", misses: 1 });
+    expect(memory().barred("salvage", now())).toBe(true);
+    // The home is still as short of other things as it was: that is no judgement on this trip.
+    expect(finish(held - 10)).toMatchObject({ state: "success", misses: 0 });
+    expect(memory().barred("salvage", now())).toBe(false);
+  } finally { led.go = real; h.host.shutdown(); }
 });

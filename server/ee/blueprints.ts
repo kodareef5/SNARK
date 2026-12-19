@@ -11,7 +11,7 @@ import { poseOf, type Frame } from "../../shared/world/lattice/frames.ts";
 import { key0, key1 } from "../../shared/world/lattice/module.ts";
 import { pieceBook, placePieces, type PieceBook, type Placed } from "../../shared/world/plan.ts";
 
-const TIERS = { thatch: 0, wood: 1, stone: 2, metal: 3 } as const;
+const TIERS = { thatch: 0, wood: 1, stone: 2, metal: 3, tek: 4 } as const;
 /** Half a wall's thickness and the air left behind a thing that stands against it, in metres. */
 const WALL_HALF = 0.1, GAP = 0.04;
 /** Half the side of a cell. */
@@ -84,12 +84,13 @@ export function cellAt(reg: Registry, frame: Frame, d: Drawn, cell: readonly [nu
  */
 export function fittingAt(reg: Registry, frame: Frame, d: Drawn, f: Fitting, kind: number): { x: number; z: number; yaw: number } {
   const [i, j] = f.cell, c = cellAt(reg, frame, d, f.cell);
+  // In the middle of its cell it needs no wall's way: a one-cell building (a generator bunker) has no pair to read.
+  if (f.side === "c") return { x: c.x, z: c.z, yaw: frame.yaw };
   // A metre east and a metre south, as they lie in the world: read off two cells of the layout that are side by side.
   // The lattice's keys do not run past the layout's own corner, so the pair is taken inside it.
   const i0 = Math.min(i, d.east - 1), j0 = Math.min(j, d.south - 1);
   const west = cellAt(reg, frame, d, [i0, j]), east = cellAt(reg, frame, d, [i0 + 1, j]), north = cellAt(reg, frame, d, [i, j0]), south = cellAt(reg, frame, d, [i, j0 + 1]);
   const ex = (east.x - west.x) / (2 * HALF_CELL), ez = (east.z - west.z) / (2 * HALF_CELL), sx = (south.x - north.x) / (2 * HALF_CELL), sz = (south.z - north.z) / (2 * HALF_CELL);
-  if (f.side === "c") return { x: c.x, z: c.z, yaw: frame.yaw };
   const out = HALF_CELL - WALL_HALF - GAP - reg.halfZ[kind]!, along = f.along ?? 0;
   // Toward its wall, and along it.
   const [nx, nz] = f.side === "n" ? [-sx, -sz] : f.side === "s" ? [sx, sz] : f.side === "e" ? [ex, ez] : [-ex, -ez];

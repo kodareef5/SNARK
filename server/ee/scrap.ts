@@ -8,8 +8,8 @@ import { geography } from "./geography.ts";
 import type { ItemDef } from "../../shared/content/defs.ts";
 import { CHUNK_SIZE, TICK_RATE } from "../../shared/coords.ts";
 import { BOX_OPEN, BOX_SELF, MOVE_AUTO, RESULT_OK, RESULT_WAIT } from "../../shared/net/protocol.ts";
-import { EE } from "./ee.ts";
-import { BTN_PRIMARY, JET_CUIRASS } from "../../shared/sim/character.ts";
+import { EE, flies } from "./ee.ts";
+import { BTN_PRIMARY } from "../../shared/sim/character.ts";
 import { FLAG_BLUEPRINT, HOTBAR_SLOTS } from "../../shared/sim/items.ts";
 import { recent, rested, type Voyage } from "./voyage.ts";
 import { rungAt, rungShare } from "../../shared/world/breaking.ts";
@@ -21,6 +21,7 @@ import { placeFree } from "../place.ts";
 import type { EntityRecord } from "../records.ts";
 import { LIGHT_SHARE } from "./jobs.ts";
 import type { Production, ProductionContext, ProductionStep, ProductionTask } from "./production.ts";
+import { STORAGE_NEAR } from "./storage.ts";
 
 type Spot = { x: number; z: number };
 
@@ -36,6 +37,13 @@ const HEIGHTS: readonly number[] = [0.9, 0.5, 1.3];
 const KNOWN_TICKS = 20 * TICK_RATE;
 /** The most wrecks of one trip, so that a fault cannot keep him out. */
 const WRECKS_MOST = 12;
+/**
+ * Ticks a wreck he could not work from any side is left alone, and how many he sets out for and comes nowhere near before
+ * he goes home. The nearest wreck is always the first choice: with nothing kept of it he went to the same two for an hour.
+ */
+const SHUN_TICKS = 1800 * TICK_RATE, LOST_MOST = 3;
+/** Metres from a wreck within which a walk with no way speaks of that side of it, not of the wreck. */
+const BESIDE = 30;
 
 interface Trip {
   /** What he carried of each thing when he set out: what is over at the end is the haul. */
@@ -46,9 +54,13 @@ interface Trip {
   /** The wreck he is at, the side he tries, where he stands for it and where his blow lands. */
   ref?: number;
   side: number;
+  /** The way he first came to it, which its sides are counted from: counted from where he stands, they changed as he walked. */
+  turn?: number;
   stand?: { x: number; y: number; z: number; ax: number; ay: number; az: number };
   /** Walks toward that place that ended short of it. */
   walks: number;
+  /** Wrecks he set out for and came nowhere near. */
+  lost?: number;
   /** Its health at his last look, and the tick it last fell. */
   hp?: number;
   fellAt?: number;
@@ -72,6 +84,8 @@ export class Scrap {
   private readonly trips = new WeakMap<ProductionTask, Trip>();
   /** Per survivor: whether a wreck with what was asked for stood in reach at the last look, and when that was. */
   private readonly known = new WeakMap<Client, Map<string, { tick: number; ref?: number }>>();
+  /** Per survivor: the wrecks he could not work, and the tick each is looked at again. */
+  private readonly shunned = new WeakMap<Client, Map<number, number>>();
 
   constructor(ctx: ProductionContext, shop: Production) {
     this.ctx = ctx;
@@ -88,10 +102,20 @@ export class Scrap {
     return false;
   }
 
+  private shuns(c: Client, ref: number): boolean {
+    return (this.shunned.get(c)?.get(ref) ?? 0) > this.ctx.world.tick;
+  }
+
+  private shun(c: Client, ref: number): void {
+    const { tick } = this.ctx.world;
+    let list = this.shunned.get(c);
+    if (!list) this.shunned.set(c, list = new Map());
+    for (const [old, until] of list) if (until <= tick) list.delete(old);
+    list.set(ref, tick + SHUN_TICKS);
+  }
+
   private canFly(c: Client): boolean {
-    const st = this.ctx.records.byPid.get(c.pid)?.part(EE);
-    return !!st?.site?.finished && st.site.finished !== "wood" && st.policy?.suit !== false &&
-      c.ent >= 0 && !!(this.ctx.world.ents.jetGear[c.ent]! & JET_CUIRASS);
+    return flies(this.ctx.world, c, this.ctx.records.byPid.get(c.pid)?.part(EE));
   }
 
   /**
@@ -109,7 +133,7 @@ export class Scrap {
       const t = structs.chunks[chunk];
       if (!t) return;
       const ref = chunk * 65536 + slot, x = t.x[slot]!, z = t.z[slot]!, d = Math.hypot(x - from.x, z - from.z);
-      if (d >= least || skip?.has(ref) || local && Math.hypot(x - home.x, z - home.z) > radius || !this.has(chunk, slot, wanted)) return;
+      if (d >= least || skip?.has(ref) || this.shuns(c, ref) || local && Math.hypot(x - home.x, z - home.z) > radius || !this.has(chunk, slot, wanted)) return;
       const y = hf.heightAt(x, z);
       if (Math.abs(t.y[slot]! - y) > 3 || hf.waterTop(x, y, z) > y + .5) return;
       if (claims.enemyNear(me.team, x, z, ENEMY_FOUNDATION, ENEMY_PILLAR) || !ee.safeTrip(c, x, z, false)) return;
@@ -180,18 +204,18 @@ export class Scrap {
     if (!cache) this.known.set(c, cache = new Map());
     const seen = cache.get(key);
     if (seen && tick - seen.tick < KNOWN_TICKS &&
-        (seen.ref === undefined || this.has(Math.floor(seen.ref / 65536), seen.ref & 65535, wanted))) return seen.ref;
+        (seen.ref === undefined || !this.shuns(c, seen.ref) && this.has(Math.floor(seen.ref / 65536), seen.ref & 65535, wanted))) return seen.ref;
     const ref = this.find(c, home, tune.PatchMetres, wanted);
     if (cache.size >= 16) cache.clear();
     cache.set(key, { tick, ref });
     return ref;
   }
 
-  /** Where a level look from outside meets the wreck `ref` on its side `side`, counted from the one he is on, and where he stands for it. */
-  private side(c: Client, ref: number, side: number): Trip["stand"] {
-    const { world } = this.ctx, { structs, reg, ents, hf } = world, t = structs.chunks[Math.floor(ref / 65536)]!, s = ref & 0xffff;
+  /** Where a level look from outside meets the wreck `ref` on its side `side`, counted from the one that faces `first`, and where he stands for it. */
+  private side(ref: number, side: number, first: number): Trip["stand"] {
+    const { world } = this.ctx, { structs, reg, hf } = world, t = structs.chunks[Math.floor(ref / 65536)]!, s = ref & 0xffff;
     const x = t.x[s]!, z = t.z[s]!, kind = t.kind[s]!, far = Math.hypot(reg.halfX[kind]!, reg.halfZ[kind]!) + 2;
-    const turn = Math.atan2(ents.x[c.ent]! - x, ents.z[c.ent]! - z) + side * 2 * Math.PI / SIDES, ux = Math.sin(turn), uz = Math.cos(turn);
+    const turn = first + side * 2 * Math.PI / SIDES, ux = Math.sin(turn), uz = Math.cos(turn);
     const ground = hf.heightAt(x + ux * far, z + uz * far);
     for (const h of HEIGHTS) {
       if (castWorld(world, x + ux * far, ground + h, z + uz * far, -ux, 0, -uz, far + .5) !== HIT_STRUCTURE || rayHit.ref !== ref) continue;
@@ -321,13 +345,15 @@ export class Scrap {
         if (Math.hypot(t.x[s]! - here.x, t.z[s]! - here.z) > 320) trip.ref = undefined;
       }
       trip.side = trip.walks = 0;
+      delete trip.turn;
       delete trip.hp;
       if (trip.ref === undefined) return (trip.home = true), this.bring(c, me, task, trip);
     }
     const ref = trip.ref, t = structs.chunks[Math.floor(ref / 65536)]!, slot = ref & 0xffff;
     if (!trip.stand) {
-      while (trip.side < SIDES && !(trip.stand = this.side(c, ref, trip.side))) trip.side++;
-      if (!trip.stand) return leave(ref), wait("Going on to the next wreck");
+      trip.turn ??= Math.atan2(here.x - t.x[slot]!, here.z - t.z[slot]!);
+      while (trip.side < SIDES && !(trip.stand = this.side(ref, trip.side, trip.turn))) trip.side++;
+      if (!trip.stand) return this.shun(c, ref), leave(ref), wait("Going on to the next wreck");
       trip.walks = 0;
     }
     const { stand } = trip;
@@ -338,8 +364,24 @@ export class Scrap {
         trip.side++;
         return wait("Trying another side of the wreck");
       }
+      // One wreck in twelve over Miami has no way to the side he comes from, and every one has a way to another.
+      const missed = (why: string): boolean => {
+        if (!/found no way/.test(why)) return false;
+        const x = ents.x[c.ent]!, z = ents.z[c.ent]!;
+        if (Math.hypot(t.x[slot]! - x, t.z[slot]! - z) > BESIDE) {
+          // Still at home, it is the home he has no way out of, and no wreck is to blame.
+          if (Math.hypot(home.x - x, home.z - z) <= STORAGE_NEAR) return false;
+          this.shun(c, ref);
+          leave(ref);
+          if ((trip.lost = (trip.lost ?? 0) + 1) >= LOST_MOST) trip.home = true;
+          return true;
+        }
+        delete trip.stand;
+        trip.side++;
+        return true;
+      };
       // He flies or walks there. A side he finds no way to is no reason to go by pad: the next side is a few steps on.
-      return { kind: "go", x: stand.x, y: stand.y, z: stand.z, reach: 1, ...(Math.hypot(stand.x - here.x, stand.z - here.z) < 250 && { pad: false }), words: "Going to a wreck" };
+      return { kind: "go", x: stand.x, y: stand.y, z: stand.z, reach: 1, ...(Math.hypot(stand.x - here.x, stand.z - here.z) < 250 && { pad: false }), words: "Going to a wreck", missed };
     }
     // Remember where the route actually took him, including later stops.
     if (world.reg.ids[task.item] === "core:crystal" && (!trip.district ||

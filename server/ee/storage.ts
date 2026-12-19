@@ -47,6 +47,14 @@ const SHUT_TICKS = 1800 * TICK_RATE;
  * he slid in, could not walk out again, and stood there for eighty minutes.
  */
 const ELBOW = 0.12;
+/**
+ * Slots of a bulk thing about the home before a dedicated box is given to it: a dozen chests' worth of stone, not the
+ * fiber of one trip. And how long the choice stands before it is looked at again.
+ */
+export const DEDICATED_SLOTS = 20;
+const CLAIM_TICKS = TICK_RATE;
+/** Stacks he moves into a dedicated box at a time. */
+const GATHER_STACKS = 4;
 
 export class Stores {
   private readonly ctx: StoreContext;
@@ -59,6 +67,7 @@ export class Stores {
    */
   private readonly walks = new WeakMap<Client, { pid: number; x: number; z: number; failed: number }>();
   private readonly shut = new WeakMap<Client, Map<number, number>>();
+  private readonly claimed = new WeakMap<Client, { tick: number; claims: ReadonlyMap<number, number>; unserved: readonly number[] }>();
 
   constructor(ctx: StoreContext) {
     this.ctx = ctx;
@@ -67,6 +76,71 @@ export class Stores {
   isBox(kind: number): boolean {
     const { reg } = this.ctx.own.world, def = reg.defs[kind];
     return def?.type === "structure" && def.class === "container" && !!def.slots && !def.device && !reg.takeOnly[kind] && !reg.holds[kind];
+  }
+
+  /** A vault: one box for what eight chests hold, and the last to fall to whoever breaks in. A Tek vault holds seven vaults' worth. */
+  isVault(kind: number): boolean {
+    const { index } = this.ctx.own.world.reg;
+    return kind !== 0 && (kind === index.get("core:vault") || kind === index.get("core:tek_vault"));
+  }
+
+  /** A Tek dedicated storage: 1800 slots of one bulk thing, locked to what goes into it first. */
+  isDedicated(kind: number): boolean {
+    return kind !== 0 && this.ctx.own.world.reg.dedicated[kind] === 1;
+  }
+
+  /**
+   * The thing each empty dedicated box among `boxes` is given to: the bulk things that fill the most slots of the other
+   * boxes, DEDICATED_SLOTS at the least, that no dedicated box has a stack's room for already, one to a box. The game
+   * locks such a box to what goes in first, so it is chosen, not left to whatever is put away next: a handful of fiber
+   * would have taken eighteen hundred slots that were meant for stone. Worked out again after CLAIM_TICKS.
+   */
+  claims(c: Client): ReadonlyMap<number, number> {
+    return this.bulk(c).claims;
+  }
+
+  /** The bulk things that fill DEDICATED_SLOTS and more of his boxes at home and have no dedicated box: one more each is wanted. */
+  unserved(c: Client): readonly number[] {
+    return this.bulk(c).unserved;
+  }
+
+  private bulk(c: Client): { claims: ReadonlyMap<number, number>; unserved: readonly number[] } {
+    const { world: { tick, reg }, items } = this.ctx.own, { table } = items, last = this.claimed.get(c);
+    if (last && tick - last.tick < CLAIM_TICKS) return last;
+    const claims = new Map<number, number>(), unserved: number[] = [], slots = new Map<number, number>(), served = new Set<number>(), empty: EntityRecord[] = [];
+    // Over the boxes of his home, wherever he is: the same box is given to the same thing from the street and from the yard.
+    const st = this.ctx.ee.state(c), home = st?.site ?? (st?.home || st?.anchored ? { x: st.homeX, z: st.homeZ } : undefined);
+    const look = { tick, claims, unserved };
+    this.claimed.set(c, look);
+    const boxes = home ? this.forHome(c, this.list(c, home)).filter(b => Math.hypot(b.x - home.x, b.z - home.z) <= STORAGE_NEAR) : [];
+    for (const box of boxes) {
+      const inv = items.inv(box);
+      if (this.isDedicated(box.kind)) {
+        const held = inv.resource();
+        if (!held) empty.push(box);
+        else if (inv.room(held, 0, table) >= stackOf(held, 0, table)) served.add(held);
+        continue;
+      }
+      for (let s = 0; s < inv.bag; s++) {
+        const item = inv.item[s]!;
+        if (item && !inv.flags[s] && reg.bulkResource[item]) slots.set(item, (slots.get(item) ?? 0) + 1);
+      }
+    }
+    const wanted = [...slots].filter(([item, n]) => n >= DEDICATED_SLOTS && !served.has(item)).sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+    for (const [i, box] of empty.sort((a, b) => a.pid - b.pid).entries()) if (wanted[i]) claims.set(box.pid, wanted[i]![0]);
+    for (const [item] of wanted.slice(empty.length)) unserved.push(item);
+    return look;
+  }
+
+  /** The boxes `item` may be put into: a dedicated box only for what it holds, or what it is given to while it is empty. */
+  fit(c: Client, boxes: EntityRecord[], item: number): EntityRecord[] {
+    if (!boxes.some(b => this.isDedicated(b.kind))) return boxes;
+    const claims = this.claims(c), { items } = this.ctx.own;
+    return boxes.filter(b => {
+      if (!this.isDedicated(b.kind)) return true;
+      const held = items.inv(b).resource();
+      return held ? held === item : claims.get(b.pid) === item;
+    });
   }
 
   private allowed(c: Client, ref: number): boolean {
@@ -107,6 +181,11 @@ export class Stores {
     if (st && (st.anchored || st.home) && (st.homeX !== x || st.homeZ !== z) &&
         (st.homeX !== anchor?.x || st.homeZ !== anchor?.z)) near(st.homeX, st.homeZ);
     if (anchor && (anchor.x !== x || anchor.z !== z)) near(anchor.x, anchor.z);
+    // Asked about one thing, the dedicated boxes that are not for it are no box of it: they hold none, and take none.
+    if (item && [...boxes.values()].some(b => this.isDedicated(b.kind))) {
+      const fits = new Set(this.fit(c, [...boxes.values()], item));
+      for (const [at, box] of boxes) if (!fits.has(box)) boxes.delete(at);
+    }
     if (boxes.size < 2) return [...boxes.values()];
     // One he found no way to, as a shed with a rock in its door, is left out while there are others: every job that
     // wanted wood set out for it again, with twenty boxes of wood beside it.
@@ -168,17 +247,21 @@ export class Stores {
       allowed: (from: number, to: number, item: number) => boolean) {
     const st = this.ctx.ee.state(c), site = st?.site;
     const warehouse = site?.works?.find(w => w.done && w.key === "warehouse")?.fr;
-    if (!warehouse || !site || this.hardToEnter(c, warehouse)) return;
+    if (!site) return;
     const foundry = site.works?.find(w => w.done && w.key === "foundry")?.fr;
     const { world: { structs, reg }, items } = this.ctx.own;
-    const managed = this.forHome(c, boxes).filter(b => b.pid !== st.home && site.boxes.includes(b.pid));
-    const shelves = managed.filter(b => structs.deck.at(b.at)?.fr === warehouse);
+    const gathered = this.gather(c, boxes, loose, allowed, foundry);
+    if (gathered) return gathered;
+    const managed = this.forHome(c, boxes).filter(b => b.pid !== st.home && site.boxes.includes(b.pid) && !this.isVault(b.kind) && !this.isDedicated(b.kind));
+    // The vaults first. Goods go into them and never back out to a shelf, or he would carry them to and fro.
+    const shelves = [...this.forHome(c, boxes).filter(b => this.isVault(b.kind)),
+      ...warehouse && !this.hardToEnter(c, warehouse) ? managed.filter(b => structs.deck.at(b.at)?.fr === warehouse) : []];
     const me = this.ctx.own.records.byPid.get(c.pid);
     if (!shelves.length || !me) return;
     const bag = items.inv(me), free = .8 * (me.carryWeight?.[1] ?? Infinity) - bag.weight(items.table);
     for (const from of managed) {
       const frame = structs.deck.at(from.at)?.fr, inv = items.inv(from);
-      if (frame === warehouse || foundry && frame === foundry || inv.bag - inv.used() >= 2) continue;
+      if (warehouse && frame === warehouse || foundry && frame === foundry || inv.bag - inv.used() >= 2) continue;
       for (const [item, n] of loose.get(from) ?? []) {
         const keep = this.workingStock(reg.ids[item]!);
         if (!keep) continue;
@@ -193,16 +276,57 @@ export class Stores {
     }
   }
 
+  /**
+   * A move of a dedicated box's thing into it from another box at home, a few stacks at a time and the fullest box
+   * first, until all of it is in one place. Then a chest that held only that stands empty, and comes down
+   * (consolidate.ts). The workshop's boxes keep what feeds its forge, and his player's home box is theirs.
+   */
+  private gather(c: Client, boxes: EntityRecord[], loose: Map<EntityRecord, Map<number, number>>,
+      allowed: (from: number, to: number, item: number) => boolean, foundry?: number) {
+    const st = this.ctx.ee.state(c), { world: { structs }, items, records } = this.ctx.own, { table } = items;
+    const home = this.forHome(c, boxes), me = records.byPid.get(c.pid);
+    if (!st || !me || !home.some(b => this.isDedicated(b.kind))) return;
+    const claims = this.claims(c);
+    const bag = items.inv(me), free = .8 * (me.carryWeight?.[1] ?? Infinity) - bag.weight(table);
+    for (const to of home) {
+      if (!this.isDedicated(to.kind)) continue;
+      const item = items.inv(to).resource() || claims.get(to.pid) || 0, stack = item && stackOf(item, 0, table);
+      const room = item ? items.inv(to).room(item, 0, table) : 0;
+      if (!item || room < stack) continue;
+      const from = home.filter(b => b !== to && b.pid !== st.home && !this.isDedicated(b.kind) && !(foundry && structs.deck.at(b.at)?.fr === foundry))
+        .map(b => ({ b, n: loose.get(b)?.get(item) ?? 0 })).filter(r => r.n >= stack).sort((a, b) => b.n - a.n || a.b.pid - b.b.pid);
+      // As much as he carries in one walk, or a few stacks straight across between two in his reach.
+      const carry = Math.min(bag.room(item, 0, table), table.weight[item] ? Math.floor(free / table.weight[item]!) : Infinity);
+      for (const { b, n } of from) {
+        const most = this.serves(c, b) && this.serves(c, to) ? GATHER_STACKS * stack : Math.min(GATHER_STACKS * stack, carry);
+        const count = Math.floor(Math.min(n, room, most) / stack) * stack;
+        if (count >= stack && allowed(b.pid, to.pid, item)) return { from: b, to, item, count };
+      }
+    }
+  }
+
   /** Rank new automatic deliveries only. Keep working stock by the workshops, with excess bulky loads in the warehouse.
    * Never send him across the compound for a handful of leftovers, or split a load just to use the preferred building. */
   delivery(c: Client, boxes: EntityRecord[], item: number, amount: number): EntityRecord[] {
-    boxes = this.forHome(c, boxes);
+    boxes = this.fit(c, this.forHome(c, boxes), item);
     const site = this.ctx.ee.state(c)?.site;
+    // What has a dedicated box goes into it before any other: there it is in one place, and takes none of the slots
+    // the vaults keep for everything else. The workshop's ore and gasoline still go to its own shelves by the forge.
+    const stock = this.ctx.own.items, own = (b: EntityRecord) => this.isDedicated(b.kind) ? stock.inv(b).room(item, 0, stock.table) : 0;
+    const fed = ["core:ore", "core:gasoline"].includes(this.ctx.own.world.reg.ids[item]!) && site?.works?.some(w => w.done && w.key === "foundry");
+    if (amount && !fed && boxes.some(b => own(b) > 0)) return [...boxes].sort((a, b) => Math.min(amount, own(b)) - Math.min(amount, own(a)) || a.pid - b.pid);
     if (site?.vault && rare.has(this.ctx.own.world.reg.ids[item]!))
       return [...boxes].sort((a, b) => Number(b.pid === site.vault) - Number(a.pid === site.vault));
-    if (boxes.length < 2 || !site?.works?.length || !amount) return boxes;
-    const warehouse = site.works.find(w => w.done && w.key === "warehouse")?.fr;
-    const foundry = site.works.find(w => w.done && w.key === "foundry")?.fr;
+    if (boxes.length < 2 || !amount) return boxes;
+    const warehouse = site?.works?.find(w => w.done && w.key === "warehouse")?.fr;
+    const foundry = site?.works?.find(w => w.done && w.key === "foundry")?.fr;
+    // With a vault at home all goes into it that the workshop has not its own boxes for. Spread over chests again it
+    // would only have to be gathered up once more (consolidate.ts).
+    const first = this.ctx.own.world.reg.ids[item]!;
+    if (!foundry || first !== "core:ore" && first !== "core:gasoline") {
+      const room = (b: EntityRecord) => Number(this.isVault(b.kind)) * Math.min(amount, this.ctx.own.items.inv(b).room(item, 0, this.ctx.own.items.table));
+      if (boxes.some(b => room(b) > 0)) return [...boxes].sort((a, b) => room(b) - room(a));
+    }
     if (!warehouse && !foundry) return boxes;
     const { world: { structs, reg }, items } = this.ctx.own;
     const name = reg.ids[item]!, workshop = name === "core:ore" || name === "core:gasoline";

@@ -46,6 +46,13 @@ export class FloorSearch {
   private readonly ground: boolean;
   private readonly launch: boolean;
   private readonly exact: boolean;
+  /**
+   * An exact walk along the floor it starts on, to a place on that floor: every step stays on it. Off the landing of his
+   * keep's stairs, the way to a box on that floor went down onto the flight's slope, through the stairwell, and up to the
+   * box's floor with a jump. He missed the jump and slid into the corner at the flight's foot, a nook with walls on two
+   * sides and a ceiling too low to stand under on the third, and stayed there for the rest of the run (seed 7, 2026-12-18).
+   */
+  private readonly level: boolean;
   private readonly descent: number;
 
   constructor(world: ServerWorld, space: CollisionWorld,
@@ -53,6 +60,7 @@ export class FloorSearch {
     gx: number, gz: number, gy: number,
     ground: boolean, launch: boolean, descent: number, exact = false) {
     this.exact = exact;
+    this.level = exact && Math.abs(gy - start.y) < p.stepUp;
     this.descent = descent;
     this.world = world;
     this.space = space;
@@ -146,6 +154,7 @@ export class FloorSearch {
         drop = true;
       }
     }
+    if (this.level && (drop || Math.abs(y - this.start.y) > stepUp)) return null;
     // Give the walker room for a missed step as well as the planned landing. A rubble path can
     // cross an open shaft diagonally even though the bearing straight ahead has a floor.
     if (Number.isFinite(this.descent) && y - groundUnder(w.hf, x, z, r) > this.descent * 2) {

@@ -110,6 +110,34 @@ test("A failed supply approach rests across jobs, leaving home and an alternate 
   } finally { h.host.shutdown(); }
 });
 
+import { EE } from "../../server/ee/ee.ts";
+
+test("He remembers where a threat turned him back after he returns home", () => {
+  // Miami, 2026-12-19: the trap's one trike in reach stood by a rex. He turned back there, walked home, and the job
+  // failed at home, where a turn is not kept: thirteen minutes on he flew to the same trike, for eight hours.
+  const { h, ada, me, at } = camp({ host: { wild: false } });
+  try {
+    const c = h.client(ada)!, st = me.own(EE), pilot = h.host.ee.work!.pilot, home = { x: at.x - 400, z: at.z };
+    st.active = true;
+    st.site = { x: home.x, z: home.z, boxes: [], tier: "wood" } as typeof st.site;
+    const beyond = { x: at.x + 40, z: at.z + 10 }, aside = { x: at.x, z: at.z + 600 };
+    expect(h.host.ee.safeTrip(c, beyond.x, beyond.z, false)).toBe(true);
+    // Not a trip's, or near home: nothing is kept.
+    pilot.turnedAway(c, st, { auto: "works", mode: "make", label: "works", x: 0, z: 0 });
+    expect(h.host.ee.safeTrip(c, beyond.x, beyond.z, false)).toBe(true);
+    st.site = { ...st.site!, x: at.x - 100 };
+    pilot.turnedAway(c, st, { auto: "trap", mode: "make", label: "trap", x: 0, z: 0 });
+    st.site = { ...st.site!, x: home.x };
+    expect(h.host.ee.safeTrip(c, beyond.x, beyond.z, false)).toBe(true);
+    // The trap's, four hundred metres out: the place past it is not his to try again, another way is.
+    pilot.turnedAway(c, st, { auto: "trap", mode: "make", label: "trap", x: 0, z: 0 });
+    expect(h.host.ee.safeTrip(c, beyond.x, beyond.z, false)).toBe(false);
+    expect(h.host.ee.safeTrip(c, aside.x, aside.z, false)).toBe(true);
+    h.world.tick += 3600 * TICK_RATE;
+    expect(h.host.ee.safeTrip(c, beyond.x, beyond.z, false)).toBe(true);
+  } finally { h.host.shutdown(); }
+});
+
 import { compare, intent, prerequisite, type Purpose } from "../../server/ee/agenda.ts";
 
 test("A fast optional trip cannot outrank recovery or the last achievable milestone", () => {

@@ -27,14 +27,14 @@ const KINDS = ["build", "works", "supply", "search", "upkeep"] as const;
 type Kind = (typeof KINDS)[number];
 const kinds: Record<string, Kind> = {
   wood: "build", stone: "build", metal: "build", vault: "build", compound: "build", outpost: "build", storage: "build",
-  "extra-vault": "build", repair: "build", station: "build", project: "build",
+  "extra-vault": "build", "tek-store": "build", "tek-vault": "build", "retire-forges": "build", consolidate: "build", repair: "build", station: "build", project: "build",
   works: "works", workshop: "works", meals: "works",
   stock: "supply", street: "supply", relay: "supply", away: "supply", salvage: "supply", clams: "supply", trap: "supply", tame: "supply", deliver: "supply", loot: "supply", prey: "supply", drops: "supply", hunt: "supply", crystal: "supply", outing: "supply",
   scout: "search", survey: "search", recon: "search", collection: "supply", camp: "build", link: "build",
 };
 
 const jobs = new Set(["wood", "stone", "metal", "vault", "compound", "outpost", "pick", "hatchet", "empty",
-  "survey", "recon", "collection", "camp", "link", "storage", "extra-vault", "repair", "home", "scout", "recover", "meals", "vessel", "crystal", "water", "drops", "outing", "station", "works", "street", "salvage", "clams", "trap", "tame", "deliver", "loot", "prey", "away", "project", "relay"]);
+  "survey", "recon", "collection", "camp", "link", "storage", "extra-vault", "tek-store", "tek-vault", "retire-forges", "consolidate", "repair", "home", "scout", "recover", "meals", "vessel", "crystal", "water", "drops", "outing", "station", "works", "street", "salvage", "clams", "trap", "tame", "deliver", "loot", "prey", "away", "project", "relay"]);
 
 function job(key: string): string {
   return jobs.has(key) ? key : key.startsWith("stock-") ? "stock" : key.startsWith("workshop-") ? "workshop"

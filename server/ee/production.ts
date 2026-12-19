@@ -30,8 +30,9 @@ import { JOB_KINDS } from "./jobs.ts";
 import { stowable } from "./foraging.ts";
 import { Learning } from "./learning.ts";
 import { fits, kilograms } from "./loads.ts";
-import type { Stores } from "./storage.ts";
-import { Homestead } from "./homestead.ts";
+import { STORAGE_NEAR, type Stores } from "./storage.ts";
+import { emptyBall, roomFor, spares, type Spare } from "./kit.ts";
+import { Homestead, type HomeSite } from "./homestead.ts";
 import { Industry } from "./industry.ts";
 import { Bags } from "./bags.ts";
 import { Clams } from "./clams.ts";
@@ -43,7 +44,8 @@ import type { Rules } from "../settings/rules.ts";
 import { Links } from "./links.ts";
 import { Colonies } from "./colonies.ts";
 import { Projects } from "./projects.ts";
-import { Salvage } from "./salvage.ts";
+import { Consolidator } from "./consolidate.ts";
+import { CHANGED, Salvage, type SalvagePlan } from "./salvage.ts";
 import type { JobKind, Jobs, JobsContext } from "./jobs.ts";
 
 /** The part of its uses a thing has left when he mends it, so that it does not give out half way through a trip. */
@@ -93,6 +95,9 @@ interface Pending {
   prior: Record<number, number>;
 }
 
+/** The share of what he can carry at which he takes what he took down for the Tek hall to the boxes. */
+const LADEN = 0.8;
+
 export interface ProductionTask {
   /** "works" is an order of the home's industry: a station to build when its item is a station's piece, else a round of them all. */
   mode: "make" | "build" | "repair" | "works" | "project";
@@ -123,6 +128,8 @@ export interface ProductionTask {
 }
 
 export type Supplies = { item: number; count: number }[];
+/** What went into a box, which one, and how many of it he held before. */
+export interface Stored { pid: number; item: number; count: number; held: number }
 
 export interface HandCraft {
   item: number;
@@ -134,7 +141,9 @@ export interface HandCraft {
 
 export type ProductionStep = { words: string; progress?: number } & (
   // With `pad` false, a walk that finds no way there does not turn into a trip by teleport pad: for a place near home.
-  { kind: "go"; x: number; y: number; z: number; reach: number; pad?: false; fly?: false }
+  // `missed`, as an outing's `failed`: the walk ended short, and true says the job has another place to try next. A job
+  // that knows other places must give it, for a walk with no way is tried only once more before the job is given up.
+  { kind: "go"; x: number; y: number; z: number; reach: number; pad?: false; fly?: false; missed?(why: string): boolean }
   | { kind: "train"; level: number; ingredient?: HandCraft["ingredient"] }
   | { kind: "gather"; material: string; amount: number; keep: Supplies }
   | { kind: "supply"; item: number; amount: number; keep: Supplies }
@@ -186,6 +195,8 @@ export class Production {
   readonly bags: Bags;
   /** What a finished home builds next, from plans (projects.ts). */
   readonly projects: Projects;
+  /** Moves what many chests hold into the vaults (consolidate.ts). */
+  readonly consolidator: Consolidator;
   readonly colonies: Colonies;
   readonly links: Links;
   private readonly ctx: ProductionContext;
@@ -202,8 +213,74 @@ export class Production {
     this.bags = new Bags(ctx, c => this.trap.busy(c) || this.collector.busy(c));
     this.industry = new Industry(ctx, this);
     this.projects = new Projects(ctx, this);
+    this.consolidator = new Consolidator(ctx, this);
     this.colonies = new Colonies(ctx, this);
     this.links = new Links(ctx, this);
+  }
+
+  /** What of a home he is taking down for its Tek hall: one batch at a time (Homestead.takeDown). */
+  private readonly rebuilding = new WeakMap<HomeSite, SalvagePlan>();
+  private tekItems?: Set<number>;
+  /** The settle jobs whose survivor is on his way to the boxes with what he took down. */
+  private readonly unloading = new WeakSet<ProductionTask>();
+
+  /** The items that set down a piece of the Tek tier. */
+  private tekPieces(): Set<number> {
+    const { reg } = this.ctx.world;
+    return this.tekItems ??= new Set(reg.pieceItem.filter((item, kind) => item && reg.ids[kind]?.endsWith("_tek")));
+  }
+
+  /**
+   * His next step in taking down what the Tek hall replaces, or nothing when it is the builder's turn. A batch is planned
+   * afresh when the last is done or the house changed under it. Inside the house he walks. What he takes down comes into
+   * his pack: when it is full he puts it in the home's boxes and comes back.
+   */
+  rebuild(c: Client, site: HomeSite, task: ProductionTask): ProductionStep | undefined {
+    // Once he has set off for the boxes he puts all of it away before he goes back to the house.
+    const me = this.ctx.records.byPid.get(c.pid)!, bag = this.ctx.items.inv(me), tek = this.tekPieces();
+    const unload = () => {
+      const put = this.putAway(c, task, { pick: slot => !tek.has(bag.item[slot]!) });
+      if (!put) this.unloading.delete(task);
+      else this.unloading.add(task);
+      return put && (put.kind === "go" ? { ...put, fly: false } : put) as ProductionStep | undefined;
+    };
+    // What an older piece comes down as is heavy: he unloads before he is too laden to walk to the next.
+    const [load, most] = me.carryWeight ?? [0, Infinity];
+    if (this.unloading.has(task) || load >= LADEN * most) {
+      const put = unload();
+      if (put) return put;
+    }
+    let plan = this.rebuilding.get(site);
+    for (let tries = 0; tries < 2; tries++) {
+      if (!plan?.rows.length) {
+        const pids = this.homestead.takeDown(c, site);
+        if (!pids.length) {
+          this.rebuilding.delete(site);
+          return;
+        }
+        const made = this.salvage.rebuild(c, site, pids);
+        if (typeof made === "string") return { kind: "blocked", words: made };
+        this.rebuilding.set(site, plan = made);
+        site.hall = true;
+      }
+      const step = this.salvage.step(c, plan);
+      if (step.kind === "blocked" && step.words === CHANGED && !tries) {
+        plan = undefined;
+        continue;
+      }
+      if (step.kind === "blocked" && /pack/.test(step.words)) {
+        // The game gives a piece back whole only for a while after it went up: an older one comes down as part of what it
+        // cost. All that goes in the boxes but the Tek pieces he builds with (spares() keeps his gear).
+        const put = unload();
+        if (put) return put;
+      }
+      if (step.kind === "done") {
+        this.rebuilding.delete(site);
+        return { kind: "wait", words: step.words };
+      }
+      return step.kind === "go" ? { ...step, fly: false } : step;
+    }
+    return { kind: "blocked", words: CHANGED };
   }
 
   interrupt(c: Client, task: ProductionTask): void {
@@ -465,7 +542,8 @@ export class Production {
   /** With `near`, the box with room that is nearest him comes before a fuller stack across the house. */
   inventory(c: Client, task: ProductionTask, item: number, near = false): { pid: number; count: number; space: number } {
     const { stores, items, records } = this.ctx;
-    let boxes = stores.list(c, task.anchor, near ? 0 : item, [task.home, ...task.stores ?? []]);
+    // A dedicated box is only for its own thing, his player's orders too: one put in it first would be all it ever held.
+    let boxes = stores.fit(c, stores.list(c, task.anchor, near ? 0 : item, [task.home, ...task.stores ?? []]), item);
     if (task.autopilot) boxes = stores.delivery(c, boxes, item, records.byPid.get(c.pid)?.inv?.total(item) ?? 0);
     let count = 0, pid = 0, space = 0;
     for (const box of boxes) {
@@ -743,6 +821,86 @@ export class Production {
     if (code !== RESULT_OK) return blocked(`I couldn't move ${name}`);
     const taken = take && this.ctx.stores.isBox(box.kind) ? { item, count: before - inv.count[slot]! } : undefined;
     return { kind: "wait", words: `${take ? "Taking" : "Loading"} ${name}`, taken };
+  }
+
+  /** What each is putting away: the box he is at, and those that would not have it. */
+  private readonly putting = new WeakMap<ProductionTask, { to: number; refused: Set<number> }>();
+
+  /**
+   * Puts one stack that is not of his kit where it belongs: an animal in its ball into the soul vault, where it keeps,
+   * and all else into a box. `stored` tells what went and where. Undefined once nothing is spare that has a place.
+   * He empties all he can into the box he stands at before he goes to the next, so a full pack is a walk or two.
+   * `only` names the items he may touch, `pick` the slots, and `into` the boxes that will do.
+   */
+  putAway(c: Client, task: ProductionTask, o: { only?: ReadonlySet<number>; pick?: (slot: number) => boolean; into?: (pid: number) => boolean } = {}): (ProductionStep & { stored?: Stored }) | undefined {
+    const { records, items, stores, world } = this.ctx, me = records.byPid.get(c.pid), home = task.anchor;
+    if (!me || c.ent < 0 || !home) return;
+    const bag = items.inv(me), keep = preference(me, world.mapHash).keep;
+    const put = this.putting.get(task) ?? { to: 0, refused: new Set<number>() };
+    this.putting.set(task, put);
+    // His own home alone: the boxes about a camp he stops at have their own use.
+    const all = stores.list(c, home, 0, [task.home, ...task.stores ?? []]).filter(b => Math.hypot(b.x - home.x, b.z - home.z) <= STORAGE_NEAR && !put.refused.has(b.pid) && (!o.into || o.into(b.pid)));
+    const vaults = (this.industry.plan(c, home).stations.get(world.reg.index.get("core:soul_vault") ?? 0) ?? []).filter(v => !put.refused.has(v.pid));
+    let next: { box: EntityRecord; spare: Spare; room: number } | undefined;
+    for (const spare of spares(world, items.table, me, bag, keep, o.only)) {
+      if (o.pick && !o.pick(spare.slot)) continue;
+      const ball = !!world.reg.ballEmpty[spare.item];
+      const boxes = [...ball ? vaults : [], ...stores.delivery(c, all, spare.item, spare.count)].flatMap(box => {
+        const room = roomFor(items.inv(box), items.table, bag, spare.slot);
+        return room > 0 ? [{ box, spare, room }] : [];
+      });
+      // A ball goes to the vault before any box, and the rest where the box he is at will have it.
+      const at = ball ? boxes[0] : boxes.find(b => b.box.pid === put.to) ?? boxes[0];
+      if (!at || next && at.box.pid !== put.to) continue;
+      next = at;
+      if (at.box.pid === put.to) break;
+    }
+    if (!next) {
+      this.putting.delete(task);
+      this.interrupt(c, task);
+      return;
+    }
+    const { box, spare: { slot, item }, room } = next;
+    put.to = box.pid;
+    const step = this.open(c, me, task, box);
+    if (step?.kind === "blocked") {
+      this.interrupt(c, task);
+      put.refused.add(box.pid);
+      return wait("Trying another box");
+    }
+    if (step) return step;
+    const held = bag.total(item), had = bag.count[slot]!, count = Math.min(next.spare.count, room);
+    const code = stores.isBox(box.kind) ? stores.move(c, box, slot, item, count)
+      : stores.works(c, box) ? stores.serve(c, box, slot, item, count, false)
+      : this.ctx.move(c, BOX_SELF, slot, BOX_OPEN, MOVE_AUTO, count, item);
+    const moved = had - (bag.item[slot] === item ? bag.count[slot]! : 0);
+    if (code !== RESULT_OK || moved <= 0) {
+      put.refused.add(box.pid);
+      return wait("Trying another box");
+    }
+    return { ...wait(`Putting away ${this.ctx.progression.made(item)}`), stored: { pid: box.pid, item, count: moved, held } };
+  }
+
+  /** How many stacks on him are not of his kit. */
+  extra(me: EntityRecord): number {
+    const { items, world } = this.ctx;
+    return spares(world, items.table, me, items.inv(me), preference(me, world.mapHash).keep).length;
+  }
+
+  /** The empty ball of his kit, where a box or the fabricator has one and he carries none. Undefined when there is nothing to take. */
+  takeBall(c: Client, task: ProductionTask): ProductionStep | undefined {
+    const { records, items, world: { reg } } = this.ctx, me = records.byPid.get(c.pid), item = reg.index.get("core:soul_ball") ?? 0;
+    const from = me && item && !emptyBall(this.ctx.world, items.inv(me)) ? this.ballAt(c, task) : undefined;
+    const step = me && from && this.transfer(c, me, task, from, item, 1, true);
+    if (step && step.kind !== "blocked") return step;
+    this.interrupt(c, task);
+  }
+
+  /** The box at home, or the station, that holds an empty ball. A fabricator keeps what it made until it is taken out. */
+  ballAt(c: Client, task: ProductionTask): EntityRecord | undefined {
+    const { items, stores, world: { reg } } = this.ctx, home = task.anchor!, item = reg.index.get("core:soul_ball") ?? 0;
+    const holds = (b: EntityRecord) => items.inv(b).total(item) > 0;
+    return stores.list(c, home, item).find(holds) ?? [...this.industry.plan(c, home).stations.values()].flat().find(holds);
   }
 
   /** Tasks whose pack took all it could of a load: he crafts with what he has before he gathers again. */

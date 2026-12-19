@@ -30,7 +30,7 @@ import type { Client } from "../game.ts";
 import { placeFree } from "../place.ts";
 import type { EntityRecord } from "../records.ts";
 import { draw, type Drawn } from "./blueprints.ts";
-import { EE } from "./ee.ts";
+import { EE, preyReach } from "./ee.ts";
 import type { Production, ProductionContext, ProductionStep, ProductionTask } from "./production.ts";
 import type { Works } from "./projects.ts";
 import { wildSource } from "./wildlife.ts";
@@ -263,7 +263,16 @@ export class Trap {
     if (!shotgun || !shell) return false;
     const holders = carried ? [me] : [me, ...stores.list(c, home)];
     const guns = holders.some(r => { const inv = items.inv(r); return inv.item.some((k, s) => k === shotgun && !(inv.flags[s]! & FLAG_BLUEPRINT) && inv.dur[s]! >= SHELLS_LEAST); });
-    return guns && holders.reduce((n, r) => n + items.inv(r).total(shell), 0) >= SHELLS_LEAST;
+    if (guns && holders.reduce((n, r) => n + items.inv(r).total(shell), 0) >= SHELLS_LEAST) return true;
+    // At home what he can make does as well: the kit (bill) asks for the gun and its shells, and the shop makes them as
+    // it makes the crossbow and its arrows. Only what he knows or may learn without asking. Waiting for shells to be
+    // found, he never went with the gun: on Miami, 2026-12-19, he had no shells, the one lone trike in reach for a pen
+    // stood by a rex, and stegos, which only the gun takes, were never looked at while the house waited on paste.
+    if (carried) return false;
+    const chain = ["shotgun", "round_shotgun", "round_pistol", "gunpowder", "sparkpowder"].map(name => this.id(name));
+    if (chain.some(k => !k)) return false;
+    const quote = this.shop.learning.quote(me, chain, me.part(EE)?.engram, undefined, true);
+    return !quote.why && !quote.train && !quote.ask;
   }
 
   /**
@@ -276,7 +285,7 @@ export class Trap {
     const { world, records, tune, ee } = this.ctx, { dims, ents, reg, hf, tick } = world;
     // As far as he goes for any prey he knows of: the few that stood nearer were soon gone, and in a city the ground
     // takes a pen round one in four.
-    const r = tune.PreyFarMetres, skip = this.missed.get(c);
+    const r = preyReach(world, tune, c, me.part(EE)), skip = this.missed.get(c);
     const lo = (v: number) => Math.max(0, Math.floor((v - r) / CHUNK_SIZE));
     const hi = (v: number, n: number) => Math.min(n - 1, Math.floor((v + r) / CHUNK_SIZE));
     const herd: { e: number; x: number; z: number; d: number; game: Game; rec: EntityRecord }[] = [];

@@ -353,6 +353,37 @@ test("A reserve of his own he may look for, but only when nothing else is to do"
   h.host.shutdown();
 });
 
+test("He finishes searching for prey before walking home", () => {
+  const { h, ada, me, c, at, box, stock } = factory();
+  const st = me.own(EE), { pilot } = h.host.ee.work!;
+  h.host.items.mint(me, id("pick"), 1);
+  h.host.items.mint(me, id("hatchet"), 1);
+  st.policy = { ...EE_DEFAULTS, gather: false, drops: false, water: "off" };
+  // A home of his own to walk back to, and legs that end well out of its yard.
+  Object.assign(st, { anchored: true, homeX: at.x, homeZ: at.z });
+  h.host.tune.read("ScoutMetres=60\nScoutFarMetres=120\n");
+  const job = (last = false) => {
+    const a = pilot.next(c, st, last);
+    return a && a !== "thinking" ? a : undefined;
+  };
+  stock(box, { hide: 10, chitin: 20 });
+  const first = job(true)!;
+  expect(first).toMatchObject({ auto: "scout", label: "Scout for hide" });
+  put(h, ada, { x: first.x, z: first.z });
+  pilot.finish(c, st, first);
+  // Out at the end of the first leg the call before the last gives him nothing, where it once sent him home, and the
+  // last call gives the next leg from where he stands.
+  expect(job()).toBeUndefined();
+  const second = job(true)!;
+  expect(second).toMatchObject({ auto: "scout", label: "Scout for hide" });
+  expect(Math.hypot(second.x - at.x, second.z - at.z)).toBeGreaterThan(Math.hypot(first.x - at.x, first.z - at.z));
+  put(h, ada, { x: second.x, z: second.z });
+  pilot.finish(c, st, second);
+  // The round is over and found nothing: now he goes home, and rests from the look.
+  expect(job()).toMatchObject({ auto: "home", mode: "trip" });
+  h.host.shutdown();
+});
+
 test("industrial reserves require station, level, fuel and backlog, and never request a second forge", () => {
   const { h, me, stock, place, look, box, items } = factory();
   const st = me.own(EE);

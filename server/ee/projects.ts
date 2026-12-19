@@ -7,6 +7,7 @@
 // the building: only where it is, and how far he has come with it (HomeSite.works).
 
 import { nextBuilding } from "./programme.ts";
+import { seek } from "./plots.ts";
 import { bookDelivery, localPlaces } from "./settlement.ts";
 import { COLLECTION, FOUNDRY, PROJECTS, projectOf, type Fitting } from "../../shared/autopilot/projects.ts";
 import { STRUCT_UNITS as U, TICK_RATE, CHUNK_SIZE, chunkAt } from "../../shared/coords.ts";
@@ -27,7 +28,7 @@ import { placeFree } from "../place.ts";
 import type { EntityRecord } from "../records.ts";
 import { cellAt, draw, fittingAt, type Drawn } from "./blueprints.ts";
 import { EE, type EeState } from "./ee.ts";
-import type { HomeSite } from "./homestead.ts";
+import type { HomeSite, RoofMount } from "./homestead.ts";
 import type { Production, ProductionContext, ProductionStep, ProductionTask } from "./production.ts";
 
 /** A project of a home, as it is saved with the home: which, where, and how far it has come. */
@@ -73,9 +74,11 @@ export function validWorks(value: unknown): value is Works[] {
     [w.fr, w.plan, w.rev, w.depot, w.left].every(n => n === undefined || safe(n) && n > 0) && [w.shell, w.done, w.metal].every(b => b === undefined || typeof b === "boolean"));
 }
 
-/** Metres from his home's middle that he looks for ground, nearest first, and the headings at each. */
+/** Metres from his home's middle that a project's ground lies, where its own `rings` do not say: from the first. */
 const WORKSHOP_RINGS = [14, 18, 22, 26, 30, 34, 38, 42, 46];
-const RINGS = [14, 18, 22, 26, 30], HEADINGS = 12;
+const RINGS = [14, 18, 22, 26, 30];
+/** Metres past a project's last ring he goes on looking (plots.ts). The keep that had none on its rings had ground at 62-80 m. */
+const FARTHER = 100;
 /** Where a drawing's middle is tried when it need not lie just so, in parts of what it may give: the middle first, then nearest first. */
 const ASIDE: readonly (readonly number[])[] = [-1, -0.5, 0, 0.5, 1].flatMap(i => [-1, -0.5, 0, 0.5, 1].map(j => [i, j]))
   .sort((a, b) => Math.hypot(a[0]!, a[1]!) - Math.hypot(b[0]!, b[1]!));
@@ -83,22 +86,28 @@ const ASIDE: readonly (readonly number[])[] = [-1, -0.5, 0, 0.5, 1].flatMap(i =>
 const STOPS = 4;
 /** How long a building he gave up unfinished is left: what stood in its way, a wreck or an animal, may be gone by then. */
 const LEFT_TICKS = 6 * 3600 * TICK_RATE;
-/** Places he judges in one turn of looking. */
-const LOOKS = 3;
+/** Places he judges in one turn of looking: some 10-25 us each, so a few milliseconds at the most. */
+const TRIES = 200;
 /** Free ground a floor needs over it, as a body's width and height. */
 const CLEAR_R = 1.3, CLEAR_H = 2.5;
 /** Metres between the middle of a floor of his and that of one his house is to have: two floors side by side, turned any way. */
 const HOUSE_GAP = 4.3;
 /** The most the ground may fall across a building's floor, in metres. */
 const SLOPE_MOST = 1.6;
+/** The most a step before a door may rise or fall, in metres: what a survivor's body steps up (species stepUp). */
+const STEP_UP = 0.5;
 /** Ticks he waits for the answer to a plan he set down, and before he sets down another after a refusal. */
 const ANSWER_TICKS = 3 * TICK_RATE, AGAIN_TICKS = 12 * TICK_RATE;
 /** Turns he gives a fitting the game refuses before he goes on to the next. */
 const FIT_TRIES = 4;
 /** Metres from one storey's floor to the next. */
 const STOREY = 3;
+/** Metres from the home's middle within which a Tek store or forge makes it a Tek home. */
+const TEK_NEAR = 40;
 /** Ticks he leaves a mount alone after the game refused the thing for it. */
 const MOUNT_REST = 600 * TICK_RATE;
+/** The offer's key for arming the Tek hall's roof: no building of PROJECTS, the home itself (Homestead.roofMounts). */
+export const ROOF_KEY = "tek-roof";
 
 /**
  * What he plates in metal first: where the turrets stand, then his goods, then the rest. And the pieces he has ready
@@ -148,6 +157,8 @@ export class Projects {
   private readonly refused = new WeakMap<Works, number>();
   /** Mounts the game refused, by their place in the project's list, and the tick each may be tried again. */
   private readonly passed = new WeakMap<Works, Map<number, number>>();
+  /** The same for the corners of the Tek hall's roof, by home and corner. */
+  private readonly perched = new WeakMap<HomeSite, Map<string, number>>();
   /** His last look at what of a building is not of metal, the pieces he passes over for now, and the loads he has taken up. */
   private readonly looks = new WeakMap<Works, { tick: number; list: Soft[] }>();
   private readonly spared = new Map<number, number>();
@@ -280,7 +291,8 @@ export class Projects {
         (!none || none.get(FOUNDRY.key) !== this.terrain(anchor))) return { key: FOUNDRY.key };
     const route = this.routes.get(site);
     if (route && industry.pad === "ready" && (!none || none.get(COLLECTION.key) !== this.terrain(route))) return { key: COLLECTION.key, route };
-    const options = PROJECTS.filter(p => !site.works?.some(w => w.key === p.key) && (!none || none.get(p.key) !== home));
+    const tek = this.tekHome(c, site);
+    const options = PROJECTS.filter(p => !site.works?.some(w => w.key === p.key) && (!none || none.get(p.key) !== home) && (!p.tek || tek));
     const me = this.ctx.records.byPid.get(c.pid);
     const deliveries = me ? localPlaces(me, this.ctx.world).reduce((n, s) => n + s.deliveries, 0) : 0;
     const next = nextBuilding(options, st?.policy?.suit !== false || !!st.policy.fly, deliveries,
@@ -304,13 +316,45 @@ export class Projects {
   /** How often the game stopped him at a building he could do without. */
   private readonly stopped = new WeakMap<Works, number>();
 
-  /** Whether a thing of `kind` stands where a fitting goes, on the floor of its storey. */
-  private stands(frame: Frame, d: Drawn, f: Fitting, kind: number): boolean {
-    const { reg, structs } = this.ctx.world, at = fittingAt(reg, frame, d, f, kind), floor = cellAt(reg, frame, d, f.cell).y + STOREY * f.level;
-    const n = structs.query(at.x - 1, at.z - 1, at.x + 1, at.z + 1, this.found);
+  /**
+   * Whether the home has reached the Tek tier: a Tek workstation of his stands at it, where the Tek stores and forge are
+   * made (the fabricator makes the Tek pieces), or one of those already does. Not a Tek store alone: he makes one only for
+   * a bulk thing that fills chests, and his vault can take that in first (Miami, 2026-12-18).
+   */
+  tekHome(c: Client, site: HomeSite): boolean {
+    const { world: { structs, reg, trust }, records } = this.ctx, me = records.byPid.get(c.pid);
+    if (!me) return false;
+    const kinds = ["core:workstation", "core:tek_vault", "core:tek_dedicated_storage", "core:forge_tek", "core:forge_tek_lit"].map(k => reg.index.get(k) ?? -1);
+    const n = structs.query(site.x - TEK_NEAR, site.z - TEK_NEAR, site.x + TEK_NEAR, site.z + TEK_NEAR, this.found);
     for (let i = 0; i < n; i++) {
       const ref = this.found.refs[i]!, t = structs.chunks[ref >>> 16]!, s = ref & 65535;
-      if ((reg.stationBase[t.kind[s]!] || t.kind[s]) === kind && Math.hypot(t.x[s]! - at.x, t.z[s]! - at.z) < 0.5 && Math.abs(t.y[s]! - reg.halfY[kind]! - floor) < 1.2) return true;
+      if (kinds.includes(t.kind[s]!) && trust.sameTribe(me.team, t.owner[s]!) && Math.hypot(t.x[s]! - site.x, t.z[s]! - site.z) <= TEK_NEAR) return true;
+    }
+    return false;
+  }
+
+  /** How many places for `item` stand empty on what he has built: one turret wanted for each, at the Tek tier (industry.ts). */
+  empty(site: HomeSite, item: string): number {
+    const { reg, structs } = this.ctx.world, kind = reg.index.get("core:" + item) ?? 0;
+    let n = item === "turret_auto" ? this.shop.homestead.roofMounts(site).filter(m => !m.armed).length : 0;
+    for (const w of site.works ?? []) {
+      const d = w.shell && w.fr ? this.drawn(w.key) : undefined, frame = d && structs.frames.get(w.fr!);
+      if (!d || !frame || w.left) continue;
+      for (const f of d.project.mounts ?? []) if (f.item === item && !this.stands(frame, d, f, kind)) n++;
+    }
+    return n;
+  }
+
+  /** Whether a thing of `kind` stands where a fitting goes, on the floor of its storey. */
+  private stands(frame: Frame, d: Drawn, f: Fitting, kind: number): boolean {
+    const { reg, structs } = this.ctx.world, at = fittingAt(reg, frame, d, f, kind), cell = cellAt(reg, frame, d, f.cell), floor = cell.y + STOREY * f.level;
+    const n = structs.query(at.x - 2, at.z - 2, at.x + 2, at.z + 2, this.found);
+    for (let i = 0; i < n; i++) {
+      const ref = this.found.refs[i]!, t = structs.chunks[ref >>> 16]!, s = ref & 65535, x = t.x[s]!, z = t.z[s]!;
+      // On its place, or anywhere in the middle of its cell: where a layout moves a mount, what stands where it was is
+      // not set down twice. The game gives a piece back only just after it is placed, so it is not moved.
+      if ((reg.stationBase[t.kind[s]!] || t.kind[s]) === kind && (Math.hypot(x - at.x, z - at.z) < 0.5 || Math.hypot(x - cell.x, z - cell.z) < 1.5) &&
+          Math.abs(t.y[s]! - reg.halfY[kind]! - floor) < 1.2) return true;
     }
     return false;
   }
@@ -340,6 +384,34 @@ export class Projects {
       }
     }
     return out;
+  }
+
+  /**
+   * The corners of the Tek hall's roof he can arm now (Homestead.roofMounts): each that stands empty, while turrets are
+   * left in his pack or the home's boxes after the mounts of his buildings have theirs (mountable).
+   */
+  private perches(c: Client, me: EntityRecord, site: HomeSite): RoofMount[] {
+    const { world: { reg, tick }, items, stores } = this.ctx, item = reg.pieceItem[reg.index.get("core:turret_auto") ?? 0] ?? 0;
+    const free = this.shop.homestead.roofMounts(site).filter(m => !m.armed && (this.perched.get(site)?.get(m.key) ?? 0) <= tick);
+    if (!item || !free.length) return [];
+    const held = [me, ...stores.list(c, { x: site.x, z: site.z })].reduce((n, r) => n + items.inv(r).total(item), 0);
+    return free.slice(0, Math.max(0, held - this.mountable(c, me, site).filter(m => m.f.item === "turret_auto").length));
+  }
+
+  /** Sets a turret on a corner of the hall's roof, from the top storey under it. True once it stands. */
+  private perch(c: Client, me: EntityRecord, task: ProductionTask, site: HomeSite, m: RoofMount): ProductionStep | true {
+    const { world: { reg }, items, build, progression } = this.ctx, kind = reg.index.get("core:turret_auto")!, item = reg.pieceItem[kind]!;
+    const name = progression.made(item);
+    if (!items.inv(me).total(item)) return this.shop.piece(c, me, task, item);
+    const climb = this.shop.homestead.toRoof(c, site, m, name);
+    if (climb) return climb;
+    const w = new BitWriter(32);
+    writeRest(w, reg.places[item]!.indexOf(kind), m.floor, Math.round(m.x * U), Math.round(m.z * U), m.yaw, item);
+    const code = build.place(c, new BitReader(w.bytes()));
+    if (code === RESULT_RATE) return wait("Waiting for the next building turn");
+    if (code === RESULT_BODY) return wait(`Someone is in the way of ${name}`);
+    if (code !== RESULT_OK) return blocked(`I cannot place ${name} on the Tek hall's roof`);
+    return true;
   }
 
   /** What of a building that stands is not of metal yet, from the ground up. */
@@ -436,7 +508,7 @@ export class Projects {
   left(c: Client, st: EeState | undefined): number {
     const site = st?.site, me = this.ctx.records.byPid.get(c.pid);
     if (!site || !me) return 0;
-    const mounts = this.mountable(c, me, site).length;
+    const mounts = this.mountable(c, me, site).length + this.perches(c, me, site).length;
     if (mounts) return mounts;
     const plates = this.platable(c, me, site).length;
     if (plates) return plates;
@@ -470,6 +542,7 @@ export class Projects {
     if (!site?.fr || !site.finished || site.starter || !me) return;
     const mount = this.mountable(c, me, site)[0], left = this.left(c, st);
     if (mount) return { key: mount.w.key, title: `Arming the ${mount.d.project.title.toLowerCase()}`, left, arm: true };
+    if (this.perches(c, me, site).length) return { key: ROOF_KEY, title: "Arming the Tek hall's roof", left, arm: true };
     // Pieces of metal that lie ready go up like a turret does, whatever else he has begun.
     const plated = this.platable(c, me, site).length ? this.plated(site) : undefined;
     if (plated) return { key: plated.key, title: `Plating the ${projectOf(plated.key)!.title.toLowerCase()}`, left, arm: true };
@@ -479,11 +552,17 @@ export class Projects {
 
   /** One step of his building. One to spare that the game stops him at again and again he leaves as it is, and goes on. */
   step(c: Client, me: EntityRecord, task: ProductionTask): ProductionStep {
+    const spare = me.part(EE)?.site?.works?.find(w => !w.done && projectOf(w.key)?.spare);
+    // Walks to it that found no way were counted as they failed (counted): at the next turn it is left, as for refusals.
+    if (spare && (this.stopped.get(spare) ?? 0) >= STOPS) return this.leave(spare);
     const step = this.build(c, me, task), w = me.part(EE)?.site?.works?.find(w => !w.done && projectOf(w.key)?.spare);
     if (step.kind !== "blocked" || !w) return step;
     const times = (this.stopped.get(w) ?? 0) + 1;
     this.stopped.set(w, times);
-    if (times < STOPS) return step;
+    return times < STOPS ? step : this.leave(w);
+  }
+
+  private leave(w: Works): ProductionStep {
     // A tribe has four plans at the most: what is left of this one makes room for the next.
     const plan = w.plan ? this.ctx.plans.byId.get(w.plan) : undefined;
     if (plan) this.ctx.plans.remove(plan);
@@ -493,19 +572,50 @@ export class Projects {
     return { kind: "done", words: `Leaving the ${projectOf(w.key)!.title.toLowerCase()} as it is` };
   }
 
+  /**
+   * A walk on a building to spare that finds no way there is the game stopping him at it, as a refusal is: a keep whose
+   * door he could not get through failed 45 jobs in a replay's 29 minutes, there and home again (2026-12-18). The walk's
+   * failure is handled as ever; it is only counted.
+   */
+  private counted(w: Works, step: ProductionStep): ProductionStep {
+    if (step.kind !== "go" || step.missed || !projectOf(w.key)?.spare) return step;
+    return { ...step, missed: why => {
+      if (/found no way/.test(why)) this.stopped.set(w, (this.stopped.get(w) ?? 0) + 1);
+      return false;
+    } };
+  }
+
   /** A mount he can fill, else his project: ground for it, its plan, its pieces, its fittings. */
   private build(c: Client, me: EntityRecord, task: ProductionTask): ProductionStep {
     const { world } = this.ctx, st = me.part(EE), site = st?.site;
     if (!st || !site?.fr || c.ent < 0) return blocked("I need a home to build by");
     const mount = this.mountable(c, me, site)[0];
     if (mount) {
+      // The game will not have it there now, or he found no way to it: he leaves that place a while, and goes on.
+      const rest = () => {
+        let passed = this.passed.get(mount.w);
+        if (!passed) this.passed.set(mount.w, passed = new Map());
+        passed.set(mount.index, world.tick + MOUNT_REST);
+      };
       const step = this.fit(c, me, task, site, mount.frame, mount.d, mount.f);
       if (step === true) return wait(`Armed the ${mount.d.project.title.toLowerCase()}`);
+      if (step.kind === "go") return { ...step, missed: why => (rest(), step.missed?.(why) ?? false) };
       if (step.kind !== "blocked") return step;
-      // The game will not have it there now: he leaves that place a while, and goes on.
-      let passed = this.passed.get(mount.w);
-      if (!passed) this.passed.set(mount.w, passed = new Map());
-      passed.set(mount.index, world.tick + MOUNT_REST);
+      rest();
+      return wait(step.words);
+    }
+    const perch = this.perches(c, me, site)[0];
+    if (perch) {
+      const rest = () => {
+        let passed = this.perched.get(site);
+        if (!passed) this.perched.set(site, passed = new Map());
+        passed.set(perch.key, world.tick + MOUNT_REST);
+      };
+      const step = this.perch(c, me, task, site, perch);
+      if (step === true) return wait("Armed a corner of the Tek hall's roof");
+      if (step.kind === "go") return { ...step, missed: why => (rest(), step.missed?.(why) ?? false) };
+      if (step.kind !== "blocked") return step;
+      rest();
       return wait(step.words);
     }
     const plate = this.plate(c, me, task, site);
@@ -540,11 +650,11 @@ export class Projects {
     }
     if (!w.shell) {
       const plan = w.plan ? this.ctx.plans.byId.get(w.plan) : undefined;
-      if (!plan) return this.lay(c, me, task, site, w, d);
+      if (!plan) return this.counted(w, this.lay(c, me, task, site, w, d));
       if (plan.fr) w.fr = plan.fr;
       const step = this.shop.fillPlan(c, me, task, plan);
       if (plan.fr) w.fr = plan.fr;
-      if (step.kind !== "done") return step;
+      if (step.kind !== "done") return this.counted(w, step);
       w.shell = true;
       delete w.plan;
       // The fill's place in the plan is no part of what comes next.
@@ -563,7 +673,7 @@ export class Projects {
         this.refused.delete(w);
         return wait(`Fitting out the ${title.toLowerCase()} · ${w.fit}/${fittings.length}`);
       }
-      if (step.kind !== "blocked") return step;
+      if (step.kind !== "blocked") return this.counted(w, step);
       if (d.project === COLLECTION || d.project === FOUNDRY) return step;
       // The game will not have this one: he does not stop the rest for it.
       const tries = (this.refused.get(w) ?? 0) + 1;
@@ -589,35 +699,34 @@ export class Projects {
     const foundry = d.project === FOUNDRY, st = me.part(EE);
     const center = route ?? (foundry && st && (st.home || st.anchored) ? { x: st.homeX, z: st.homeZ } : site);
     const { apart = 0, rings = foundry || route ? WORKSHOP_RINGS : RINGS } = d.project;
-    const headings = foundry || route || d.project.rings ? 24 : HEADINGS, spoken = this.shop.homestead.grounds(site);
-    for (let looks = 0; looks < LOOKS; s.at++) {
-      const ring = rings[Math.floor(s.at / headings)];
-      if (ring === undefined) {
-        this.searches.delete(site);
-        return null;
-      }
-      const a = (s.at % headings) * 2 * Math.PI / headings, x = center.x + Math.sin(a) * ring, z = center.z + Math.cos(a) * ring;
-      if ((route || d.project.rings) && !this.ctx.ee.safeTrip(c, x, z, false)) continue;
-      if (apart && site.works?.some(w => Math.hypot(w.x - x, w.z - z) < apart)) continue;
-      if (!(x > 16 && z > 16 && x < hf.sizeX - 16 && z < hf.sizeZ - 16) || claims.enemyNear(me.team, x, z, ENEMY_FOUNDATION, ENEMY_PILLAR)) continue;
+    const spoken = this.shop.homestead.grounds(site);
+    // A project's rings say where it belongs: no nearer than the first. Past the last he goes on looking, nearest first,
+    // as a player would walk on down the street: downtown the keep's rings were all kerb and house.
+    const band = { near: rings[0]!, far: rings[rings.length - 1]! + FARTHER };
+    const found = seek(s, center, band, TRIES, (x, z) => {
+      if (apart && site.works?.some(w => Math.hypot(w.x - x, w.z - z) < apart)) return;
+      if (!(x > 16 && z > 16 && x < hf.sizeX - 16 && z < hf.sizeZ - 16) || claims.enemyNear(me.team, x, z, ENEMY_FOUNDATION, ENEMY_PILLAR)) return;
       const commit = makePlanCommit();
-      if (!planGround((gx, gz) => hf.heightAt(gx, gz), reg, reg.forms, d.placed, x, z, 0, 0, commit)) continue;
-      looks++;
+      if (!planGround((gx, gz) => hf.heightAt(gx, gz), reg, reg.forms, d.placed, x, z, 0, 0, commit)) return;
       const frame = new Frame(GID_UNMADE, commit.ox, commit.oy, commit.oz, commit.yaw, me.team);
-      let low = Infinity, high = -Infinity, clear = true;
+      let low = Infinity, high = -Infinity, mx = 0, mz = 0;
       for (const cell of d.ground) {
         const p = cellAt(reg, frame, d, cell), y = hf.heightAt(p.x, p.z);
         low = Math.min(low, y);
         high = Math.max(high, y);
-        if (hf.waterTop(p.x, y, p.z) >= y || !placeFree(world, p.x, y, p.z, CLEAR_R, CLEAR_H)) clear = false;
+        mx += p.x / d.ground.length;
+        mz += p.z / d.ground.length;
+        if (hf.waterTop(p.x, y, p.z) >= y || !placeFree(world, p.x, y, p.z, CLEAR_R, CLEAR_H)) return;
         // Where the house has yet to grow is no free ground.
-        if (spoken.some(q => Math.hypot(q.x - p.x, q.z - p.z) < HOUSE_GAP) ||
-            clear && this.shop.homestead.nearEntrance(p.x, p.z, HOUSE_GAP)) clear = false;
+        if (spoken.some(q => Math.hypot(q.x - p.x, q.z - p.z) < HOUSE_GAP) || this.shop.homestead.nearEntrance(p.x, p.z, HOUSE_GAP)) return;
       }
-      if (!clear || high - low > SLOPE_MOST || plans.fits(me.team, d.placed, frame) !== d.placed.n) continue;
-      s.at++;
+      if (high - low > SLOPE_MOST || plans.fits(me.team, d.placed, frame) !== d.placed.n || !this.doorstep(d, frame, mx, mz)) return;
+      // Last, as the dearest test: one he cannot get to safely is no place for it.
+      if ((route || d.project.rings) && !this.ctx.ee.safeTrip(c, x, z, false)) return;
       return { x, z, commit };
-    }
+    });
+    if (found === null) this.searches.delete(site);
+    return found;
   }
 
   /**
@@ -633,35 +742,42 @@ export class Projects {
       const px = x + i! * give, pz = z + j! * give;
       if (!this.middled(d, px, pz, commit)) continue;
       const frame = new Frame(GID_UNMADE, commit.ox, commit.oy, commit.oz, commit.yaw, me.team);
-      if (d.project.key === "field-camp" && !this.campExit(d, frame, px, pz)) continue;
+      if (!this.doorstep(d, frame, px, pz)) continue;
       if (plans.fits(me.team, d.placed, frame) !== d.placed.n) continue;
       return { key: d.project.key, x: px, z: pz, ox: commit.ox, oy: commit.oy, oz: commit.oz, yaw: commit.yaw, fit: 0 };
     }
   }
 
-  /** A raised foundation can fit a hillside even when the only door
-   * opens into thin air. Check the same two metres LedDoors follows. */
-  private campExit(d: Drawn, frame: Frame, cx: number, cz: number): boolean {
+  /**
+   * Whether he can walk into a building set out in `frame` whose middle is (cx, cz): true where it has no door, else
+   * where a door on its ground floor has two metres before it that LedDoors can follow, each step no higher than a body
+   * steps up. A floor is set on the highest ground under it: a camp on a hillside had a door into thin air, and a keep by
+   * a falling street had its sill 0.52 m over the pavement, and he walked up to it for half an hour (2026-12-18).
+   */
+  private doorstep(d: Drawn, frame: Frame, cx: number, cz: number): boolean {
     const { world } = this.ctx, { hf, reg } = world, { placed } = d;
-    const book = pieceBook(reg);
+    const book = pieceBook(reg), floor = frame.oy / U;
+    let doors = 0;
     for (let i = 0; i < placed.n; i++) {
       const kind = placed.kind[i]!;
       if (book.name[kind] !== "doorframe") continue;
       poseOf(frame, placed.k0[i]!, placed.k1[i]!, reg.forms, kind, this.pose);
+      // A door upstairs, onto a landing or between rooms, is no way in from the street.
+      if (this.pose.y / U - floor >= STOREY) continue;
+      doors++;
       const x = this.pose.x / U, z = this.pose.z / U;
-      // The camp is one unrotated room with a centred exterior door.
+      // Each project is one room, unturned, its doors in its outer walls: out is away from its middle.
       const across = Math.abs(x - cx) > Math.abs(z - cz);
       const dx = across ? Math.sign(x - cx) : 0, dz = across ? 0 : Math.sign(z - cz);
-      let y = frame.oy / U;
-      for (let step = .25; step <= 2; step += .25) {
+      let y = floor, open = true;
+      for (let step = .25; step <= 2 && open; step += .25) {
         const px = x + step * dx, pz = z + step * dz, ground = hf.heightAt(px, pz);
-        if (Math.abs(ground - y) > .5 || hf.waterTop(px, ground, pz) > ground ||
-            !placeFree(world, px, ground, pz, .45, 2)) return false;
+        if (Math.abs(ground - y) > STEP_UP || hf.waterTop(px, ground, pz) > ground || !placeFree(world, px, ground, pz, .45, 2)) open = false;
         y = ground;
       }
-      return true;
+      if (open) return true;
     }
-    return false;
+    return doors === 0;
   }
 
   /**
@@ -859,14 +975,19 @@ export class Projects {
     if (validateFree(ask, kind, floor.pose, NaN, NaN, NaN, this.verdict, frame) !== RESULT_OK) return blocked(`Something stands where ${name} goes`);
     if (!items.inv(me).total(item)) return this.shop.piece(c, me, task, item);
     const x = ents.x[c.ent]!, y = ents.y[c.ent]!, z = ents.z[c.ent]!, flat = Math.hypot(x - at.x, z - at.z);
-    // From the middle of its ground floor every place in it is within his reach.
+    // From the middle of its ground floor every place on its lower storeys is within his reach.
     if (Math.hypot(flat, floor.y - y) > PLACE_REACH - 1.5) {
       // A distant camp can already have a roof. Let the walker finish outside
       // its walls as soon as the actual fitting is comfortably within reach.
       if (d.project.key === "field-camp" && flat > PLACE_REACH - 4)
         return { kind: "go", x: at.x, y: floor.y, z: at.z, reach: PLACE_REACH - 4, pad: false, words: `Going in range to place ${name}` };
       const mid = cellAt(reg, frame, d, d.project === FOUNDRY ? [1, 2] : d.ground[Math.floor(d.ground.length / 2)] ?? f.cell);
-      return { kind: "go", x: mid.x, y: mid.y, z: mid.z, reach: 2, pad: false, words: `Going in to place ${name}` };
+      const below = floors.filter(fl => fl.y < floor.y - 1).at(-1);
+      // A place on the roof of a tower is not: he goes in, and up its stairs to the floor under it. Sent back to the middle
+      // again and again, he paced there.
+      if (y < mid.y + 1.5 && Math.hypot(x - mid.x, z - mid.z) > 2.5) return { kind: "go", x: mid.x, y: mid.y, z: mid.z, reach: 2, pad: false, words: `Going in to place ${name}` };
+      if (!below || below.y < y + 1 && Math.hypot(x - at.x, z - at.z) < 2) return blocked(`The place for ${name} is out of reach`);
+      return { kind: "go", x: at.x, y: below.y, z: at.z, reach: 1.5, pad: false, words: `Going up to place ${name}` };
     }
     // He does not set a box down on himself.
     if (flat < (f.item === "forge_industrial" ? 2.3 : 1.2) && Math.abs(floor.y - y) < 1.5) {

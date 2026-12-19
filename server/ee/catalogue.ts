@@ -30,6 +30,12 @@ export function carKinds({ reg }: ServerWorld): string[] {
   return kinds.get(reg)!;
 }
 
+/** The kind of car he was asked for, if what he was asked for is a car. */
+export function carWish(w: ServerWorld, me: EntityRecord): string | undefined {
+  const kind = wish(me);
+  return kind && carKinds(w).includes(kind) ? kind : undefined;
+}
+
 export function requestKind(w: ServerWorld, me: EntityRecord, animals: readonly string[], id: string): boolean {
   if (id === "cancel") return target.replace(me, []);
   if (!id.includes(":")) id = "core:" + id;

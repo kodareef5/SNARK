@@ -23,11 +23,13 @@ import { EE_DEFAULTS, type EePolicy } from "../../shared/net/ee.ts";
 import type { Client } from "../game.ts";
 import type { EntityRecord } from "../records.ts";
 import type { Advice } from "./advice.ts";
-import type { EeState } from "./ee.ts";
+import { preyReach, type EeState } from "./ee.ts";
 import { found, landLeg, legOver, looked, newSearch, resting, spent, type Search } from "./mind/search.ts";
 import type { Tune } from "./mind/tune.ts";
 import { swims } from "./deposits.ts";
 import { stowable } from "./foraging.ts";
+import { CHESTS_OVER, CHESTS_WORTH, FORGES, VAULT } from "./consolidate.ts";
+import { emptyBall, roomFor, spares, type Spare } from "./kit.ts";
 import { JOB_KINDS, SITE_RADIUS, type Jobs, type JobsContext } from "./jobs.ts";
 import { freshBatch, spareSlot } from "./production.ts";
 import { vesselBatch } from "./provisions.ts";
@@ -45,7 +47,7 @@ export type Day = NonNullable<ReturnType<Autopilot["assess"]>>;
 export type HomeNeeds = ReturnType<Autopilot["homeNeeds"]>;
 type StockTrips = ReturnType<Autopilot["stockTrips"]>;
 
-const NAMES = { wood: "Wood 3×3", stone: "Stone 5×5", metal: "Metal 6×6", vault: "Vault room", compound: "Perimeter", outpost: "Gated outpost" };
+const NAMES = { wood: "Wood 3×3", stone: "Stone 5×5", metal: "Metal 6×6", vault: "Vault room", compound: "Perimeter", outpost: "Gated outpost", tek: "Tek hall" };
 
 /** The share of what he can carry from which he unloads before a trip. */
 const TRIP_LOAD = 0.5;
@@ -63,7 +65,7 @@ function industrious(p: EePolicy): boolean {
 }
 
 export function permitted(a: Assignment, p: EePolicy): boolean {
-  if (a.auto === "collection") return p.car && p.inventory && p.stock && p.stores;
+  if (a.auto === "collection") return (p.collect || !!a.asked) && p.inventory && p.stock && p.stores;
   if (a.auto === "street") return p.gather && p.inventory && p.stock && p.stores;
   if (a.auto === "drops") return p.drops && p.inventory && p.stores && p.stock;
   if (a.auto === "survey") return p.gather;
@@ -76,7 +78,8 @@ export function permitted(a: Assignment, p: EePolicy): boolean {
   switch (a.mode) {
     case "settle": return p.build && (a.tier === "wood" || p.expand && (!!a.project || p.upgrade));
     case "repair": return p.build && p.repair;
-    case "storage": return p.build && p.stock && (a.auto !== "extra-vault" || p.expand && p.process && p.stores && p.inventory);
+    case "storage": return p.build && p.stock && (a.auto !== "extra-vault" && !a.auto?.startsWith("tek-") || p.expand && p.process && p.stores && p.inventory);
+    case "sort": return (a.auto === "consolidate" || a.auto === "retire-forges") && industrious(p);
     case "empty": return p.stock && (!a.auto?.startsWith("hunt-") || p.hunt && p.inventory && p.stores);
     case "stock":
       if (a.auto?.startsWith("workshop-")) return industrious(p);
@@ -140,6 +143,32 @@ export class Autopilot {
 
   unload(st: EeState): void {
     this.heavy.add(st);
+  }
+
+  /** Those who have been away since they last put their things away, or whose player had the body until now. */
+  private readonly away = new WeakSet<EeState>();
+
+  returned(st: EeState): void {
+    this.away.add(st);
+  }
+
+  /** Follows him about: once he has left home, what he has on him is looked through when he is back. */
+  watch(c: Client, st: EeState): void {
+    const { ents } = this.ctx.world;
+    if ((st.home || st.anchored) && c.ent >= 0 && Math.hypot(ents.x[c.ent]! - st.homeX, ents.z[c.ent]! - st.homeZ) > STORAGE_NEAR) this.away.add(st);
+  }
+
+  /** What he has on him that is not of his kit, as far as his player lets him at the pack. */
+  private extra(me: EntityRecord, st: EeState): Spare[] {
+    const { world, items } = this.ctx, p = st.policy ?? EE_DEFAULTS;
+    return spares(world, items.table, me, items.inv(me), preference(me, world.mapHash).keep,
+      p.stores && p.inventory ? undefined : new Set(stowable(world.reg, JOB_KINDS)));
+  }
+
+  /** Whether he still carries what is not of his kit. */
+  encumbered(c: Client, st: EeState): boolean {
+    const me = this.ctx.records.byPid.get(c.pid);
+    return !!me && this.extra(me, st).length > 0;
   }
 
   /** A job he leaves to his stations for now ends as work that came to something, whether or not a piece went down in it. */
@@ -206,7 +235,8 @@ export class Autopilot {
     // The nearest shore to him that he has not looked along, no farther from home than his farthest leg.
     const here = { x: ents.x[c.ent]!, z: ents.z[c.ent]! };
     const dry = (x: number, z: number) => hf.waterAt(x, z) <= hf.heightAt(x, z) + 1;
-    const prey = this.herd("core:" + name, home, (x, z) => off(x, z) > tune.PreyFarMetres || !dry(x, z) || looked(s, tune, x, z, now) || unsafe(x, z));
+    const reach = preyReach(world, tune, c, st);
+    const prey = this.herd("core:" + name, home, (x, z) => off(x, z) > reach || !dry(x, z) || looked(s, tune, x, z, now) || unsafe(x, z));
     if (prey) return { ...prey, mode: "trip", reach: 10, fly: true, known: true, item: "core:" + name, label: "Out for " + name };
     if (known) return;
     // He does not swim from one shore to the next: a shore over the water is another day's.
@@ -286,10 +316,12 @@ export class Autopilot {
     }
     if (a.mode === "repair") return this.damaged(st);
     if (a.mode === "storage") return -st.boxes.length;
+    // Every chest he takes down is one of his boxes the fewer.
+    if (a.mode === "sort") return st.boxes.length;
     if (a.mode === "trip") return Math.max(0, Math.hypot(world.ents.x[c.ent]! - a.x, world.ents.z[c.ent]! - a.z) - (a.reach ?? 1) - .5);
     const bag = items.inv(me);
     if (a.auto === "relay") return (a.amount ?? 0) - (a.done ?? 0);
-    if (a.mode === "empty") return a.auto?.startsWith("hunt-") ? -(a.done ?? 0) : bag.weight(items.table);
+    if (a.mode === "empty") return a.auto?.startsWith("hunt-") ? -(a.done ?? 0) : this.extra(me, st).reduce((n, s) => n + s.count, 0);
     if (a.task?.mode === "works") return this.ctx.ee.work!.production.industry.left(c, a.task);
     if (a.task?.field || a.task?.link) return Math.max(0, (a.amount ?? 1) - (a.task.made ?? 0));
     if (a.task?.mode === "project") return this.ctx.ee.work!.production.projects.left(c, st);
@@ -308,7 +340,11 @@ export class Autopilot {
       holders.reduce((n, holder) => n + holds(reg, items.inv(holder), reg.index.get(item)!), 0));
   }
 
-  private arrival(c: Client, me: EntityRecord, a: Assignment, reason?: string): void {
+  /**
+   * Books what a trip gave since he set out, and returns it: undefined where the job was no trip. What he carries counts
+   * wherever he stands, for a trip cut short with a full pack came to something, and the district it was in did pay.
+   */
+  private arrival(c: Client, me: EntityRecord, a: Assignment, reason?: string): number | undefined {
     const route = a.voyage, start = this.departed.get(a);
     if (!route || !start || c.ent < 0) return;
     this.departed.delete(a);
@@ -316,20 +352,35 @@ export class Autopilot {
     const seconds = (world.tick - start.tick) / TICK_RATE;
     const home = Math.hypot(x[c.ent]! - a.x, z[c.ent]! - a.z) <= STORAGE_NEAR;
     const counts = this.cargo(c, me, a, route);
+    let gained = 0;
     for (const [i, [name, wanted]] of route.want.entries()) {
-      const got = home ? Math.max(0, counts[i]! - start.counts[i]!) : 0;
+      const got = Math.max(0, counts[i]! - start.counts[i]!);
+      gained += got;
       if (i && !got) continue;
       const state = got ? "success" : reason || !home ? "access" : "empty";
       recordVisit(world, records, me, route.where, a.auto!, name, got, seconds, state);
       ee.work!.activity.voyage(c, a.auto!, a.intent?.project ?? a.auto!, name, got, wanted, seconds, state);
     }
+    return gained;
+  }
+
+  /**
+   * A threat stopped a trip's walk out there: the place is kept now, where he stands (atlas.ts turnedBack), and the next
+   * trip does not go the same way to the same place for an hour. Kept when it happens, not when the job ends: the trap
+   * walks him home before it fails, and booked at home it kept nothing. Miami, 2026-12-19: the one trike in reach stood
+   * by a rex, and he flew the two kilometres to it and back every thirteen minutes for eight hours.
+   */
+  turnedAway(c: Client, st: EeState, a: Assignment | undefined): void {
+    const me = this.ctx.records.byPid.get(c.pid), { world, records } = this.ctx;
+    if (!me || !a?.auto || !TRIPS.has(a.auto) || a.auto === "away" || !st.site || c.ent < 0) return;
+    turnedBack(world, records, me, world.ents.x[c.ent]!, world.ents.z[c.ent]!, st.site);
   }
 
   finish(c: Client, st: EeState, a: Assignment, reason?: string): void {
     const memory = this.memory(st), key = a.auto!;
     const me = this.ctx.records.byPid.get(c.pid);
     if (!me) return;
-    this.arrival(c, me, a, reason);
+    const gained = this.arrival(c, me, a, reason);
     if (key === "recon") this.surveyed.set(st, this.ctx.world.tick);
     if (key === "survey" && !reason) {
       const map = this.ctx.world.mapHash;
@@ -368,15 +419,18 @@ export class Autopilot {
     else if (key === "project") this.fetched.delete(st);
     // A building that is finished is a gain, and what is then left to build is the next one's: counted together, every
     // building he finished read as work that came to nothing, and he left the next alone for minutes.
-    const after = reason || a.mode === "trip" || key === "project" ? 0 : this.left(c, st, a, me);
+    // A trip is judged by what it brought. What the home is short of grows while he is away, and 700 crystal in one trip
+    // were once called no gain.
+    const trip = gained !== undefined;
+    const after = reason || trip || a.mode === "trip" || key === "project" ? 0 : this.left(c, st, a, me);
     // A spare trip comes directly from Mind, outside the candidate list. Its gain counter
     // starts at departure, so a stack already in the pack never counts as a fresh harvest.
     // What was left at the start is not saved. Of a job that went on after the server stopped, what it made itself tells
     // that it came to something: a hunt that brought two hundred keratin home was called fruitless and put off.
-    const before = this.initial.get(a) ?? (a.task?.made ? Infinity : key === "away" && a.mode === "pack" ? after + (a.done ?? 0) : after === 0 ? 1 : after);
+    const before = trip ? gained : this.initial.get(a) ?? (a.task?.made ? Infinity : key === "away" && a.mode === "pack" ? after + (a.done ?? 0) : after === 0 ? 1 : after);
     const bill = this.bills.get(a);
     if (bill) {
-      if (reason ? /no gain|no measurable|no room|blocked|would not|cannot hold|no way/i.test(reason) : after >= before) {
+      if (reason ? !gained && /no gain|no measurable|no room|blocked|would not|cannot hold|no way/i.test(reason) : after >= before) {
         const previous = this.blockedRounds.get(st) ?? [];
         this.blockedRounds.set(st, [bill, ...previous.filter(k => k !== bill)].slice(0, 12));
       }
@@ -392,7 +446,10 @@ export class Autopilot {
       if (count) this.ctx.ee.work!.activity.advance(c, intent.project, intent.result, intent.item, count);
     }
     // A harvest his pack had no room for: he unloads before he gathers again, whatever the pack weighs.
-    if (a.mode === "empty") this.heavy.delete(st);
+    if (a.mode === "empty") {
+      this.heavy.delete(st);
+      if (key === "empty") this.away.delete(st);
+    }
     else if (reason && /carry weight|pack slots/.test(reason)) this.heavy.add(st);
     if (reason && /unsafe|safe way/i.test(reason)) {
       const { world, records } = this.ctx;
@@ -400,7 +457,8 @@ export class Autopilot {
         turnedBack(world, records, me, world.ents.x[c.ent]!, world.ents.z[c.ent]!, st.site);
       }
       memory.defer(key, this.time(), this.ctx.tune.DangerRetrySeconds * 1000, reason);
-    } else if (reason) memory.strike(key, this.time(), reason);
+    } else if (reason && gained) memory.gain(key);
+    else if (reason) memory.strike(key, this.time(), reason);
     else if (memory.settle(key, this.time(), before, after, "No measurable gain") && this.ctx.advice) this.ctx.advice.totals.progress++;
     if (!reason && a.mode === "storage") memory.roomier();
     if (reason || memory.barred(key, this.time())) {
@@ -497,28 +555,40 @@ export class Autopilot {
     const load = bag.weight(items.table) / limit;
     const projects = this.ctx.ee.work!.production.projects, field = projects.fieldItem(c);
     // With no room for anything he carries a trip to the boxes is wasted: the new box goes up first.
-    const pref = preference(me, world.mapHash), keep = pref.keep;
+    const pref = preference(me, world.mapHash);
     if (st.active && st.site?.finished) {
       const before = this.milestones.get(st), built = improvements(world, me, st, pid => !!records.byPid.get(pid)?.fire);
       if (before) for (const key of built) if (!before.has(key)) this.ctx.ee.work!.activity.milestone(c, key);
       this.milestones.set(st, built);
     }
     const paused = (key: string) => goals.list(me).some(g => g.map === world.mapHash && g.key === key && g.priority === "paused");
-    const carried = boxes.length ? stowable(reg, JOB_KINDS).filter(id => bag.total(id) && !keep.includes(reg.ids[id]!)) : [];
+    const extra = boxes.length ? this.extra(me, st) : [], goods = new Set(stowable(reg, JOB_KINDS));
+    const carried = extra.filter(s => goods.has(s.item)).map(s => s.item);
+    const fitting = (s: Spare) => boxes.some(b => roomFor(items.inv(b), items.table, bag, s.slot) > 0);
     // A pack is full by its slots as well as by its weight. Meat and hide of a few hunts once took all but three of
     // forty slots at a tenth of the weight: nothing he went out for had room, and he did nothing else for three hours.
-    const cramped = carried.length > 0 && bag.item.subarray(0, bag.bag).reduce((n, item) => n + Number(!item), 0) < SLOTS_LEAST;
+    const cramped = extra.some(s => s.slot < bag.bag) && bag.item.subarray(0, bag.bag).reduce((n, item) => n + Number(!item), 0) < SLOTS_LEAST;
     if (load < .3 && !cramped && !projects.harvested(c, field, bag.total(field))) this.heavy.delete(st);
     const valuables = carried.some(id => rare.has(reg.ids[id]!) && boxes.some(b => items.inv(b).room(id, 0, items.table) > 0));
     if (valuables && p.stock && p.stores && p.inventory) {
       add("empty", "recover", "Secure valuables before setting out", { ...pos, mode: "empty", label: "Storing valuables" });
     }
     const loaded = projects.returning(c) && load > 0 || load >= .85 || cramped || !bag.item.subarray(0, bag.bag).includes(0) || this.heavy.has(st);
-    const fits = boxes.some(b => carried.some(id => items.inv(b).room(id, 0, items.table)));
+    const fits = extra.some(s => s.slot < bag.bag && fitting(s));
+    // Home from anywhere he puts away all that is not of his kit, once: what a job of his at home leaves in the pack is
+    // that job's, and the two would take it in and out of the box in turns.
+    if (this.away.has(st) && boxes.length && Math.hypot(here.x - home.x, here.z - home.z) <= STORAGE_NEAR) {
+      const ball = p.collect && p.stores && p.inventory && !emptyBall(world, bag) && !!this.ctx.ee.work!.production.ballAt(c, { mode: "make", item: 0, amount: 0, plan: 0, anchor: home });
+      if (!ball && !extra.some(fitting)) this.away.delete(st);
+      else if (!options.some(o => o.key === "empty")) {
+        add("empty", "recover", "Put the finds away and travel light", { ...pos, mode: "empty", label: "Putting things away" },
+          extra.reduce((n, s) => n + s.count, Number(ball)));
+      }
+    }
     if (priority({ danger: false, critical: false, overloaded: loaded, needs: false, working: true }) === "unload" && fits && !options.some(o => o.key === "empty")) {
       add("empty", "recover", "Free room before gathering", { ...pos, mode: "empty", label: "Unloading supplies" });
     }
-    let next: keyof typeof NAMES | undefined = stageOf(st.site, p);
+    let next: keyof typeof NAMES | undefined = stageOf(st.site, p, !!st.site && this.ctx.ee.work!.production.projects.tekHome(c, st.site));
     const site = st.site, homeBuilder = this.ctx.ee.work!.production.homestead;
     // One look at the home's stations and stock says what its industry can do now, and what it is short of.
     const works = boxes.length && this.industrial(st, p) ? this.ctx.ee.work!.production.industry.plan(c, pos) : undefined;
@@ -547,13 +617,34 @@ export class Autopilot {
         const inv = items.inv(b);
         return n + inv.bag - inv.used();
       }, 0);
-      if (free < 32 && site.finished === "metal" && site.vault && boxes.some(b => b.pid === site.vault) &&
+      const consolidator = this.ctx.ee.work!.production.consolidator, storage = consolidator.look(c, site, st.home, pos);
+      if ((free < 32 || storage.over >= CHESTS_OVER) && site.finished === "metal" && site.vault && boxes.some(b => b.pid === site.vault) &&
           p.expand && p.process && p.inventory && p.stores && !loaded && eligible("extra-vault")) {
         const vault = reg.pieceItem[reg.index.get("core:vault")!]!, def = reg.defs[vault];
         const funded = supply(vault) || def?.type === "item" && def.craft?.needs.every(n => supply(reg.index.get(n.item)!) >= n.count);
         if (funded && homeBuilder.hasVaultSpace(c, site)) {
           add("extra-vault", "prerequisite", "Expand the vault room", { ...pos, mode: "storage", label: "Adding a vault" });
         }
+      }
+      // Tek stores, once the industry list has made one (industry.ts): a dedicated box for each bulk thing that fills a
+      // dozen chests and more, and a Tek vault for what the chests still hold. Their goods follow (Stores.gather).
+      if (site.finished === "metal" && p.expand && p.process && p.inventory && p.stores && !loaded) {
+        const { stores } = jobs;
+        for (const [key, name, wanted] of [["tek-store", "core:tek_dedicated_storage", () => stores.unserved(c).length > 0],
+          ["tek-vault", "core:tek_vault", () => true]] as const) {
+          const kind = reg.index.get(name), piece = kind && reg.pieceItem[kind];
+          if (!kind || !piece || !supply(piece) || !eligible(key) || !wanted() || !homeBuilder.hasTekRoom(c, site, kind)) continue;
+          add(key, "prerequisite", key === "tek-store" ? "Give a bulk thing a box of its own" : "Add a Tek vault for what the chests hold",
+            { ...pos, mode: "storage", label: key === "tek-store" ? "Setting up Tek storage" : "Adding a Tek vault" });
+        }
+      }
+      // A Tek forge alight smelts for the small forges: they come down as their last loads are done.
+      if (!loaded && eligible("retire-forges") && consolidator.forges(c, me, pos).length) {
+        add("retire-forges", "optional", "The Tek forge smelts for the small ones", { ...pos, mode: "sort", material: FORGES, label: "Taking the small forges down" });
+      }
+      // Many chests with little in them, and a vault with the room: one walk the fewer for every thing he fetches.
+      if (storage.chests.length >= CHESTS_WORTH && !loaded) {
+        add("consolidate", "optional", "Bring the chests' goods into the vault", { ...pos, mode: "sort", material: VAULT, label: "Moving the chests into the vault" });
       }
       // The next load has to fit, or it is the one that finds the boxes full.
       let packed = 0;
@@ -565,7 +656,8 @@ export class Autopilot {
     }
     if (p.build && site?.progressive && site.finished && p.repair && site.finished === site.tier) {
       // A failed extension must not turn into a permanent repair of the main house.
-      if (!homeBuilder.status(c, { ...site, project: undefined }).ready) next = site.tier;
+      // The hall under way is its own stage: a gap in it is the next piece of the hall, not a repair to the metal house.
+      if (!homeBuilder.status(c, { ...site, project: undefined }).ready) next = site.hall ? "tek" : site.tier;
       else if (site.vault && !homeBuilder.status(c, { ...site, project: "vault" }).ready) next = "vault";
     }
     const missing: string[] = [];
@@ -629,7 +721,7 @@ export class Autopilot {
       if (homeBuilder.status(c, check).blocked) next = undefined;
     }
     if (next && !paused("house") && (supplied || need?.key !== next)) {
-      const project = next === "compound" || next === "vault" || next === "outpost" ? next : undefined;
+      const project = next === "compound" || next === "vault" || next === "outpost" || next === "tek" ? next : undefined;
       const tier = next === "outpost" ? site!.finished! : next === "wood" || next === "stone" ? next : "metal";
       // Pieces that his stations make he sets down when they are made. He used to make each of them himself, standing by
       // the mortar and then the smithy, and the job failed as often as he asked for it while its chitin was short.
@@ -807,14 +899,16 @@ export class Autopilot {
       const leg = { ...pos, mode: "trip" as const, label: trip.label, destination: trip.destination };
       if (trip.collection) {
         const asked = trip.collection === "requested";
-        if (p.car) add("collection", asked ? "prerequisite" : "optional", asked ? "You requested this car" : "A new type of street car is nearby", { ...leg, packing: 25 }, 1);
+        add("collection", asked ? "prerequisite" : "optional", asked ? "You requested this car" : "A new type of street car is parked in reach",
+          { ...leg, packing: 25, fly: true, ...(asked && { asked }) }, 1);
       } else if (trip.street) {
         const need = works?.wild.has(day.reg.index.get("core:silica_pearls")!);
         const landed = day.world.tick - (this.surveyed.get(st) ?? -Infinity) < 20 * TICK_RATE &&
           Math.hypot(here.x - pos.x, here.z - pos.z) > 150;
         if (p.gather) add("street", landed ? "supply" : need && geography(day.world).dry ? "reserve" : "optional",
           landed ? "Check this street before leaving the district" : "Check public street finds on foot", { ...leg, packing: 15 }, 1);
-      } else if (p.drops) add("drops", "optional", "A supply drop will still be there when I arrive", { ...leg, packing: 12, fly: true }, 1);
+      } else if (p.drops) add("drops", trip.chitin ? "supply" : "optional", trip.chitin ? `A kind of drop that holds chitin, some ${trip.chitin} one with another, for the paste the build waits on`
+        : "A supply drop will still be there when I arrive", { ...leg, packing: 12, fly: true }, 1);
     }
     const survey = pref.explore ?? pref.settle;
     if (survey && !loaded && p.gather && this.ctx.ee.safeTrip(c, survey.x, survey.z, false))
@@ -827,7 +921,11 @@ export class Autopilot {
     if (leg) add("scout", "optional", "Look for prey while nothing else is to do", leg);
     // A home that runs as a factory is all of its yard: among his boxes and stations he is home, and does not walk
     // back to the first box after every round.
-    if (!options.length && (st.anchored || st.home) && Math.hypot(pos.x - here.x, pos.z - here.z) > (works ? STORAGE_NEAR : 8)) {
+    // The walk home waits for the look above where that is the last call's: offered a call before it, home came between
+    // every two legs of one round, and on Miami he ran to a shore and back home four times over, where the round is one
+    // way out along the shores and one way back.
+    const looking = !!idle && !!works && !last && !retries.length;
+    if (!options.length && !looking && (st.anchored || st.home) && Math.hypot(pos.x - here.x, pos.z - here.z) > (works ? STORAGE_NEAR : 8)) {
       const { world, me } = day;
       const spot = !loaded && load < .3 && p.gather && !st.note &&
         world.tick - (this.surveyed.get(st) ?? -Infinity) > 20 * 60 * TICK_RATE &&
@@ -894,8 +992,10 @@ export class Autopilot {
         : loaded && !boxes.length ? starter || st.note || "Need storage to unload supplies"
         : noRoom || loaded && !jobs.stores.free(c, home, 1) ? "Need space in home storage"
         : loaded ? st.note || "Waiting to unload supplies"
-        : st.note || (low.length ? "Waiting for supplies or tools" : works ? this.ctx.ee.work!.production.industry.words(works, true)
-          : p.gather ? "Stock ready. Watching for work" : "Watching for work");
+        // Not the last job's failure, which the note shows by itself: "No clear ground at the field site" stood here as
+        // what he was doing for minutes after the job had ended, and read as a search that was not going on.
+        : low.length ? "Waiting for supplies or tools" : works ? this.ctx.ee.work!.production.industry.words(works, true)
+          : p.gather ? "Stock ready. Watching for work" : "Watching for work";
       this.ctx.ee.doing(c, words);
       return;
     }

@@ -1,5 +1,5 @@
 // Each turn reads the frame again in case someone built or removed a piece.
-import { baseLayout, compoundLayout, homeLayout, interiorPartition, outpostLayout, vaultLayout, type BasePiece, type HomePiece } from "../../shared/autopilot/base.ts";
+import { baseLayout, compoundLayout, homeLayout, interiorPartition, outpostLayout, TEK_ROOF, tekLayout, tekOpenings, vaultLayout, type BasePiece, type HomePiece } from "../../shared/autopilot/base.ts";
 import { STRUCT_UNITS as U, TICK_RATE, YAW_UNITS } from "../../shared/coords.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { writeJoin, writeNew, writeRest } from "../../shared/net/place.ts";
@@ -12,7 +12,7 @@ import { EE } from "./ee.ts";
 import { Learning, type EngramPolicy } from "./learning.ts";
 import { SKIN, capsuleBox, capsuleFree, capsuleKind, groundUnder } from "../../shared/world/collide.ts";
 import { Frame, baseOrigin, poseOf } from "../../shared/world/lattice/frames.ts";
-import { M_MOST, key0, key1 } from "../../shared/world/lattice/module.ts";
+import { M_MOST, key0, key1, keyLvl } from "../../shared/world/lattice/module.ts";
 import { PLACE_REACH, makeVerdict, validateFree, validatePlan } from "../../shared/world/lattice/place.ts";
 import { GID_UNMADE, pieceBook, type PieceBook } from "../../shared/world/plan.ts";
 import { LIFT_MAX, LIFT_STEP, ROLE_CEILING, ROLE_FOUNDATION, floorTop, freePose, restPose } from "../../shared/world/snap.ts";
@@ -33,11 +33,15 @@ type Tier = keyof typeof tierOf;
 export interface HomeSite {
   tier: Tier;
   progressive?: boolean;
-  project?: "vault" | "compound" | "outpost";
+  project?: "vault" | "compound" | "outpost" | "tek";
   vault?: number;
   campfire?: number;
   compound?: boolean;
   outpost?: boolean;
+  /** The Tek hall stands: the house gutted, its shell made Tek where that was safe, and carried up (tekLayout). */
+  tek?: boolean;
+  /** The Tek hall was begun: from the first piece taken down the house is judged by the hall's design, not the metal one. */
+  hall?: boolean;
   finished?: Tier;
   starter?: boolean;
   corner?: boolean;
@@ -103,10 +107,13 @@ export function validSite(value: unknown): value is HomeSite {
     && (site.progressive === undefined || typeof site.progressive === "boolean")
     && (site.project === undefined || !!site.progressive && (site.project === "outpost"
       ? !!site.fr && !site.starter && site.tier !== "wood" && site.finished === site.tier
-      : site.tier === "metal" && (site.project === "vault" || site.project === "compound")))
+      : site.tier === "metal" && (site.project === "vault" || site.project === "compound" ||
+        site.project === "tek" && !!site.fr && site.finished === "metal")))
     && (site.vault === undefined || !!site.fr && Number.isSafeInteger(site.vault) && site.vault > 0)
     && (site.campfire === undefined || !!site.fr && Number.isSafeInteger(site.campfire) && site.campfire > 0)
     && (site.compound === undefined || typeof site.compound === "boolean")
+    && (site.tek === undefined || typeof site.tek === "boolean")
+    && (site.hall === undefined || site.hall === true && !!site.fr && !!site.progressive && site.finished === "metal")
     && (site.outpost === undefined || site.outpost === false || site.outpost === true && !!site.fr && !!site.progressive
       && (site.finished === "stone" || site.finished === "metal"))
     && (site.finished === undefined || typeof site.finished === "string" && Object.hasOwn(tierOf, site.finished))
@@ -144,6 +151,8 @@ type HomeStep = ProductionStep | { kind: "box"; pid: number; words: string }
 interface Piece {
   kind: number;
   prior?: Piece[];
+  /** Of the Tek hall's storeys over the metal house. */
+  rise?: true;
   k0: number;
   k1: number;
   storage: boolean;
@@ -208,7 +217,9 @@ const windowSpots = [...[-3, -5].flatMap(col => [0, -1, -2, -3, -4, -5, 1].map((
 const YARD_TRY = 60, YARD_REST = 600;
 
 /** Stations that may stand in the yard, where the house has no place for one or for one more. */
-const YARD_STATIONS = new Set(["core:forge", "core:fabricator", "core:mortar", "core:smithy", "core:soul_vault"]);
+// The Tek workstation makes every Tek store and the Tek forge: with no place for it they were never made. The Tek forge
+// stands among the boxes as the small forges do, in the home generator's sixty metres.
+const YARD_STATIONS = new Set(["core:forge", "core:fabricator", "core:mortar", "core:smithy", "core:soul_vault", "core:workstation", "core:forge_tek"]);
 
 const NO_PLOT = "No supported, unclaimed ground for a floor here";
 const blocked = (words: string): ProductionStep => ({ kind: "blocked", words });
@@ -232,11 +243,29 @@ const AISLE_OUT = 1;
 /** A trip ends this near its goal, whatever less it was asked for (led.ts REACH_LEAST). */
 const WALKER_REACH = 1;
 
+/** How far out of its slab's middle toward the corner a turret on the Tek hall's roof stands, in metres. */
+const ROOF_OUT = 0.75;
+
+/** A place for a turret on a corner of the Tek hall's roof: on slab `floor` at x, z, from `stand` under it. */
+export interface RoofMount {
+  key: string;
+  floor: number;
+  x: number;
+  z: number;
+  yaw: number;
+  stand: { x: number; y: number; z: number };
+  armed: boolean;
+}
+
+/** The forms of a house's shell, set up again in Tek a side of a cell at a time (Homestead.swaps). */
+const SHELL = new Set(["wall", "doorframe", "door", "gateway", "gate"]);
+
 export class Homestead {
   private readonly ctx: Context;
   private readonly book: PieceBook;
   private readonly verdict = makeVerdict();
   private readonly near = new Found();
+  private readonly found = new Found();
   private readonly designs = new Map<string, Piece[]>();
   /** The tick he first set out for each yard spot, by its place in the list. */
   private readonly yardTries = new WeakMap<HomeSite, Map<number, number>>();
@@ -248,7 +277,7 @@ export class Homestead {
     this.book = pieceBook(ctx.world.reg);
   }
 
-  private cell(tier: Tier | "thatch", p: BasePiece): Piece {
+  private cell(tier: Tier | "thatch" | "tek", p: BasePiece): Piece {
     const { forms, index } = this.ctx.world.reg;
     const { cell, form, side, level } = p;
     const kind = index.get(`core:${form}_${tier}`)!;
@@ -260,15 +289,18 @@ export class Homestead {
     return { kind, k0, k1, storage: form === "foundation" && cell[0] === 0 && cell[1] === 0 };
   }
 
-  private design(tier: Tier | "thatch", perimeter = false, porch = false, cover = false): Piece[] {
-    const key = (cover ? "cover" : perimeter ? "compound" : tier) + (porch ? "-porch" : ""), known = this.designs.get(key);
+  /** The pieces of a house in the order they go up. `hall`: the Tek hall over a metal house, in Tek (tekLayout). */
+  private design(tier: Tier | "thatch", perimeter = false, porch = false, cover = false, hall = false): Piece[] {
+    const key = (hall ? "hall" : cover ? "cover" : perimeter ? "compound" : tier) + (porch ? "-porch" : ""), known = this.designs.get(key);
     if (known) return known;
-    const layout: HomePiece[] = perimeter ? compoundLayout() : homeLayout(tier === "thatch" ? "wood" : tier);
+    const layout: HomePiece[] = hall ? tekLayout() : perimeter ? compoundLayout() : homeLayout(tier === "thatch" ? "wood" : tier);
+    const kinds = hall ? "tek" : tier;
     // Roof the two by two corner with the first box and campfire before finishing the far walls.
     // Keep the two interior sides open into the rest of the room, with no temporary partitions.
     const parts = layout.filter(p => p.form !== "thing" && (!cover || p.cell[0] < 2 && p.cell[1] > -2)).map(p => {
-      const part = this.cell(tier, p);
-      if (p.prior) part.prior = p.prior.map(old => this.cell(tier, old));
+      const part = this.cell(kinds, p);
+      if (p.prior) part.prior = p.prior.map(old => this.cell(kinds, old));
+      if (p.rise) part.rise = true;
       return part;
     });
     if (porch) {
@@ -326,7 +358,8 @@ export class Homestead {
       if (p.prior) {
         const old = p.prior[0]!, at = structs.refAt(frame.gid, old.k0, old.k1);
         if (at >= 0 && this.book.name[structs.chunks[at >>> 16]!.kind[at & 65535]!] === this.book.name[old.kind]) {
-          const before = this.missing(frame, p.prior, parts);
+          // What may stand in its place is judged as it is: in the Tek hall an older tier counts as built there too.
+          const before = this.missing(frame, p.prior, parts, extension);
           if (!before) return null;
           out.push(...before);
           continue;
@@ -348,6 +381,143 @@ export class Homestead {
       }
     }
     return out;
+  }
+
+  /**
+   * Where he stands to set a piece of the hall's storeys over the metal house's two, which he reaches from the ground: on
+   * the slab of that storey's floor nearest it that stands, up the stairs inside. Never over a stairwell (tekOpenings).
+   */
+  private upstairs(frame: Frame, p: Piece): { x: number; y: number; z: number } | undefined {
+    const lvl = keyLvl(p.k1), storey = this.book.name[p.kind] === "ceiling" ? lvl / 4 - 1 : Math.floor(lvl / 4);
+    if (storey < 2) return;
+    const { structs } = this.ctx.world, at = this.pose(frame, p);
+    let best: { x: number; y: number; z: number } | undefined, far = Infinity;
+    for (const slab of tekLayout()) {
+      if (slab.form !== "ceiling" || slab.level !== storey - 1) continue;
+      const piece = this.cell("metal", slab);
+      if (structs.refAt(frame.gid, piece.k0, piece.k1) < 0) continue;
+      const on = this.pose(frame, piece), d = Math.hypot(on.x - at.x, on.z - at.z);
+      if (d < far) {
+        far = d;
+        best = { x: on.x / U, y: on.y / U, z: on.z / U };
+      }
+    }
+    return best;
+  }
+
+  /**
+   * The walk to where he stands on the hall's upper storeys (upstairs), or nothing once he is there: in to the foot of
+   * the stairs first, and up them from there (server/led.ts part).
+   */
+  private climb(c: Client, frame: Frame, up: { x: number; y: number; z: number }, name: string): ProductionStep | undefined {
+    const { ents } = this.ctx.world, x = ents.x[c.ent]!, y = ents.y[c.ent]!, z = ents.z[c.ent]!;
+    if (Math.abs(y - up.y) <= 1 && Math.hypot(up.x - x, up.z - z) <= 3) return;
+    const foot = this.pose(frame, this.cell("metal", { form: "foundation", cell: [3, 0], level: 0 }));
+    const fx = foot.x / U, fz = foot.z / U;
+    if (y < foot.y / U + 1.5 && Math.hypot(fx - x, fz - z) > 1.5) {
+      return { kind: "go", x: fx, y: foot.y / U, z: fz, reach: 1, fly: false, words: `Going in to the stairs to place ${name}` };
+    }
+    return { kind: "go", ...up, reach: 1.5, fly: false, words: `Going up to place ${name}` };
+  }
+
+  /**
+   * The places for a turret on the corners of the Tek hall's roof (base.ts TEK_ROOF), once it stands: on each corner's
+   * slab, out toward its corner, with where he stands under it. `armed`: a turret stands there.
+   */
+  roofMounts(site: HomeSite): RoofMount[] {
+    const { structs, reg } = this.ctx.world, frame = site.tek && site.fr ? structs.frames.get(site.fr) : undefined;
+    const turret = reg.index.get("core:turret_auto");
+    if (!frame || !turret) return [];
+    const slabs = TEK_ROOF.map(p => ({ p, piece: this.cell("tek", p) }));
+    const centres = slabs.map(({ piece }) => this.pose(frame, piece));
+    const mx = centres.reduce((n, q) => n + q.x, 0) / centres.length, mz = centres.reduce((n, q) => n + q.z, 0) / centres.length;
+    const out: RoofMount[] = [];
+    for (const [i, { p, piece }] of slabs.entries()) {
+      const floor = structs.refAt(frame.gid, piece.k0, piece.k1), at = centres[i]!, stand = this.upstairs(frame, piece);
+      if (floor < 0 || !stand) continue;
+      const x = at.x / U + Math.sign(at.x - mx) * ROOF_OUT, z = at.z / U + Math.sign(at.z - mz) * ROOF_OUT, top = structs.chunks[floor >>> 16]!.y[floor & 65535]!;
+      const n = structs.query(x - 1, z - 1, x + 1, z + 1, this.found);
+      let armed = false;
+      for (let j = 0; j < n && !armed; j++) {
+        const ref = this.found.refs[j]!, t = structs.chunks[ref >>> 16]!, k = ref & 65535;
+        armed = (reg.stationBase[t.kind[k]!] || t.kind[k]) === turret && Math.hypot(t.x[k]! - x, t.z[k]! - z) < 0.5 && t.y[k]! > top;
+      }
+      out.push({ key: `${p.cell}`, floor, x, z, yaw: frame.yaw, stand, armed });
+    }
+    return out;
+  }
+
+  /** The walk up to set a turret on a corner of the hall's roof (roofMounts), or nothing once he is in reach of it. */
+  toRoof(c: Client, site: HomeSite, m: RoofMount, name: string): ProductionStep | undefined {
+    const frame = site.fr ? this.ctx.world.structs.frames.get(site.fr) : undefined;
+    return frame ? this.climb(c, frame, m.stand, name) : blocked("My house is gone");
+  }
+
+  /** Whether the house is the Tek hall, under way or standing: judged by the hall's design (tekLayout). */
+  isHall(site: HomeSite): boolean {
+    return site.project === "tek" || !!site.hall;
+  }
+
+  /**
+   * The walls of the hall's shell he takes down to set up again in Tek, a column at a time: the pieces of one side of one
+   * cell up the metal house's two floors, a door with its frame, the four walls where the dino gateway goes (TEK_GATE). Each is his own and whole, one of them is of an older
+   * tier, nothing of the hall's storeys stands over them, and taken down they bring down nothing but each other. A wall
+   * under a slab (the front doorway, the two short ones in the middle) is left as it is: the slab would come down too.
+   */
+  swaps(c: Client, site: HomeSite): number[][] {
+    const { world, records, fixtures, build } = this.ctx, { structs, reg } = world;
+    const frame = site.fr ? structs.frames.get(site.fr) : undefined, me = records.byPid.get(c.pid);
+    if (!me || !frame || frame.team !== me.team || !site.parts?.length || !this.isHall(site)) return [];
+    const owned = new Set(site.parts), columns = new Map<string, BasePiece[]>(), out: number[][] = [];
+    for (const p of tekLayout()) {
+      if (!p.side || !SHELL.has(p.form)) continue;
+      const key = `${p.cell}:${p.side}`;
+      columns.set(key, [...columns.get(key) ?? [], p, ...(p as HomePiece).prior ?? []]);
+    }
+    const tek = this.book.tier[reg.index.get("core:wall_tek")!]!, falling = new Uint32Array(64);
+    for (const pieces of columns.values()) {
+      const refs = new Set<number>();
+      let older = false, risen = false, whole = true;
+      for (const p of pieces) {
+        const { k0, k1 } = this.cell("tek", p), ref = structs.refAt(frame.gid, k0, k1);
+        if (ref < 0 || refs.has(ref)) continue;
+        if (p.level >= 2) risen = true;
+        const t = structs.chunks[ref >>> 16]!, i = ref & 65535, kind = t.kind[i]!, rec = fixtures.find(ref);
+        if (!rec || !owned.has(rec.pid) || t.owner[i] !== me.team || t.hp[i] !== reg.maxHp[kind] || build.inUse(ref)) whole = false;
+        if (this.book.tier[kind]! < tek) older = true;
+        refs.add(ref);
+      }
+      if (!older || risen || !whole || !refs.size) continue;
+      let alone = true;
+      for (const ref of refs) {
+        const n = build.support.wouldFall(ref, falling);
+        for (let i = 0; i < n && alone; i++) alone = refs.has(falling[i]!);
+        if (n >= falling.length) alone = false;
+      }
+      if (alone) out.push([...refs].map(ref => fixtures.find(ref)!.pid));
+    }
+    return out;
+  }
+
+  /**
+   * What of the house he takes down next for the Tek hall: the old partitions first, all of them; then, while the metal
+   * house's floors are whole, one column of its shell (swaps); then the slabs over the hall's stairs. Nothing while a
+   * piece of the floors he has is missing: the builder sets it up again first, in Tek.
+   */
+  takeDown(c: Client, site: HomeSite): number[] {
+    const { world: { structs }, fixtures } = this.ctx, frame = site.fr ? structs.frames.get(site.fr) : undefined;
+    if (!frame || !this.isHall(site) || site.tek || site.finished !== "metal") return [];
+    const gut = this.surplus(c, site);
+    if (gut.length) return gut;
+    const lower = this.missing(frame, this.design(site.tier, false, site.porch, false, true).filter(p => !p.rise), site.parts, true);
+    if (!lower || lower.length) return [];
+    const column = this.swaps(c, site)[0];
+    if (column) return column;
+    const owned = new Set(site.parts);
+    return tekOpenings().flatMap(p => {
+      const { k0, k1 } = this.cell("metal", p), pid = fixtures.find(structs.refAt(frame.gid, k0, k1))?.pid;
+      return pid && owned.has(pid) ? [pid] : [];
+    });
   }
 
   /** Only his original partitions inside a finished house, with door leaves ahead of their frames. */
@@ -808,11 +978,15 @@ export class Homestead {
     const outpost = site.project === "outpost";
     if (outpost && (!site.fr || site.starter || site.tier === "wood" || site.finished !== site.tier)) return "Finish a stone house first";
     if (site.project && !outpost && site.finished !== "metal") return "Finish the metal house first";
-    const house = this.design(site.tier, false, site.porch), corner = house[0]!;
+    const hall = this.isHall(site);
+    const house = this.design(site.tier, false, site.porch, false, hall), corner = house[0]!;
     const pieces = site.starter ? [{ ...corner, kind: reg.index.get("core:foundation_thatch")! }]
       : site.project === "compound" ? [...house, ...this.design("metal", true, site.porch)] : house;
-    let missing = frame.gid === GID_UNMADE ? pieces : this.missing(frame, pieces, site.parts);
+    // In the hall what stands of an older tier counts as built: the game makes nothing Tek in its place (takeDown).
+    let missing = frame.gid === GID_UNMADE ? pieces : this.missing(frame, pieces, site.parts, hall);
     if (!missing) return "A changed piece occupies the next part of the base";
+    // The storeys go up over floors that are whole: a wall set up again in Tek comes first.
+    if (hall) missing = [...missing.filter(p => !p.rise), ...missing.filter(p => p.rise)];
     if (site.project === "compound") missing = missing.filter(p => !this.gaps.has(gapKey(frame.gid, p)));
     const present = (pid: number | undefined, kind: number) => {
       const r = pid && records.byPid.get(pid);
@@ -1122,6 +1296,28 @@ export class Homestead {
     return this.extra(c, site, undefined, false, true);
   }
 
+  /** Whether a finished metal house has a place for a Tek store of `kind`: a free shelf indoors, or open ground in the yard. */
+  hasTekRoom(c: Client, site: HomeSite, kind: number): boolean {
+    if (!site.progressive || site.finished !== "metal") return false;
+    const spot = this.spareShelf(c, site, kind, false);
+    return !!spot && !("missing" in spot) || !!this.yardSpot(c, site, kind);
+  }
+
+  /**
+   * One Tek store (a vault or a dedicated storage) by a finished metal house: on a free shelf indoors, where the chests
+   * stand, or else on open ground in the yard beside them. It is a box of his from the first, as a chest is.
+   */
+  tekStore(c: Client, site: HomeSite, kind: number): HomeStep | undefined {
+    if (!site.progressive || site.finished !== "metal") return;
+    const spot = this.spareShelf(c, site, kind, false);
+    if (spot && !("missing" in spot)) {
+      const step = this.storage(c, spot, kind, spot.aside);
+      if (step.kind === "box") site.boxes.push(step.pid);
+      return step;
+    }
+    return this.yardBox(c, site, kind);
+  }
+
   hasShelf(c: Client, site: HomeSite, extend = false, vault = false): boolean {
     if (!site.fr) return false;
     const boxes = vault ? [this.ctx.world.reg.index.get("core:vault")!] : this.containers(c, undefined, extend);
@@ -1223,9 +1419,10 @@ export class Homestead {
       if (plan.campfire) return this.station(c, site, plan.campfire);
       if (site.project === "compound") site.compound = true;
       if (site.project === "outpost") site.outpost = true;
+      if (site.project === "tek") site.tek = true;
       if (!site.starter) site.finished = site.tier;
       delete site.starter;
-      const name = site.project ?? `${depth}×${depth} ${site.tier} home`;
+      const name = site.project === "tek" ? "Tek hall" : site.project ?? `${depth}×${depth} ${site.tier} home`;
       return { kind: "box", pid: plan.existingBox, words: `Finished the ${name}` };
     }
     const p = missing[0] ?? shelf;
@@ -1235,7 +1432,8 @@ export class Homestead {
     const name = progression.made(item);
     const pos = this.pose(frame, p), x = pos.x / U, z = pos.z / U;
     const flat = Math.hypot(x - ents.x[c.ent]!, z - ents.z[c.ent]!);
-    const far = Math.hypot(flat, frame.oy / U - ents.y[c.ent]!) > PLACE_REACH - 2;
+    const up = !shelf && this.isHall(site) ? this.upstairs(frame, p) : undefined;
+    const far = !up && Math.hypot(flat, frame.oy / U - ents.y[c.ent]!) > PLACE_REACH - 2;
     if (prefetch || !inv.total(item)) {
       const totals = this.cost(plan, box);
       const bill = [...totals].map(([item, n]) => ({ item, count: n - inv.total(item) })).filter(entry => entry.count > 0);
@@ -1245,6 +1443,8 @@ export class Homestead {
         return { kind: "need", item: need.item, amount: need.count, bill, approach, words: `Preparing ${progression.made(need.item)} for the house` };
       }
     }
+    const climb = up && this.climb(c, frame, up, name);
+    if (climb) return climb;
     if (far) {
       if (flat < 5) return blocked("The house is out of vertical reach");
       return { kind: "go", x, y: hf.heightAt(x, z), z, reach: 7, words: `Approaching home to place ${name}` };
@@ -1305,7 +1505,7 @@ export class Homestead {
     if (plan.shelter) return { kind: "wait", words: plan.campfire ? "Covering the starter box and campfire" : "Finishing the 3×3 thatch shelter" };
     if (site.progressive && kind === reg.index.get("core:foundation_thatch")) return { kind: "wait", words: "Adding floor space for storage" };
     if (site.project === "outpost") return { kind: "wait", words: "Building the gated outpost" };
-    if (site.progressive) return { kind: "wait", words: site.project === "compound" ? "Building the compound" : `Building the ${depth}×${depth} ${site.tier} home` };
+    if (site.progressive) return { kind: "wait", words: site.project === "compound" ? "Building the compound" : this.isHall(site) ? "Building the Tek hall" : `Building the ${depth}×${depth} ${site.tier} home` };
     return { kind: "wait", words: `Building the 2×${depth} ${site.tier} house` };
   }
 }

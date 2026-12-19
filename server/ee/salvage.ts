@@ -37,12 +37,14 @@ export interface SalvagePlan {
   rows: Piece[];
   keyed: number;
   interior?: true;
+  /** Of an interior plan: pieces of his house he takes down to set up again (the Tek hall), not only its partitions. */
+  rebuild?: true;
   site?: HomeSite;
   author?: number;
 }
 
 const MAX_PIECES = 512;
-const CHANGED = "The base changed. Check it again before packing";
+export const CHANGED = "The base changed. Check it again before packing";
 const FULL = "Make room in your pack before packing more";
 const blocked = (words: string): ProductionStep => ({ kind: "blocked", words });
 
@@ -164,6 +166,35 @@ export class Salvage {
     return { x, z, fr, team: me.team, count: rows.length, rows, keyed: frame.live, interior: true, site, author: me.pid };
   }
 
+  /**
+   * Pieces of his own home that he takes down to build again in Tek (Homestead.takeDown): his parts, whole, in the house's
+   * frame, and none that another piece outside them hangs on. He walks to each as he goes, so he may start from afar.
+   */
+  rebuild(c: Client, site: HomeSite, pids: readonly number[]): SalvagePlan | string {
+    const { records, world, fixtures, build } = this.ctx, { structs, ents, reg } = world;
+    const me = records.byPid.get(c.pid), fr = site.fr, frame = fr && structs.frames.get(fr);
+    if (!me || c.ent < 0 || me.out || me.dead || c.state !== SESSION_ALIVE) return "Stand ready near your home";
+    if (me.part(EE)?.site !== site || !site.progressive || site.starter || site.finished !== "metal" || !site.parts || !fr || !frame ||
+        frame.carrier || frame.mount || frame.team !== me.team || !me.team || frame.live > MAX_PIECES) return "Choose your finished Sir. EE home";
+    if (!pids.length || pids.length > frame.live || new Set(pids).size !== pids.length) return "Nothing to take down";
+    const rows: Piece[] = [];
+    for (const pid of pids) {
+      const rec = records.byPid.get(pid), ref = rec?.at ?? -1;
+      if (!rec || !site.parts.includes(pid) || ref < 0 || fixtures.find(ref) !== rec || rec.team !== me.team ||
+          structs.frameAt(ref) !== fr || !build.keeps(c, ref)) return "Choose only pieces of Sir. EE's home";
+      const t = structs.chunks[ref >>> 16]!, s = ref & 65535, kind = t.kind[s]!;
+      if (!reg.pieceItem[kind] || t.owner[s] !== me.team || t.hp[s] !== reg.maxHp[kind] ||
+          rec.inv?.used() || rec.pin >= 0 || rec.lock || build.inUse(ref)) return "Check damaged, locked or occupied pieces";
+      rows.push({ ref, pid, kind, x: t.x[s]!, y: t.y[s]!, z: t.z[s]!, mod: t.mod[s]!, loose: false });
+    }
+    const selected = new Set(rows.map(p => p.ref)), falling = new Uint32Array(rows.length + 64);
+    for (const p of rows) {
+      const n = build.support.wouldFall(p.ref, falling);
+      for (let i = 0; i < n; i++) if (!selected.has(falling[i]!)) return "Another piece depends on this support";
+    }
+    return { x: ents.x[c.ent]!, z: ents.z[c.ent]!, fr, team: me.team, count: rows.length, rows, keyed: frame.live, interior: true, rebuild: true, site, author: me.pid };
+  }
+
   private occupied(c: Client, p: Piece, interior = false): boolean {
     const { ents, reg, dims, structs } = this.ctx.world;
     const role = reg.role[p.kind]!, floor = role === ROLE_FOUNDATION || role === ROLE_CEILING;
@@ -251,7 +282,7 @@ export class Salvage {
       if (!t || t.owner[s] !== plan.team || structs.frameAt(p.ref) !== (p.loose ? 0 : plan.fr) || p.pid && box?.pid !== p.pid) return blocked(CHANGED);
       if (plan.interior && (!box || !plan.site?.parts?.includes(p.pid) || box.team !== me.team || box.at !== p.ref ||
           box.pin >= 0 || box.lock || box.inv?.used() || !build.keeps(c, p.ref) || t.hp[s] !== reg.maxHp[t.kind[s]!] ||
-          !this.partition(p.ref, plan.fr))) return blocked(CHANGED);
+          !plan.rebuild && !this.partition(p.ref, plan.fr))) return blocked(CHANGED);
       // A door can swing on the way in. Its fixture stays bound through the swing.
       if (t.mod[s] !== p.mod && (!p.pid || !reg.opens[p.kind] || t.kind[s] !== p.kind && t.kind[s] !== reg.opens[p.kind])) return blocked(CHANGED);
       if (!p.pid && reg.opens[p.kind]) p.pid = fixtures.ensure(p.ref).pid;
@@ -295,8 +326,9 @@ export class Salvage {
     const progress = plan.count - plan.rows.length;
     if (plan.interior && plan.site?.parts) {
       plan.site.parts = plan.site.parts.filter(pid => pid !== p.pid);
-      return plan.rows.length ? { kind: "wait", words: `Clearing partitions · ${progress}/${plan.count}`, progress }
-        : { kind: "done", words: `Cleared ${plan.count} partitions` };
+      const what = plan.rebuild ? "old pieces" : "partitions";
+      return plan.rows.length ? { kind: "wait", words: `${plan.rebuild ? "Taking down" : "Clearing"} ${what} · ${progress}/${plan.count}`, progress }
+        : { kind: "done", words: `${plan.rebuild ? "Took down" : "Cleared"} ${plan.count} ${what}` };
     }
     return plan.rows.length ? { kind: "wait", words: `Packing base · ${progress}/${plan.count}`, progress }
       : { kind: "done", words: `Packed ${plan.count} pieces` };

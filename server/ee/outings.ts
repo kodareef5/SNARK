@@ -14,6 +14,8 @@ export interface Outing {
   street?: boolean;
   collection?: "requested" | "new";
   destination?: { x: number; z: number };
+  /** For a drop trip of a home that waits on chitin: the chitin the drop it goes to is known to hold, one with another. */
+  chitin?: number;
   label: string;
   step(): ProductionStep;
   arrived?(): void;

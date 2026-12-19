@@ -256,6 +256,7 @@ export function workMenu(s: ClientSession, reg: Registry, section: Section, open
       show("Build at a pin", "Place a box on a tribe floor.", "Choose a marked spot.", pins((suffix, at) =>
         review("Storage box · " + at, "add storage" + suffix, new Map([[reg.index.get("core:piece_storage_box")!, 1]]))));
     }));
+    rows.push(row("Move goods to the vault", "Remove emptied chests", () => send("consolidate")));
     show("Store", "Use your tribe’s nearby storage.", "Build a box if needed. Keep your tools.", rows);
   }
 

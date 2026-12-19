@@ -9,6 +9,9 @@ import { LONG_TRIP } from "../led-route.ts";
 import type { Progression } from "../progression.ts";
 import type { EntityRecord } from "../records.ts";
 import type { Drop, Supply } from "../supply.ts";
+import type { Compiled } from "../../shared/supply/compile.ts";
+import { tableKey } from "../../shared/supply/book.ts";
+import { simulate } from "../../shared/supply/simulate.ts";
 import type { Jobs } from "./jobs.ts";
 import type { ProductionStep } from "./production.ts";
 import type { AfterDeath } from "./recovery.ts";
@@ -25,6 +28,8 @@ export interface HuntTrip extends Spot {
   until: number;
   /** The lowest drop level worth this trip: a trip of his own leaves the drops that are beneath him. */
   least?: number;
+  /** Chitin the home waits on: a drop of a kind known to hold it counts for more, and is worth going to below `least`. */
+  chitin?: number;
   target?: number;
   tried?: number[];
   opened?: number;
@@ -42,6 +47,14 @@ const SIGHT = 72;
 const RESERVE = 0.85;
 const FINAL_WALK = 7;
 const RARE = new Set(["core:element", "core:element_shard"]);
+/**
+ * Chitin a drop must be known to hold, one with another, to be worth going to below his tiers for the paste a build
+ * waits on (five paste); and the chitin that counts as much as one more drop beside it. Miami, 2026-12-19: a red
+ * provisions drop holds some 240 as chitin, keratin and four to a paste, a yellow one 130, purple armour 90, any other
+ * yellow 24; the house waited on 1,600.
+ */
+export const CHITIN_DROP = 20;
+const CHITIN_ANOTHER = 50;
 
 export class DropHunt {
   private readonly ctx: DropContext;
@@ -50,8 +63,29 @@ export class DropHunt {
     this.ctx = ctx;
   }
 
-  available(c: Client, home: Spot, least = 0): boolean {
-    return this.ctx.supply.drops.length > 0 && !!this.pick(c, { ...home, until: this.ctx.world.tick + 900 * TICK_RATE, least });
+  available(c: Client, home: Spot, least = 0, chitin = 0): boolean {
+    return this.ctx.supply.drops.length > 0 && !!this.pick(c, { ...home, until: this.ctx.world.tick + 900 * TICK_RATE, least, chitin });
+  }
+
+  private readonly kinds = new WeakMap<Compiled, Map<string, number>>();
+
+  /**
+   * The chitin a drop of this tier and class holds, one with another: chitin, keratin, and four to a paste. Its class is
+   * on its beacon for all to see; what is in it is not looked at. Rolled once a table, as the supply report rolls them.
+   */
+  chitinOf(d: Drop): number {
+    const compiled = this.ctx.supply.compiled(), key = tableKey(d.tierKey, d.clsKey);
+    let known = this.kinds.get(compiled);
+    if (!known) this.kinds.set(compiled, known = new Map());
+    const k = key + (d.ringed ? "+" : "");
+    let n = known.get(k);
+    if (n === undefined) {
+      const table = compiled.tables.get(key), roll = table && simulate(compiled, table, d.ringed, 200, 1);
+      n = 0;
+      for (const i of roll?.items ?? []) n += (i.id === "core:paste" ? 4 : i.id === "core:chitin" || i.id === "core:keratin" ? 1 : 0) * i.count / roll!.n;
+      known.set(k, n);
+    }
+    return n;
   }
 
   private ready(me: EntityRecord): boolean {
@@ -90,12 +124,13 @@ export class DropHunt {
     const seconds = (d: number) => d > LONG_TRIP + FINAL_WALK ? Math.min(d / 4, delay + d / 12) : d / 4;
     let choice: Drop | undefined, best = Infinity;
     for (const d of supply.drops) {
-      if (d.left || d.opened || d.level > level || d.level < (t.least ?? 0) || t.tried?.includes(d.id)) continue;
+      const chitin = t.chitin ? this.chitinOf(d) : 0;
+      if (d.left || d.opened || d.level > level || d.level < (t.least ?? 0) && chitin < CHITIN_DROP || t.tried?.includes(d.id)) continue;
       const out = seconds(Math.hypot(ents.x[c.ent]! - d.x, ents.z[c.ent]! - d.z));
       const back = seconds(Math.hypot(t.x - d.x, t.z - d.z));
       const arrival = Math.max(out, (d.land - tick) / TICK_RATE);
       if (arrival - out > 20 || arrival + 10 >= (d.end - tick) / TICK_RATE || arrival + back + 20 >= (t.until - tick) / TICK_RATE) continue;
-      const score = (arrival + back / 3 + 8) / (1 + 0.2 * d.count + (d.ringed ? 0.75 : 0));
+      const score = (arrival + back / 3 + 8) / (1 + 0.2 * d.count + (d.ringed ? 0.75 : 0) + chitin / CHITIN_ANOTHER);
       if (score < best && this.safe(c, t, d)) {
         best = score;
         choice = d;

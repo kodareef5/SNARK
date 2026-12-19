@@ -12,6 +12,7 @@ import { LedSuit, SUIT_REST, SuitTrip } from "../../server/led-suit.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import { flatMap } from "../fixtures/map.ts";
 import { LedRoute, flownLeg } from "../../server/led-route.ts";
+import { GATE_NEAR } from "../../shared/flight/course.ts";
 import { SUIT_STEP_DEFAULT } from "../../shared/sim/suit-params.ts";
 import { AnimState } from "../../shared/anim/pose.ts";
 import { EE_DEFAULTS } from "../../shared/net/ee.ts";
@@ -167,6 +168,65 @@ test("A loaded swimmer comes up for air with an empty greaves reserve", () => {
     hf.seaLevel = sea;
     h.host.shutdown();
   }
+});
+
+/** Ada in the suit and afloat, 8 m of water under her, with a stamina of 100. */
+function afloat() {
+  const made = suitedCamp({ place: ground([]) }), { h, ada, at } = made, c = h.client(ada)!, e = c.ent, sea = h.world.hf.seaLevel;
+  h.world.hf.seaLevel = at.y + 8;
+  h.run(2500);
+  expect(h.world.ents.mode[e]).toBe(MODE_SWIM);
+  expect(h.host.led.take(c)).toBe("");
+  return { ...made, c, e, cap: h.world.ents.staminaMax[e]! * STAMINA_UNITS, end: () => { h.world.hf.seaLevel = sea; h.host.shutdown(); } };
+}
+
+test("A sprinting dive holds depth and stops on target", () => {
+  const { h, at, c, e, cap, end } = afloat(), { ents } = h.world, lead = h.host.led;
+  try {
+    const swim = (metres: number) => {
+      const from = { x: ents.x[e]!, z: ents.z[e]! }, mark = { x: at.x, y: at.y + 1, z: from.z + metres };
+      let sprinted = 0, fastest = 0, least = 1, past = 0, ticks = 0;
+      const gap = () => Math.hypot(mark.x - ents.x[e]!, mark.y - ents.y[e]!, mark.z - ents.z[e]!);
+      const spent = ents.jetSpent[e]!;
+      while (gap() > 1 && ticks++ < 900) {
+        expect(lead.swimTo(c, mark.x, mark.y, mark.z)).toBe(true);
+        h.run(1000 / 30);
+        if (Math.hypot(ents.vx[e]!, ents.vy[e]!, ents.vz[e]!) > 4.5) sprinted++;
+        fastest = Math.max(fastest, Math.hypot(ents.vx[e]!, ents.vy[e]!, ents.vz[e]!));
+        least = Math.min(least, ents.stamina[e]! / cap);
+        past = Math.max(past, ents.z[e]! - mark.z);
+      }
+      return { arrived: gap() <= 1, sprinted, fastest, least, past, ticks, fuel: ents.jetSpent[e]! - spent };
+    };
+    const long = swim(60);
+    expect([long.arrived, long.fastest > 5.5, long.past < 1, long.least > 0.48, long.fuel]).toEqual([true, true, true, true, 0]);
+    // A hop too short to be worth it is swum as before.
+    ents.stamina[e] = cap;
+    expect(swim(4)).toMatchObject({ arrived: true, sprinted: 0 });
+    // Out of wind he swims on at his own pace, and sprints again once he has it back.
+    ents.stamina[e] = Math.round(cap * 0.3);
+    h.run(100);
+    const tired = swim(8);
+    expect([tired.arrived, tired.sprinted]).toEqual([true, 0]);
+  } finally {
+    end();
+  }
+});
+
+test("A long swim on a trip is sprinted, and a walked trip's is not", () => {
+  const speed = (run: boolean): number => {
+    const { h, at, c, e, end } = afloat(), { ents } = h.world;
+    try {
+      let fastest = 0;
+      expect(h.host.led.go(c, at.x, NaN, at.z + 60, { run, fly: false })).toBe("");
+      h.run(4000, () => void (fastest = Math.max(fastest, Math.hypot(ents.vx[e]!, ents.vz[e]!))));
+      return fastest;
+    } finally {
+      end();
+    }
+  };
+  expect(speed(true)).toBeGreaterThan(5.5);
+  expect(speed(false)).toBeLessThan(4.5);
 });
 
 test("A loaded traveler gives the greaves time to recharge past half", () => {
@@ -793,6 +853,31 @@ test("A covered upper floor cannot launch a suit through its ceiling", () => {
     expect(led.go(c, 128, 0, 138, { fly: true })).toBe("");
     h.run(200);
     expect(flight.get(c.ent)).toBeFalsy();
+  } finally {
+    h.host.shutdown();
+  }
+});
+
+test("A suit lifts him straight out of a walled yard before moving forward", () => {
+  // Miami, 2026-12-18: fallen beams 2-2.5 m high round him, the sky open. He walked for open ground, found no way out,
+  // and tried again for half an hour. Here: walls 3 m high, 6 m square round him.
+  const { h, ada } = suitedCamp({ place: walledIn(60, 6, 1) });
+  const c = h.client(ada)!, { led, flight } = h.host, ents = h.world.ents;
+  try {
+    expect(led.take(c)).toBe("");
+    expect(led.go(c, 128, 0, 200, { fly: true, run: true })).toBe("");
+    const course = flight.get(c.ent)!.course;
+    // The first way point is over where he stands, its middle a body's half over the walls' 3 m and a metre more.
+    expect([course.kind[0], course.gx[0], course.gz[0], course.gy[0]! > 4.5]).toEqual([GATE_NEAR, ents.x[c.ent], ents.z[c.ent], true]);
+    // Up, and out over the walls without touching them: by the time he is past them he is above them.
+    let over = Infinity;
+    const reached = () => {
+      if (Math.abs(pos(h, ada).z - 60) > 3.5 && over === Infinity) over = pos(h, ada).y;
+      return !led.has(c);
+    };
+    expect(until(h, reached, 60)).toBe(true);
+    expect(over).toBeGreaterThan(3);
+    expect(Math.hypot(pos(h, ada).x - 128, pos(h, ada).z - 200)).toBeLessThan(1.5);
   } finally {
     h.host.shutdown();
   }

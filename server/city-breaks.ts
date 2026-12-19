@@ -438,7 +438,7 @@ export class CityBreaks {
     for (const y of reg.heapYield[reg.structMaterial[mapKind]!] ?? []) {
       // What the heap gives in all, by how much of it has been struck away: so the whole is given whatever the blows.
       const n = Math.floor((y.count * all * (full - left)) / full + 1e-9) - Math.floor((y.count * all * (full - was)) / full + 1e-9);
-      if (n > 0) items?.mint(by, y.item, n, 0, 0, -1, "harvest");
+      if (n > 0) items?.award(by, y.item, n);
     }
     progression?.addXp(by, HEAP_XP * force, XP_HARVEST);
     this.onHarm?.(ref);
@@ -488,7 +488,7 @@ export class CityBreaks {
         if (now === was) continue;
         for (const y of rungs[r]!) {
           const n = Math.floor((y.before + y.count * now) * all + 1e-9) - Math.floor((y.before + y.count * was) * all + 1e-9);
-          if (n > 0) items?.mint(by, y.item, n, 0, 0, -1, "harvest");
+          if (n > 0) items?.award(by, y.item, n);
         }
       }
       progression?.addXp(by, HEAP_XP * force, XP_HARVEST);

@@ -27,7 +27,7 @@ export const EE_ROW_GATHER = 0, EE_ROW_MAKE = 1, EE_ROW_BUILD = 2, EE_ROW_STORE 
 export const EE_SAID_TICKS = 6 * TICK_RATE;
 const LABELS: Record<EeSwitch, string> = {
   inventory: "Use pack supplies", stores: "Use tribe stores", berries: "Forage for berries", hunt: "Hunt for supplies",
-  gather: "Gather resources", stock: "Stock storage", tools: "Make tools", mend: "Mend tools and gear", process: "Process materials", drops: "Short drop hunts",
+  gather: "Gather resources", stock: "Stock storage", tools: "Make tools", mend: "Mend tools and gear", process: "Process materials", drops: "Short drop hunts", collect: "Collect new cars",
   build: "Build a home", expand: "Expand home", upgrade: "Upgrade materials", repair: "Repair home",
   suit: "Tek suit flight", car: "Tribe cars", ride: "Ground tames", fly: "Flying tames", teleport: "Use trusted pads",
 };
@@ -363,7 +363,7 @@ export class EeScreen extends EeBase {
       for (const k of book.rows) {
         const status = k.level ? k.car ? "Collected" : "Best L" + k.level : k.seen ? "Seen" : "Wanted";
         rows.push(row(title(k.kind), status, () => this.push({
-          title: title(k.kind), lines: [status, k.car ? "Requires Cars in Travel." : "Looks during normal trips."],
+          title: title(k.kind), lines: [status, k.car ? "Turn on Collect new cars, or fetch it." : "Looks during normal trips."],
           choices: [row("Fetch this one", "Prioritize", () => { this.back(); send("fetch " + k.kind); })],
         })));
       }
@@ -442,7 +442,7 @@ export class EeScreen extends EeBase {
       row("Survival…", "Food · Water", () => this.permissions(s, "Survival",
         ["Set when to eat and drink.", "Choose where to get supplies."], ["inventory", "stores", "berries", "hunt"], true)),
       row("Gathering & supplies…", policy.stock ? "Tools · Stock" : "Stock off", () => this.permissions(s, "Gathering & supplies",
-        ["Choose the work Sir. EE can do.", "Manual orders are separate."], ["gather", "stock", "tools", "mend", "process", "drops"])),
+        ["Choose the work Sir. EE can do.", "Manual orders are separate."], ["gather", "stock", "tools", "mend", "process", "drops", "collect"])),
       row("Building…", policy.build ? pilot?.stage || "On" : "Off", () => this.permissions(s, "Building",
         ["Build a home and add storage.", "Choose what to do after the first home."], ["build", "expand", "upgrade", "repair"])),
       row("Travel…", modes.join(" · ") || (policy.teleport ? "Walk · Safe pads" : "Walk only"), () => this.permissions(s, "Travel",

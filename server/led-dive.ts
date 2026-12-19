@@ -13,6 +13,10 @@ export class LedDive {
     this.x = x; this.y = y; this.z = z;
     this.until = tick + Math.ceil(TICK_RATE / 3);
   }
+  /** Metres from the body `e` to its mark. */
+  left({ ents }: ServerWorld, e: number): number {
+    return Math.hypot(this.x - ents.x[e]!, this.y - ents.y[e]!, this.z - ents.z[e]!);
+  }
   steer(w: ServerWorld, e: number, keys: LedKeys): boolean {
     const { ents } = w;
     if (w.tick > this.until || ents.mode[e] !== MODE_SWIM) return false;

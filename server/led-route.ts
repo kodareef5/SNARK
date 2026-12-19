@@ -12,7 +12,7 @@ import { Found, type StructureStore } from "../shared/world/structures.ts";
 import { openSky } from "./behavior.ts";
 import type { Client } from "./game.ts";
 import { shutLeaf, type DoorRights } from "./led-doors.ts";
-import { landings, type Stair } from "./led-stairs.ts";
+import { flightUnder, landings, within, type Stair } from "./led-stairs.ts";
 import type { Lead, TripFault } from "./led.ts";
 import type { ServerWorld } from "./world.ts";
 
@@ -729,11 +729,21 @@ export class LedWays {
     const { ents } = this.world, x = ents.x[e]!, y = ents.y[e]!, z = ents.z[e]!;
     this.aim(c, e, x, NaN, z, undefined);
     const raised = this.lost(e);
+    // Standing on a flight, down off it from where he stands (led-stairs off): the way to it is no way at all.
+    if (!above && flightUnder(this.world, e) >= 0) {
+      const down = landings(this.world, e, STAIRS_ROUND, false, false)[0];
+      this.count = 0;
+      return down ? { ...down, upper: true } : null;
+    }
     if (!above && !raised) return null;
     const s = this.mine, far = (t: Stair): number => Math.hypot(t.entry.x - x, t.entry.z - z) +
       (above ? 2 * Math.hypot(above.x - t.x, above.z - t.z) : 0);
     for (const stair of landings(this.world, e, STAIRS_ROUND, !!above, false).sort((a, b) => far(a) - far(b))) {
       if (above && (Math.hypot(above.x - stair.x, above.z - stair.z) > 18 || stair.y > above.y + .6)) continue;
+      // Up, only a flight of the building the place is in. Up his watchtower for a box in his keep beside it, at much the
+      // same height, he stood on a floor that does not join the keep's (seed 7, 2026-12-18). The walking grid's search
+      // along an upper floor misses ways round a small tower's stairwell, so it is the building that is asked.
+      if (above && !within(this.world, stair, above)) continue;
       s.finder.forget();
       s.floors.storey = raised ? y : NaN;
       this.doors.length = this.doorAt.length = 0;
@@ -742,7 +752,7 @@ export class LedWays {
       s.floors.storey = NaN;
       if (!found) continue;
       this.blind = false;
-      return stair;
+      return raised ? { ...stair, upper: true } : stair;
     }
     return null;
   }

@@ -20,7 +20,7 @@ import type { Client, LedKeys } from "./game.ts";
 import { DOOR_MOST, LedDoors, type DoorRights, type Passage } from "./led-doors.ts";
 import { chooseRide, flyerDelay, LedRide, type RideContext } from "./led-rides.ts";
 import { LedRoute, LedWays, LONG_FLIGHT, LONG_TRIP, WAY_BARRED, WAY_FOUND, WAY_UNSAFE, type LedThreat } from "./led-route.ts";
-import { StairWalk, landings, type Stair } from "./led-stairs.ts";
+import { StairWalk, flightUnder, landings, type Stair } from "./led-stairs.ts";
 import { Headway } from "./ee/headway.ts";
 import { LedDive } from "./led-dive.ts";
 import type { EeRoute } from "../shared/net/ee.ts";
@@ -79,6 +79,11 @@ const DOOR_OFF = 1.2;
 const JUMP_FROM = 1.3, JUMP_AGAIN = 20;
 /** Ease off at a fifth of a bar. Keep walking until four fifths are back. */
 const LOW_RESERVE = 0.2, RESTED = 0.8;
+/**
+ * A swimmer sprints where this many metres of straight water lie before his next turn or his mark. It costs stamina alone:
+ * the suit's reserve is not spent in water. He keeps this share of it, to come ashore fit to run or fly.
+ */
+const STROKE_STRAIGHT = 6, STROKE_KEEPS = 0.5;
 /** An open door delays the next leg until he can shut it. */
 const AFTER_NONE = 0, AFTER_STAND = 1, AFTER_GO = 2;
 /** Input after a pause can mean the player returned to a hidden tab. */
@@ -90,6 +95,8 @@ const BARRED = "a door on the way is not yours to open";
 const HELD = "a door on the way would not let him through";
 /** Metres from a passage's standing point that count as on it. */
 const DOOR_REACH = 0.5;
+/** How near the foot of a flight a walk to it ends: the flight's own walk takes him the rest of the way, straight. */
+const STAIR_FOOT = 0.6;
 /** How a leg finds its way: to the trip's end (no way ends the trip), to a place on the way (no way known is walked straight), or straight. */
 const WALK_END = 0, WALK_ON = 1, WALK_STRAIGHT = 2;
 const NO_WAY = "he found no way there";
@@ -195,6 +202,8 @@ export class Lead {
   /** The flight of stairs down it walks to the head of, or is on: its way off an upper floor. */
   stair: Stair | null = null;
   floorsTried = 0;
+  /** A flight he took in place of the suit failed him on this trip: the rest of it may fly. */
+  stairsFailed = false;
   /** Ticks stood against things on this leg since a stop last came nearer its end than `stoodNear` metres. */
   stoodLeg = 0;
   stoodNear = Infinity;
@@ -247,6 +256,8 @@ export class Lead {
   sideStep = false;
   charging = false;
   recovering = false;
+  /** Swimming, he has the wind to sprint: from RESTED down to STROKE_KEEPS. */
+  wind = false;
   urgent = false;
   /** Where the body was at the walk's last look, NaN before one. */
   px = NaN;
@@ -385,10 +396,12 @@ export class Led implements CourseOwner {
         keys.pitch = mind.pitch[e]!;
         let buttons = mind.buttons[e]! | mind.pressed[e]!;
         const ledge = keys.moveZ !== 0 && led.along(l, keys);
-        // In water it comes up for air and swims at its swim speed, as a creature the mind walks does (server/creatures.ts).
+        // In water it comes up for air, as a creature the mind walks does (server/creatures.ts).
         if (ents.mode[e] === MODE_SWIM) {
           const p = world.reg.tamedMove[ents.kind[e]!]!, eye = ents.y[e]! + (p.swimEyeHeight ?? stanceEye(p, ents.stance[e]!));
-          buttons = (buttons & ~BTN_SPRINT) | (eye < world.hf.waterTop(ents.x[e]!, eye, ents.z[e]!) ? BTN_JUMP : 0);
+          const to = led.ahead(l), straight = Math.hypot(to.x - ents.x[e]!, to.z - ents.z[e]!);
+          if (!led.strokes(l, straight)) buttons &= ~BTN_SPRINT;
+          if (eye < world.hf.waterTop(ents.x[e]!, eye, ents.z[e]!)) buttons |= BTN_JUMP;
         } else if ((!l.fly || (ents.jetGear[e]! & JET_CUIRASS) !== 0) && !(ents.flags[e]! & F_GROUNDED)) {
           // In the suit's cuirass Sprint in the air is its boost and Jump its jet: off a bank or over a ledge he would fly on.
           buttons &= ~(BTN_JUMP | BTN_SPRINT);
@@ -497,6 +510,7 @@ export class Led implements CourseOwner {
     if (!o.urgent && this.headway.get(c)?.avoids(this.ctx.world.tick, x, z)) return NO_WAY;
     l.fault = null;
     l.walks = l.floorsTried = 0;
+    l.stairsFailed = false;
     this.faults.delete(c);
     l.closed.clear();
     l.avoid.length = 0;
@@ -834,7 +848,11 @@ export class Led implements CourseOwner {
         const done = l.source.advance(l, T);
         // Down the flight off an upper floor, the trip goes on from its foot.
         if (done && l.stair) this.follow(l);
-        else if (done !== null) this.tripEnd(l, done, done ? "" : "he could not cross the stairs");
+        // Stairs taken in place of the suit, and they failed him: the suit, once.
+        else if (done === false && l.fly && !l.stairsFailed && !l.flew) {
+          l.stairsFailed = true;
+          this.follow(l);
+        } else if (done !== null) this.tripEnd(l, done, done ? "" : "he could not cross the stairs");
       } else if (l.source instanceof LedOut) {
         const trip = l.source, out = trip.advance(l, T);
         if (trip.door >= 0) {
@@ -848,7 +866,11 @@ export class Led implements CourseOwner {
           if (trip.exact) {
             if (out && l.atHeight(ents.y[e]!) && Math.hypot(l.gx - ents.x[e]!, l.gz - ents.z[e]!) <= l.reach + .15)
               this.tripEnd(l, true, "");
-            else this.follow(l);
+            else {
+              // No way along the floor: the suit, once, where the trip may fly (footFirst).
+              if (out === false && l.fly) l.stairsFailed = true;
+              this.follow(l);
+            }
             continue;
           }
           const known = out && this.clear(l);
@@ -887,6 +909,8 @@ export class Led implements CourseOwner {
         keys.yaw = l.yaw;
         keys.pitch = l.pitch;
         if (l.dive && !l.dive.steer(this.ctx.world, l.e, keys)) delete l.dive;
+        // A dive is one straight line to its mark.
+        if (l.dive && keys.moveZ && this.strokes(l, l.dive.left(this.ctx.world, l.e))) keys.buttons |= BTN_SPRINT;
       }
       if (T <= l.until) keys.buttons |= l.held;
     }
@@ -1039,6 +1063,13 @@ export class Led implements CourseOwner {
     const i = l.wayNext, dx = l.wayX[i]! - x, dz = l.wayZ[i]! - z, step = reg.tamedMove[ents.kind[e]!]!.stepUp;
     keys.yaw = Math.round((Math.atan2(dx, dz) / TAU) * 65536) & 0xffff;
     return l.wayY[i]! - ents.y[e]! > step && l.wayY[i]! - l.wayY[i - 1]! > step && dx * dx + dz * dz <= JUMP_FROM * JUMP_FROM;
+  }
+
+  /** Whether a swimmer with `straight` metres before him sprints this tick. */
+  private strokes(l: Lead, straight: number): boolean {
+    const { ents } = this.ctx.world;
+    l.wind = ents.stamina[l.e]! > ents.staminaMax[l.e]! * STAMINA_UNITS * (l.wind ? STROKE_KEEPS : RESTED);
+    return l.wind && straight >= STROKE_STRAIGHT;
   }
 
   /** The point the walker makes for now: the next of its way, or its leg's end. */
@@ -1386,11 +1417,34 @@ export class Led implements CourseOwner {
     if (why !== "") this.tripEnd(l, false, why, false);
   }
 
+  /**
+   * Whether `l`'s body goes on foot before the suit: up a flight to a floor over it under cover; or, up on a floor under
+   * cover itself, along that floor to a place on it, down off the flight it stands on, or down the stairs. Indoors the
+   * suit's way out is a walk to any open drop, and a stairwell is one: from the landing of his keep, four metres from a
+   * box on that floor, he went for the suit, walked into the stairwell and down to the corner at the flight's foot, and
+   * there every way out began with the suit, which rose a metre under the floor above and fell back (seed 7, 28 minutes).
+   * The suit stays for open roofs and decks, and for when the way on foot fails him (`stairsFailed`).
+   */
+  private footFirst(l: Lead): boolean {
+    const { world } = this.ctx, { ents } = world, e = l.e, feet = ents.y[e]!, x = ents.x[e]!, z = ents.z[e]!;
+    if (l.route?.hop || !(ents.flags[e]! & F_GROUNDED)) return false;
+    const radius = world.reg.tamedMove[ents.kind[e]!]!.radius;
+    if (Number.isFinite(l.gy) && l.gy >= feet + 1)
+      return !openSky(world, radius, l.gx, l.gy, l.gz) && !!this.ways.stairFor(l.c, e, { x: l.gx, y: l.gy, z: l.gz });
+    if (feet - world.hf.heightAt(x, z) < 1 || openSky(world, radius, x, feet, z)) return false;
+    if (flightUnder(world, e) >= 0) return true;
+    if (Number.isFinite(l.gy) && l.atHeight(feet) && Math.hypot(l.gx - x, l.gz - z) < 27) return l.floorsTried < 2;
+    return !!this.ways.stairFor(l.c, e);
+  }
+
   /** Starts the part of the trip `l` is on: out from under a roof, into the air, or on foot to its end. "" or why not. */
   private part(l: Lead): string {
-    const t = l.suit;
+    let t = l.suit;
     l.source?.stop(l);
     l.source = null;
+    // Indoors on foot, not the suit (footFirst): up by the stairs, not out of the building and in at a window or through its
+    // roof. Miami, 2026-12-18: an hour of work in his keep and towers, half of it upstairs, and not a step on a flight.
+    if (t && !l.stairsFailed && this.footFirst(l)) t = l.suit = null;
     if (t && t.part === SUIT_OUT) return this.walkTo(l, t.ox, t.oz, REACH_LEAST, WALK_ON);
     if (t && l.route && this.suits!.rest(l)) {
       l.source = this.suits!.runOn;
@@ -1405,12 +1459,18 @@ export class Led implements CourseOwner {
     const hop = l.route?.hop, { world } = this.ctx, feet = world.ents.y[l.e]!;
     const onFloor = (world.ents.flags[l.e]! & F_GROUNDED) !== 0;
     const above = l.gy > feet + 1 && !hop ? { x: l.gx, y: l.gy, z: l.gz } : undefined;
-    l.stair = onFloor && (Number.isNaN(l.gy) || !l.atHeight(feet)) ? this.ways.stairFor(l.c, l.e, above) : null;
+    // Standing on a flight he is at no floor's height, whatever his height says (led-stairs off).
+    const flight = onFloor && flightUnder(world, l.e) >= 0;
+    l.stair = onFloor && (Number.isNaN(l.gy) || !l.atHeight(feet) || flight) ? this.ways.stairFor(l.c, l.e, above) : null;
     if (l.stair) {
+      // On an upper floor, which the walking grid does not know, along the way found there to the flight. From the floor
+      // it knows, by a way of his own: through the doors on it, after each of which he looks for the flight again. Straight
+      // along the way found, he walked past the door of his tower and round to the wall at the foot of its stairs.
       const ways = this.ways, via: number[] = [];
       for (let i = 1; i < ways.count; i++) via.push(ways.x[i]!, ways.z[i]!);
       via.push(l.stair.entry.x, l.stair.entry.z);
-      const why = this.walkTo(l, l.stair.entry.x, l.stair.entry.z, DOOR_REACH, WALK_STRAIGHT, via);
+      const why = !l.stair.upper ? this.walkTo(l, l.stair.entry.x, l.stair.entry.z, STAIR_FOOT, WALK_ON)
+        : this.walkTo(l, l.stair.entry.x, l.stair.entry.z, DOOR_REACH, WALK_STRAIGHT, via);
       if (why === "") return "";
       l.stair = null;
     }

@@ -193,9 +193,12 @@ test("a heap is mined for its yield, and its slot is never given to a built piec
   const pick: Source = { by: rec, x: 100, z: 99, item: reg.index.get("core:pick")!, base: 16, type: DMG_MELEE, quality: 1, draw: 1, attack: 1, torporInstant: 0, torporOver: 0, torporSeconds: 0, buff: 0, pierce: 0 };
   const v = version(c, wall);
   const before = count(h, ada, "stone");
+  h.client(ada)!.gained.clear();
   // A pick's power is 3: a blow strikes 3 of the heap's 48 away, and gives that share of a block wall's 60 stone.
   expect(h.host.combat.hitStructure(pick, wall, 100, 1, 100)).toBe(3);
   expect([c.hp(wall), count(h, ada, "stone") - before, version(c, wall) - v]).toEqual([45, 3, 0]);
+  // She is told of it as of any harvest.
+  expect([...h.client(ada)!.gained]).toEqual([[reg.index.get("core:stone")!, 3]]);
   for (let k = 0; k < 7; k++) h.host.combat.hitStructure(pick, wall, 100, 1, 100);
   expect([c.hp(wall), count(h, ada, "stone") - before]).toEqual([24, 30]);
   // Bare hands mine it too, a third as fast.

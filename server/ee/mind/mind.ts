@@ -7,6 +7,7 @@ import { TICK_RATE } from "../../../shared/coords.ts";
 import { MODE_SWIM } from "../../../shared/sim/character.ts";
 import type { Client } from "../../game.ts";
 import type { Led } from "../../led.ts";
+import { flightUnder } from "../../led-stairs.ts";
 import type { EntityRecord, Records } from "../../records.ts";
 import type { Signal } from "../../signal.ts";
 import { EE, type Ee, type EeState } from "../ee.ts";
@@ -21,7 +22,7 @@ import { Land, type Spot } from "./land.ts";
 import { emergencyMeal } from "./meal.ts";
 import { interrupts } from "../saved-work.ts";
 import { permission } from "../settings.ts";
-import { sideActs, type SideContext } from "./side.ts";
+import { eat, sideActs, type Refused, type SideContext } from "./side.ts";
 
 export interface MindContext extends SideContext, DangerContext {
   readonly records: Records;
@@ -218,6 +219,27 @@ export class Mind {
     return interrupts(a);
   }
 
+  private refused(h: Head, tick: number): Refused {
+    return {
+      has: item => this.barred(h, "use@" + item, tick),
+      add: item => void h.bars.set("use@" + item, tick + this.ctx.tune.RefusedSeconds * TICK_RATE),
+    };
+  }
+
+  /**
+   * Food he took for himself is eaten as he takes it, before any other work has its turn. Left for his next turn, the job
+   * he went back to put it away again as haul, and he took it out again, four times a second with no end. A box whose
+   * food does not feed him is left alone for a while, whatever the reason.
+   */
+  private dine(c: Client, a: Assignment): void {
+    const { records, world } = this.ctx, me = records.byPid.get(c.pid), st = me?.part(EE);
+    if (!me || !st || me.dead || c.ent < 0) return;
+    const h = this.head(c), before = read(world, c, st, me), { tune: t } = this.ctx;
+    eat(this.ctx, before, this.refused(h, world.tick));
+    const hungry = before.food <= (before.auto && before.policy.food === "auto" ? t.SeekFoodBelow : t.Critical);
+    if (hungry && read(world, c, st, me).food <= before.food) h.bars.set("box@" + a.target, world.tick + t.BarSeconds * TICK_RATE);
+  }
+
   /** His turn. Does the side acts, and returns an act that must take the body now, if there is one. */
   tend(c: Client, st: EeState, tick: number): Assignment | undefined {
     const h = this.head(c);
@@ -230,10 +252,7 @@ export class Mind {
     }
     this.tended.set(c.pid, c);
     const f = read(world, c, st, me);
-    sideActs(this.ctx, f, {
-      has: item => this.barred(h, "use@" + item, tick),
-      add: item => void h.bars.set("use@" + item, tick + this.ctx.tune.RefusedSeconds * TICK_RATE),
-    });
+    sideActs(this.ctx, f, this.refused(h, tick));
     if (tick >= h.look) {
       h.look = tick + 2 * TURN;
       const person = st.active && this.danger.people.look(c);
@@ -385,7 +404,10 @@ export class Mind {
         if (step) return step;
       }
       // Out of its sight and reach the escape is over: he goes back to work at once, somewhere it is not.
-      const near = Math.hypot(a.x - f.x, a.z - f.z) <= (a.reach ?? 1) + .5 && (a.y === undefined || Math.abs(a.y - f.y) < .1);
+      // A refuge up a flight is its landing: the flight's top step stands within a tenth of its height and a metre of it,
+      // and from there the walk back to work turns down the flight again (Led part, a way off a flight).
+      const near = Math.hypot(a.x - f.x, a.z - f.z) <= (a.reach ?? 1) + .5 &&
+        (a.y === undefined || Math.abs(a.y - f.y) < .1 && flightUnder(world, c.ent) < 0);
       // In its range still, though out of its sight, he is not clear of it: from there every way he is asked to go leads
       // through it, and he once stood six metres from a raptor for a quarter of an hour.
       const unseen = world.tick - h.threatAt, close = st.active && unseen < CLEAR_TICKS && this.danger.inside(c, f.x, f.z);
@@ -415,7 +437,7 @@ export class Mind {
 
   /** An act of the mind's own ended. A failure bars its target for a while, never the need. */
   finish(c: Client, a: Assignment, why?: string): void {
-    if (!why) return;
+    if (!why) return a.auto === "pantry" && a.mode === "take" ? this.dine(c, a) : undefined;
     const h = this.head(c), until = this.ctx.world.tick + this.ctx.tune.BarSeconds * TICK_RATE;
     if (a.auto === "drink") h.bars.set("water@" + cell(a.x, a.z), until);
     else if (a.auto === "pantry") h.bars.set(a.mode === "make" ? "cook" : "box@" + a.target, until);

@@ -152,14 +152,14 @@ const SAVED_SWITCHES = [
   "build", "expand", "upgrade", "repair", "suit", "car", "ride", "fly", "teleport",
 ] as const;
 
-export const EE_SWITCHES = [...SAVED_SWITCHES, "drops"] as const;
+export const EE_SWITCHES = [...SAVED_SWITCHES, "drops", "collect"] as const;
 
 export type EeSwitch = typeof EE_SWITCHES[number];
 export type EePolicy = Record<EeSwitch, boolean> & { food: CareMode; water: CareMode };
 export const EE_DEFAULTS: Readonly<EePolicy> = {
   food: "auto", water: "auto", inventory: true, stores: true, berries: true, hunt: true,
   gather: true, stock: true, tools: true, mend: true, process: true, drops: true,
-  build: true, expand: true, upgrade: true, repair: true, suit: true, car: false, ride: false, fly: false, teleport: true,
+  build: true, expand: true, upgrade: true, repair: true, suit: true, car: false, ride: false, fly: false, teleport: true, collect: false,
 };
 
 export const EE_PAD_PAGE = 6;
@@ -368,5 +368,7 @@ export function readPolicy(r: BitReader, saved = false): EePolicy | null {
   if (!food || !water) return null;
   const p: EePolicy = { ...EE_DEFAULTS, food, water, drops: false };
   for (const key of saved ? SAVED_SWITCHES : EE_SWITCHES) p[key] = r.bool();
+  // Until it had a switch of its own, the one for his tribe's cars let him collect them too.
+  if (saved) p.collect = p.car;
   return r.overflow ? null : p;
 }

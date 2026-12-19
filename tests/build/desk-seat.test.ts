@@ -183,3 +183,21 @@ artTest("leaving while seated, or the server stopping, she comes back on her fee
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+artTest("led, as Sir. EE is, the desk opens and he stays standing, his next walk not refused; to Sit still seats him", () => {
+  const made = seated(["ada"]);
+  const { h, sessions: [ada], at } = made, c = h.client(ada!)!, e = h.ent(ada!);
+  const ref = deskAt(made, ada!, at.x, at.z + 6);
+  const box = h.host.fixtures.ensure(ref);
+  expect(h.host.led.take(c)).toBe("");
+  expect(use(h, ada!, ref)).toBe(RESULT_OK);
+  expect(c.open).toBe(box.pid);
+  expect(h.host.rest.deskOf(c)).toBe(-1);
+  h.run(1000);
+  expect(h.host.emotes.playingOf(e)).toBe(0);
+  expect(h.host.led.refuse(c)).toBe("");
+  // Asked for, the chair is his.
+  expect(use(h, ada!, ref, STRUCT_SIT)).toBe(RESULT_OK);
+  expect(h.host.rest.deskOf(c)).toBe(ref);
+  h.host.shutdown();
+});

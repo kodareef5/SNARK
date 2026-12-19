@@ -44,9 +44,13 @@ const NUMBERS = {
   DropTiers: [3, 1, 10],
   // With no prey in sight each leg of his search ends ScoutMetres farther from home than the last, up to ScoutFarMetres.
   ScoutMetres: [150, 20, 5000], ScoutFarMetres: [600, 20, 5000],
-  // Prey he knows of is worth a longer way than a look for prey: he flies this far from home to it. On Miami the
+  // Prey he knows of is worth a longer way than a look for prey: he goes this far from home to it. On Miami the
   // trilobites, which alone give chitin and pearls, stood on beaches some 700 m from two homes that looked no farther than 600.
   PreyFarMetres: [2500, 20, 10000],
+  // Where his suit flies him (flies, ee.ts) he goes this far instead. A Miami home at level 105 had one lone trike
+  // within 2500 m, and that one beside a rex: its builds waited on cementing paste for eight and a half hours with no
+  // keratin brought in. At 6000 m the first three trips brought 750, 3000 and 1901, each in under twelve minutes.
+  PreyFlyMetres: [6000, 20, 10000],
   // After a round of legs that found no prey, other work goes first for this many seconds.
   ScoutRestSeconds: [240, 0, 86400],
   // The most units he queues by hand at once, and the most runs of ore one smelt is loaded with.

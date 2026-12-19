@@ -4,7 +4,7 @@
 // next tick, on the body the pilot saw. The suit's reserve, its pieces and its weight rules hold as for a hand on the keys.
 
 import { TICK_RATE } from "../shared/coords.ts";
-import { GATE_LAND } from "../shared/flight/course.ts";
+import { GATE_LAND, GATE_NEAR } from "../shared/flight/course.ts";
 import { BTN_SPRINT, JET_CAPACITY, JET_CUIRASS, MF_LADEN, MF_NO_JUMP, MF_NO_SPRINT, MF_ROOTED, MODE_WALK, STAMINA_UNITS, type MoveParams } from "../shared/sim/character.ts";
 import { F_GROUNDED } from "../shared/sim/entities.ts";
 import { SUIT_STEP_DEFAULT } from "../shared/sim/suit-params.ts";
@@ -33,6 +33,11 @@ const LAND_ROUND = 2.5;
 const OUT_MOST = 60, RING = 2, SPOKES = 16;
 /** Open sky about a place: nothing built or growing over a head there and on eight sides this far round it, this far up. */
 const OPEN_ROUND = 3, OPEN_OVER = 0.1, OPEN_UP = 40;
+/**
+ * Hemmed in under open sky, the suit goes straight up before it heads off: by CLIMB_STEP metres to the first height with
+ * the ring OPEN_ROUND round it clear, CLIMB_OVER over that, CLIMB_MOST at the most. And how near that height it has been.
+ */
+const CLIMB_STEP = 0.5, CLIMB_OVER = 1, CLIMB_MOST = 20, CLIMB_NEAR = 1;
 /** Metres a body is lifted off the ground it is tried on, and of water it may land in. */
 const LIFT = 0.05, WADE = 0.5;
 /** What is built at a place is a floor to land on where it is level, within FLOOR_LEVEL, this far each way. */
@@ -73,6 +78,8 @@ export class SuitTrip {
   /** Open ground it walks out to first, from under a roof. */
   ox = 0;
   oz = 0;
+  /** The height its feet climb to straight up first, hemmed in under open sky (climb). NaN: it heads off at once. */
+  top = NaN;
   /** The nearest it has been to the landing on the flat, and the tick it last got STALL_METRES nearer. */
   best = 0;
   bestAt = 0;
@@ -195,10 +202,10 @@ export class LedSuit {
     return false;
   }
 
-  /** Whether the suit of body `e` is ready and there is open sky to take off into where it stands. */
+  /** Whether the suit of body `e` is ready and there is open sky to take off into where it stands, or to climb out by. */
   lifts(e: number): boolean {
-    const { ents, reg } = this.world;
-    return this.ready(e) && (ents.flags[e]! & F_GROUNDED) !== 0 && this.launch(reg.tamedMove[ents.kind[e]!]!, ents.x[e]!, ents.y[e]!, ents.z[e]!);
+    const { ents, reg } = this.world, p = reg.tamedMove[ents.kind[e]!]!, x = ents.x[e]!, y = ents.y[e]!, z = ents.z[e]!;
+    return this.ready(e) && (ents.flags[e]! & F_GROUNDED) !== 0 && (this.launch(p, x, y, z) || !Number.isNaN(this.climb(p, x, y, z)));
   }
 
   rested(l: Lead): boolean {
@@ -245,8 +252,8 @@ export class LedSuit {
     // A landing beside the place may be no nearer it than the body is: then there is nothing to fly.
     if (!(hop && this.roof(l, p, gx, gz, t)) && !this.landing(p, x, z, gx, hop ? NaN : l.gy, gz, t, !!hop)) return null;
     if (Math.hypot(t.x - x, t.z - z) <= least) return null;
-    // Under a roof it cannot take off: it walks out to open sky first.
-    if ((ents.flags[e]! & F_GROUNDED) !== 0 && !this.launch(p, x, ents.y[e]!, z)) {
+    // Hemmed in under open sky it climbs out (climb). Under a roof it cannot take off: it walks out to open sky first.
+    if ((ents.flags[e]! & F_GROUNDED) !== 0 && !this.launch(p, x, ents.y[e]!, z) && Number.isNaN(t.top = this.climb(p, x, ents.y[e]!, z))) {
       const out = this.roofExit(p, x, ents.y[e]!, z, gx, gz) ?? this.openGround(p, x, z, gx, gz);
       if (!out) return null;
       t.part = SUIT_OUT;
@@ -265,7 +272,11 @@ export class LedSuit {
     f.loop = false;
     f.policy = "";
     f.course.loose = false;
-    f.course.clear().add(GATE_LAND, t.x, t.y, t.z, 0, 1, 2, 2, LAND_ROUND);
+    f.course.clear();
+    // Straight up first, over what stands about it: a way point's height is the body's middle. Only from where it was planned.
+    if (!Number.isNaN(t.top)) f.course.add(GATE_NEAR, ents.x[e]!, t.top + this.world.reg.tamedMove[ents.kind[e]!]!.height / 2, ents.z[e]!, 0, 1, 2, 2, CLIMB_NEAR);
+    t.top = NaN;
+    f.course.add(GATE_LAND, t.x, t.y, t.z, 0, 1, 2, 2, LAND_ROUND);
     t.part = SUIT_AIR;
     t.hand = false;
     t.best = Math.hypot(t.x - ents.x[e]!, t.z - ents.z[e]!);
@@ -335,6 +346,27 @@ export class LedSuit {
     const { hf } = this.world;
     if (y > hf.heightAt(x, z) + 2 && hf.waterAt(x, z) <= y + WADE) return openSky(this.world, p.radius, x, y, z);
     return this.open(p, x, y, z);
+  }
+
+  /**
+   * Where a body standing dry at (x, y, z) under open sky, with something about it too near to take off from (open), goes
+   * straight up to before it heads off: its feet's height once the ring OPEN_ROUND round it is clear from there up, and
+   * CLIMB_OVER more. NaN where the sky over it is not open, or the ring is not clear within CLIMB_MOST. As a player would:
+   * in a pocket of fallen beams 2.5 m high in Miami he walked for open ground, found no way out and tried again for half
+   * an hour, with clear sky over his head (2026-12-18).
+   */
+  private climb(p: MoveParams, x: number, y: number, z: number): number {
+    const world = this.world;
+    if (world.hf.waterAt(x, z) > y + WADE || !openSky(world, p.radius, x, y, z)) return NaN;
+    for (let h = CLIMB_STEP; h <= CLIMB_MOST; h += CLIMB_STEP) {
+      let clear = true;
+      for (let k = 0; k < 8 && clear; k++) {
+        const a = (k * Math.PI) / 4;
+        clear = capsuleFree(world, x + Math.sin(a) * OPEN_ROUND, y + h, z + Math.cos(a) * OPEN_ROUND, p.radius, OPEN_UP);
+      }
+      if (clear) return y + h + CLIMB_OVER;
+    }
+    return NaN;
   }
 
   // Step away from a rooftop obstruction before looking for an exit on the street below.

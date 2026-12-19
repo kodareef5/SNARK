@@ -12,6 +12,9 @@ import { compile } from "../../shared/autopilot/layout.ts";
 import { PROJECTS, projectOf } from "../../shared/autopilot/projects.ts";
 import { EE_DEFAULTS } from "../../shared/net/ee.ts";
 import { pieceBook } from "../../shared/world/plan.ts";
+import { Found } from "../../shared/world/structures.ts";
+import { walk } from "../fixtures/led-ways.ts";
+import { suitUp } from "../fixtures/led-suit.ts";
 import { camp, id, pos, put, until, record, restart, survivor } from "../kit/kit.ts";
 
 test("A field camp must have a walkable doorstep even if the supports fit a slope", () => {
@@ -24,6 +27,25 @@ test("A field camp must have a walkable doorstep even if the supports fit a slop
     const hf = h.world.hf, height = hf.heightAt.bind(hf);
     hf.heightAt = (a, b) => height(a, b) - (Math.abs(b - z) > 3 ? 1.5 : 0);
     expect(projects.groundAt(me, d, x, z)).toBeUndefined();
+  } finally { h.host.shutdown(); }
+});
+
+test("Every door needs a reachable step", () => {
+  // Miami, 2026-12-18: a keep set by a falling street had its sill 0.52 m over the pavement, over what a body steps up.
+  const { h, me, at } = camp({ host: { wild: false } });
+  try {
+    const x = at.x + 45, z = at.z + 30, projects = h.host.ee.work!.production.projects, d = draw(h.reg, projectOf("keep")!);
+    const fits = () => !!projects.groundAt(me, d, x, z);
+    expect(["flat", fits()]).toEqual(["flat", true]);
+    // The keep is 12 m a side round (x, z). Its floor stands an eighth of a metre over the ground it is set on; where
+    // that is a rise the street round it lies lower. (This ground is at sea level: lowered, it would be under water.)
+    const hf = h.world.hf, height = hf.heightAt.bind(hf), rise = (by: number) => {
+      hf.heightAt = (a, b) => height(a, b) + (Math.max(Math.abs(a - x), Math.abs(b - z)) <= 6.2 ? by : 0);
+    };
+    rise(0.6);
+    expect(["a step of 0.73 m", fits()]).toEqual(["a step of 0.73 m", false]);
+    rise(0.2);
+    expect(["a step of 0.33 m", fits()]).toEqual(["a step of 0.33 m", true]);
   } finally { h.host.shutdown(); }
 });
 
@@ -91,12 +113,15 @@ test("Every project of his draws as a blueprint the game takes, and each fitting
   const { h, me, at, production } = home();
   // What the home needs first, then what it may build while it waits: posts about it, a keep, towers, posts further out.
   const posts = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => `waystation-${from + i}`);
-  expect(PROJECTS.map(p => p.key)).toEqual(["warehouse", "tower", ...posts(1, 4), "keep", "tower-2", "tower-3", "tower-4", ...posts(5, 12)]);
-  expect(PROJECTS.filter(p => !p.spare).map(p => p.key)).toEqual(["warehouse", "tower"]);
+  const tek = (name: string) => Array.from({ length: 4 }, (_, i) => `${name}-${i + 1}`);
+  expect(PROJECTS.map(p => p.key)).toEqual(["warehouse", "tower", ...posts(1, 4), "keep", "tower-2", "tower-3", "tower-4", ...posts(5, 12), ...tek("bunker"), ...tek("post")]);
+  // The Tek tier's buildings want more than stone, wood and thatch: they are not his to build while he waits.
+  expect(PROJECTS.filter(p => !p.spare).map(p => p.key)).toEqual(["warehouse", "tower", ...tek("bunker"), ...tek("post")]);
   for (const project of PROJECTS) {
     expect(compile(project.layout).problems).toEqual([]);
     const d = draw(h.reg, project);
-    expect(d.placed.n).toBeGreaterThan(project.key.startsWith("waystation") ? 12 : 30);
+    // A bunker is one cell: a floor, four walls (one of them the doorframe), its door and its roof.
+    expect(d.placed.n).toBeGreaterThan(project.key.startsWith("bunker") ? 6 : project.key.startsWith("waystation") || project.key.startsWith("post") ? 12 : 30);
     expect(d.bytes.length).toBeGreaterThan(0);
     for (const f of [...project.fittings, ...project.mounts ?? []]) expect(h.reg.pieceItem[id(f.item)]).toBeGreaterThan(0);
     // On open ground the game holds up every piece of it: no floor too far out from what carries it.
@@ -282,6 +307,59 @@ test("The tower is armed with what the home comes to hold: turrets on its roof, 
   items.mint(boxes[3]!, id("piece_turret_auto"), 1);
   expect(production.projects.offer(c, st)).toEqual({ key: "tower", title: "Arming the watchtower", left: 1, arm: true });
   expect(items.audit()).toEqual([]);
+  h.host.shutdown();
+});
+
+test("He climbs each watchtower flight from the wall", () => {
+  // Miami, 2026-12-18: a flight takes one cell and comes up over the next, so in a tower two cells wide each flight's
+  // foot is at the outer wall. He found no way onto any of them and went up by the suit, or not at all. From beside the
+  // foot he jumps on, as a player does (server/led-stairs.ts aside). Armed, as his towers are: the generator stands in
+  // the cell he boards from, against its wall; in the middle of it, it left no room beside the flight.
+  const { h, ada, c, st, boxes, items, production, build } = home();
+  const site = st.site!, { structs } = h.world, book = pieceBook(h.reg);
+  site.works = [{ key: "warehouse", x: 0, z: 0, ox: 0, oy: 0, oz: 0, yaw: 0, fit: 18, shell: true, done: true }];
+  build(() => !!site.works![1]?.done);
+  const tower = site.works![1]!, d = draw(h.reg, projectOf("tower")!), frame = structs.frames.get(tower.fr!)!;
+  for (const name of ["piece_ammo_box", "piece_tek_generator"]) items.mint(boxes[3]!, id(name), 1);
+  build(() => !production.projects.offer(c, st)?.title.startsWith("Arming"));
+  const generator = [...structs.chunks.entries()].flatMap(([ci, t]) => t ? [...Array(t.high).keys()].filter(s => t.kind[s] === id("tek_generator")).map(s => ({ x: t.x[s]!, z: t.z[s]!, ci })) : []);
+  // Off the middle of its cell, away from the cell the flight stands in.
+  const beside = cellAt(h.reg, frame, d, [1, 1]), flight = cellAt(h.reg, frame, d, [1, 0]);
+  expect(generator.length).toBe(1);
+  expect(Math.hypot(generator[0]!.x - beside.x, generator[0]!.z - beside.z)).toBeGreaterThan(.5);
+  expect(Math.hypot(generator[0]!.x - flight.x, generator[0]!.z - flight.z)).toBeGreaterThan(3.5);
+  // The tops of its floors, by the slabs it stands on.
+  const found = new Found(512), n = structs.rowsOf(tower.fr!, found), slabs: { x: number; y: number; z: number }[] = [];
+  for (let i = 0; i < n; i++) {
+    const ref = found.refs[i]!, t = structs.chunks[ref >>> 16]!, s = ref & 0xffff;
+    if (book.name[t.kind[s]!] === "ceiling") slabs.push({ x: t.x[s]!, y: t.y[s]! + h.reg.halfY[t.kind[s]!]!, z: t.z[s]! });
+  }
+  const floors = [...new Set(slabs.map(s => Math.round(s.y * 10) / 10))].sort((a, b) => a - b);
+  // The roof is the top one, and has no stairs to it.
+  expect(floors.length).toBe(3);
+  const middle = [0, 1].flatMap(i => [0, 1].map(j => cellAt(h.reg, frame, d, [i, j]))).reduce((m, p) => ({ x: m.x + p.x / 4, z: m.z + p.z / 4 }), { x: 0, z: 0 });
+  const door = cellAt(h.reg, frame, d, [0, 0]), away = Math.atan2(door.x - middle.x, door.z - middle.z);
+  for (const top of floors.slice(0, 2)) {
+    // From out in front of its door to the slab of that floor furthest from where he stands.
+    put(h, ada, { x: door.x + Math.sin(away) * 7, z: door.z + Math.cos(away) * 7 });
+    h.run(500);
+    const from = pos(h, ada), slab = slabs.filter(s => Math.abs(s.y - top) < .1).sort((a, b) => Math.hypot(b.x - from.x, b.z - from.z) - Math.hypot(a.x - from.x, a.z - from.z))[0]!;
+    const went = walk(h, ada, { x: slab.x, y: slab.y, z: slab.z }, { fly: false, reach: 1, limit: 60 }), at = pos(h, ada);
+    expect([went.refused, went.why, went.arrived, went.flew]).toEqual(["", "", true, false]);
+    expect(Math.abs(at.y - top)).toBeLessThan(.3);
+  }
+  // Down from the top floor and out of the door: off the side of each flight at its foot.
+  const out = { x: door.x + Math.sin(away) * 7, z: door.z + Math.cos(away) * 7 };
+  const down = walk(h, ada, out, { fly: false, reach: 1, limit: 60 });
+  expect([down.refused, down.why, down.arrived, down.flew]).toEqual(["", "", true, false]);
+  expect(Math.abs(pos(h, ada).y - h.world.hf.heightAt(out.x, out.z))).toBeLessThan(.3);
+  // In the suit, on a trip that may fly, to a floor under its roof: by the stairs too.
+  suitUp(h, ada);
+  const top = floors[1]!, slab = slabs.filter(s => Math.abs(s.y - top) < .1)[0]!;
+  const suited = walk(h, ada, { x: slab.x, y: slab.y, z: slab.z }, { fly: true, reach: 1, limit: 60 });
+  expect([suited.refused, suited.why, suited.arrived, suited.flew]).toEqual(["", "", true, false]);
+  expect(Math.abs(pos(h, ada).y - top)).toBeLessThan(.3);
+  expect(c.ent).toBe(h.ent(ada));
   h.host.shutdown();
 });
 
@@ -562,4 +640,55 @@ test("A new outbuilding must leave room to step out of the existing warehouse", 
     expect(step()).toBeTrue();
     expect(homestead.nearEntrance(x, z - 9, 4.3)).toBeFalse();
   } finally { h.host.shutdown(); }
+});
+
+test("He looks beyond the usual rings to find the nearest open ground", () => {
+  // Miami, 2026-12-18: the keep's rings (22-52 m) were all kerb, house and yard; it had ground at 62-80 m, never tried,
+  // and a home with 60,000 stone stood idle for an hour.
+  const { h, c, at, st, production, build } = home(), site = st.site!, { homestead, projects } = production;
+  try {
+    const done = (key: string, dx: number, dz = 0) => ({ key, x: at.x + dx, z: at.z + dz, ox: 0, oy: 0, oz: 0, yaw: 0, fit: 0, shell: true, done: true, ...(key === "tower" && { rev: 2 }) });
+    site.works = [done("warehouse", 20), done("tower", -20), done("waystation-1", 70), done("waystation-2", -70), done("waystation-3", 0, 70), done("waystation-4", 0, -70)];
+    expect(projects.offer(c, st)?.key).toBe("keep");
+    // Nothing within 60 m will do: every floor cell there is refused, as by the house's own doors.
+    const near = homestead.nearEntrance.bind(homestead);
+    homestead.nearEntrance = (x: number, z: number, gap: number) => gap > 4 && Math.hypot(x - at.x, z - at.z) < 60 || near(x, z, gap);
+    build(() => !!site.works!.find(w => w.key === "keep")?.plan);
+    const keep = site.works!.find(w => w.key === "keep");
+    expect(keep).toBeDefined();
+    const off = Math.hypot(keep!.x - at.x, keep!.z - at.z);
+    // Past the last ring, and the nearest such ground: a 4 by 4 floor reaches some 17 m from its corner.
+    expect(off).toBeGreaterThan(52);
+    expect(off).toBeLessThan(60 + 20);
+    expect(h.host.plans.byId.get(keep!.plan!)).toBeDefined();
+  } finally { h.host.shutdown(); }
+});
+
+test("He builds a separate Tek bunker and installs its generator", () => {
+  const { h, me, c, st, at, boxes, items, production, build } = home();
+  const site = st.site!, { projects } = production, { structs } = h.world;
+  // Everything of the tiers before stands, far off: what is left for him is of the Tek tier.
+  site.works = PROJECTS.filter(p => !p.tek).map((p, i) =>
+    ({ key: p.key, x: at.x + 400 + 40 * i, z: at.z + 400, ox: 0, oy: 0, oz: 0, yaw: 0, fit: 18, shell: true, done: true, ...(p.rev && { rev: p.rev }) }));
+  expect(projects.offer(c, st)).toBeUndefined();
+  // A Tek vault by the house makes it a Tek home.
+  const vault = id("tek_vault"), vx = at.x - 6, vz = at.z + 6;
+  expect(structs.add(vault, vx, h.world.hf.heightAt(vx, vz) + h.reg.halfY[vault]!, vz, 0, me.team, 2000)).toBeGreaterThanOrEqual(0);
+  expect(projects.tekHome(c, site)).toBe(true);
+  expect(projects.offer(c, st)).toMatchObject({ key: "bunker-1", title: "Generator bunker 1" });
+  me.engrams.push(...["foundation", "wall", "ceiling", "door"].map(f => id(`engram-piece_${f}_tek`)));
+  for (const [name, n] of [["piece_foundation_tek", 1], ["piece_wall_tek", 4], ["piece_ceiling_tek", 1], ["piece_door_tek", 1]] as const) items.mint(boxes[3]!, id(name), n);
+  const bunker = () => site.works!.find(w => w.key === "bunker-1");
+  build(() => !!bunker()?.done);
+  const w = bunker()!, from = Math.hypot(w.x - at.x, w.z - at.z);
+  expect(from).toBeGreaterThan(18);
+  expect(from).toBeLessThan(45);
+  // Its one place waits on a generator: the industry walk wants one for it (industry.ts), and with one at home he arms it.
+  expect(projects.empty(site, "tek_generator")).toBe(1);
+  items.mint(boxes[3]!, id("piece_tek_generator"), 1);
+  expect(projects.offer(c, st)).toMatchObject({ key: "bunker-1", arm: true });
+  build(() => !projects.offer(c, st)?.arm);
+  expect(projects.empty(site, "tek_generator")).toBe(0);
+  expect(items.audit()).toEqual([]);
+  h.host.shutdown();
 });

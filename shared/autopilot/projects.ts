@@ -24,7 +24,9 @@ export interface Project {
   /** What his chip calls it. */
   title: string;
   /** The material it goes up in. */
-  tier: "stone" | "metal";
+  tier: "stone" | "metal" | "tek";
+  /** Offered only once the home has reached the Tek tier: a Tek store or the Tek forge stands at it. */
+  tek?: boolean;
   /**
    * Raised when its layout gains pieces: one that stands from an earlier number is set out again in its own frame,
    * where what stands counts as built and only what is new is left to build. 1 where left out.
@@ -73,8 +75,11 @@ const TOWER: Pick<Project, "layout" | "fittings" | "mounts"> = {
     // On the roof, one to a cell. Each is switched on as it is set down, and fires on what the server's rules allow.
     ...([[0, 0], [1, 0], [0, 1], [1, 1]] as const).map(([i, j]): Fitting => ({ item: "turret_auto", cell: [i, j], level: 3, side: "c" })),
     // At its foot, within the thirty metres an ammunition box feeds turrets over and the sixty a generator powers them.
+    // The generator stands against the outer wall of the cell beside the first flight's foot, which is boarded from that
+    // cell (server/led-stairs.ts aside). In its middle it left 0.75 m beside the flight, and no body fits there: Miami's
+    // armed tower, 2026-12-18. A tower armed before keeps its generator there (Projects.stands).
     { item: "ammo_box", cell: [0, 0], level: 0, side: "n" },
-    { item: "tek_generator", cell: [1, 1], level: 0, side: "c" },
+    { item: "tek_generator", cell: [1, 1], level: 0, side: "s" },
   ],
 };
 
@@ -91,6 +96,37 @@ function waystations(from: number, to: number, rings: readonly number[], apart: 
     },
     fittings: [],
     mounts: [{ item: "turret_auto", cell: [0, 0], level: 1, side: "c" }],
+  }));
+}
+
+/**
+ * A generator in a room of its own, one cell of Tek with a door: what powers the turrets and the Tek forge goes on if the
+ * house's is lost. They stand near the house and apart from each other, so that each reaches the house and the posts
+ * on its side within the sixty metres a generator powers (content/items/tek-power.ts).
+ */
+function bunkers(n: number): Project[] {
+  return Array.from({ length: n }, (_, i): Project => ({
+    key: `bunker-${i + 1}`, title: `Generator bunker ${i + 1}`, tier: "tek", tek: true, rings: [22, 26, 30, 34], apart: 14,
+    layout: { about: "A Tek bunker, 1 by 1, with a door: a generator inside and nothing else.", rooms: [{ at: [0, 0], size: [1, 1], doors: ["s0"] }] },
+    fittings: [],
+    mounts: [{ item: "tek_generator", cell: [0, 0], level: 0, side: "c" }],
+  }));
+}
+
+/**
+ * Turret posts on the edge of the home's ground, inside the house generator's reach: a Tek room, 2 by 2, its ammunition
+ * box inside and two turrets on the roof at opposite corners. Tek, as its pieces want no paste: at this tier the
+ * chitin for paste is what the home is shortest of.
+ */
+function posts(n: number): Project[] {
+  return Array.from({ length: n }, (_, i): Project => ({
+    key: `post-${i + 1}`, title: `Turret post ${i + 1}`, tier: "tek", tek: true, rings: [44, 50, 56], apart: 24,
+    layout: { about: "A Tek turret post, 2 by 2, one storey with a door and a flat roof.", rooms: [{ at: [0, 0], size: [2, 2], doors: ["s0"] }] },
+    fittings: [],
+    mounts: [
+      { item: "turret_auto", cell: [0, 0], level: 1, side: "c" }, { item: "turret_auto", cell: [1, 1], level: 1, side: "c" },
+      { item: "ammo_box", cell: [1, 0], level: 0, side: "n" },
+    ],
   }));
 }
 
@@ -138,6 +174,9 @@ export const PROJECTS: readonly Project[] = [
   },
   ...[2, 3, 4].map((n): Project => ({ key: `tower-${n}`, title: `Watchtower ${n}`, tier: "stone", spare: true, rings: [26, 30, 34, 38, 42, 46, 52], apart: 34, ...TOWER })),
   ...waystations(5, 12, [110, 118, 126, 136], 60),
+  // The Tek tier: power that outlives the house's generator first, then the posts it powers.
+  ...bunkers(4),
+  ...posts(4),
 ];
 
 /** Only offered for actual production demand. A forge is four metres tall, so the yard stays open above it. */
