@@ -841,7 +841,7 @@ export const OWN_VOICE = ownKind();
  * u32, unspent levels u8, stance 2 bits, following 1 bit, wandering 1 bit, saddled 1 bit. Then breeding: its species breeds
  * 1 bit, may mate 1 bit, female 1 bit, growth stage 2 bits (baby, juvenile, adolescent, grown), maturity and its pair's
  * mating progress (thousandths, 10 bits each), and the seconds until a female may mate again (varint). Then its shell order
- * 2 bits (0 none, 1 open, 2 tucked). Then its stats: experience f64, the next level's experience f64, level cap u16; per stat
+ * 2 bits (0 none, 1 open, 2 tucked), and its watch 2 bits (shared/sim/sentry.ts watchOf). Then its stats: experience f64, the next level's experience f64, level cap u16; per stat
  * in STAT_NAMES order wild, mutated and spent points (u8 each); current and maximum health, stamina, oxygen, food and torpor
  * (f32 each); load and carrying capacity in kilograms (f32 each); melee and speed (thousandths of the base, u16 each);
  * imprint u8 (percent); maternal and paternal mutations (u16 each); the mother's and the father's names (strings, empty
@@ -855,7 +855,7 @@ export const OWN_SUBJECT = ownKind();
  * The creature the survivor looks at (server/overhead.ts): present 1 bit, then entity index u32, and each only where the viewer
  * is told it: health, food and torpor as shares (1 bit, then thousandths in 10 bits each), taming 1 bit then its progress and
  * effectiveness (10 bits each), its pair's mating progress (1 bit, 10 bits), its tribe's name (1 bit, string). Then its orders,
- * to its tribe (1 bit): its stance 2 bits, and following, wandering and willing to mate 1 bit each. Then a young
+ * to its tribe (1 bit): its stance 2 bits, following, wandering and willing to mate 1 bit each, and its watch 2 bits. Then a young
  * one's care, to its tribe (1 bit): imprinting (thousandths, 10 bits), what it wants 2 bits (a WANT_ of
  * shared/sim/breeding.ts), and for a want, the item u16 (0 for none), the tick it is due u32, imprinting being lost for want
  * of it 1 bit, and how far a walk has gone (10 bits).
@@ -1457,3 +1457,14 @@ export const HEAL_TARGETS = 30;
 /** Caller handle u32, radius f32, count u8, visible handles u32, then seconds f32 (positive courage, negative fear). */
 export const EVENT_ROAR = eventKind();
 export const ROAR_TARGETS = 30;
+/** Sets a tribe Parasaur's watch (server/sentry.ts): entity index u32, generation u16, then mode u8, a SENTRY_ value. */
+export const CMD_SENTRY = command();
+export const SENTRY_OFF = 0, SENTRY_TRIBES = 1, SENTRY_WILD = 2;
+/**
+ * A sentry's scan, to its tribe within SENTRY_HEARD metres. Sentry handle u32, radius f32 in metres, mode u8, tells 1 bit,
+ * count u8, then per target: x, y, z f32, kind 2 bits (SENSED_), and where it tells, content index u16, level u16 and name.
+ */
+export const EVENT_SENTRY = eventKind();
+export const SENTRY_TARGETS = 16;
+export const SENTRY_HEARD = 250;
+export const SENSED_SURVIVOR = 0, SENSED_TAME = 1, SENSED_WILD = 2;

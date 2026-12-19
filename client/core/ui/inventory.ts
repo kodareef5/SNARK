@@ -3,7 +3,8 @@ import { BOX_BACK, BOX_NEXT, PULL_AMMO, SPLIT_AMMO, elementSlot, canFeedStimberr
 import { toggleRange } from "../range-guide.ts";
 import { PACK_ARRANGE, PACK_BAG, PACK_BELT, PACK_GEAR, PACK_GHOST, PACK_KEYS, PACK_SEARCH, PACK_SORT, PACK_STORE, PACK_STORE_ALL, PACK_TRANSFER, SurvivorPack } from "./survivor-pack.ts";
 import { SORTS } from "./stack-tools.ts";
-import { SHEET_BAG, SHEET_NAME, SHEET_NAME_INPUT, SHEET_NAME_SAVE, SHEET_SLOT, SHEET_SPAN, SpendCounter, plusOf, sheetBody, sheetPage, slotOf, survivorSheet, tameSheet } from "./stat-sheet.ts";
+import { SHEET_BAG, SHEET_NAME, SHEET_NAME_INPUT, SHEET_NAME_SAVE, SHEET_SLOT, SHEET_SPAN, SpendCounter, plusOf, sheetBody, sheetPage, slotOf, survivorSheet, tameSheet, type Sheet } from "./stat-sheet.ts";
+import { sendSentryOrder, sentryOrderLabel } from "./sentry-order.ts";
 import { characterDock } from "./bag-dock.ts";
 import { panelBox } from "./panel-layout.ts";
 import { RAIL_BAND } from "./rail-band.ts";
@@ -26,7 +27,7 @@ import { jetSpoolAt } from "../../../shared/sim/jet-gauge.ts";
 import { ballInfo } from "../balls.ts";
 import { takeInHand, useLabel } from "../hand.ts";
 import { CUE_HURT_SHIFT } from "../../../shared/anim/pose.ts";
-import { makeHandle } from "../../../shared/ids.ts";
+import { handleGen, makeHandle } from "../../../shared/ids.ts";
 import type { ItemDef } from "../../../shared/content/defs.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
 import { otherModal, type Screen, type ScreenCtx } from "./screen.ts";
@@ -58,6 +59,7 @@ export const KEY_OPEN_PAGE = 296;
 export const KEY_OPEN_SUBJECT = 299;
 /** For an owned creature: follow or stay, then its stance. KEY_OPEN_UNSADDLE is its saddle's slot on its sheet. */
 export const KEY_OPEN_ORDER = 270;
+export const KEY_OPEN_SENTRY = 272;
 export const KEY_OPEN_UNSADDLE = 279;
 export const KEY_OPEN_MATE = 295;
 /** Wander, or stop wandering, which is staying. */
@@ -263,7 +265,7 @@ export class InventoryScreen implements Screen {
     return inv.item.findIndex(id => id !== 0);
   }
 
-  /** The open tame's handle, which a rename names it by, or 0 where the view does not hold it. */
+  /** The open tame's handle, or 0 when it is out of view. */
   private tameHandle(session: ClientSession): number {
     const id = session.subject?.id ?? -1;
     if (id < 0 || typeof session.sampleRemote !== "function") return 0;
@@ -807,6 +809,11 @@ export class InventoryScreen implements Screen {
       session.command(CMD_ORDER, w => { w.u32(subject.id); w.u8(subject.shell === 2 ? ORDER_EMERGE : ORDER_RETRACT); });
       return;
     }
+    if (kind === 0 && subject?.owned && subject.watch && key === KEY_OPEN_SENTRY) {
+      const handle = this.tameHandle(session);
+      if (handle) sendSentryOrder(session, subject.id, handleGen(handle), subject.watch);
+      return;
+    }
     if (kind === 0 && subject?.owned && subject.id >= 0 && key === KEY_OPEN_MATE) {
       session.command(CMD_ORDER, (w) => (w.u32(subject.id), w.u8(subject.mating ? ORDER_UNMATE : ORDER_MATE)));
       return;
@@ -1081,9 +1088,9 @@ export class InventoryScreen implements Screen {
   }
 
   /** The row of orders on an owned tame's sheet. */
-  private orders(subject: Subject, seeds: boolean): { key: number; text: string; lit?: boolean }[] {
+  private orders(subject: Subject, seeds: boolean): Sheet["actions"] {
     if (!subject.owned || subject.taming) return [];
-    const out = [
+    const out: Sheet["actions"] = [
       { key: KEY_OPEN_ORDER, text: subject.following ? "Stay" : "Follow" },
       { key: KEY_OPEN_ORDER + 1, text: ORDER_WORDS[subject.stance] ?? "Stance" },
       { key: KEY_OPEN_WANDER, text: subject.wandering ? "Stop wandering" : "Wander", lit: subject.wandering },
@@ -1091,6 +1098,7 @@ export class InventoryScreen implements Screen {
     if (subject.breeds && subject.stage >= 3) out.push({ key: KEY_OPEN_MATE, text: subject.mating ? "Disable mating" : "Enable mating", lit: subject.mating });
     if (seeds) out.push({ key: KEY_OPEN_SHELL, text: "Seed all berries" });
     if (subject.shell) out.push({ key: KEY_OPEN_SHELL, text: shellOrderLabel(subject.shell) });
+    if (subject.watch) out.push({ key: KEY_OPEN_SENTRY, text: sentryOrderLabel(subject.watch), wide: true });
     return out;
   }
 
@@ -1228,9 +1236,8 @@ export class InventoryScreen implements Screen {
       return;
     }
     this.beside = false;
-    // An owned one has a row of buttons under that, and a second for its shell.
     const seeds = reg.ids[container?.kind ?? 0] === "core:iguanodon";
-    const orderH = !boardHealth && !this.service && subject?.owned ? 28 + (subject.shell || seeds ? 28 : 0) : 0;
+    const orderH = !boardHealth && !this.service && subject?.owned ? 28 + (subject.shell || seeds ? 28 : 0) + (subject.watch ? 28 : 0) : 0;
     const loot = container?.takeOnly && !subject;
     const subjectH = this.service ? this.service.lines.length * infoH + (this.service.boat || this.service.car ? 58 : 30) : subject || loot ? infoH + 2 + orderH : 0;
     if (this.service && other) {
@@ -1400,6 +1407,11 @@ export class InventoryScreen implements Screen {
           if (subject.shell || seeds) {
             const b = f.add(KEY_OPEN_SHELL, K_BUTTON, x0 + PAD, top + 28, w - PAD * 2, 24, S_BUTTON);
             b.text = seeds ? "Seed all berries" : shellOrderLabel(subject.shell ?? 0);
+            b.interactive = true;
+          }
+          if (subject.watch) {
+            const b = f.add(KEY_OPEN_SENTRY, K_BUTTON, x0 + PAD, top + orderH - 28, w - PAD * 2, 24, S_BUTTON);
+            b.text = sentryOrderLabel(subject.watch);
             b.interactive = true;
           }
         }

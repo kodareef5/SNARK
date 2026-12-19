@@ -539,8 +539,9 @@ export class Survival {
     // A young one hungers many times as fast as a grown one, less so the more grown it is.
     const step = growthStep(rec.span, rec.grown, tick);
     const eaten = !eats ? 0 : step < GROWN ? ((def.food!.perHour * MICRO * youngHunger(step)) / GAME_HOUR_TICKS) * (rules ? rules.num("BabyFoodConsumptionSpeedMultiplier") : 1) : rec.out && def.taming ? (proneHunger(def.taming) * MICRO) / TICK_RATE : (def.food!.perHour * MICRO) / GAME_HOUR_TICKS;
+    const watch = rec.sentry && rules ? rules.num("ParasaurSentryFoodMultiplier") : 1;
     const warmth = person ? this.warmthPercent.get(rec.pid) ?? 0 : 0;
-    v.rate[V_FOOD] = eats ? -scaled(eaten, hunger * (1 - warmth / 100)) : 0;
+    v.rate[V_FOOD] = eats ? -scaled(eaten, hunger * watch * (1 - warmth / 100)) : 0;
     v.rate[V_WATER] = drinks ? -scaled((def.waterPerHour! * MICRO) / GAME_HOUR_TICKS, thirst) : 0;
     v.rate[V_OXYGEN] = breathes ? (under ? -OXYGEN_DRAIN : OXYGEN_REFILL) : 0;
     const god = this.gods.has(rec.pid);

@@ -15,9 +15,10 @@ import type { AppFrame } from "../frame.ts";
 import type { ClientSession, LookedOrders, RemoteSample } from "../session.ts";
 import { WHEEL_BANDS, WHEEL_CODE } from "../tame-wheel-load.ts";
 import { lookAt } from "../vehicle-look.ts";
-import { K_HOLD, K_IMAGE, K_INPUT, fitText, textWidth, type UiFrame, type UiImage, type UiNode } from "./nodes.ts";
+import { K_HOLD, K_IMAGE, K_INPUT, fitText, textWidth, wrapText, type UiFrame, type UiImage, type UiNode } from "./nodes.ts";
 import { finishPanel, panelBox, panelButton, panelField, panelWords } from "./panel-layout.ts";
 import type { Screen, ScreenCtx, ScreenReset } from "./screen.ts";
+import { sendSentryOrder, sentryOrderLabel } from "./sentry-order.ts";
 import { S_HUD_HIT, S_INPUT, S_LABEL, addStyles } from "./style.ts";
 import { fitBytes } from "./tame.ts";
 import { clamp, glass, paintPlate, paintWheel, repaint } from "./touch-glass.ts";
@@ -43,7 +44,7 @@ export const KEY_WHEEL_BACK = KEY_WHEEL + 63;
 const NAME_PANEL = KEY_WHEEL + 60, NAME_CAPTION = KEY_WHEEL + 61, NAME_TITLE = KEY_WHEEL + 62, NAME_BODY = KEY_WHEEL + 64, NAME_HINT = KEY_WHEEL + 65;
 
 /** The cells of the wheel. W_STANCE opens the stances' ring. */
-export const W_RIDE = 0, W_OPEN = 1, W_FOLLOW = 2, W_WANDER = 3, W_STANCE = 4, W_MATE = 5, W_NAME = 6, W_SHELL = 7, W_LAND = 8;
+export const W_RIDE = 0, W_OPEN = 1, W_FOLLOW = 2, W_WANDER = 3, W_STANCE = 4, W_MATE = 5, W_NAME = 6, W_SHELL = 7, W_LAND = 8, W_SENTRY = 9;
 /** The stances' ring, in server/behavior.ts's order: the last is attacking your target. */
 const STANCES = ["Passive", "Neutral", "Aggressive", "Your target"] as const;
 const STANCE_WORDS = ["Passive: it never fights back", "Neutral: it fights back", "Aggressive: it attacks any enemy near", "Attack your target: it goes for what you hurt"] as const;
@@ -63,12 +64,13 @@ const S_WHEEL_NAME = addStyles([
 const S_WHEEL_SMALL = S_WHEEL_NAME + 1, S_WHEEL_WORD = S_WHEEL_NAME + 2;
 
 /** The cells a creature of `kind` lists, in order: digit n + 1 chooses the nth. */
-export function actionsOf(reg: Registry, kind: number): number[] {
+export function actionsOf(reg: Registry, kind: number, watch = 0): number[] {
   const out = [W_OPEN, W_FOLLOW, W_WANDER, W_STANCE, W_MATE, W_NAME];
   // Ride stands first on a species some saddle fits, or one with seats of its own.
   if (reg.speciesSeats[kind] || reg.saddleFits.indexOf(reg.family[kind]!) > 0) out.unshift(W_RIDE);
   if (reg.ids[kind] === SHELL_SPECIES) out.push(W_SHELL);
   if (reg.flies[kind]) out.push(W_LAND);
+  if (watch) out.push(W_SENTRY);
   return out;
 }
 
@@ -210,7 +212,7 @@ export class TameWheel implements Screen {
   private list(reg: Registry, session: ClientSession, i: number): void {
     const r = this.people!, kind = r.kind[i]!;
     if (session.looked?.id === this.id && session.looked.orders) this.orders = session.looked.orders;
-    const o = this.orders ?? { stance: 1, following: false, wandering: false, mating: false };
+    const o = this.orders ?? { stance: 1, following: false, wandering: false, mating: false, watch: 0 };
     if (this.ring) {
       this.actions = STANCES.map((_, s) => s);
       this.cells = STANCES.map((word, s) => ({ word, state: s === o.stance ? "now" : "", says: STANCE_WORDS[s]!, able: true }));
@@ -221,7 +223,7 @@ export class TameWheel implements Screen {
     const saddled = mountSeats(reg, kind, r.gear[i * GEAR_COUNT + GEAR_WORN]!) != null;
     const tucked = (r.anim[i]! & (SHELL_ACTION << ANIM_ACTION_SHIFT)) !== 0;
     const breeds = reg.breedEgg[kind] !== 0xffff;
-    this.actions = actionsOf(reg, kind);
+    this.actions = actionsOf(reg, kind, o.watch);
     this.cells = this.actions.map((action): Cell => {
       switch (action) {
         case W_RIDE: {
@@ -238,6 +240,10 @@ export class TameWheel implements Screen {
         }
         case W_NAME: return { word: "Rename", state: "", says: `Rename ${name}`, able: true };
         case W_SHELL: return { word: tucked ? "Emerge" : "Retract", state: "shell", says: tucked ? "Leave the shell" : "Retract into the shell", able: !out };
+        case W_SENTRY: {
+          const word = sentryOrderLabel(o.watch);
+          return { word, state: word === "Off" ? "watch" : "", says: word === "Off" ? "Turn watch off" : word, able: true };
+        }
         default: return { word: "Land", state: "", says: "Land where it is", able: true };
       }
     });
@@ -274,6 +280,10 @@ export class TameWheel implements Screen {
         this.typed = this.people && c.session ? (this.people.name[this.at(c.session)] ?? "") : "";
         return;
       case W_SHELL: return order(tucked ? ORDER_EMERGE : ORDER_RETRACT);
+      case W_SENTRY:
+        if (o?.watch && this.at(s) >= 0) sendSentryOrder(s, this.id, this.gen, o.watch);
+        this.close();
+        return;
       default: return order(ORDER_LAND);
     }
   }
@@ -384,8 +394,15 @@ export class TameWheel implements Screen {
       if (!cell.able) box.label += " (unavailable)";
       const wide = (2 * station * Math.sin(Math.PI / n) - 6) / u;
       f.text(KEY_DIGIT + k, x / u - wide / 2, (y - 24) / u, wide, S_WHEEL_WORD, String(k + 1)).alpha = .8 * dim;
-      f.text(KEY_WHEEL_WORD + k, x / u - wide / 2, (y - 9) / u, wide, S_WHEEL_WORD, fitText(cell.word, wide, S_WHEEL_WORD)).alpha = dim;
-      if (cell.state) f.text(KEY_WHEEL_STATE + k, x / u - wide / 2, (y + 7) / u, wide, S_WHEEL_SMALL, fitText(cell.state, wide, S_WHEEL_SMALL)).alpha = .85 * dim;
+      let { word, state } = cell;
+      if (this.actions[k] === W_SENTRY && textWidth(word, S_WHEEL_WORD) > wide) {
+        const lines: string[] = [];
+        wrapText(word, wide, S_WHEEL_WORD, lines);
+        word = lines[0]!;
+        state = lines.slice(1).join(" ");
+      }
+      f.text(KEY_WHEEL_WORD + k, x / u - wide / 2, (y - 9) / u, wide, S_WHEEL_WORD, fitText(word, wide, S_WHEEL_WORD)).alpha = dim;
+      if (state) f.text(KEY_WHEEL_STATE + k, x / u - wide / 2, (y + 7) / u, wide, S_WHEEL_SMALL, fitText(state, wide, S_WHEEL_SMALL)).alpha = .85 * dim;
     }
     const title = this.ring ? `${name}: stance` : `${r.name[i] ? `${name}  ·  ` : ""}${species}, level ${r.level[i]}`;
     nameplate(f, KEY_WHEEL_TITLE, cx, Math.max(top + 2, cy - R - 30), title, S_WHEEL_NAME);

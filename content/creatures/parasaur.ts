@@ -20,6 +20,8 @@ export const PARASAUR: readonly Def[] = [
     type: "species", class: "creature",
     playable: true,
     id: "core:parasaur",
+    // ARK's turret mode. The ordinary animal marks what it senses but cannot say what it is.
+    sentry: { reach: 1, tells: false },
     tag: "parasaur",
     mesh: "core:parasaur",
     skeleton: "parasaur",

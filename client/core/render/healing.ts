@@ -1,6 +1,7 @@
 import { CUE_DEAD } from "../../../shared/anim/pose.ts";
 import type { Registry } from "../../../shared/content/registry.ts";
 import { handleGen, handleIndex } from "../../../shared/ids.ts";
+import { Sentries } from "../hud/sentries.ts";
 import type { ClientSession } from "../session.ts";
 import type { Characters } from "./characters.ts";
 import type { Camera } from "./camera.ts";
@@ -16,31 +17,36 @@ interface Mark { start: number; until: number; tint: number }
 const COURAGE = 0x11acff, FEAR = 0x4220ff;
 interface Field { pulse: Pulse; first: number; last: number }
 const TAU = Math.PI * 2, CARDS = 192;
+const GREEN = 0xff7aff24, RED = 0xff303aff;
 const smooth = (t: number) => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
 let asked: Promise<unknown> | null = null;
 
-/** Paid healing follows the mount. Roars radiate from the point of the call. */
+/** Healing pulses, roars and sentry rings share a draw budget. */
 export class Healing extends VehicleCards {
   private readonly fields: Field[] = [];
   private readonly waves: Roar[] = [];
   private readonly marks = new Map<number, Mark>();
   private readonly reg: Registry;
+  private readonly sentries: Sentries;
   private budget = 0;
   private x = 0;
   private y = 0;
   private z = 0;
   private kind = 0;
 
-  constructor(reg: Registry) {
+  constructor(reg: Registry, sentries = new Sentries(reg)) {
     super(CARDS);
     this.reg = reg;
+    this.sentries = sentries;
   }
 
-  prepare(f: Frame, session: Pick<ClientSession, "heals" | "roars"> | null, pack?: Pick<Characters, "brows" | "browCount">): void {
+  prepare(f: Frame, session: Pick<ClientSession, "heals" | "roars" | "scans"> | null, pack?: Pick<Characters, "brows" | "browCount">): void {
     this.begin();
     const queue = session?.heals, fields = this.fields;
     const calls = session?.roars;
-    if (!queue?.length && !fields.length && !calls?.length && !this.waves.length && !this.marks.size && !pack?.browCount) return;
+    this.sentries.update(session?.scans, f.now);
+    const alarms = this.sentries.active;
+    if (!alarms.length && !queue?.length && !fields.length && !calls?.length && !this.waves.length && !this.marks.size && !pack?.browCount) return;
     if (calls?.length) {
       for (const { caller, radius, seconds, targets } of calls) {
         const tint = seconds > 0 ? COURAGE : FEAR, start = f.now;
@@ -70,8 +76,24 @@ export class Healing extends VehicleCards {
       queue.length = 0;
     }
     if (!LATE.wyvern) asked ??= import("./beam-light.ts").catch(() => { asked = null; });
-    this.budget = Math.min(CARDS, f.tier.details.pool >> 3);
+    const total = Math.min(CARDS, f.tier.details.pool >> 3);
+    const nearParts = f.tier.lit ? 40 : 16;
+    // Leave room for a healer's source and perimeter and one alarm ring.
+    const room = total - (fields.length ? nearParts + 1 : 0);
+    this.budget = room - (alarms.length ? 12 : 0);
     if (this.marks.size || this.waves.length) this.roars(f);
+    this.budget = total;
+    if (LATE.wyvern && alarms.length) {
+      const share = Math.max(12, Math.floor((room - this.count) / alarms.length));
+      for (const alarm of alarms) {
+        if (!this.locate(f, alarm.sentry)) continue;
+        const r = alarm.radius, x = this.x, y = this.y, z = this.z;
+        if (!f.cam.boxVisible(x - r, y - r, z - r, x + r, y + r, z + r)) continue;
+        const parts = Math.min(share, Math.hypot(x, y, z) < r + 36 ? nearParts : 16);
+        if (this.count + parts > room) break;
+        this.ring(f, x, y, z, r, parts, 0, alarm.alpha, RED);
+      }
+    }
     let kept = 0;
     for (const field of fields) {
       const age = (f.now - field.last) / 1000;
@@ -82,7 +104,7 @@ export class Healing extends VehicleCards {
       const r = pulse.radius, x = this.x, y = this.y, z = this.z, far = Math.hypot(x, y, z);
       if (far >= 85 + r || !cam.boxVisible(x - r, y - r, z - r, x + r, y + r, z + r)) continue;
       const fade = smooth((85 + r - far) / 22) * smooth((f.now - field.first) / 135) * smooth((1.55 - age) / .5);
-      const parts = f.tier.lit && far < r + 36 ? 40 : 16;
+      const parts = far < r + 36 ? nearParts : 16;
       if (far < 45) this.source(f, x, y, z, Math.min(r, 2.6), age, fade);
       this.ring(f, x, y, z, r, parts, 0, fade * (.74 + .22 * Math.cos(TAU * age)));
       if (age < 1 && far < r + 40) {
@@ -181,7 +203,7 @@ export class Healing extends VehicleCards {
   }
 
   // The rider can see where the pulse starts even when its outer edge is beyond the camera.
-  private source(f: Frame, x: number, y: number, z: number, radius: number, age: number, fade: number, tint = 0): void {
+  private source(f: Frame, x: number, y: number, z: number, radius: number, age: number, fade: number, tint = GREEN): void {
     const { cam, world } = f, hf = world.hf, px = cam.x + x, pz = cam.z + z;
     const g = hf.heightAt(px, pz), size = radius * (.92 + .08 * Math.cos(age * TAU));
     const n = this.card(x, Math.max(y, g - cam.y) + .08, z, 4, fade, tint);
@@ -196,7 +218,7 @@ export class Healing extends VehicleCards {
   }
 
   // The beam vertex shader tapers each strip so neighbouring ends meet at both radii.
-  private ring(f: Frame, x: number, y: number, z: number, r: number, parts: number, style: number, alpha: number, tint = 0): void {
+  private ring(f: Frame, x: number, y: number, z: number, r: number, parts: number, style: number, alpha: number, tint = GREEN): void {
     if (alpha < .01 || this.count + parts > this.budget) return;
     const { cam, world } = f, hf = world.hf, step = TAU / parts;
     const width = Math.min(.42 * r, style ? .64 : .38), centre = r * Math.cos(step / 2);
@@ -250,7 +272,7 @@ export class Healing extends VehicleCards {
     }
   }
 
-  private card(x: number, y: number, z: number, style: number, alpha: number, tint = 0): number {
+  private card(x: number, y: number, z: number, style: number, alpha: number, tint = GREEN): number {
     const n = this.next();
     this.cards[n] = x; this.cards[n + 1] = y; this.cards[n + 2] = z;
     this.words[n + DETAIL.colourA] = tint;

@@ -178,6 +178,8 @@ export interface SpeciesDef extends Named {
   readonly tamedSwimBackSpeed?: number;
   /** Mounted secondary roar. Range is metres, maxDrag is exclusive, and the three durations are seconds. */
   readonly roar?: { readonly range: number; readonly maxDrag: number; readonly cooldown: number; readonly immunity: number; readonly interrupt: number };
+  /** Tamed and unridden, it can stand watch (server/sentry.ts). `reach` multiplies the server's radius; `tells` names what it senses. */
+  readonly sentry?: { readonly reach: number; readonly tells: boolean };
   /** Its sprintMul once tamed. Defaults to its sprintMul. */
   readonly tamedSprintMul?: number;
   /**
@@ -637,6 +639,7 @@ const FIELDS = {
   wields: f("list", "none: ARK's creatures carry no weapons", { refs: { "[].item": "item/heavy" } }),
   camera: f("facet", "the mounted view measured against the saddle"),
   roar: f("facet", "mounted roar range and interruption"),
+  sentry: f("facet", "the Parasaur's turret mode"),
   taming: f("facet", "RequiredTameAffinity"),
   eats: f("list", "DinoSettings food effectiveness", { refs: { "[].item": "item" }, open: true }),
   torporDrain: f("number"),
@@ -953,7 +956,7 @@ export const species: Kind<SpeciesDef, ReturnType<typeof columns>> = {
       ark: "a creature's character, its status component and its entry",
       shelf: "creatures",
       must: [...BODY, "stats"],
-      may: ["skeleton", "turn", "turnRadius", "solidBody", "strafe", "swimSpeed", "aquatic", "breach", "seabed", "swimDepth", "swimEyeHeight", "stamina", "food", "slots", "keeps", "fists", "bite", "roar", "combat", "camera", "drops", "corpse", "takes", "zones", "shotZones", "killXp", "temper", "blood", "sight", "leash", "taming", "wildOnly", "knockable", "playable", "eats", "torporDrain", "breeds", "still", "tag", "regions", "mutations", "alarm", "tamedWalkSpeed", "tamedSwimSpeed", "tamedSwimBackSpeed", "tamedSprintMul", "drag", "mass", "footprint", "carriable", "feces", "eggChance", "fistsTorpor", "fly", "grab", "defendsEgg", "riderWeight", "seats", "missiles", "structures", "tameBonus", "tamedHealth", "variant", "family", "attacks", "size", "saddle", "buffs", "boss", "wields"],
+      may: ["skeleton", "turn", "turnRadius", "solidBody", "strafe", "swimSpeed", "aquatic", "breach", "seabed", "swimDepth", "swimEyeHeight", "stamina", "food", "slots", "keeps", "fists", "bite", "roar", "sentry", "combat", "camera", "drops", "corpse", "takes", "zones", "shotZones", "killXp", "temper", "blood", "sight", "leash", "taming", "wildOnly", "knockable", "playable", "eats", "torporDrain", "breeds", "still", "tag", "regions", "mutations", "alarm", "tamedWalkSpeed", "tamedSwimSpeed", "tamedSwimBackSpeed", "tamedSprintMul", "drag", "mass", "footprint", "carriable", "feces", "eggChance", "fistsTorpor", "fly", "grab", "defendsEgg", "riderWeight", "seats", "missiles", "structures", "tameBonus", "tamedHealth", "variant", "family", "attacks", "size", "saddle", "buffs", "boss", "wields"],
       slots: {
         body: mesh("must", "{mesh}", "box"),
         rig: { asset: "rig", need: "must", when: "skeleton", from: "{mesh}", fallback: ["rigid"] },
@@ -1050,6 +1053,10 @@ export const species: Kind<SpeciesDef, ReturnType<typeof columns>> = {
         positive(d, `roar.${name}`, d.roar[name], max);
       }
       if (d.roar.immunity <= d.roar.interrupt) errors.push(`${d.id}: roar immunity must outlast its interrupt`);
+    }
+    if (d.sentry) {
+      positive(d, "sentry.reach", d.sentry.reach, 10);
+      if (typeof d.sentry.tells !== "boolean") errors.push(`${d.id}: sentry.tells must be true or false`);
     }
     if (d.alarm !== undefined) positive(d, "alarm", d.alarm, 1000);
     if (d.tamedWalkSpeed !== undefined) positive(d, "tamedWalkSpeed", d.tamedWalkSpeed, 100);

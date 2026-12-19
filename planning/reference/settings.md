@@ -5,7 +5,7 @@ edit it by hand: change the catalogue and run the tool.
 
 A server is configured as ARK's is ([how](round5-settings.md), and [what the
 values mean](round5-game-ini.md)). Every setting an ARK dedicated server reads
-is listed here, 952 of them: 624 take effect,
+is listed here, 956 of them: 628 take effect,
 139 wait for a feature that is not built yet, and 189 have no meaning in this
 engine. A setting that does not take effect is still read, checked and
 reported when the server starts.
@@ -83,6 +83,10 @@ the admin's settings page may change a setting without a restart.
 | `YutyrannusFearSeconds` | 6 | Seconds frightened creatures deal 30% less damage and take 50% more. Unridden creatures flee. Zero disables fear. *Ours.* | yes |
 | `YutyrannusFearMaxDrag` | 400 | Largest drag weight a fear roar affects. Apex creatures always resist. *Ours.* | yes |
 | `YutyrannusFearImmunity` | 12 | Extra seconds before a creature can be frightened again once fear wears off. *Ours.* | yes |
+| `ParasaurSentryRadius` | 30 | Metres a Parasaur on watch senses enemies around itself. A Tek Parasaur senses half as far again. Set to 0 to disable the watch. *Ours. ARK publishes none.* | yes |
+| `ParasaurSentryFoodMultiplier` | 10 | How much faster a Parasaur hungers while on watch. *Ours. ARK says only that it eats much faster.* | yes |
+| `ParasaurSentryNoticeSeconds` | 30 | Seconds before one watching Parasaur can warn its online tribe again. *Ours.* | yes |
+| `ParasaurSentryLogSeconds` | 300 | Seconds before one watching Parasaur can write to the tribe log again. The tribe log takes one alarm line every 30 seconds at most. *Ours.* | yes |
 | `OxygenSwimSpeedStatMultiplier` | 1 | Swimming speed gained by each level of oxygen. Higher is more. | yes |
 | `StructurePreventResourceRadiusMultiplier` | 1 | How far from a foundation or pillar nodes will not grow back. Higher is further. | yes |
 | `MaxTamedDinos` | 5000 | Tamed creatures the whole server may hold. | yes |

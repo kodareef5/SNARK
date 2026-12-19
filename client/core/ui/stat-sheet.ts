@@ -88,7 +88,7 @@ export interface Sheet {
   /** Label and value lines under the stats. */
   facts: [string, string][];
   /** A row of buttons under the facts: the caller's key, its words, and whether it is lit. */
-  actions: { key: number; text: string; lit?: boolean }[];
+  actions: { key: number; text: string; lit?: boolean; wide?: boolean }[];
   rename: boolean;
 }
 
@@ -413,11 +413,17 @@ export function sheetBody(f: UiFrame, sheet: Sheet, base: number, x: number, y: 
   if (sheet.actions.length) {
     cy += 6 * u;
     const across = Math.min(sheet.actions.length, inner < 360 * u ? 2 : inner < 540 * u ? 3 : 4), bw = (inner - gap * (across - 1)) / across;
-    sheet.actions.forEach((a, i) => {
-      const bx = left + (i % across) * (bw + gap), by = cy + Math.floor(i / across) * (44 * u + gap);
-      panelButton(f, a.key, bx, by, bw, 44 * u, fitText(a.text, bw - 8 * u, S_HUD_HIT), true, !!a.lit).label = a.text;
-    });
-    cy += Math.ceil(sheet.actions.length / across) * (44 * u + gap);
+    let col = 0;
+    for (const a of sheet.actions) {
+      if (col === across || (col && a.wide)) {
+        col = 0;
+        cy += 44 * u + gap;
+      }
+      const bx = left + col * (bw + gap), width = a.wide ? inner : bw;
+      panelButton(f, a.key, bx, cy, width, 44 * u, fitText(a.text, width - 8 * u, S_HUD_HIT), true, !!a.lit).label = a.text;
+      col += a.wide ? across : 1;
+    }
+    cy += 44 * u + gap;
   }
   return cy;
 }

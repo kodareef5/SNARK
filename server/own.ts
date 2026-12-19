@@ -310,7 +310,7 @@ export function addOwnState(ctx: OwnContext): void {
       }
     } else if (ctx.world.tick - told.at >= 6) {
       const vitals = [subject.healthNow, subject.healthMax, subject.staminaNow, subject.staminaMax, subject.oxygenNow, subject.oxygenMax, subject.foodNow, subject.foodMax, subject.torporNow, subject.torporMax];
-      const q = [subject.taming ? 1 : 0, subject.owned ? 1 : 0, subject.level, Math.round(subject.progress * 1000), Math.round(subject.te * 1000), Math.round(subject.torpor * 1000), Math.round(subject.food * 1000), subject.id, subject.points, subject.stance, (subject.following ? 1 : 0) | (subject.wandering ? 2 : 0), subject.saddled ? 1 : 0, (subject.breeds ? 1 : 0) | (subject.mating ? 2 : 0) | (subject.female ? 4 : 0) | (subject.stage << 3), Math.round(subject.maturity * 1000), Math.round(subject.mate * 1000), subject.wait, subject.shell,
+      const q = [subject.taming ? 1 : 0, subject.owned ? 1 : 0, subject.level, Math.round(subject.progress * 1000), Math.round(subject.te * 1000), Math.round(subject.torpor * 1000), Math.round(subject.food * 1000), subject.id, subject.points, subject.stance, (subject.following ? 1 : 0) | (subject.wandering ? 2 : 0), subject.saddled ? 1 : 0, (subject.breeds ? 1 : 0) | (subject.mating ? 2 : 0) | (subject.female ? 4 : 0) | (subject.stage << 3), Math.round(subject.maturity * 1000), Math.round(subject.mate * 1000), subject.wait, subject.shell | (subject.watch << 2),
         Math.floor(subject.xp), Math.round(subject.nextXp), subject.levelCap, ...subject.wild, ...subject.mutated, ...subject.tamed,
         ...vitals.map(Math.round), Math.round(subject.load * 10), Math.round(subject.capacity * 10), thousandths(subject.melee),
         thousandths(subject.speed), Math.round(subject.imprint * 100), subject.mutMat, subject.mutPat, textSum(subject.mother),
@@ -341,6 +341,7 @@ export function addOwnState(ctx: OwnContext): void {
         w.bits(q[14]!, 10);
         w.varint(subject.wait);
         w.bits(subject.shell, 2);
+        w.bits(subject.watch, 2);
         w.f64(subject.xp);
         w.f64(subject.nextXp);
         w.u16(Math.min(65535, subject.levelCap));

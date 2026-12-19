@@ -12,6 +12,7 @@ export const HELP: readonly string[] = [
   "On Engrams and Hand crafting the arrows pick a tile (up from the top row, the search). Enter or a double-click learns or makes one; E does it over a tile and A makes all. At a station E over a recipe queues one, A all.",
   "Riding, F opens the creature's inventory and its sheet. On a sheet, + spends a point; click a tame's name to rename it.",
   "Hold E on your creature (or hold a finger on it) for its wheel: ride, inventory, follow, wander, stance, mating, rename. 1-9 picks a cell; Escape or E shuts it.",
+  "Hold E on your Parasaur for its wheel or press F for its inventory. Choose Watch tribes. Choose Watch tribes and wild to include wild creatures.",
   "With a menu open, [ and ] step through the tabs across its top.",
   "V changes the view and F3 shows diagnostics.",
   "F2 or , opens the field menus, F4 or ; the actions: 1 whistles, 2 kit, 3 gestures, 4 moves. In a tray a digit picks, arrows browse, Enter chooses, Escape goes back.",

@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 import { sawHud } from "../../client/core/hud/saw.ts";
 import { KEY_SAW } from "../../client/core/hud/action.ts";
 import { KEY_NODE_HEALTH } from "../../client/core/hud/crosshair.ts";
+import { KEY_SENTRY, SENTRY_INK, SENTRY_KEYS } from "../../client/core/hud/marks.ts";
+import { CELL, IMAGE_ARROW, arrowCell } from "../../client/core/ui/arrow.ts";
 import { fillHotbar, KEY_HOTBAR_RAIL } from "../../client/core/hud/hotbar.ts";
 import { GEAR_SLOTS, Inventory } from "../../shared/sim/items.ts";
 import { HarvestHud } from "../../client/core/hud/harvest.ts";
@@ -19,6 +21,9 @@ import { EE_CARD_MS, EE_CHIP, EE_FADE_MS, EE_HINT_MS, KEY_EE_ACTION, KEY_EE_CARD
 import type { HudFill } from "../../client/core/hud/widget.ts";
 import { KEY_EE, type EeTold } from "../../client/core/led-load.ts";
 import { TICK_RATE } from "../../shared/coords.ts";
+import { makeHandle } from "../../shared/ids.ts";
+import { EVENT_SENTRY, SENSED_SURVIVOR, SENSED_WILD, SENTRY_WILD, S_EVENT } from "../../shared/net/protocol.ts";
+import { writeSentryScan } from "../../shared/sim/sentry.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { EE_DEFAULTS, EE_JOB_WOOD, EE_OP_STOP, writeEeNews } from "../../shared/net/ee.ts";
 import { CMD_EE, EE_END_ARRIVED, EE_END_STOPPED, SESSION_ALIVE } from "../../shared/net/protocol.ts";
@@ -87,6 +92,79 @@ test("a widget reads what an earlier one in the list filled", () => {
   for (const later of ["readout", "compass", "minimap", "crosshair", "words"]) expect(at("state"), later).toBeLessThan(at(later));
   expect(app.hud.readout[0]).toContain(app.hud.compass);
   expect(app.hud.dial.heading).toBeCloseTo(app.hud.heading, 3);
+});
+
+test("scans show through a wall and each sentry's dots fade on their own", () => {
+  const h = new Harness();
+  const session = h.join("watch", {}, { manual: true }), app = new App(session, h.reg, pack);
+  h.run(500, now => app.frame(now, 405, 720));
+  const { x, y, z } = app.cam;
+  session.world!.structs.add(h.reg.index.get("core:wall")!, x, y, z + 5, 0, 0, 1);
+  const target = { x, y: y - 1.8, z: z + 20, kind: SENSED_SURVIVOR, species: 0, level: 3, name: "Ada" };
+  const scan = { sentry: makeHandle(42, 1), radius: 30, mode: SENTRY_WILD, tells: false, targets: [target] };
+  const now = Math.ceil(h.now);
+  const draw = (ms: number) => {
+    app.frame(now + ms, 405, 720);
+    const f = app.ui.frame;
+    return f.nodes.slice(0, f.count).filter(n => n.key >= KEY_SENTRY && n.key < KEY_SENTRY + 4 * SENTRY_KEYS);
+  };
+  session.scans.push(scan);
+  const first = draw(0);
+  expect(first.some(n => n.tint === SENTRY_INK && n.round)).toBe(true);
+  expect(first.some(n => n.text || n.image)).toBe(false);
+  const start = first.find(n => n.tint === SENTRY_INK)!.x;
+  session.scans.push({ ...scan, targets: [{ ...target, x: x - 2 }] });
+  session.scans.push({ ...scan, sentry: makeHandle(43, 1), tells: true, targets: [
+    { ...target, x: x + 3 },
+    { ...target, x: x - 3, kind: SENSED_WILD, species: h.reg.index.get("core:dodo")!, name: "" },
+  ] });
+  const next = draw(500);
+  expect(next.filter(n => n.tint === SENTRY_INK)).toHaveLength(3);
+  expect(next.filter(n => n.text).map(n => n.text)).toEqual(["Ada", "Dodo 3"]);
+  const dot = () => app.ui.frame.find(KEY_SENTRY + 1)!;
+  expect(dot().x).toBeCloseTo(start, 2);
+  draw(675);
+  const between = dot().x;
+  draw(1000);
+  expect(between).toBeGreaterThan(start);
+  expect(between).toBeLessThan(dot().x);
+  session.scans.push({ ...scan, targets: [{ ...target, kind: SENSED_WILD }] });
+  const changed = draw(1100).filter(n => n.tint === SENTRY_INK);
+  expect(changed.at(-1)!.x).toBeCloseTo(start, 2);
+  const fading = draw(1750).filter(n => n.tint === SENTRY_INK);
+  expect(fading.map(n => n.alpha)).toEqual([.5, .5, 1]);
+  expect(draw(2000).filter(n => n.tint === SENTRY_INK)).toHaveLength(1);
+  expect(draw(2600)).toBeEmpty();
+  // A frame that arrives late skips an expired scan.
+  const w = new BitWriter(128);
+  w.u8(S_EVENT);
+  w.u8(EVENT_SENTRY);
+  writeSentryScan(w, scan);
+  h.ends[0]!.onMessage!(0, w.bytes());
+  expect(session.scans).toHaveLength(1);
+  expect(draw(4200)).toBeEmpty();
+});
+
+test("a phone points to the side and behind without losing the sentry labels", () => {
+  const h = new Harness();
+  const session = h.join("watch", {}, { manual: true }), app = new App(session, h.reg, pack);
+  h.run(500, now => app.frame(now, 405, 720));
+  const { x, y, z } = app.cam;
+  const target = { x, y: y - 2.2, z: z - 10, kind: SENSED_SURVIVOR, species: 0, level: 2, name: "Behind" };
+  session.scans.push({ sentry: makeHandle(42, 1), radius: 30, mode: SENTRY_WILD, tells: true,
+    targets: [target, { ...target, x: x - 20, z: z + 5, name: "A very long name beside the edge" },
+      { ...target, x: x - 21, z: z + 6, name: "Bo" }] });
+  app.frame(h.now, 405, 720);
+  const f = app.ui.frame;
+  const marks = f.nodes.slice(0, f.count).filter(n => n.key >= KEY_SENTRY && n.key < KEY_SENTRY + 3 * SENTRY_KEYS);
+  const arrows = marks.filter(n => n.image === IMAGE_ARROW);
+  expect(arrows.map(n => n.sy / CELL * 8 + n.sx / CELL)).toEqual([arrowCell(180), arrowCell(90), arrowCell(90)]);
+  expect(arrows[0]!.y).toBeGreaterThan(.8 * f.height);
+  expect(arrows[1]!.x).toBeGreaterThan(.9 * f.width);
+  const labels = marks.filter(n => n.text);
+  expect(labels).toHaveLength(3);
+  expect(labels[2]!.y).toBeGreaterThanOrEqual(labels[1]!.y + labels[1]!.h);
+  expect(marks.every(n => n.x >= 0 && n.x + n.w <= f.width && n.y >= 0 && n.y + n.h <= f.height)).toBe(true);
 });
 
 test("a rider sees the ollie and its landing, and can flip with the list open", () => {

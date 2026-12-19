@@ -427,6 +427,7 @@ export class Balls {
     // Whoever looses it has it, as ARK gives a released creature to its releaser.
     if (vehicle) this.ctx.claims.release(rec, me.team);
     else if (rec.team !== me.team) {
+      taming.sentry?.end(rec);
       rec.team = me.team;
       rec.follow = 0;
       ents.setTeam(e, rec.team);

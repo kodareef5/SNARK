@@ -21,6 +21,8 @@ export const TEK_PARASAUR: readonly Def[] = [
   { ...base, id: "core:tek_parasaur", mesh: "core:tek_parasaur",
     family: { base: "core:parasaur", chance: .05, levelScale: 1.2 },
     regions: REGIONS, color,
+    // Its optics see half as far again and name what they find.
+    sentry: { reach: 1.5, tells: true },
     breeds: { ...base.breeds!, egg: "core:egg_tek_parasaur" },
     drops: [{ item: "core:electronics", min: 1, max: 1, weight: 1 }, { item: "core:oil", min: 1, max: 1, weight: 1 }],
   },

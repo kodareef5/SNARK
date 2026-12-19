@@ -18,7 +18,7 @@ import { K_BAR, K_INPUT, K_TEXT, canvasHeight, textWidth, wrap, type UiFrame, ty
 import { TouchPlay } from "../../client/core/touch.ts";
 import * as touchLayout from "../../client/core/ui/touch.ts";
 import { RemoteSample, type ClientSession } from "../../client/core/session.ts";
-import { KEY_WHEEL, KEY_WHEEL_BACKDROP, KEY_WHEEL_CELL, KEY_WHEEL_DISC, KEY_WHEEL_FOOT, KEY_WHEEL_HUB, KEY_WHEEL_NAME_INPUT, type TameWheel } from "../../client/core/ui/tame-wheel.ts";
+import { KEY_WHEEL, KEY_WHEEL_BACKDROP, KEY_WHEEL_CELL, KEY_WHEEL_DISC, KEY_WHEEL_FOOT, KEY_WHEEL_HUB, KEY_WHEEL_NAME_INPUT, KEY_WHEEL_STATE, KEY_WHEEL_WORD, W_SENTRY, type TameWheel } from "../../client/core/ui/tame-wheel.ts";
 import { WHEEL_CODE } from "../../client/core/tame-wheel-load.ts";
 import { makeHandle } from "../../shared/ids.ts";
 import { ANIM_ACTION_SHIFT } from "../../shared/anim/pose.ts";
@@ -35,11 +35,12 @@ import { KEY_CHAR_ENGRAM, KEY_CHAR_JOBS, KEY_CHAR_LEVEL, KEY_CHAR_PANEL, KEY_CHA
 import { KEY_PIN_BUTTON, KEY_PIN_CLEAR, KEY_PIN_DIGITS, KEY_PIN_PANEL, KEY_STRUCT_BACK, KEY_STRUCT_BUTTON, KEY_STRUCT_HEALTH, KEY_STRUCT_NAME_INPUT, KEY_STRUCT_PANEL, actionsOf, type StructMenu } from "../../client/core/ui/structure.ts";
 import { Ui } from "../../client/core/ui/ui.ts";
 import { NO_PIN, STRUCT_DEMOLISH, STRUCT_LOCK, STRUCT_NAME, STRUCT_PICKUP, STRUCT_PIN, STRUCT_TEK_SOLID, STRUCT_TRAVEL, STRUCT_USE } from "../../shared/world/upkeep.ts";
-import { KEY_OPEN_MATE, KEY_OPEN_ORDER, KEY_OPEN_UNSADDLE, KEY_OPEN_WANDER, waitWords } from "../../client/core/ui/inventory.ts";
+import { KEY_OPEN_MATE, KEY_OPEN_ORDER, KEY_OPEN_SENTRY, KEY_OPEN_UNSADDLE, KEY_OPEN_WANDER, waitWords } from "../../client/core/ui/inventory.ts";
 import { SHEET_BAG, SHEET_CHAR, SHEET_NAME, SHEET_NAME_INPUT, SHEET_PLUS } from "../../client/core/ui/stat-sheet.ts";
 import { KEY_NAME_INPUT, KEY_NAME_PANEL, KEY_NAME_TITLE, type NamePrompt } from "../../client/core/ui/tame.ts";
 import { CMD_FEED, CMD_NAME, CMD_OPEN, CMD_ORDER, ORDER_EMERGE, ORDER_FOLLOW, ORDER_LEVEL, ORDER_MATE, ORDER_RETRACT, ORDER_STANCE, ORDER_STAY, ORDER_UNMATE, ORDER_UNSADDLE, ORDER_WANDER, ORDER_YOURS, RESULT_DENIED, RESULT_OK, RESULT_PIN } from "../../shared/net/protocol.ts";
 import { BitReader, BitWriter } from "../../shared/net/codec.ts";
+import { CMD_SENTRY, SENTRY_OFF, SENTRY_TRIBES, SENTRY_WILD } from "../../shared/net/protocol.ts";
 import { CHOOSE_ARRIVED, CHOOSE_DIED, CHOOSE_TRAVEL, CMD_CRAFT, CMD_LEARN, CMD_MOVE, MOVE_AUTO, CMD_RESPAWN, CMD_SPEND, CMD_STRUCT, CMD_USE, MARKER_DEATH, MAX_CHAT_CHARS, MAX_NAME_BYTES, SESSION_ALIVE, SESSION_DEAD, TEXT_ALLIANCE, TEXT_CONSOLE, TEXT_GLOBAL, TEXT_LOCAL, TEXT_NOTICE, TEXT_TRIBE } from "../../shared/net/protocol.ts";
 import { STAT_NAMES } from "../../shared/sim/genome.ts";
 import { flatWorld } from "../fixtures/world.ts";
@@ -1560,6 +1561,32 @@ test("the tame wheel lists the turtle's shell, and shuts on a creature that is n
   }
 });
 
+const WATCH_ORDERS = [
+  [1, "Watch tribes", SENTRY_TRIBES],
+  [2, "Watch tribes and wild", SENTRY_WILD],
+  [3, "Off", SENTRY_OFF],
+] as const;
+
+test("the wheel offers the next watch only when the tame can stand watch", () => {
+  const { session, sent } = fakeSession(new Inventory(40));
+  const ui = newUi(), sample = tameSample("core:parasaur");
+  ui.registry = reg;
+  const orders = { stance: 1, following: false, wandering: false, mating: false, watch: 0 };
+  Object.assign(session, { looked: { id: 9, orders } });
+  expect(holdWheel(ui, session, sample).actions).not.toContain(W_SENTRY);
+  for (const [watch, word, mode] of WATCH_ORDERS) {
+    orders.watch = watch;
+    const wheel = holdWheel(ui, session, sample, 9 / 16), i = wheel.actions.indexOf(W_SENTRY);
+    expect(wheel.cells[i]?.word).toBe(word);
+    const first = ui.frame.find(KEY_WHEEL_WORD + i)!.text, second = ui.frame.find(KEY_WHEEL_STATE + i)?.text;
+    expect([first, second].filter(Boolean).join(" ")).toContain(word);
+    ui.key(`Digit${i + 1}`, true, false, session);
+    expect(wheel.open).toBe(false);
+    const { op, bytes } = sent.at(-1)!, r = new BitReader(bytes);
+    expect([op, bytes.length, r.u32(), r.u16(), r.u8()]).toEqual([CMD_SENTRY, 7, 9, 3, mode]);
+  }
+});
+
 test("a species with seats is ridden bare from the wheel; a saddle species needs it", () => {
   const { session, sent } = fakeSession(new Inventory(40));
   const ui = newUi(), pressed: string[] = [];
@@ -1862,6 +1889,34 @@ test("one's own tame's sheet orders it, spends its levels with a +, and renames 
     ui.build(aspect, fullHud(), session);
     expect([f.find(KEY_OPEN_ORDER), f.find(SHEET_BAG + SHEET_NAME)]).toEqual([null, null]);
   }
+});
+
+test("the tame's sheet sets its watch only while the body is in view", () => {
+  const { session, sent } = fakeSession(fullInventory()), ui = newUi();
+  ui.registry = reg;
+  const subject = { ...NUMBERS, ...GROWN_ONE, owned: true, id: 77, level: 12, points: 0, stance: 1, breeds: true, watch: 0 };
+  const open = { name: "Blue", inventory: new Inventory(20), kind: reg.index.get("core:tek_parasaur")! };
+  let count = 2;
+  const sampleRemote = (out: RemoteSample) => {
+    out.count = count;
+    out.id.set([15, 77]);
+    out.gen.set([2, 513]);
+  };
+  Object.assign(session, { sessionState: SESSION_ALIVE, open, subject, sampleRemote });
+  ui.build(9 / 16, fullHud(), session);
+  expect(ui.frame.find(KEY_OPEN_SENTRY)).toBeNull();
+  for (const [watch, word, mode] of WATCH_ORDERS) {
+    subject.watch = watch;
+    ui.build(9 / 16, fullHud(), session);
+    expect(ui.frame.find(KEY_OPEN_SENTRY)?.text).toBe(word);
+    ui.pointer(0, KEY_OPEN_SENTRY, 0, 0, 0, session);
+    const { op, bytes } = sent.at(-1)!, r = new BitReader(bytes);
+    expect([op, bytes.length, r.u32(), r.u16(), r.u8()]).toEqual([CMD_SENTRY, 7, 77, 513, mode]);
+  }
+  count = 1;
+  const before = sent.length;
+  ui.pointer(0, KEY_OPEN_SENTRY, 0, 0, 0, session);
+  expect(sent.length).toBe(before);
 });
 
 test("a tame's search finds its stacks by name, and Transfer all takes only what it found into the bag", () => {

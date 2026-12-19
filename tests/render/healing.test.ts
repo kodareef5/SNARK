@@ -4,12 +4,13 @@ import { Camera } from "../../client/core/render/camera.ts";
 import { Healing } from "../../client/core/render/healing.ts";
 import { DETAIL, DETAIL_FLOATS, DETAIL_HEAL, DRAW_BLEND, DRAW_EMISSIVE, FramePacket } from "../../client/core/render/packet.ts";
 import type { Frame } from "../../client/core/render/pass.ts";
-import { ClientSession, RemoteSample } from "../../client/core/session.ts";
+import { ClientSession, MAX_SENTRIES, RemoteSample } from "../../client/core/session.ts";
 import { tierOf } from "../../client/core/assets/tiers.ts";
 import { makeHandle } from "../../shared/ids.ts";
 import { BitWriter } from "../../shared/net/codec.ts";
-import { EVENT_HEAL, EVENT_ROAR, HEAL_TARGETS, S_EVENT } from "../../shared/net/protocol.ts";
+import { EVENT_HEAL, EVENT_ROAR, EVENT_SENTRY, HEAL_TARGETS, S_EVENT, SENSED_TAME, SENTRY_TRIBES } from "../../shared/net/protocol.ts";
 import type { Connection } from "../../shared/net/transport.ts";
+import { writeSentryScan, type SentryScan } from "../../shared/sim/sentry.ts";
 import { flatWorld } from "../fixtures/world.ts";
 
 function setup() {
@@ -41,12 +42,97 @@ function setup() {
     fx.write(packet);
     return Array.from({ length: packet.detailCount }, (_, i) => {
       const at = i * DETAIL_FLOATS, flags = packet.detailWords[at + DETAIL.misc]!;
-      return { tint: packet.detailWords[at + DETAIL.colourA], flag: flags >>> 8 & 255, style: flags >>> 24, alpha: flags >>> 16 & 255,
+      return { flag: flags >>> 8 & 255, style: flags >>> 24, alpha: flags >>> 16 & 255, colour: packet.detailWords[at + DETAIL.colourA]!,
         x: packet.details[at]! + cam.x, y: packet.details[at + 1]! + cam.y, z: packet.details[at + 2]! + cam.z };
     });
   }
-  return { session, send, cards, remote, f, world, fx, roar };
+  const scan: SentryScan = { sentry: makeHandle(4, 10), radius: 20, mode: SENTRY_TRIBES, tells: true,
+    targets: [{ x: 60, y: 1, z: 51, kind: SENSED_TAME, species: world.kind("core:dodo"), level: 9, name: "Pip" }] };
+  return { session, send, cards, remote, f, world, fx, roar, conn, scan };
 }
+
+test("the session keeps a whole scan and ignores a bad radius or a cut name", () => {
+  const { conn, session, scan } = setup();
+  const send = (radius: number, cut = 0) => {
+    const w = new BitWriter(128);
+    w.u8(S_EVENT);
+    w.u8(EVENT_SENTRY);
+    writeSentryScan(w, { ...scan, radius });
+    const bytes = w.bytes();
+    conn.onMessage!(0, bytes.subarray(0, bytes.length - cut));
+  };
+  send(scan.radius);
+  send(NaN);
+  send(scan.radius, 2);
+  expect(session.scans).toEqual([scan]);
+  for (let i = 1; i <= MAX_SENTRIES; i++) send(i);
+  expect(session.scans).toHaveLength(MAX_SENTRIES);
+  expect(session.scans[0]!.radius).toBe(1);
+});
+
+test("a red ring follows the sentry's handle and fades after the last scan", () => {
+  const { session, scan, cards, remote } = setup();
+  session.scans.push(scan);
+  const ring = cards(0);
+  expect(session.scans).toBeEmpty();
+  expect(ring.length).toBeGreaterThan(0);
+  expect(ring.every(c => c.flag === DETAIL_HEAL && c.style === 0 && (c.colour & 255) > (c.colour >> 8 & 255))).toBe(true);
+  expect(ring.every(c => Math.abs(Math.hypot(c.x - 54, c.z - 48) - scan.radius) < .1)).toBe(true);
+  remote.gen[1] = 11;
+  expect(cards(300)).toBeEmpty();
+  remote.gen[1] = 10;
+  session.scans.push(scan);
+  expect(cards(500)).toHaveLength(ring.length);
+  expect(cards(1750)[0]!.alpha).toBeLessThan(ring[0]!.alpha);
+  expect(cards(2000)).toBeEmpty();
+});
+
+test("a new session queue clears the last alarm without hiding healing", () => {
+  const { session, scan, cards, send } = setup();
+  session.scans.push(scan);
+  send();
+  cards(0);
+  const both = cards(300);
+  expect(both.some(c => (c.colour & 255) === 255)).toBe(true);
+  expect(both.some(c => (c.colour >> 8 & 255) === 255)).toBe(true);
+  session.scans = [];
+  const rest = cards(400);
+  expect(rest.length).toBeGreaterThan(0);
+  expect(rest.every(c => (c.colour >> 8 & 255) === 255)).toBe(true);
+});
+
+test("a roar leaves room for an alarm and healing on a small screen", () => {
+  const { session, scan, cards, send, roar, f } = setup();
+  f.tier = tierOf("lowpoly");
+  session.scans.push(scan);
+  send();
+  roar(4);
+  cards(0);
+  const effects = cards(700);
+  expect(effects.some(c => c.style === 5)).toBe(true);
+  expect(effects.some(c => c.style === 0 && (c.colour & 255) === 255)).toBe(true);
+  expect(effects.some(c => c.style === 0 && (c.colour >> 8 & 255) === 255)).toBe(true);
+  expect(effects.length).toBeLessThanOrEqual(f.tier.details.pool >> 3);
+});
+
+test("several alarms leave room for healing on a small screen", () => {
+  const { session, scan, cards, send, remote, f } = setup();
+  f.tier = tierOf("lowpoly");
+  remote.count = 5;
+  for (let i = 1; i < remote.count; i++) {
+    remote.id[i] = 3 + i;
+    remote.gen[i] = 10;
+    remote.x[i] = 50 + i;
+    remote.z[i] = 48;
+    session.scans.push({ ...scan, sentry: makeHandle(3 + i, 10) });
+  }
+  send();
+  cards(0);
+  const rings = cards(300).filter(c => c.style === 0);
+  expect(rings.some(c => (c.colour & 255) === 255)).toBe(true);
+  expect(rings.some(c => (c.colour >> 8 & 255) === 255)).toBe(true);
+  expect(rings.length).toBeLessThanOrEqual(f.tier.details.pool / 8);
+});
 
 test("healing follows the mount and lights only the recipients of a paid pulse", () => {
   const { send, cards, remote, session, world } = setup();
@@ -58,6 +144,7 @@ test("healing follows the mount and lights only the recipients of a paid pulse",
   for (let j = 0; j < hf.nz; j++) for (let i = 0; i < hf.nx; i++) hf.setSample(i, j, (i * hf.cell - 51) / 10);
   const drawn = cards(330), edge = drawn.filter(c => c.style === 0), marks = drawn.filter(c => c.style === 2);
   expect(drawn.every(c => c.flag === DETAIL_HEAL)).toBe(true);
+  expect(drawn.every(c => (c.colour >> 8 & 255) > (c.colour & 255))).toBe(true);
   expect(edge.length).toBeGreaterThan(0);
   expect(edge.every(c => Math.abs(Math.hypot(c.x - 51, c.z - 50) - 12) < .1 && Math.abs(c.y - hf.heightAt(c.x, c.z)) < .15)).toBe(true);
   expect(marks.length).toBeGreaterThan(0);
@@ -131,7 +218,7 @@ test("a roar expands from its source and courage replaces a fear mark in place",
   expect(steady).toHaveLength(1);
   expect(steady[0]!.style).toBe(5);
   expect(steady[0]!.x).toBe(55);
-  expect(steady[0]!.tint).not.toBe(fear!.tint);
+  expect(steady[0]!.colour).not.toBe(fear!.colour);
   remote.gen[1] = 11;
   expect(cards(5000)).toBeEmpty();
   remote.gen[1] = 10;
@@ -145,12 +232,12 @@ test("roars share the healing draw budget and never tint a later healing card", 
   cards(0);
   const wave = cards(700);
   expect(wave.length).toBeLessThanOrEqual(f.tier.details.pool >> 3);
-  expect(wave.every(c => c.tint)).toBe(true);
+  expect(wave.every(c => c.colour)).toBe(true);
   send();
   cards(4100);
   const healing = cards(4500);
   expect(healing.length).toBeGreaterThan(0);
-  expect(healing.every(c => !c.tint)).toBe(true);
+  expect(healing.every(c => c.colour === 0xff7aff24)).toBe(true);
 });
 
 test("a pack leader glows at its moving brow and sheds its glow on separation", () => {
@@ -160,7 +247,7 @@ test("a pack leader glows at its moving brow and sheds its glow on separation", 
   expect(shown.length).toBeGreaterThan(1);
   const crest = shown.find(c => c.style === 7)!;
   expect(crest.x).toBe(50);
-  expect(crest.tint).toBe(0x0625ff);
+  expect(crest.colour).toBe(0x0625ff);
   pack.brows[0] = 1;
   pack.brows[4] = 1;
   const gash = cards(330, pack).find(c => c.style === 7)!;

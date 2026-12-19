@@ -5,10 +5,11 @@ import { expect, test } from "bun:test";
 import "../../client/core/sky-late.ts";
 import { CMD_PIN, RESULT_NOT_YOURS } from "../../shared/net/protocol.ts";
 import { Camera } from "../../client/core/render/camera.ts";
+import { SENTRY_INK } from "../../client/core/hud/marks.ts";
 import { DOWN, satEye } from "../../client/core/render/sat-eye.ts";
 import { SKY_LEAST, SKY_PAN, SkyView, pickSky, placeSky, skyMost, skyOf, surfaceAt } from "../../client/core/sky-view.ts";
 import { uplinkOf } from "../../client/core/uplink.ts";
-import { KEY_SKY_BUTTON, KEY_SKY_MENU, KEY_SKY_SURFACE, PICKED_INK, SKY_MARKS_MOST, SkyModel, buildSky } from "../../client/core/ui/sky-marks.ts";
+import { KEY_SKY_BUTTON, KEY_SKY_MENU, KEY_SKY_SURFACE, PICKED_INK, SKY_MARKS_MOST, SkyModel, buildSky, fillSky } from "../../client/core/ui/sky-marks.ts";
 import { KEY_SKY_LABEL, KEY_SKY_TRACKER, type SkyScreen } from "../../client/core/ui/sky-screen.ts";
 import { TRACKER_AT } from "../../client/core/ui/tracker.ts";
 import { foundOf } from "../../client/core/found.ts";
@@ -262,6 +263,23 @@ test("projecting then picking finds the same ground within 0.5 m at F=200 and 2 
     }
     expect(worst, `F=${ground}`).toBeLessThan(most);
   }
+});
+
+test("the sky view keeps the map's alarm pulse and red threat", () => {
+  const { app, v, sky } = opened();
+  const f = new UiFrame(), hud = app.hud;
+  hud.markers.push({ kind: "alarm", u: .49, v: .5 }, { kind: "threat", u: .51, v: .5 });
+  function widths(half: number) {
+    hud.alarmHalf = half;
+    f.begin(16 / 9);
+    fillSky(sky.model, v, v.frame!, hud, f.width, f.height);
+    buildSky(f, sky.model, f.width, f.height);
+    return f.nodes.slice(0, f.count).filter(n => n.tint === SENTRY_INK).sort((a, b) => a.x - b.x).map(n => n.w);
+  }
+  const [alarm, threat] = widths(4), [pulse, steady] = widths(6);
+  expect(alarm!).toBeGreaterThan(threat!);
+  expect(pulse!).toBeGreaterThan(alarm!);
+  expect(steady).toBe(threat!);
 });
 
 test("the marks are held to 256 nodes, a label counted, and build no more", () => {

@@ -39,6 +39,7 @@ export interface SceneEffects {
   readonly damage: DamageNumbers;
   readonly readouts: import("./render/tek-readouts.ts").TekReadouts;
   readonly healing: import("./render/healing.ts").Healing;
+  readonly sentries: import("./hud/sentries.ts").Sentries;
   readonly generator: import("./render/generator-motes.ts").GeneratorMotes;
   readonly dust: DustColumns;
   readonly supplyDrops: SupplyDrops;

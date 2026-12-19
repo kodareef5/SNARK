@@ -86,6 +86,7 @@ export interface SkyRing {
 /** What the view draws over its picture: filled from the frame (fillSky) or by hand. */
 export class SkyModel {
   readonly marks: SkyMark[] = [];
+  alarmHalf = 5;
   count = 0;
   /** The nodes the marks take: one each, and one more for a label. */
   used = 0;
@@ -169,6 +170,7 @@ export function fillSky(m: SkyModel, v: SkyView, f: AppFrame, hud: HudModel, W: 
   m.free = v.free;
   m.desk = v.link !== null;
   m.heading = hud.dial.heading;
+  m.alarmHalf = hud.alarmHalf;
   m.place = latLonText(latOf(hf.dims, v.z), lonOf(hf.dims, v.x));
   /** (x, z) on the screen into `at`, in units; false off it by more than `pad` units. */
   const put = (x: number, z: number, pad = 8): boolean => {
@@ -255,7 +257,8 @@ export function buildSky(f: UiFrame, m: SkyModel, W: number, H: number): void {
       placeArrow(f.add(k++, K_IMAGE, mk.x - ARROW / 2, mk.y - ARROW / 2, ARROW, ARROW, S_FRAME), m.heading);
       continue;
     }
-    const side = mk.kind === "pin" ? PIN_SIDE : mk.kind === "dot" ? 4 : mk.kind === "creature" ? 5 : mk.kind === "found" ? 9 : 7;
+    const side = mk.kind === "alarm" ? 2 * (m.alarmHalf + 1)
+      : mk.kind === "pin" ? PIN_SIDE : mk.kind === "dot" ? 4 : mk.kind === "creature" ? 5 : mk.kind === "found" ? 9 : 7;
     const n = f.add(k++, K_PANEL, mk.x - side / 2, mk.y - side / 2, side, side, mk.kind === "pin" || mk.kind === "dot" || mk.kind === "found" ? S_MARK_SELF : MARKER_STYLE[mk.kind]);
     n.tint = mk.tint;
     n.round = mk.kind !== "pin" && mk.kind !== "found";

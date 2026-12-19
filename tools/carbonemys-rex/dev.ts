@@ -2,19 +2,22 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { CORE_CONTENT } from "../../content/core.ts";
+import { SENTRY_WILD } from "../../shared/net/protocol.ts";
 import { parseManifest } from "../../shared/pack/manifest.ts";
-import { parsePack } from "../../shared/pack/pack.ts";
+import { fittedSaddleId, parsePack } from "../../shared/pack/pack.ts";
 import { HOTBAR_SLOTS } from "../../shared/sim/items.ts";
 import { V_HEALTH } from "../../shared/sim/vitals.ts";
+import { COURSE_LOOP, course } from "../../shared/world/course.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
 import type { Host } from "../../server/host.ts";
-import type { EntityRecord } from "../../server/records.ts";
+import { EntityRecord } from "../../server/records.ts";
 import { DEV_CONFIG, liveFileOf, startServer } from "../../server/main.ts";
 import { formatReport, loadConfigFolder } from "../../server/settings/config.ts";
 import { stopOnSignals } from "../../server/signals.ts";
 import { ART } from "../art/source.ts";
 import { buildClientApart } from "../build-client.ts";
-import { dinosaurCourse, DINOSAUR_COURSE, writeDinosaurCourse } from "./course.ts";
+import { made } from "../map.ts";
+import { DINOSAUR_COURSE, dinosaurCourse, writeDinosaurCourse } from "./course.ts";
 
 const ALLO = "core:allosaur";
 const ANKY = "core:ankylo";
@@ -92,6 +95,7 @@ const BARY = "core:baryonyx";
 const YUTY = "core:yutyrannus";
 const HEALER = "core:daeodon";
 const BEAVER = "core:castoroides";
+const SENTRIES = ["core:parasaur", "core:tek_parasaur"];
 const HEALER_PADS = [
   { x: 149, z: 119, yaw: 45056 }, { x: 144, z: 131, yaw: 16384 }, { x: 154, z: 129, yaw: 49152 },
 ];
@@ -111,8 +115,10 @@ export function requireDinosaurReviewArt(dist: string, species: readonly string[
     if (def.type !== "species" || !species.includes(def.id)) continue;
     const body = manifest.meshes.find(mesh => mesh.id === def.mesh);
     const rig = body?.rig === undefined ? undefined : boot.header.rigs[body.rig];
-    const saddle = CORE_CONTENT.find(item => item.type === "item" && item.saddle?.fits === def.id);
-    const worn = saddle && manifest.meshes.find(mesh => mesh.id === `${saddle.id}/worn`);
+    const saddle = CORE_CONTENT.find(item => item.type === "item" && item.saddle?.fits === (def.family?.base ?? def.id));
+    const base = saddle && `${saddle.id}/worn`;
+    const meshId = base && def.family ? fittedSaddleId(base, def.mesh) : base;
+    const worn = manifest.meshes.find(mesh => mesh.id === meshId);
     const fitted = def.id === TANK ? ["seat", "muzzle", "muzzle_r"].every(key => rig?.sockets?.some(s => s.name === key))
       : !saddle || (worn && worn.rig === body?.rig);
     if (!rig?.names?.length || rig.id !== def.mesh || body?.skeleton !== rig.skeleton || !fitted) {
@@ -174,7 +180,10 @@ export function seedDinosaurPreview(host: Host, owner: EntityRecord, species: re
     if (e < 0) continue;
     const rec = records.byPid.get(world.ents.pid[e]!)!;
     if (!host.taming.give(rec, owner, 0, "forced")) throw new Error(`Preview tame refused for ${id}`);
-    rec.name = row ? row[1] : EXTRA_NAMES.has(id) ? EXTRA_NAMES.get(id)! : id === ALLO ? ["Allosaurus leader", "Allosaurus left", "Allosaurus right"][owned]! : id === ANKY ? "Ankylosaurus miner" : `${id === BARY ? "Baryonyx" : id === YUTY ? "Yutyrannus" : id === "core:rex" ? "T. rex" : id === HEALER ? "Daeodon" : id === BEAVER ? "Castoroides" : "Carbonemys"} review`;
+    if (species === SENTRIES) {
+      rec.name = id === "core:parasaur" ? "Bugle" : "Radar";
+      host.sentry.start(rec, SENTRY_WILD);
+    } else rec.name = row ? row[1] : EXTRA_NAMES.has(id) ? EXTRA_NAMES.get(id)! : id === ALLO ? ["Allosaurus leader", "Allosaurus left", "Allosaurus right"][owned]! : id === ANKY ? "Ankylosaurus miner" : `${id === BARY ? "Baryonyx" : id === YUTY ? "Yutyrannus" : id === "core:rex" ? "T. rex" : id === HEALER ? "Daeodon" : id === BEAVER ? "Castoroides" : "Carbonemys"} review`;
     rec.yaw = world.ents.yaw[e] = host.creatures.mind.look[e] = pad.yaw;
     const platform = id === "core:bronto" && owned > 0 && !!row;
     const saddle = platform ? reg.index.get("core:saddle_bronto_platform")! : reg.saddleFits.indexOf(reg.family[kind]!);
@@ -220,6 +229,39 @@ export function seedDinosaurPreview(host: Host, owner: EntityRecord, species: re
   return made;
 }
 
+function writeSentryCourse(path: string): string {
+  const statics = Array.from({ length: 7 }, (_, i) => ({ kind: "core:wall", x: 140 + i * 3, y: 2.5, z: 137, yaw: 0 }));
+  const map = made({ ...dinosaurCourse(), id: "preview:sentry", statics, nodes: [], regions: [] });
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, writeMap(map));
+  return path;
+}
+
+function sentryTargets(host: Host, owner: EntityRecord): void {
+  const { records, world, creatures } = host;
+  const living = [...records.byPid.values()].filter(r => !r.dead && !r.corpse);
+  const raptor = living.find(r => !r.team && r.kind === world.reg.index.get("core:raptor"));
+  const wild = raptor ? records.entOf.get(raptor.pid) : host.spawnCreature("core:raptor", 112, 126, 30);
+  if (wild === undefined || wild < 0) throw new Error("The sentry course needs a wild Raptor.");
+  // The wild hunter waits in Tek range while the other sentry can fall quiet.
+  creatures.mind.stay(wild, 0xffffffff);
+
+  const walker = living.find(r => r.team && r.team !== owner.team && r.name === "Copper" && r.kind === world.reg.index.get("core:trike"));
+  const e = walker ? records.entOf.get(walker.pid) : host.spawnCreature("core:trike", 154, 158, 30, "admin");
+  if (e === undefined || e < 0) throw new Error("The sentry course needs a Trike.");
+  if (!walker) {
+    const rec = records.byPid.get(world.ents.pid[e]!)!;
+    const rival = new EntityRecord(0, owner.kind);
+    rival.team = records.newTeam();
+    rec.name = "Copper";
+    if (!host.taming.give(rec, rival, 0, "forced")) throw new Error("The rival tribe could not tame its Trike.");
+  }
+  const point = (x: number, z: number) => ({ x, z, radius: 1.5, kind: 0, priority: 0, pull: 0 });
+  const loop = course([point(154, 146), point(144, 146), point(144, 180), point(154, 180)], COURSE_LOOP);
+  const refused = host.courses.give(e, loop, {});
+  if (refused) throw new Error(refused);
+}
+
 export function installDinosaurPreview(host: Host, species: readonly string[] = REVIEW_SPECIES): void {
   if (!host.dev) throw new Error("Dinosaur review is development-only");
   if (!species.some(id => host.world.reg.index.has(id))) throw new Error("No requested dinosaur is registered in this branch");
@@ -227,6 +269,7 @@ export function installDinosaurPreview(host: Host, species: readonly string[] = 
   let encounters = species.includes(WHALE) || species === WILD || runners || seven;
   let school = species.includes(BARY);
   let colony = species.includes(BEAVER) && !species.includes(HEALER);
+  let targets = species === SENTRIES;
   host.game.sessions.onBody.on(client => {
     const owner = host.records.byPid.get(client.pid);
     if (!owner) return;
@@ -321,6 +364,10 @@ export function installDinosaurPreview(host: Host, species: readonly string[] = 
         for (const z of [146, 154, 174, 195]) host.spawnCreature(fish, 208, z, 4, "wild", -2.35);
       }
     }
+    if (targets) {
+      sentryTargets(host, owner);
+      targets = false;
+    }
     if (!colony) return;
     colony = false;
     for (const rec of host.records.byPid.values()) {
@@ -339,18 +386,19 @@ if (import.meta.main) {
   } else await buildDinosaurReviewClient({ quick: true, dist });
   const beavers = args.includes("--castoroides");
   const healer = args.includes("--daeodon");
+  const sentry = args.includes("--sentry");
   const theropods = args.includes("--theropods");
   const seven = args.includes("--seven");
   const runners = args.includes("--runners");
   const frontier = args.includes("--frontier") || runners;
   const wild = args.includes("--wild") && !frontier;
   const lot = args.includes("--lot"), hunters = lot || args.includes("--hunters");
-  const species = seven ? SEVEN : runners ? RUNNERS : frontier ? FRONTIER : wild ? WILD : lot ? LOT : hunters ? HUNTERS : theropods ? [BARY, YUTY] : healer ? [HEALER, "core:carbonemys", BEAVER] : beavers ? [BEAVER] : args.includes("--rex-only") ? ["core:rex"] : REVIEW_SPECIES;
+  const species = sentry ? SENTRIES : seven ? SEVEN : runners ? RUNNERS : frontier ? FRONTIER : wild ? WILD : lot ? LOT : hunters ? HUNTERS : theropods ? [BARY, YUTY] : healer ? [HEALER, "core:carbonemys", BEAVER] : beavers ? [BEAVER] : args.includes("--rex-only") ? ["core:rex"] : REVIEW_SPECIES;
   requireDinosaurReviewArt(dist, seven ? [...SEVEN, DODO, FISH] : wild ? [...WILD, FISH, JELLY] : lot ? [...LOT, SHELL, BIRD] : species);
   const folder = value("--config") ?? DEV_CONFIG, { rules, report } = loadConfigFolder(folder, args);
   for (const line of formatReport(report, rules)) console.log(line);
-  const dbPath = resolve(value("--db") ?? resolve(root, seven ? "var/seven/world.db" : runners ? "var/runners/world.db" : frontier ? "var/frontier/world.db" : wild ? "var/wild/world.db" : lot ? "var/lot/world.db" : hunters ? "var/batch/world.db" : theropods ? "var/theropods/world.db" : healer ? "var/daeodon/world.db" : beavers ? "var/castoroides/world.db" : "var/carbonemys-rex/world.db")); mkdirSync(dirname(dbPath), { recursive: true });
-  const live = liveFileOf(folder), map = value("--map") ? resolve(value("--map")!) : seven ? writeSevenCourse(resolve(root, "var/seven/course.snmp")) : writeDinosaurCourse(resolve(root, frontier ? "var/frontier/course.snmp" : wild ? "var/wild/course.snmp" : lot ? "var/lot/course.snmp" : hunters ? "var/batch/course.snmp" : theropods ? "var/theropods/course.snmp" : "var/carbonemys-rex/course.snmp"), theropods || lot || wild || frontier, hunters);
+  const dbPath = resolve(value("--db") ?? resolve(root, sentry ? "var/sentry/world.db" : seven ? "var/seven/world.db" : runners ? "var/runners/world.db" : frontier ? "var/frontier/world.db" : wild ? "var/wild/world.db" : lot ? "var/lot/world.db" : hunters ? "var/batch/world.db" : theropods ? "var/theropods/world.db" : healer ? "var/daeodon/world.db" : beavers ? "var/castoroides/world.db" : "var/carbonemys-rex/world.db")); mkdirSync(dirname(dbPath), { recursive: true });
+  const live = liveFileOf(folder), map = value("--map") ? resolve(value("--map")!) : sentry ? writeSentryCourse(resolve(root, "var/sentry/course.snmp")) : seven ? writeSevenCourse(resolve(root, "var/seven/course.snmp")) : writeDinosaurCourse(resolve(root, frontier ? "var/frontier/course.snmp" : wild ? "var/wild/course.snmp" : lot ? "var/lot/course.snmp" : hunters ? "var/batch/course.snmp" : theropods ? "var/theropods/course.snmp" : "var/carbonemys-rex/course.snmp"), theropods || lot || wild || frontier, hunters);
   const server = startServer({ dev: true, clientDir: dist, hostname: value("--host") ?? "127.0.0.1", port: Number(value("--port") ?? 8796), dbPath, config: rules, map, ...(live ? { live } : {}) });
   installDinosaurPreview(server.host, species);
   stopOnSignals(() => server.stop());
@@ -362,6 +410,7 @@ if (import.meta.main) {
   else if (wild) console.log("The trees are ahead. Turn around for the wild Dilo and three rows of saddled mounts. The shark and whale are in the east pool.");
   else if (hunters) console.log("E to ride. Keep the three Allosaurus together. Right-click to gash as leader and press C to call. Walk the Anky up to the ore and left-click to mine.");
   else if (theropods) console.log("E to ride. Swim east into the pool and right-click to spin. On land ride the Yutyrannus and right-click for fear or crouch for courage.");
+  else if (sentry) console.log("Watch the map as Copper walks behind the wall. Switch Radar to tribes only to ignore the wild Raptor.");
   else if (healer) console.log("E to ride the Daeodon. Right-click to heal the injured turtle and beaver. Open its inventory to feed a Stimberry.");
   else if (beavers) console.log("Press E to ride the saddled beaver. Hold the left mouse button to gnaw through a tree. Look for wild beavers and their dam beside the pool.");
   else console.log("E mount/dismount · W/A/S/D travel · Shift run · LMB bite · Rex RMB roar · aim down to dive with Carbonemys · F inventory and turtle shell orders");

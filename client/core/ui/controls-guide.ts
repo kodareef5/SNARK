@@ -7,6 +7,7 @@ export interface Binding { title: string; detail: string; group: number }
 const b=(group:number,title:string,detail=""):Binding=>({group,title,detail});
 const choice=(n:number,ee=""):Binding=>b(5,`Choice ${n}`,ee ? `Open Sir. EE with F2 then 2. Press ${n} to ${ee}` : "Choose this number in the field menu.");
 const FIELD_KEYS: Readonly<Record<string,Binding>>={
+  KeyF:b(5,"Tame inventory","Open the inventory of the tame you look at or ride. On a Parasaur, Watch tribes sets it on watch; hold E for the same choice on its wheel."),
   Backslash:b(5,"Tribe","Open the roster, alliances and log. Tab or arrows move, Enter selects or saves, and Escape backs out."),
   F2:b(5,"Field menus","Use arrows and Enter or a number key. Press 2 for Sir. EE to travel or work."),
   Comma:b(5,"Field menus","Opens the same menu as F2. Press 2 for Sir. EE."),

@@ -6,7 +6,7 @@ import { CMD_MAP_ZOOM, MARKER_DEATH, SESSION_DEAD } from "../../../shared/net/pr
 import { formatHour, hourOfDay } from "../../../shared/sim/clock.ts";
 import { mapU, mapV } from "../../../shared/world/coords.ts";
 import type { Heightfield } from "../../../shared/world/heightfield.ts";
-import { MARK_MATE, MARK_OTHER, MARK_SPOT, MARK_TAME, MAX_MARKS, PLAYERS_OFF, type Marks } from "../../../shared/world/tactical.ts";
+import { MARK_ALARM, MARK_MATE, MARK_OTHER, MARK_SPOT, MARK_TAME, MARK_THREAT, MAX_MARKS, PLAYERS_OFF, type Marks } from "../../../shared/world/tactical.ts";
 import { PIN_TINT } from "../pins.ts";
 import type { ClientSession, RemoteSample } from "../session.ts";
 import { RELIEF_ROWS, type Chart } from "../tactical.ts";
@@ -16,14 +16,14 @@ import { K_BUTTON, K_IMAGE, K_PANEL, fitText } from "../ui/nodes.ts";
 import { chartEdge } from "../ui/field-finish.ts";
 import { S_FRAME, S_HUD_HIT, S_HUD_KEY, S_ICE, S_LABEL, S_MARK_CREATURE, S_MARK_DEATH, S_MARK_PLAYER, S_MARK_SELF, S_MARK_SPAWN } from "../ui/style.ts";
 import { SKY_CODE } from "../sky-load.ts";
-import { SPOT_INK } from "./marks.ts";
+import { SENTRY_INK, SPOT_INK } from "./marks.ts";
 import { band, type HudWidget } from "./widget.ts";
 
 /**
  * One of the reader's tribe is a mate and one of its creatures a tame. A player is a survivor of another tribe, and a creature is
  * not the tribe's. A pin is one of its team's, tinted by its kind.
  */
-export type MarkerKind = "self" | "mate" | "tame" | "death" | "spawn" | "player" | "creature" | "drop" | "dropPip" | "spotted" | "pin";
+export type MarkerKind = "self" | "mate" | "tame" | "death" | "spawn" | "player" | "creature" | "drop" | "dropPip" | "spotted" | "alarm" | "threat" | "pin";
 
 export interface Marker {
   /** A "drop" is a supply drop the server's drop book tells of on the map, and a "dropPip" one it tells of on the compass alone. */
@@ -63,14 +63,19 @@ const ARROW_SIZE = 24;
 /** Indices of the minimap's picture and the map screen's in the frame's image table. */
 export const IMAGE_MINIMAP = 1;
 export const IMAGE_MAP = 2;
-export const MARKER_STYLE: Record<MarkerKind, number> = { self: S_MARK_SELF, mate: S_MARK_SELF, tame: S_MARK_SELF, player: S_MARK_PLAYER, creature: S_MARK_CREATURE, spawn: S_MARK_SPAWN, death: S_MARK_DEATH, drop: S_MARK_SELF, dropPip: S_MARK_SELF, spotted: S_MARK_CREATURE, pin: S_MARK_SELF };
+export const MARKER_STYLE: Record<MarkerKind, number> = {
+  self: S_MARK_SELF, mate: S_MARK_SELF, tame: S_MARK_SELF, player: S_MARK_PLAYER, creature: S_MARK_CREATURE,
+  spawn: S_MARK_SPAWN, death: S_MARK_DEATH, drop: S_MARK_SELF, dropPip: S_MARK_SELF, spotted: S_MARK_CREATURE,
+  alarm: S_MARK_SELF, threat: S_MARK_CREATURE, pin: S_MARK_SELF,
+};
 /** Colours of the kinds that have no style of their own. */
-export const MARKER_TINT: Partial<Record<MarkerKind, number>> = { mate: 0x6fd0ff, tame: 0xe8d24a, spotted: SPOT_INK };
+export const MARKER_TINT: Partial<Record<MarkerKind, number>> = { mate: 0x6fd0ff, tame: 0xe8d24a, spotted: SPOT_INK, alarm: SENTRY_INK, threat: SENTRY_INK };
 
 export interface MinimapModel {
-  /** The most important first: the reader, mates, tames, pins, deaths, other survivors, then creatures in view. */
   routeOwner?: ClientSession;
+  /** The reader comes first, then alarms and threats, then the rest. */
   markers: Marker[];
+  alarmHalf: number;
   /** How many more the last update had than a map shows. They were the least important. */
   unmarked: number;
   pool: Marker[];
@@ -122,6 +127,10 @@ export function seenInView(model: MinimapModel, marks: Marks, i: number, remote:
     model.marksSeen = marks.version;
     for (let k = 0; k < marks.count; k++) {
       const kind = marks.kind[k]!;
+      if (kind !== MARK_MATE && kind !== MARK_TAME && kind !== MARK_OTHER) {
+        model.inView[k] = 0;
+        continue;
+      }
       let found = 0;
       for (let j = 0; j < remote.count && found === 0; j++) {
         const player = (remote.flags[j]! & VIEW_FLAG_PLAYER) !== 0;
@@ -159,6 +168,11 @@ function fillMarkers(model: MinimapModel, session: ClientSession, remote: Remote
   model.unmarked = 0;
   // A server rule can hide the reader's own position.
   if (session.mapLocation) mark(model, "self", hf, session.own.x, session.own.z);
+  // The sentry's alarm covers its usual tame mark.
+  for (let i = 0; i < marks.count; i++) {
+    const kind = marks.kind[i];
+    if (kind === MARK_ALARM || kind === MARK_THREAT) mark(model, kind === MARK_ALARM ? "alarm" : "threat", hf, marks.x[i]!, marks.z[i]!);
+  }
   markView(model, hf, remote, team, true, true, "mate");
   markFar(model, hf, marks, remote, team, MARK_MATE, "mate");
   markView(model, hf, remote, team, false, true, "tame");
@@ -194,7 +208,7 @@ export const MINIMAP: HudWidget<MinimapModel> = {
     zoomMinimap(m, settings, key === KEY_MINIMAP_OUT ? -1 : 1);
     return true;
   },
-  make: () => ({ markers: [], unmarked: 0, pool: [], chart: null, minimapVisible: true, mapSeen: -2, mapBox: { x: 0, y: 0, size: 1 }, pointedU: -1, pointedV: -1, zoomAsked: -1000, marksSeen: -1, inView: new Uint8Array(MAX_MARKS), clock: "", chartWorld: null, miniPixels: MINIMAP_SIZE, chartName: "", chartPlaces: [], skyOpen: false }),
+  make: () => ({ markers: [], alarmHalf: 5, unmarked: 0, pool: [], chart: null, minimapVisible: true, mapSeen: -2, mapBox: { x: 0, y: 0, size: 1 }, pointedU: -1, pointedV: -1, zoomAsked: -1000, marksSeen: -1, inView: new Uint8Array(MAX_MARKS), clock: "", chartWorld: null, miniPixels: MINIMAP_SIZE, chartName: "", chartPlaces: [], skyOpen: false }),
   fill(model, c) {
     const session = c.session, world = session.world!, b = session.own, scale = c.scale, a = c.frame;
     if (model.chartWorld !== world.hf) {
@@ -211,6 +225,7 @@ export const MINIMAP: HudWidget<MinimapModel> = {
     }
     model.routeOwner = session;
     fillMarkers(model, session, c.remote);
+    model.alarmHalf = 5 + Math.cos((c.nowMs ?? 0) * Math.PI / 500);
     model.skyOpen = SKY_CODE.open(session);
     const chart = model.chart;
     if (chart) {
@@ -254,7 +269,7 @@ export const MINIMAP: HudWidget<MinimapModel> = {
         // A drop told of on the compass alone is not on the map, the small one either.
         if (k.kind === "dropPip") continue;
         // A pin is a size up, so its kind's colour reads beside a mate's.
-        const half = k.kind === "pin" ? 3 : 2;
+        const half = k.kind === "alarm" ? m.alarmHalf : k.kind === "pin" ? 3 : 2;
         f.add(KEY_MARKER + shown++, K_PANEL, x - half, y - half, half * 2, half * 2, MARKER_STYLE[k.kind]).tint = (k.tint ?? -1) >= 0 ? k.tint! : (MARKER_TINT[k.kind] ?? -1);
       }
       if (view && !at.touch) {

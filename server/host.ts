@@ -75,7 +75,7 @@ import { Carry } from "./carry.ts";
 import { Heavy } from "./heavy.ts";
 import { Corpses } from "./corpses.ts";
 import { CorpseReplication } from "./corpse-motion.ts";
-import { CMD_ADMIN_GUN, CMD_AIR_SUPPORT, CMD_CLOCK, CMD_CORPSE, CMD_EYE, CMD_RADIO, RESULT_RATE, IMPACT_BLAST, IMPACT_SHOT, OWN_COMPANION, OWN_PEOPLE } from "../shared/net/protocol.ts";
+import { CMD_ADMIN_GUN, CMD_AIR_SUPPORT, CMD_CLOCK, CMD_CORPSE, CMD_EYE, CMD_RADIO, CMD_SENTRY, RESULT_RATE, IMPACT_BLAST, IMPACT_SHOT, OWN_COMPANION, OWN_PEOPLE } from "../shared/net/protocol.ts";
 import { PeopleStore } from "./people/store.ts";
 import { Creative, NO_GROUPS } from "./creative.ts";
 import { Balls } from "./balls.ts";
@@ -85,6 +85,7 @@ import { basilosaurus } from "./basilosaurus.ts";
 import { DaeodonHealing } from "./daeodon.ts";
 import { AllosaurPacks } from "./allosaur.ts";
 import { YutyrannusRoars } from "./yutyrannus.ts";
+import { ParasaurSentry } from "./sentry.ts";
 import { Feces } from "./feces.ts";
 import { Hurt } from "./hurt.ts";
 import { Overhead } from "./overhead.ts";
@@ -409,6 +410,7 @@ export interface Host {
   readonly openSky: OpenSky;
   readonly coverage: Coverage;
   readonly taming: Taming;
+  readonly sentry: ParasaurSentry;
   readonly pitbull: PitbullBond;
   readonly riding: Riding;
   readonly urban: Urban;
@@ -1063,7 +1065,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   // A bola prevents mounting.
   const entangle = new Entangle({ world, game, records, buffs });
   combat.entangle = (victim, buff, by) => void entangle.give(victim, buff, by);
-  const riding = new Riding({ world, game, records, tribes, rigs: opts.rigs, refresh: (rec) => refreshBody(rec), tangled: (rec) => entangle.tangled(rec) || buffs.has(rec, reg.index.get("core:giga_rage") ?? -1) });
+  const riding = new Riding({ world, game, records, tribes, rigs: opts.rigs, refresh: (rec) => refreshBody(rec), tangled: (rec) => entangle.tangled(rec) || buffs.has(rec, reg.index.get("core:giga_rage") ?? -1), onMount: (rec) => sentry.end(rec) });
   const taming = new Taming({ world, game, records, riding, items, survival, buffs, rules, lists, tribes, deadlines, creatures, progression, limits: tameLimits, onNotice: notice, openOf: (c) => containers.openOf(c), refresh: (rec) => refreshBody(rec), onTamed: (rec, owner) => {
     const e = records.entOf.get(rec.pid);
     spawner?.left(rec);
@@ -1283,6 +1285,9 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   const roars = new MountedRoars({ world, records, creatures, feces });
   game.players.onMountSecondary.on(e => roars.use(e));
   const healing = new DaeodonHealing({ world, records, rules, survival, game, taming, visible: (c, e) => skySight.maySee(c, e) });
+  const sentry = new ParasaurSentry({ world, records, rules, survival, game, taming, creatures, tribes, tell: tellTeam,
+    mark: (team, e, kind) => tactical.sensed(team, e, kind) });
+  taming.sentry = sentry;
   const overhead = new Overhead({ world, records, breeding, game, survival, tribes, claims });
   // A sight's cone widens its session's view and holds what it is on awake (server/gaze.ts, D1079).
   // A look through a sight tells what it is on as far as the sight's gaze reaches (D1082).
@@ -1891,6 +1896,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     }
   };
   const died = (rec: EntityRecord, cause: number, by: number, impact?: CorpseImpact): void => {
+    sentry.end(rec, "death");
     if (bus.n[DEATH] !== 0) {
       // The killer is whoever struck last, or gave the buff that did it. A kill by a ridden creature is credited to its rider.
       const killer = by !== 0 ? records.byPid.get(by) : undefined;
@@ -1933,6 +1939,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   const fedDef = reg.defs[fed];
   const fedRate = fedDef?.type === "buff" ? (fedDef.health ?? 0) : 0;
   survival.onOut = (rec, out) => {
+    if (out) sentry.end(rec);
     bus.after(BODY_OUT, { pid: rec.pid, out });
     if (out && rec.kind === survivor) rescue.ownerDown(rec);
     if (out) impale.release(rec.pid);
@@ -2713,6 +2720,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
   };
   // A tribe's groups are its members'.
   tribes.onTeam = (rec) => {
+    sentry.end(rec);
     tameLimits.clearMark(rec);
     if (reg.vehicle[rec.kind]) airSupport.reowned(rec.pid, rec.team);
     register.knows(rec);
@@ -3701,6 +3709,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     gigaRage({ world, records, creatures, riding, combat, buffs, notice }),
     pheromones,
     new YutyrannusRoars({ world, game, rules, records, creatures, buffs, combat, visible: (c, e) => skySight.maySee(c, e) }),
+    sentry,
     containers,
     death,
     supply,
@@ -3861,6 +3870,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     openSky,
     coverage,
     taming,
+    sentry,
     pitbull,
     riding,
     urban,
@@ -4080,6 +4090,7 @@ function makeHost(core: Registry, opts: HostOptions, opened: { close(): void }[]
     return r.overflow ? RESULT_INVALID : pitbull.whistle(c, action);
   });
   game.handle(CMD_ORDER, (c, r) => taming.order(c, r));
+  game.handle(CMD_SENTRY, (c, r) => taming.watch(c, r));
   game.handle(CMD_OPEN, (c, r) => taming.open(c, r));
   game.handle(CMD_NAME, (c, r) => taming.rename(c, r));
   game.handle(CMD_CARRY, (c, r) => carry.command(c, r));

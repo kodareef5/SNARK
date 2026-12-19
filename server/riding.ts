@@ -68,6 +68,7 @@ export interface RidingContext {
   readonly tribes: Tribes;
   /** Recomputes what derives from a record. Riding calls it for a mount's load when a rider gets on or off. */
   refresh(rec: EntityRecord): void;
+  onMount?(rec: EntityRecord): void;
   /** Whether a bola holds the body (server/entangle.ts): "creatures cannot be mounted while immobilized by the Bola" (Bola), nor does a held survivor get on. */
   tangled?(rec: EntityRecord): boolean;
 }
@@ -209,7 +210,10 @@ export class Riding {
     }
     const result = this.begin(c.pid, rec.pid, seat.id, "enter");
     // Who is getting on weighs on the mount from the start, as who is getting off does until the end.
-    if (result === RESULT_OK) this.ctx.refresh(rec);
+    if (result === RESULT_OK) {
+      this.ctx.onMount?.(rec);
+      this.ctx.refresh(rec);
+    }
     return result;
   }
 

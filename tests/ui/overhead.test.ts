@@ -4,7 +4,7 @@ import { Camera } from "../../client/core/render/camera.ts";
 import { RemoteSample, type ClientSession } from "../../client/core/session.ts";
 import { KEY_CROSS, KEY_PROMPT, KEY_READOUT } from "../../client/core/ui/hud.ts";
 import { K_IMAGE, K_TEXT, textWidth, type UiFrame } from "../../client/core/ui/nodes.ts";
-import { IMAGE_HEART, KEY_HEART, KEY_OVER_NOTE, KEY_OVER_PANEL, KEY_OVER_TITLE, heartImage, heartSize } from "../../client/core/ui/tame.ts";
+import { IMAGE_HEART, KEY_HEART, KEY_OVER_NOTE, KEY_OVER_PANEL, KEY_OVER_TITLE, KEY_OVER_TRIBE, heartImage, heartSize } from "../../client/core/ui/tame.ts";
 import { Ui } from "../../client/core/ui/ui.ts";
 import { CUE_DOWN, CUE_EE_LEADS, CUE_EE_OUT, CUE_MATING_SHIFT, MATING_STEPS } from "../../shared/anim/pose.ts";
 import { flatWorld } from "../fixtures/world.ts";
@@ -138,6 +138,26 @@ function crowd(n: number, mate: (i: number) => number, place: (i: number) => [nu
 }
 
 const NO_HEADS: Heads = { overhead: () => false };
+
+test("Only the tribe sees when a Parasaur is on watch", () => {
+  const { r, session, cam } = crowd(1, () => 0, () => [50, 46]);
+  r.kind[0] = session.registry.index.get("core:parasaur")!;
+  const orders = { stance: 1, following: false, wandering: false, mating: false, watch: 1 };
+  session.looked = { id: r.id[0]!, health: 1, food: 1, torpor: -1, taming: -1, te: -1, mating: -1, tribe: "Reef", orders, care: null };
+  const ui = new Ui(), hud = new HudModel();
+  const look = (): string | undefined => {
+    fillOverhead(hud.overhead, session, r, cam, NO_HEADS, 1.62, 0, -0.15);
+    ui.build(9 / 16, hud, null);
+    return ui.frame.find(KEY_OVER_TRIBE)?.text;
+  };
+  expect(look()).toBeUndefined();
+  orders.watch = 2;
+  expect(look()).toBe("On watch");
+  orders.watch = 3;
+  expect(look()).toBe("On watch");
+  r.team[0] = 8;
+  expect(look()).toBe("of Reef");
+});
 
 test("a heart behind a wall is not drawn, nor one out of range; the look stops at a wall; and the nearest hearts are kept", () => {
   const { w, r, session, cam } = crowd(4, (i) => (i < 3 ? 2 : 0), (i) => [[50, 46], [55, 50], [48, 75], [50, 44]][i] as [number, number]);

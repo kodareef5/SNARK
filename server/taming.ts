@@ -2,14 +2,16 @@
 // from the creature's hunger, so a tame finishes on the same tick watched or not (D77).
 
 import { SHELL_MODE, SHELL_SPECIES } from "../shared/anim/shell.ts";
+import { watchOf } from "../shared/sim/sentry.ts";
 import { reachBarred } from "./place.ts";
 import { TICK_RATE } from "../shared/coords.ts";
 import type { BitReader } from "../shared/net/codec.ts";
 import { CUE_DEAD, CUE_NONE, CUE_STARTLE } from "../shared/anim/pose.ts";
-import { BOX_OPEN, EVENT_TAMED, EVENT_WHISTLE, MAX_NAME_BYTES, MOVE_AUTO, ORDER_ALL, ORDER_ATTACK, ORDER_FOLLOW, ORDER_LAND, ORDER_LEVEL, ORDER_MATE, ORDER_MOVE, ORDER_PATROL, ORDER_RETRACT, ORDER_EMERGE, ORDER_SEED, ORDER_STANCE, ORDER_STAY, ORDER_UNMATE, ORDER_UNSADDLE, ORDER_WANDER, ORDER_YOURS, RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_FULL, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OK, RESULT_STALE, SESSION_ALIVE, S_EVENT, WHISTLE_RANGE } from "../shared/net/protocol.ts";
+import { BOX_OPEN, EVENT_TAMED, EVENT_WHISTLE, MAX_NAME_BYTES, MOVE_AUTO, ORDER_ALL, ORDER_ATTACK, ORDER_FOLLOW, ORDER_LAND, ORDER_LEVEL, ORDER_MATE, ORDER_MOVE, ORDER_PATROL, ORDER_RETRACT, ORDER_EMERGE, ORDER_SEED, ORDER_STANCE, ORDER_STAY, ORDER_UNMATE, ORDER_UNSADDLE, ORDER_WANDER, ORDER_YOURS, RESULT_BUSY, RESULT_DENIED, RESULT_FAR, RESULT_FULL, RESULT_INVALID, RESULT_NOT_YOURS, RESULT_OK, RESULT_STALE, SESSION_ALIVE, S_EVENT, SENTRY_OFF, SENTRY_WILD, WHISTLE_RANGE } from "../shared/net/protocol.ts";
 import { GOAL_NONE, MIND_FLEE, STANCE_YOURS } from "./behavior.ts";
 import type { TameOrders } from "./courses.ts";
 import type { Creatures } from "./creatures.ts";
+import type { ParasaurSentry } from "./sentry.ts";
 import type { Progression } from "./progression.ts";
 import { Rng } from "../shared/rng.ts";
 import { MF_DOWN, MODE_WALK, STAMINA_UNITS, STANCE_STAND, stanceEye } from "../shared/sim/character.ts";
@@ -85,6 +87,8 @@ export interface Subject {
   wandering: boolean;
   /** 0 without an available shell order, 1 when open, 2 when tucked. */
   shell: number;
+  /** 0 where it cannot stand watch, else 1 plus its SENTRY_ mode (shared/sim/sentry.ts watchOf). */
+  watch: number;
   /**
    * `breeds` is whether its kind breeds. `stage` is a stage of shared/sim/breeding.ts and `maturity` how far grown, 0 to 1.
    * `mate` is how far its pair has got, 0 to 1. `wait` is the seconds until a female may mate again.
@@ -167,6 +171,7 @@ export class Taming {
   private readonly equus = new Map<number, { rider: Client; phase: "mount" | "wait" | "rear" }>();
   /** ORDER_MOVE and ORDER_PATROL (server/courses.ts). Without it they are refused. */
   courses: TameOrders | null = null;
+  sentry: ParasaurSentry | null = null;
   private readonly ctx: TamingContext;
   private readonly rng: Rng;
   /** Pids of creatures being tamed. Few at any time. */
@@ -663,7 +668,10 @@ export class Taming {
     // Older saves can hold experience from a wild kill.
     if (rec.team === 0) rec.xp = 0;
     rec.te = te;
-    if (rec.team !== owner.team) this.limits.admitted(rec);
+    if (rec.team !== owner.team) {
+      this.sentry?.end(rec);
+      this.limits.admitted(rec);
+    }
     rec.team = owner.team;
     this.lying.delete(rec.pid);
     this.held.delete(rec.pid);
@@ -845,6 +853,47 @@ export class Taming {
     return reachBarred(world, c.ent, e) ? RESULT_DENIED : RESULT_OK;
   }
 
+  private allowed(rec: EntityRecord, me: EntityRecord, order: string): boolean {
+    const refused = this.ctx.game.bus.before(CREATURE_ORDER, { pid: rec.pid, byPid: me.pid, order });
+    if (refused) this.ctx.onNotice?.(me.pid, refused);
+    return !refused;
+  }
+
+  private near(c: Client, e: number, rec: EntityRecord): number {
+    return this.ctx.openOf(c) === rec ? RESULT_OK : this.reach(c, e, rec.kind);
+  }
+
+  watch(c: Client, r: BitReader): number {
+    const e = r.u32(), gen = r.u16(), mode = r.u8();
+    const { world, records, tribes, rules, survival } = this.ctx, { ents, reg } = world;
+    if (r.overflow || mode > SENTRY_WILD || e >= ents.cap) return RESULT_INVALID;
+    const me = records.byPid.get(c.pid);
+    if (!me || c.ent < 0 || me.dead || me.out) return RESULT_DENIED;
+    if (ents.gen[e] !== gen) return RESULT_STALE;
+    const rec = records.byPid.get(ents.pid[e]!), def = reg.defs[ents.kind[e]!];
+    if (!rec || !(ents.flags[e]! & F_ALIVE) || def?.type !== "species" || !def.sentry || rec.keyHash !== null) return RESULT_INVALID;
+    if (!tribes.may(me, rec.team)) return RESULT_NOT_YOURS;
+    if (!this.sentry || !rules.num("ParasaurSentryRadius")) return RESULT_DENIED;
+    if (rec.grown || rec.dead || rec.out || (ents.mflags[e]! & MF_DOWN) || (ents.flags[e]! & F_HELD)) return RESULT_DENIED;
+    if (ents.driven[e] || this.ctx.riding.occupied(e)) return RESULT_BUSY;
+    if (mode !== SENTRY_OFF && survival.value(rec, V_FOOD) <= 0) return RESULT_DENIED;
+    const near = this.near(c, e, rec);
+    if (near !== RESULT_OK) return near;
+    if (!this.allowed(rec, me, "sentry")) return RESULT_DENIED;
+    if (mode === SENTRY_OFF) this.sentry.end(rec);
+    else this.sentry.start(rec, mode);
+    this.orders++;
+    return RESULT_OK;
+  }
+
+  /** Without a leader the tame stays here. */
+  follow(e: number, rec: EntityRecord, leader?: Client): void {
+    this.unroute(e, rec);
+    rec.follow = leader?.pid ?? 0;
+    rec.wander = false;
+    this.ctx.creatures.mind.follow(e, leader?.ent ?? -1);
+  }
+
   /**
    * Orders one creature of the session's tribe, or with ORDER_ALL every one within WHISTLE_RANGE. ORDER_ATTACK carries the
    * entity to go for, which must be alive, of no tribe of hers, within ATTACK_REACH and in her sight.
@@ -874,11 +923,7 @@ export class Taming {
     }
     const obey = (e: number, rec: EntityRecord): number => {
       const order = what === ORDER_SEED ? "seed" : shell ? (what === ORDER_RETRACT ? "retract" : "emerge") : what === ORDER_MOVE ? "move" : what === ORDER_PATROL ? "patrol" : what === ORDER_STAY ? "stay" : what === ORDER_FOLLOW ? "follow" : what === ORDER_WANDER ? "wander" : what === ORDER_ATTACK ? "attack" : what === ORDER_LAND ? "land" : what === ORDER_UNSADDLE ? "unsaddle" : what === ORDER_MATE ? "mate" : what === ORDER_UNMATE ? "unmate" : what >= ORDER_LEVEL ? "level" : "stance";
-      const refused = this.ctx.game.bus.before(CREATURE_ORDER, { pid: rec.pid, byPid: me.pid, order });
-      if (refused !== "") {
-        this.ctx.onNotice?.(me.pid, refused);
-        return RESULT_DENIED;
-      }
+      if (!this.allowed(rec, me, order)) return RESULT_DENIED;
       const companion = this.companionOrder?.(e, rec, me, what, target);
       if (companion !== undefined) return companion;
       if (what === ORDER_SEED) {
@@ -900,7 +945,7 @@ export class Taming {
       if (shell) {
         if (me.out) return RESULT_DENIED;
         // Given from its open inventory, or from its wheel within reach.
-        const near = this.ctx.openOf(c) === rec ? RESULT_OK : this.reach(c, e, rec.kind);
+        const near = this.near(c, e, rec);
         if (near !== RESULT_OK) return near;
         const close = what === ORDER_RETRACT;
         const ready = this.shellReady(rec, e, close);
@@ -924,10 +969,7 @@ export class Taming {
         const done = this.courses!.give(e, rec, me.pid);
         if (done !== RESULT_OK) return done;
       } else if (what === ORDER_STAY || what === ORDER_FOLLOW) {
-        this.unroute(e, rec);
-        rec.follow = what === ORDER_FOLLOW ? c.pid : 0;
-        rec.wander = false;
-        creatures.mind.follow(e, what === ORDER_FOLLOW ? c.ent : -1);
+        this.follow(e, rec, what === ORDER_FOLLOW ? c : undefined);
       } else if (what === ORDER_WANDER) {
         this.unroute(e, rec);
         rec.follow = 0;
@@ -951,8 +993,10 @@ export class Taming {
         this.ctx.refresh(rec);
       } else {
         rec.stance = stance;
-        creatures.mind.order(e, stance);
+        if (!rec.sentry) creatures.mind.order(e, stance);
       }
+      // Stay leaves the watch on: a whistled stay at a base must not quietly end it.
+      if (rec.sentry && (course || what === ORDER_FOLLOW || what === ORDER_WANDER || what === ORDER_ATTACK)) this.sentry?.end(rec);
       records.dirty.add(rec.pid);
       this.orders++;
       return RESULT_OK;
@@ -1108,6 +1152,7 @@ export class Taming {
       wandering: rec.wander,
       shell: e !== undefined && this.shellReady(rec, e, rec.creatureMode !== SHELL_MODE) === RESULT_OK
         ? (rec.creatureMode === SHELL_MODE ? 2 : 1) : 0,
+      watch: watchOf(world.reg.defs[rec.kind], rec.team, rec.sentry),
       taming: rec.tame !== null,
       owned: rec.team !== 0,
       level,

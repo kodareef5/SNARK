@@ -283,6 +283,11 @@ test("The Menus guide shows the field, diagnostics, action and tribe shortcuts",
     .toEqual(["Field menus", "Diagnostics", "Action menus", "Tribe"]);
 });
 
+test("The Menus guide explains both ways to set a Parasaur to watch", () => {
+  const help = keyBinding("KeyF", 5)!.detail;
+  for (const word of ["Parasaur", "Watch tribes", "inventory", "wheel", "hold E"]) expect(help).toContain(word);
+});
+
 test("Only the Menus guide shows Sir. EE’s controls on the number keys", () => {
   expect(["F2", "Comma"].map((code) => keyBinding(code, 5)!.detail.includes("2") && keyBinding(code, 5)!.detail.includes("Sir. EE"))).toEqual([true, true]);
   const rows = ["stop, resume or call", "gather", "make tools", "build a home", "store supplies", "travel home", "view the queue", "open Options"];

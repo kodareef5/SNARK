@@ -236,7 +236,7 @@ test("each mark shows to the viewer ARK shows it to: a tame's health and food to
     // Taming raised its most food by its 15% bonus, which it has yet to eat.
     expect([s.looked!.health, s.looked!.food]).toEqual([1, 0.87]);
     // Its orders too, which its wheel shows.
-    expect(s.looked!.orders).toEqual({ stance: pip.rec.stance, following: pip.rec.follow !== 0, wandering: pip.rec.wander, mating: false });
+    expect(s.looked!.orders).toEqual({ stance: pip.rec.stance, following: pip.rec.follow !== 0, wandering: pip.rec.wander, mating: false, watch: 0 });
   }
   // Pip to Bob: its name, its level, and whose it is. Nothing of how it is.
   let o = look(bob, pip.e);

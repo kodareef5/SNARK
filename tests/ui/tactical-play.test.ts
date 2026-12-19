@@ -2,18 +2,20 @@
 
 import { expect, test } from "bun:test";
 import { App } from "../../client/core/app.ts";
-import { HudModel, updateHud } from "../../client/core/hud.ts";
+import { HudModel, MAX_MARKERS, updateHud } from "../../client/core/hud.ts";
+import { SENTRY_INK } from "../../client/core/hud/marks.ts";
 import { RemoteSample, type ClientSession } from "../../client/core/session.ts";
 import { Chart, type MapPicture } from "../../client/core/tactical.ts";
 import { IMAGE_MAP, IMAGE_MINIMAP, KEY_MARKER, KEY_SELF_ARROW, KEY_MINIMAP, buildHud } from "../../client/core/ui/hud.ts";
 import { UiFrame } from "../../client/core/ui/nodes.ts";
-import { KEY_MAP_IMAGE, KEY_MAP_LINE, KEY_MAP_PIN, KEY_MAP_TITLE, KEY_MAP_ZOOM, KEY_MAP_SURFACE, buildMap, mapPointer } from "../../client/core/ui/screens.ts";
+import { KEY_MAP_IMAGE, KEY_MAP_LINE, KEY_MAP_MARK, KEY_MAP_PIN, KEY_MAP_TITLE, KEY_MAP_ZOOM, KEY_MAP_SURFACE, buildMap, mapPointer } from "../../client/core/ui/screens.ts";
 import { chunkAt } from "../../shared/coords.ts";
+import { BitReader, BitWriter } from "../../shared/net/codec.ts";
 import { CMD_MAP_ZOOM } from "../../shared/net/protocol.ts";
 import { latLonText, lonOf, mapU, mapV, xOfU } from "../../shared/world/coords.ts";
 import { TERRAIN_CELL } from "../../shared/world/heightfield.ts";
 import { writeMap } from "../../shared/world/mapfile.ts";
-import { MARK_MATE, MARK_OTHER, MARK_TAME, PLAYERS_ALL, PLAYERS_OFF, PLAYERS_VIEW } from "../../shared/world/tactical.ts";
+import { MARK_ALARM, MARK_MATE, MARK_OTHER, MARK_TAME, MARK_THREAT, PLAYERS_ALL, PLAYERS_OFF, PLAYERS_VIEW, writeMark, writeMarksHead } from "../../shared/world/tactical.ts";
 import { Harness } from "../fixtures/net.ts";
 import { corePack } from "../fixtures/pack.ts";
 
@@ -248,6 +250,40 @@ test("a tribe with more marks than a message holds sends each member the 255 nea
   a.sampleRemote(remote);
   updateHud(hud, a, remote, 60);
   expect([hud.markers.length, hud.unmarked, hud.markers.some((m) => m.kind === "creature")]).toEqual([256, 20, false]);
+});
+
+test("both maps show a pulsing red alarm over the tame and a steady red threat", () => {
+  const { h, hf, join } = wide();
+  const a = join("ada");
+  h.run(500);
+  const w = new BitWriter(32);
+  writeMarksHead(w, 255, 3, PLAYERS_OFF, 3);
+  writeMark(w, MARK_TAME, 400, 100, 0, hf);
+  writeMark(w, MARK_ALARM, 400, 100, 0, hf);
+  writeMark(w, MARK_THREAT, 700, 100, 0, hf);
+  a.tactical.readMarks(new BitReader(w.bytes()), hf);
+  const hud = new HudModel(), remote = new RemoteSample(), f = new UiFrame();
+  hud.chart = new Chart(hf, corePack().palette);
+  function draw(now: number) {
+    updateHud(hud, a, remote, 60, 1, now);
+    f.begin(16 / 9);
+    buildHud(f, hud);
+    buildMap(f, a, hud);
+    return [KEY_MARKER, KEY_MAP_MARK].map(key => {
+      const pins = f.nodes.slice(0, f.count).filter(n => n.key >= key && n.key < key + MAX_MARKERS);
+      const red = pins.filter(n => n.tint === SENTRY_INK);
+      expect(red).toHaveLength(2);
+      const [threat, alarm] = red.sort((a, b) => a.x - b.x);
+      expect(pins.at(-1)).toBe(alarm);
+      expect(alarm!.w).toBeGreaterThan(threat!.w);
+      return { alarm: alarm!.w, threat: threat!.w };
+    });
+  }
+  const first = draw(0), next = draw(500);
+  for (const [i, pin] of first.entries()) {
+    expect(next[i]!.alarm).not.toBe(pin.alarm);
+    expect(next[i]!.threat).toBe(pin.threat);
+  }
 });
 
 test("the minimap is a window on one zoom around its reader, and the map screen moves and zooms over all four with the same coordinates as the readout", () => {

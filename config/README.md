@@ -56,6 +56,15 @@ The Daeodon reads these live rates from `[ServerSettings]` in `GameUserSettings.
 - `DaeodonHealingStartFood=100` applies once. Each successful pulse spends `DaeodonHealingFoodPerSecond=40` plus `DaeodonHealingFoodPerHP=1` per point restored.
 - `DaeodonStimberryFoodCost=25` and `DaeodonStimberryCooldown=5` set the food cost and seconds between hand-fed berries. Each leaves one medium pile.
 
+## Parasaur watch
+
+These settings live under `[ServerSettings]` in `GameUserSettings.ini`. All four can change during play.
+
+- `ParasaurSentryRadius=30` sets the range in metres. A Tek Parasaur senses enemies 1.5 times as far. Zero disables the watch.
+- `ParasaurSentryFoodMultiplier=10` makes a Parasaur use food ten times as fast on watch. It stops watching when it runs out of food.
+- `ParasaurSentryNoticeSeconds=30` sets the minimum time between warnings from one sentry to online tribe members.
+- `ParasaurSentryLogSeconds=300` sets the minimum time between alarms from one sentry in the tribe log. Each tribe logs at most one alarm every 30 seconds.
+
 ## Early building experience
 
 In `GameUserSettings.ini` under `[SnarkSettings]`, `EarlyBuildingXPMultiplier` scales

@@ -2,6 +2,7 @@ import { electricSwimmer } from "../../shared/sim/school.ts";
 import { readTekStorage, type TekStorageSummary } from "../../shared/net/tek-storage.ts";
 import { StrikeRing } from "./strike-ring.ts";
 import { STAT_COUNT } from "../../shared/sim/genome.ts";
+import { readSentryScan, type SentryScan } from "../../shared/sim/sentry.ts";
 import { skateClock, skateWordMotion } from "../../shared/sim/skate-state.ts";
 import { makeBuildPreview, readBuildPreview } from "../../shared/net/build-preview.ts";
 import { PREDICTED_REACH } from "./map-first.ts";
@@ -129,7 +130,7 @@ import {
   EVENT_DEATH,
   EVENT_CRASH,
   EVENT_HIT,
-  EVENT_BREATH, EVENT_HEAL, HEAL_TARGETS, EVENT_ROAR, ROAR_TARGETS, EVENT_STRIKE, EVENT_GAINED, EVENT_GATHER_NOTICE, EVENT_HAND_PICK, EVENT_CLASH, EVENT_CRESCENT, EVENT_FELL, EVENT_GUARD, EVENT_HORN, EVENT_WHISTLE, GATHER_BROKE,
+  EVENT_BREATH, EVENT_HEAL, HEAL_TARGETS, EVENT_ROAR, ROAR_TARGETS, EVENT_SENTRY, EVENT_STRIKE, EVENT_GAINED, EVENT_GATHER_NOTICE, EVENT_HAND_PICK, EVENT_CLASH, EVENT_CRESCENT, EVENT_FELL, EVENT_GUARD, EVENT_HORN, EVENT_WHISTLE, GATHER_BROKE,
   EVENT_TAMED,
   OWN_SUBJECT,
   OWN_PLATFORM_BRAKE,
@@ -260,6 +261,7 @@ export interface Subject {
   following: boolean;
   wandering: boolean;
   shell?: number;
+  watch?: number;
   saddled: boolean;
   breeds: boolean;
   mating: boolean;
@@ -321,6 +323,8 @@ export interface LookedOrders {
   following: boolean;
   wandering: boolean;
   mating: boolean;
+  /** 0 where it cannot stand watch, else 1 plus its SENTRY_ mode (shared/sim/sentry.ts watchOf). */
+  watch: number;
 }
 
 export interface SessionOptions {
@@ -613,6 +617,8 @@ const DIED_KEPT = 2 * TICK_RATE;
 const MAX_EVENTS = 64;
 /** A delayed frame can receive both launches and blasts from a hundred players. */
 const MAX_ROCKET_EVENTS = 256;
+export const MAX_SENTRIES = 8;
+export type TimedScan = SentryScan & { received?: number };
 /** The felled trees kept (EVENT_FELL), and the ticks one is news for. */
 const FELLS_KEPT = 64;
 const FELL_NEWS = 60;
@@ -959,6 +965,7 @@ export class ClientSession {
   /** Paid healing pulses since the last frame. The scene resolves handles against the bodies in view. */
   readonly heals: { healer: number; radius: number; targets: number[] }[] = [];
   readonly roars: { caller: number; radius: number; targets: number[]; seconds: number }[] = [];
+  scans: TimedScan[] = [];
   /** Bodies near that went out cold or came round, oldest first (EVENT_OUT). Sound takes them (sound/people.ts). */
   readonly outs: { id: number; out: boolean }[] = [];
   readonly strikes = new StrikeRing();
@@ -2600,7 +2607,7 @@ export class ClientSession {
       read(s, r) {
         if (!r.bool()) s.subject = null;
         else {
-          const head = { taming: r.bool(), owned: r.bool(), level: r.u16(), progress: r.bits(10) / 1000, te: r.bits(10) / 1000, torpor: r.bits(10) / 1000, food: r.bits(10) / 1000, id: r.u32(), points: r.u8(), stance: r.bits(2), following: r.bool(), wandering: r.bool(), saddled: r.bool(), breeds: r.bool(), mating: r.bool(), female: r.bool(), stage: r.bits(2), maturity: r.bits(10) / 1000, mate: r.bits(10) / 1000, wait: r.varint(), shell: r.bits(2) };
+          const head = { taming: r.bool(), owned: r.bool(), level: r.u16(), progress: r.bits(10) / 1000, te: r.bits(10) / 1000, torpor: r.bits(10) / 1000, food: r.bits(10) / 1000, id: r.u32(), points: r.u8(), stance: r.bits(2), following: r.bool(), wandering: r.bool(), saddled: r.bool(), breeds: r.bool(), mating: r.bool(), female: r.bool(), stage: r.bits(2), maturity: r.bits(10) / 1000, mate: r.bits(10) / 1000, wait: r.varint(), shell: r.bits(2), watch: r.bits(2) };
           const xp = r.f64(), nextXp = r.f64(), levelCap = r.u16();
           const wild: number[] = [], mutated: number[] = [], tamed: number[] = [];
           for (let k = 0; k < STAT_COUNT; k++) {
@@ -2647,7 +2654,7 @@ export class ClientSession {
           const te = tamed ? r.bits(10) / 1000 : -1;
           const mating = share();
           const tribe = r.bool() ? r.string(MAX_NAME_BYTES * 3) : "";
-          const orders = r.bool() ? { stance: r.bits(2), following: r.bool(), wandering: r.bool(), mating: r.bool() } : null;
+          const orders = r.bool() ? { stance: r.bits(2), following: r.bool(), wandering: r.bool(), mating: r.bool(), watch: r.bits(2) } : null;
           let care: LookedCare | null = null;
           if (r.bool()) {
             const imprint = r.bits(10) / 1000;
@@ -3078,6 +3085,13 @@ export class ClientSession {
         this.heals.push({ healer: source, radius, targets });
       }
       return;
+    } else if (kind === EVENT_SENTRY) {
+      const scan: TimedScan | null = readSentryScan(r);
+      if (!scan) return;
+      if (this.lastNow >= 0) scan.received = this.lastNow;
+      if (this.scans.length >= MAX_SENTRIES) this.scans.shift();
+      this.scans.push(scan);
+      return;
     } else if (kind === EVENT_BREATH) {
       ev.id = r.u8(); ev.item = r.u16(); ev.seed = r.u32();
       ev.x = r.f32(); ev.y = r.f32(); ev.z = r.f32();
@@ -3184,6 +3198,8 @@ export class ClientSession {
     this.play.reset();
     this.heals.length = 0;
     this.roars.length = 0;
+    // A fresh queue also clears the alarms kept by the scene.
+    this.scans = [];
     this.platformBrake = 0;
     this.adminGun = null;
     this.hasCompanion = false;

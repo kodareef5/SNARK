@@ -278,6 +278,16 @@ saved({
   },
 });
 
+/** A Parasaur's watch. */
+saved({
+  name: "sentry",
+  has: (rec) => rec.sentry !== 0,
+  write: (rec, w) => w.u8(rec.sentry),
+  read(rec, r) {
+    rec.sentry = Math.min(2, r.u8());
+  },
+});
+
 saved({
   name: "markers",
   has: (rec) => rec.markers.length > 0,

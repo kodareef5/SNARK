@@ -53,6 +53,14 @@ const FAR_WITH_MAP = 0xffffffff;
 const NO_CELLS = new FarCells();
 const NO_TAMES: readonly number[] = [];
 
+interface SentryMark {
+  kind: number;
+  x: number;
+  z: number;
+  yaw: number;
+  until: number;
+}
+
 /** What one connection holds of the map. */
 class Held {
   conn: Connection | null = null;
@@ -163,6 +171,18 @@ export class Tactical {
   private readonly tames = new Map<number, number[]>();
   /** The creatures each tribe spotted (CMD_MARK, D1082), with their generations and the ticks their marks go. */
   private readonly spots = new Map<number, { e: number; gen: number; until: number }[]>();
+  private readonly alarms = new Map<number, Map<number, SentryMark>>();
+
+  /** A mark stays where the tribe last sensed the body. */
+  sensed(team: number, e: number, kind: number): void {
+    const { ents, tick } = this.world;
+    let list = this.alarms.get(team);
+    if (!list) this.alarms.set(team, list = new Map());
+    const handle = ents.handleOf(e);
+    list.delete(handle);
+    if (list.size >= MAX_MARKS) list.delete(list.keys().next().value!);
+    list.set(handle, { kind, x: ents.x[e]!, z: ents.z[e]!, yaw: ents.yaw[e]!, until: tick + 3 * TICK_RATE });
+  }
 
   /** Marks creature `e` for `team` until tick `until`: again if it is marked, else in place of the oldest past SPOTS_MOST. */
   spot(team: number, e: number, until: number): void {
@@ -702,6 +722,10 @@ export class Tactical {
       m.add(MARK_MATE, ents.x[c.ent]!, ents.z[c.ent]!, ents.yaw[c.ent]!);
     }
     const everyone = this.players() === PLAYERS_ALL;
+    for (const [team, list] of this.alarms) {
+      for (const [handle, a] of list) if (a.until <= this.world.tick) list.delete(handle);
+      if (!list.size) this.alarms.delete(team);
+    }
     for (const [team, m] of this.marksOf) {
       const tames = this.tames.get(team);
       for (let i = 0; tames && i < tames.length; i++) {
@@ -716,6 +740,11 @@ export class Tactical {
         const s = spots![k]!;
         if (this.world.tick >= s.until || ents.gen[s.e] !== s.gen || (ents.flags[s.e]! & (F_ALIVE | F_PROP)) !== F_ALIVE) spots!.splice(k, 1);
         else m.add(MARK_SPOT, ents.x[s.e]!, ents.z[s.e]!, ents.yaw[s.e]!);
+      }
+      const alarms = this.alarms.get(team);
+      if (alarms) for (const a of alarms.values()) {
+        if (m.n >= MAX_MARKS) break;
+        m.add(a.kind, a.x, a.z, a.yaw);
       }
       if (m.n > MAX_MARKS) continue;
       const w = m.w;

@@ -86,9 +86,10 @@ export class OverheadModel {
   heart = -1;
   /** An OWNER_ value. */
   owner = OWNER_WILD;
-  /** Its name, or its species where it has none. Then its level, age and state, and the tribe that owns another tribe's. */
+  /** Its name or species, then its level, age and state. */
   title = "";
   line = "";
+  /** The tribe sees its watch order here. Others see the tribe's name. */
   tribe = "";
   /** The first barCount are shown, each a BAR_ kind and its share. */
   readonly bars: { kind: number; fraction: number }[] = [];
@@ -208,6 +209,7 @@ function describe(m: OverheadModel, session: ClientSession, remote: RemoteSample
   const told = session.looked;
   if (!told || told.id !== remote.id[i]) return;
   if (m.owner === OWNER_OTHER && told.tribe !== "") m.tribe = `of ${told.tribe}`;
+  if (m.owner === OWNER_TRIBE && told.orders && told.orders.watch > 1) m.tribe = "On watch";
   addBar(m, BAR_HEALTH, told.health);
   if (vehicle) return;
   addBar(m, BAR_FOOD, told.food);

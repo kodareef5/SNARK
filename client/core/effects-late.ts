@@ -23,6 +23,7 @@ import { Rubble } from "./render/passes/rubble.ts";
 import { Falling } from "./rubble.ts";
 import { HarvestContact } from "./harvest-contact.ts";
 import { HarvestHud } from "./hud/harvest.ts";
+import { Sentries } from "./hud/sentries.ts";
 import { Shots } from "./shots.ts";
 import { TreeCuts } from "./tree-cut-late.ts";
 import { TreeFalls } from "./tree-fall.ts";
@@ -34,12 +35,14 @@ function sceneEffects(s: SceneParts): SceneEffects {
   const dust = new DustColumns();
   dust.pictures(s.pictures);
   const treeCuts = new TreeCuts(s.scene, s.reg, s.details, s.hf);
+  const sentries = new Sentries(s.reg);
   blasts.more = treeCuts.light;
   return {
     blasts,
     splashes: new Splashes(s.details),
     damage: new DamageNumbers(),
-    healing: new Healing(s.reg),
+    sentries,
+    healing: new Healing(s.reg, sentries),
     generator: new GeneratorMotes(),
     readouts: new TekReadouts(s.reg),
     dust,

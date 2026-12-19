@@ -9,6 +9,7 @@ import type { BitWriter } from "../shared/net/codec.ts";
 import { DRONE_LOOK, MAX_NAME_BYTES, OWN_OVERHEAD, SESSION_ALIVE, SESSION_SPECTATING } from "../shared/net/protocol.ts";
 import { SentView } from "../shared/net/view.ts";
 import { WANT_NONE, youngScale } from "../shared/sim/breeding.ts";
+import { watchOf } from "../shared/sim/sentry.ts";
 import { stanceEye } from "../shared/sim/character.ts";
 import { F_ALIVE, F_PLAYER, F_PROP } from "../shared/sim/entities.ts";
 import { effectiveness, tameNeeded } from "../shared/sim/taming.ts";
@@ -55,6 +56,8 @@ interface Looked {
   following: boolean;
   wandering: boolean;
   mates: boolean;
+  /** 0 where it cannot stand watch, else 1 plus its SENTRY_ mode. */
+  watch: number;
   care: boolean;
   imprint: number;
   want: number;
@@ -81,7 +84,7 @@ export class Overhead {
   private readonly want = new Map<number, number>();
   private readonly sent = new WeakMap<Client, { sum: number; id: number; at: number }>();
   private readonly dir = [0, 0, 0];
-  private readonly looked: Looked = { id: -1, health: -1, food: -1, torpor: -1, taming: -1, te: -1, mating: -1, tribe: "", orders: false, stance: 0, following: false, wandering: false, mates: false, care: false, imprint: 0, want: WANT_NONE, wantItem: 0, careAt: 0, late: false, walked: 0 };
+  private readonly looked: Looked = { id: -1, health: -1, food: -1, torpor: -1, taming: -1, te: -1, mating: -1, tribe: "", orders: false, stance: 0, following: false, wandering: false, mates: false, watch: 0, care: false, imprint: 0, want: WANT_NONE, wantItem: 0, careAt: 0, late: false, walked: 0 };
   /** The shared view with another tribe's mating hidden, for one client at a time. */
   private readonly masked = new SentView();
 
@@ -257,6 +260,7 @@ export class Overhead {
       o.following = rec.follow !== 0;
       o.wandering = rec.wander;
       o.mates = rec.mating;
+      o.watch = watchOf(world.reg.defs[rec.kind], rec.team, rec.sentry);
       o.health = share(V_HEALTH);
       o.food = share(V_FOOD);
       if (rec.out) o.torpor = share(V_TORPOR);
@@ -293,7 +297,7 @@ function hash(o: Looked): number {
   let h = Math.imul(o.id + 1, 31);
   for (const v of [o.health, o.food, o.torpor, o.taming, o.te, o.mating]) h = (Math.imul(h, 31) + (v < 0 ? -1 : thousandths(v))) | 0;
   for (let i = 0; i < o.tribe.length; i++) h = (Math.imul(h, 31) + o.tribe.charCodeAt(i)) | 0;
-  if (o.orders) h = (Math.imul(h, 31) + (o.stance | (o.following ? 4 : 0) | (o.wandering ? 8 : 0) | (o.mates ? 16 : 0) | 32)) | 0;
+  if (o.orders) h = (Math.imul(h, 31) + (o.stance | (o.following ? 4 : 0) | (o.wandering ? 8 : 0) | (o.mates ? 16 : 0) | 32 | (o.watch << 6))) | 0;
   if (o.care) for (const v of [thousandths(o.imprint), o.want, o.wantItem, o.careAt, o.late ? 1 : 0, thousandths(o.walked)]) h = (Math.imul(h, 31) + v) | 0;
   return h >>> 0 || 1;
 }
@@ -320,6 +324,7 @@ function writeLooked(w: BitWriter, o: Looked): void {
     w.bool(o.following);
     w.bool(o.wandering);
     w.bool(o.mates);
+    w.bits(o.watch, 2);
   }
   w.bool(o.care);
   if (!o.care) return;
