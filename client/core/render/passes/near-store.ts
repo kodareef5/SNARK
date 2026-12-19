@@ -38,7 +38,7 @@ import type { Probe } from "../../probe.ts";
 import { FIT_YIELD, FrameTable, PIECE_FIT_AT, PIECE_FRAMED, PIECE_FRAMES, PIECE_STATE_AT, pieceWord, plainYaw, writePiece } from "../piece-fit.ts";
 import { PieceLooks, followStages, stageUploads } from "../piece-state.ts";
 import { TekWallView } from "../tek-wall-view.ts";
-import { Trims, borderBit, type TrimLayout } from "../trims.ts";
+import type { Trims, TrimLayout } from "../trims.ts";
 import type { RoomFinder, Rooms } from "../rooms.ts";
 import type { RenderWorld } from "../scene.ts";
 import type { StreetReflections } from "../street-reflections.ts";
@@ -393,7 +393,7 @@ export class NearStore implements Pass {
   private readonly bounds: ConstructorParameters<typeof RoomFinder>[2];
   private readonly missing: number;
   private baseJumps: Int32Array = NO_JUMPS;
-  readonly trims: Trims;
+  private trims: Trims | null = null;
   /**
    * Whether a chunk of built pieces never laid out waits until something of it could be seen or cast. By chunk, what is
    * known of each such, and how many; and the chunks waiting this frame.
@@ -456,7 +456,6 @@ export class NearStore implements Pass {
     this.tekWalls = new TekWallView(world.structs, reg.index, id => table.find(id));
     this.tekWalls.markMeshes(this.pieces.flag, DRAW_PIECE);
     this.platable = (kind) => this.meshOfKind[kind] !== looks.missing && this.meshOfKind[kind] !== HIDDEN && this.assets.known(this.meshOfKind[kind]!);
-    this.trims = new Trims(reg, (id) => table.find(id), this.pieces);
     this.cover = new CrownCover(world.dims);
     this.coverLooks = { meshOfForm: this.meshOfForm, cutOfForm: this.cutOfForm, sizeOfForm: this.sizeOfForm, treeOf: this.treeOf, side: table.side, low: table.low, high: table.high, hidden: (ref) => this.hiddenNodes.has(ref) };
     const flat = (k: number): boolean => this.meshOfKind[k] !== looks.missing && this.meshOfKind[k] !== HIDDEN && table.sections[this.meshOfKind[k]!]!.every((runs) => runs.length === 0);
@@ -472,6 +471,7 @@ export class NearStore implements Pass {
   private come(code: BasesCode): void {
     const reg = this.reg, table = this.assets.table;
     this.code = code;
+    this.trims = new code.Trims(reg, id => table.find(id), this.pieces);
     this.rotors = new code.GeneratorRotors(id => table.find(id), reg.maxHp);
     this.finder = new code.RoomFinder(reg, this.meshOfKind, this.bounds, table.error);
     this.bases = new code.BaseMeshes(this.assets, this.packet, this.put, this.casting, reg, this.pieces, this.meshOfKind, this.tekWalls.kinds, this.missing);
@@ -480,12 +480,12 @@ export class NearStore implements Pass {
     for (const id of this.batches.keys()) if (id < NODE_BUFFERS && chunks[id] && this.wants(chunks[id]!)) this.relay.push(id);
   }
 
-  /** Whether chunk table `t` holds a piece the rooms, the plates or base meshing look at. */
+  /** Whether chunk table `t` holds a piece trims, rooms, plates or base meshing look at. */
   private wants(t: ChunkTable): boolean {
     const finder = this.finder!, plate = this.plates!.plate, eligible = this.bases!.eligible;
     for (let s = 0; s < t.high; s++) {
       const kind = t.kind[s]!;
-      if (kind !== 0 && (finder.encloses(kind) || plate[kind] !== PLATE_NONE || (t.owner[s] !== 0 && eligible[kind] === 1))) return true;
+      if (kind !== 0 && (this.trims!.uses(kind) || finder.encloses(kind) || plate[kind] !== PLATE_NONE || (t.owner[s] !== 0 && eligible[kind] === 1))) return true;
     }
     return false;
   }
@@ -944,7 +944,7 @@ export class NearStore implements Pass {
         if (steps > 0 && clock() - began >= this.layOutMs) break;
         steps++;
         if (large && !prep) {
-          this.trims.lay(store, chunk, t, x0, z0);
+          this.trims?.lay(store, chunk, t, x0, z0);
           this.prepared.set(chunk, (prep = this.code ? { stage: 1, rooms: new this.code.Rooms() } : { stage: 2, rooms: null }));
           continue;
         }
@@ -1063,7 +1063,7 @@ export class NearStore implements Pass {
     if (b.frames) this.packet.frameTables.delete(id);
     this.instanceBytes -= b.onCard;
     this.batches.delete(id);
-    if (id < NODE_BUFFERS) this.trims.forget(id);
+    if (id < NODE_BUFFERS) this.trims?.forget(id);
   }
 
   /** The chunks round `chunk` that `borders` names (trims.ts borderBit) and the map has. */
@@ -1071,7 +1071,7 @@ export class NearStore implements Pass {
     const dims = this.world.dims, cx = chunkCx(dims, chunk), cz = chunkCz(dims, chunk), out: number[] = [];
     for (let dz = -1; dz <= 1; dz++) {
       for (let dx = -1; dx <= 1; dx++) {
-        if ((dx === 0 && dz === 0) || (borders & borderBit(dx, dz)) === 0 || cx + dx < 0 || cz + dz < 0 || cx + dx >= dims.chunksX || cz + dz >= dims.chunksZ) continue;
+        if ((dx === 0 && dz === 0) || (borders & this.code!.borderBit(dx, dz)) === 0 || cx + dx < 0 || cz + dz < 0 || cx + dx >= dims.chunksX || cz + dz >= dims.chunksZ) continue;
         out.push((cz + dz) * dims.chunksX + cx + dx);
       }
     }
@@ -1827,7 +1827,7 @@ export class NearStore implements Pass {
     turns.length = turnCounts.length = 0;
     let turnAt = -1;
     // A trim is drawn with its piece's cell, and not at all where its piece has no instance.
-    const trimming = !sizeOf && this.trims.any && t.fr !== null;
+    const trimming = !sizeOf && this.trims?.any && t.fr !== null;
     if (trimming) blockAt.fill(UNDRAWN, 0, t.high);
     for (let s = 0; s < t.high; s++) {
       const kind = t.kind[s]!;
@@ -1869,7 +1869,7 @@ export class NearStore implements Pass {
       }
       this.packet.frameTables.set(id, frames);
     } else if (old?.frames) this.packet.frameTables.delete(id);
-    const trims = trimming ? this.trims.lay(store, chunk, t, x0, z0) : null;
+    const trims = trimming ? this.trims!.lay(store, chunk, t, x0, z0) : null;
     const trimFirst = trims && trims.count > 0 ? new Uint32Array(t.high + 1) : null;
     let trimCount = 0;
     // A player's pieces near ask for the bases' code before the store's second frame would.
@@ -2110,7 +2110,7 @@ export class NearStore implements Pass {
       w.set(i, x - x0, y, z - z0, 0, colorOf[dye]!);
       data[i * INSTANCE_BYTES + 15] = regions[dye * 5]!;
       data[i * INSTANCE_BYTES + 16] = regions[dye * 5 + 1]!;
-      writePiece(data, i, at < 0 ? plainYaw(yaw, tw) : pieceWord(at, yaw, tw), this.trims.finish[mesh]!, (at < 0 ? 0 : PIECE_FRAMED) | this.pieces.stage(t, s) | trims.ends[k]!, trims.cut[k]!);
+      writePiece(data, i, at < 0 ? plainYaw(yaw, tw) : pieceWord(at, yaw, tw), this.trims!.finish[mesh]!, (at < 0 ? 0 : PIECE_FRAMED) | this.pieces.stage(t, s) | trims.ends[k]!, trims.cut[k]!);
       this.tekWalls.write(data, i, chunk, s, true);
       b.slots[i] = s;
       b.kinds[i] = kind;

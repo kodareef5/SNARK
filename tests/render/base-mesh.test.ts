@@ -250,9 +250,11 @@ test("chunks laid before the bases' code are laid again one a frame, with plates
     const roomless = (): number => batches().filter((b) => !b.sized && b.rooms === null).length;
     for (let f = 0; f < 4; f++) view.frame();
     expect([batches().length, roomless(), batches().filter((b) => b.plates.length > 0).length]).toEqual([3, 3, 0]);
+    expect(batches().some(b => b.trimAt)).toBe(false);
     BASES_CODE.late = code;
     expect([0, 1, 2].map(() => (view.frame(), roomless()))).toEqual([2, 1, 0]);
     expect(batches().filter((b) => b.plates.length > 0).length).toBe(3);
+    expect(batches().every(b => b.trimAt)).toBe(true);
   } finally {
     BASES_CODE.late = code;
   }

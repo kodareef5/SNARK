@@ -56,7 +56,7 @@ function house(structs: StructureStore): { door: number; split: number } {
 
 /**
  * The house, a scene drawing it as the game does and one drawing every piece, each with a rasterizer that takes its every
- * packet. `early` makes the first scene before the bases' code has come, and keeps it away until `come`.
+ * packet. `early` makes both scenes before the bases' code has come, and keeps the code away until `come`.
  */
 function world(tier: Tier, early = false) {
   const reg = coreRegistry();
@@ -70,11 +70,18 @@ function world(tier: Tier, early = false) {
     scene.assets.tier = tier;
     return { scene, raster: new Rasterizer(96, 64, corePack(), hf) };
   };
-  const every = make();
-  (every.scene as unknown as { finder: { find: () => boolean } }).finder.find = () => false;
+  const reference = () => {
+    const every = make();
+    if (every.scene.finder) every.scene.finder.find = () => false;
+    return every;
+  };
   if (early) BASES_CODE.late = null;
-  const scenes = [make(), every];
-  const come = (): void => void (BASES_CODE.late = code);
+  const scenes = [make(), reference()];
+  const come = (): void => {
+    if (BASES_CODE.late === code) return;
+    BASES_CODE.late = code;
+    scenes[1] = reference();
+  };
   const cam = new Camera();
   cam.aspect = 1.5;
   /** Draws a frame from (x, y, z) facing `yaw` in both scenes: its triangles and cast triangles in each, and whether the pictures are one. */

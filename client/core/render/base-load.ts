@@ -1,8 +1,9 @@
-// Base meshing, the rooms and the plates (bases-late.ts: base-mesh.ts, rooms.ts, base-occluders.ts) come after the first
+// Trims, base meshing, rooms and plates (bases-late.ts) come after the first
 // frame. The near store asks for them on its second frame, or at once when it lays out a chunk with a player's pieces.
 // Until they come a chunk's pieces are drawn as their instances, every one whether inside rooms or not, and none hides
 // what stands behind it. Once they come the chunks laid out without them are laid out again a few a frame.
 
+import type { Trims, borderBit } from "./trims.ts";
 import type { GeneratorRotors } from "./generator-rotor.ts";
 import type { BaseMeshes } from "./base-mesh.ts";
 import type { BasePlates } from "./base-occluders.ts";
@@ -17,6 +18,8 @@ export const DOOR_OPEN = 1;
 export const DOOR_FRONTIER = 2;
 
 export interface BasesCode {
+  readonly Trims: typeof Trims;
+  readonly borderBit: typeof borderBit;
   readonly GeneratorRotors: typeof GeneratorRotors;
   readonly BaseMeshes: typeof BaseMeshes;
   readonly BasePlates: typeof BasePlates;

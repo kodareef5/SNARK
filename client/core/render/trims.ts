@@ -344,6 +344,10 @@ export class Trims {
     this.ridged = this.hipped || this.tiers.some((t) => t.ridge >= 0);
   }
 
+  uses(kind: number): boolean {
+    return this.any && this.tierOf[kind]! >= 0;
+  }
+
   /** Lets go of what is kept of `chunk`. */
   forget(chunk: number): void {
     this.kept.delete(chunk);
