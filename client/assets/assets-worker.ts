@@ -2,9 +2,8 @@
 // hash, and keeps them as stored, in memory and on disk, off the page's thread. What to fetch and when is decided in
 // client/core/assets. This file joins those decisions to the browser.
 
-import { FAIL_HASH, FAIL_NET, FAIL_PICTURE, FAIL_RANGE, rangeAsk, type AssetPart, type WorkerTotals } from "../core/assets/port.ts";
-import { PART_HEADER } from "../../shared/pack/ranges.ts";
-import { PartBatches } from "../core/assets/part-batches.ts";
+import { FAIL_HASH, FAIL_NET, FAIL_PICTURE, type AssetPart, type WorkerTotals } from "../core/assets/port.ts";
+import { fetchRange, PartBatches } from "../core/assets/part-batches.ts";
 import { PictureError } from "../core/assets/pictures.ts";
 import { hashOf, picturePool } from "./picture-source.ts";
 import { BulkFill, FILL_LANES, KEEP_ON, type KeepPart } from "../core/assets/bulk.ts";
@@ -306,6 +305,7 @@ function quiet(): void {
 }
 /** A made-up link for trying things by hand: milliseconds of delay, kilobytes a second, and failures in a hundred. */
 let net: number[] = [];
+let rangeBytes = Infinity;
 
 function keep(hash: string, data: Bytes): void {
   if (kept.has(hash)) return;
@@ -361,7 +361,7 @@ async function open(stored: Bytes, part: AssetPart, target?: Bytes): Promise<boo
 
 type Run = { data: Bytes[] | null; fail: number; fetched: number; status: number };
 
-/** Fetches parts that follow one another in a file with one range (rangeAsk). Each comes back as stored, a view of the one answer. */
+/** Fetches parts that follow one another in a file as one buffer. Each comes back as stored, a view of the one answer. */
 async function fetchRun(url: string, parts: readonly AssetPart[], signal: AbortSignal, join = false): Promise<Run> {
   const [delay = 0, rate = 0, loss = 0] = net;
   if (delay > 0) await wait(delay);
@@ -372,16 +372,11 @@ async function fetchRun(url: string, parts: readonly AssetPart[], signal: AbortS
   if (signal.aborted) return { data: null, fail: FAIL_NET, fetched: 0, status: 0 };
   let data = grouped, status = 200;
   if (!data) {
-    const res = await fetch(url, rangeAsk(from, length, signal));
-    status = res.status;
-    // A server that does not do ranges would send the whole file for each part.
-    if (status === 416 || status === 200) {
-      void res.body?.cancel().catch(() => {});
-      return { data: null, fail: FAIL_RANGE, fetched: 0, status };
-    }
-    if (!res.ok) return { data: null, fail: FAIL_NET, fetched: 0, status };
-    data = new Uint8Array(await res.arrayBuffer());
-    if (status === 206 && data.length === length && protocol === "http/1.1" && res.headers.get(PART_HEADER) === "1") batches.offer(url);
+    const run = await fetchRange<AbortSignal>(url, from, length, signal, rangeBytes, fetch);
+    if (!run.data) return { data: null, fail: run.fail, fetched: run.fetched, status: run.status };
+    data = run.data;
+    status = run.status;
+    if (protocol === "http/1.1" && run.offer) batches.offer(url);
   }
   if (rate > 0) await wait(data.length / rate);
   if (data.length !== length) return { data: null, fail: FAIL_NET, fetched: data.length, status };
@@ -419,7 +414,7 @@ async function answer(a: Ask): Promise<void> {
     late = true;
     stop.abort();
   }, TIMEOUT_MS);
-  /** Fetches the parts not yet had, each run of them with one range, and opens each into the answer. */
+  /** Fetches the parts not yet had, each run of them together, and opens each into the answer. */
   const network = async (have: readonly boolean[]): Promise<void> => {
     const runs: { k: number; got: Promise<Run> }[] = [];
     for (let k = 0; k < n; ) {
@@ -510,9 +505,12 @@ async function answer(a: Ask): Promise<void> {
 }
 
 scope.onmessage = (e) => {
-  const m = e.data as { ask?: Ask; cancel?: number; net?: number[]; open?: { keep: number; touch: boolean }; fill?: KeepPart[]; keep?: { mode: number; reset: boolean }; clear?: boolean; limit?: number };
+  const m = e.data as { ask?: Ask; cancel?: number; net?: number[]; open?: { keep: number; touch: boolean; rangeBytes?: number }; fill?: KeepPart[]; keep?: { mode: number; reset: boolean }; clear?: boolean; limit?: number };
   if (m.net) net = m.net;
-  if (m.open) openDisk(m.open.keep, m.open.touch);
+  if (m.open) {
+    rangeBytes = m.open.rangeBytes ?? Infinity;
+    openDisk(m.open.keep, m.open.touch);
+  }
   // The disk's limit follows the tier: parts past it go as the next ones are written, and a fill it stopped goes on.
   if (m.limit !== undefined) {
     diskLimit = m.limit;

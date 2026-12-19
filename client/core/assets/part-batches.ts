@@ -1,6 +1,6 @@
 // A few small runs of one file may share an HTTP/1 round trip. A null result falls back to the ordinary range.
 import { PART_HEADER, PART_QUERY, RANGE_ASSET, RANGE_BYTES, RANGES_PER_GET } from "../../../shared/pack/ranges.ts";
-import { rangeAsk } from "./port.ts";
+import { FAIL_NET, FAIL_RANGE, rangeAsk } from "./port.ts";
 
 type Bytes = Uint8Array<ArrayBuffer>;
 interface Stop {
@@ -95,5 +95,26 @@ export class PartBatches<Signal extends Stop> {
         at += j.length;
       }
     }
+  }
+}
+
+// A title texture can exceed the transfer allowance. Fetch its ranges in order so leaving stops the next range.
+export async function fetchRange<Signal extends Stop>(url: string, from: number, length: number, signal: Signal, limit: number, get: Port<Signal>["get"]) {
+  const joined = length > limit ? new Uint8Array(length) : null;
+  let fetched = 0;
+  for (;;) {
+    const size = Math.min(limit, length - fetched);
+    if (signal.aborted || size <= 0) return { data: null, fail: FAIL_NET, fetched, status: 0 };
+    const res = await get(url, rangeAsk(from + fetched, size, signal));
+    const { status } = res;
+    if (status !== 206) {
+      void res.body?.cancel().catch(() => {});
+      return { data: null, fail: status === 416 || status === 200 ? FAIL_RANGE : FAIL_NET, fetched, status };
+    }
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    if (bytes.length !== size) return { data: null, fail: FAIL_NET, fetched: fetched + bytes.length, status };
+    joined?.set(bytes, fetched);
+    fetched += size;
+    if (fetched === length) return { data: joined ?? bytes, fail: 0, fetched, status, offer: res.headers.get(PART_HEADER) === "1" };
   }
 }

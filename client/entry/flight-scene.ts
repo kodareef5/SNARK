@@ -173,9 +173,10 @@ export async function runScene(canvas: HTMLCanvasElement | OffscreenCanvas, para
     structs: new StructureStore(head.dims, reg.halfX, reg.halfY, reg.halfZ, null, reg.parts),
     landmarks: content?.landmarks,
   };
-  const port = new WorkerPort(manifest, "assets", tier.diskBytes, null, touchFirst);
+  const allowance = live && !still && !capture ? SMALL_PART : Infinity;
+  const port = new WorkerPort(manifest, "assets", tier.diskBytes, null, touchFirst, allowance);
   const scene = new Scene(world, reg, pack, { manifest, port });
-  if (live && !still && !capture) scene.assets.residency.flightBytes = SMALL_PART;
+  scene.assets.residency.flightBytes = allowance;
   // Show the subjects at a useful mip before a fresh visit spends bandwidth on their finest maps.
   // Once the viewer stays, the native residency queue refines the same textures in place.
   scene.assets.tier = live ? { ...tier, texture: 512, finishes: 256, reflectionHz: 0 } : tier;

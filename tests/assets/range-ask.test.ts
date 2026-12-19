@@ -2,15 +2,42 @@
 // one at a time, and every texture is a range of one file and every mesh level of another (client/core/assets/port.ts).
 
 import { expect, test } from "bun:test";
-import { PartBatches } from "../../client/core/assets/part-batches.ts";
+import { fetchRange, PartBatches } from "../../client/core/assets/part-batches.ts";
 import { RANGE_BYTES } from "../../shared/pack/ranges.ts";
-import { rangeAsk } from "../../client/core/assets/port.ts";
+import { FAIL_NET, FAIL_RANGE, rangeAsk } from "../../client/core/assets/port.ts";
 
 const X = "core.mesh.0123456789abcdef.snpt", Y = "core.tex.bc.9876543210abcdef.sntx";
 
 test("a part is asked for by one range of its bytes, past the browser's cache", () => {
   const ask = rangeAsk(4096, 65536, new AbortController().signal);
   expect([ask.cache, ask.headers]).toEqual(["no-store", { range: "bytes=4096-69631" }]);
+});
+
+test("title ranges arrive in order and assemble before a part is decoded", async () => {
+  for (const limit of [3, Infinity]) {
+    const ranges: string[] = [];
+    let next = 0;
+    const result = await fetchRange(X, 20, 7, new AbortController().signal, limit, async (_, init) => {
+      ranges.push(init.headers.range);
+      return new Response(Uint8Array.from({ length: Math.min(7 - next, limit) }, () => next++), { status: 206 });
+    });
+    expect(ranges).toEqual(limit === 3 ? ["bytes=20-22", "bytes=23-25", "bytes=26-26"] : ["bytes=20-26"]);
+    expect(result.data).toEqual(Uint8Array.of(0, 1, 2, 3, 4, 5, 6));
+    expect(result.fetched).toBe(7);
+  }
+});
+
+test("cancellation, a short reply or a whole file stops the next title range", async () => {
+  for (const reason of ["abort", "short", "whole"]) {
+    const stop = new AbortController();
+    let calls = 0;
+    const result = await fetchRange(Y, 20, 9, stop.signal, 3, async () => {
+      calls++;
+      if (reason === "abort") stop.abort();
+      return new Response(new Uint8Array(reason === "short" ? 2 : 3), { status: reason === "whole" ? 200 : 206 });
+    });
+    expect([calls, result.data, result.fail]).toEqual([1, null, reason === "whole" ? FAIL_RANGE : FAIL_NET]);
+  }
 });
 
 test("small runs share one round trip per file only after an offer", async () => {
