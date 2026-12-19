@@ -2,6 +2,7 @@
 // water species is played in the sea and recalled from the shore.
 
 import { expect, test } from "bun:test";
+import { YAW_UNITS } from "../../shared/coords.ts";
 import { BTN_RELOAD } from "../../shared/sim/character.ts";
 import { BALL, FULL, entOf, inHand, kept, press, runTo, throwToPlay } from "../fixtures/tame-play.ts";
 import { takeInHand } from "../fixtures/gather.ts";
@@ -87,14 +88,18 @@ for (const species of water) {
       const d = Math.hypot(ents.x[e]! - s.x, ents.z[e]! - s.z);
       if (d < 9) break;
       pilot.yaw = Math.atan2(s.x - ents.x[e]!, s.z - ents.z[e]!);
-      pilot.moveZ = 1;
+      // Turn toward shore before swimming so a wide turn cannot strand a long body in the shallows.
+      const facing = ents.yaw[e]! * 2 * Math.PI / YAW_UNITS;
+      pilot.moveZ = Math.cos(pilot.yaw - facing) > Math.cos(Math.PI / 12) ? 1 : 0;
       h.run(100);
     }
     pilot.moveZ = 0;
     h.run(500);
+    expect(h.host.play.mayRecall(c)).toBe(true);
     press(h, pilot, BTN_RELOAD);
     h.run(1800);
     expect([h.host.play.plays(c), c.drive, inHand(h, me), entOf(h, rec)]).toEqual([false, -1, FULL, -1]);
+    expect(h.host.items.audit()).toEqual([]);
     h.host.shutdown();
   });
 }
