@@ -196,6 +196,21 @@ test("the textures shown without their first step are counted, every map of each
   expect(w.r.pendingBytes()).toBe(0);
 });
 
+test("title art shares one allowance and a larger texture can still finish", () => {
+  const w = world([0, 1, 2].map((i) => ({ mesh: i, x: (i - 1) * 3, z: 0 })), { protocol: "h2", latencyMs: 12 });
+  w.r.flightBytes = SMALL_PART;
+  let together = false, alone = false;
+  for (let frame = 0; frame < 96; frame++) {
+    w.frame(-3.5);
+    if (w.r.flyingBytes > SMALL_PART) {
+      expect(w.r.flying).toBe(1);
+      alone = true;
+    } else if (w.r.flying > 1) together = true;
+    if (!w.r.flying && alone) break;
+  }
+  expect([together, alone, w.r.flyingBytes, w.settled(), tops(w, 1)]).toEqual([true, true, 0, true, WIDE]);
+});
+
 test("held back while large requests are under way, all but one of them are given up within the frame, and asked for again once it is not", () => {
   const w = world([0, 1, 2].map((i) => ({ mesh: i, x: (i - 1) * 3, z: 0 })), { latencyMs: 80, bytesPerSecond: 0.2e6 });
   let k = 0;

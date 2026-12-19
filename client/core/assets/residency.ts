@@ -154,6 +154,9 @@ export class Residency {
   waiting = 0;
   /** Requests under way. */
   flying = 0;
+  flyingBytes = 0;
+  /** The title leaves the link free for Enter. One part larger than the allowance travels alone. */
+  flightBytes = Infinity;
   /** Set while the game's socket is held back (session.ts behind): few requests are under way, so its packets come first. */
   holdBack = false;
   /**
@@ -611,6 +614,7 @@ export class Residency {
   private land(slot: number): void {
     this.flying--;
     const wire = this.asked(slot, this.wireSize);
+    this.flyingBytes -= wire;
     if (wire > RANGE_BYTES) this.singles--;
     if (wire > SMALL_PART) this.flyingLarge--;
   }
@@ -961,8 +965,7 @@ export class Residency {
 
   /** Stored bytes in flight or queued this frame, before optional climbs to finer textures. */
   pendingBytes(): number {
-    let bytes = 0;
-    for (const slot of this.under) if (this.state[slot] === LOADING) bytes += this.asked(slot, this.wireSize);
+    let bytes = this.flyingBytes;
     for (const slot of this.wants) {
       if (this.state[slot] !== ABSENT) continue;
       if (!this.isTexture(slot)) bytes += this.wireSize[slot]!;
@@ -1458,6 +1461,10 @@ export class Residency {
           wire += this.wireSize[s]!;
         }
       }
+      if (this.flying && this.flyingBytes + wire > this.flightBytes) {
+        this.why[slot] = WHY_LANES;
+        continue;
+      }
       if (this.port.cache.batches) {
         // Count a single range as one whole request, and a run that can travel with others as its share.
         const used = this.flying + this.singles * (RANGES_PER_GET - 1);
@@ -1484,11 +1491,12 @@ export class Residency {
   /** Asks for a page with the pages wanted this frame that lie next to it in its file, as many as a small part's bytes allow. */
   private askPages(slot: number, nowMs: number): void {
     const pages = this.manifest.pages!;
+    const limit = Math.min(SMALL_PART, this.flightBytes - this.flyingBytes);
     /** Whether page `q`, wanted and not yet asked for, joins page `p` that lies before or after it. */
     const joins = (q: number, p: number): boolean => {
       const s = this.pageBase + q;
       const [a, b] = q < p ? [pages[q]!, pages[p]!] : [pages[p]!, pages[q]!];
-      return this.seen[s] === this.frame && this.state[s] === ABSENT && this.retryAt[s]! <= nowMs && bytes + this.wireSize[s]! <= SMALL_PART && a.file === b.file && a.at + storedBytes(a.part) === b.at;
+      return this.seen[s] === this.frame && this.state[s] === ABSENT && this.retryAt[s]! <= nowMs && bytes + this.wireSize[s]! <= limit && a.file === b.file && a.at + storedBytes(a.part) === b.at;
     };
     let first = slot - this.pageBase, last = first, bytes = this.wireSize[slot]!;
     while (first > 0 && joins(first - 1, first)) bytes += this.wireSize[this.pageBase + --first]!;
@@ -1537,6 +1545,7 @@ export class Residency {
     this.state[slot] = LOADING;
     this.flying++;
     const wire = this.asked(slot, this.wireSize);
+    this.flyingBytes += wire;
     if (wire > RANGE_BYTES) this.singles++;
     if (wire > SMALL_PART) this.flyingLarge++;
     this.under.push(slot);
@@ -1680,6 +1689,7 @@ export class Residency {
     if (best < 0) return;
     const bytes = this.through[best * STEPS + to]!;
     if (this.texMarked + this.texComing + bytes > this.texBudget * OVERFLOW || (this.wireThrough[best * STEPS + to]! > SMALL_PART && this.flyingLarge >= this.inFlight - this.smallLanes)) return;
+    if (this.flying && this.flyingBytes + this.wireThrough[best * STEPS + to]! > this.flightBytes) return;
     this.down[best] = 1;
     this.shrinking++;
     this.ask(this.texBase + best, -1, to);

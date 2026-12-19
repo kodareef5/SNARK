@@ -226,6 +226,11 @@ export function cameIn(a: { wire: number; end?: number; got: readonly number[] }
   return bytes;
 }
 
+/** The old page and its workers may still receive bytes after the new navigation starts. */
+export function acrossEnter(a: Pick<Asked, "wire" | "got" | "end">, zero: number) {
+  return { wire: cameIn(a, -Infinity, zero), afterEnter: cameIn(a, zero, Infinity) };
+}
+
 type RunName = "cold" | "known" | "title" | "root" | "again" | "deploy";
 
 /** A copy of the built client a run may write to. On a Mac's disk the files are clones and take no room. */
@@ -403,7 +408,7 @@ async function run(opts: { name: RunName; keep: boolean; map: string; dist: stri
     if (opts.cpu > 1) await page.send("Emulation.setCPUThrottlingRate", { rate: opts.cpu });
     await page.send("Page.addScriptToEvaluateOnNewDocument", { source: RECORDER });
     if (opts.name === "known") await page.send("Page.addScriptToEvaluateOnNewDocument", { source: `localStorage.setItem(${JSON.stringify(placeKey("/", "wait"))}, ${JSON.stringify(JSON.stringify({ x: at.x, z: at.z }))})` });
-    let titleBytes = 0, titleTiming: TitleTiming | null = null;
+    let titleTiming: TitleTiming | null = null;
     if (opts.name === "title" || root) {
       await page.send("Page.navigate", { url: `${link.base}/` });
       await Bun.sleep(opts.title * 1000);
@@ -414,7 +419,6 @@ async function run(opts: { name: RunName; keep: boolean; map: string; dist: stri
           longestFrame: Math.max(0, ...frames.map(([, duration]) => duration)),
           longestBlock: Math.max(0, ...long.map(frame => frame.blocking ?? 0)) };
       })()`);
-      titleBytes = [...asked.values()].reduce((n, a) => n + a.wire, 0);
     }
     let rewritten = 0;
     if (twice) {
@@ -423,7 +427,6 @@ async function run(opts: { name: RunName; keep: boolean; map: string; dist: stri
         if (performance.now() > end) throw new Error(`${opts.name} over ${opts.mbit} Mbit/s: the first visit showed no world in ${PATIENCE} s`);
       }
       await Bun.sleep(opts.title * 1000);
-      titleBytes = [...asked.values()].reduce((n, a) => n + a.wire, 0);
       await page.send("Page.navigate", { url: "about:blank" });
       await Bun.sleep(1000);
       if (copy) rewritten = writtenAgain(copy);
@@ -437,7 +440,6 @@ async function run(opts: { name: RunName; keep: boolean; map: string; dist: stri
       await click(page, '[data-action="start-map"][data-world$="/miami/"]:enabled');
       const place = '[data-action="place"]:enabled';
       if (!(await shows(page, place))) throw new Error("Miami showed no spawn point");
-      titleBytes = [...asked.values()].reduce((n, a) => n + a.wire, 0);
       stage = 1;
       await click(page, place);
     } else {
@@ -535,13 +537,15 @@ async function run(opts: { name: RunName; keep: boolean; map: string; dist: stri
     const own = [...asked.values()].filter((a) => !a.by);
     const before = own.filter((a) => a.stage === 1 && zero > 0 && a.start >= zero && (a.start - zero) * 1000 <= mark!).sort((a, b) => a.start - b.start);
     const rows = before.map((a) => ({ file: fileIn(a.url), protocol: a.protocol, kind: kind(fileIn(a.url)), start: (a.start - zero) * 1000, end: a.end === undefined ? null : (a.end - zero) * 1000, wire: a.wire, how: a.failed ?? (a.cached ? "cache" : a.status === 304 ? "304" : String(a.status ?? "?")) }));
-    const title = [...asked.values()].filter((a) => a.stage === 0 || a.start < zero).map((a) => ({ file: fileIn(a.url), protocol: a.protocol, wire: a.wire, how: a.failed ?? (a.cached ? "cache" : String(a.status ?? "?")), ...(a.by ? { by: a.by } : {}) }));
+    const title = [...asked.values()].filter((a) => a.stage === 0 || a.start < zero).map((a) => ({ file: fileIn(a.url), protocol: a.protocol, ...acrossEnter(a, zero), how: a.failed ?? (a.cached ? "cache" : String(a.status ?? "?")), ...(a.by ? { by: a.by } : {}) }));
+    const titleBytes = title.reduce((n, a) => n + a.wire, 0);
+    const titleAfterEnter = title.reduce((n, a) => n + a.afterEnter, 0);
     // What the workers asked on the game page, to the end of the watch: the art's ranges are the asset worker's.
     const art = [...asked.values()].filter((a) => a.by && a.stage === 1 && zero > 0 && a.start >= zero).sort((a, b) => a.start - b.start)
       .map((a) => ({ by: a.by!, file: fileIn(a.url), range: a.range ?? "", start: (a.start - zero) * 1000, end: a.end === undefined ? null : (a.end - zero) * 1000, wire: a.wire, how: a.failed ?? (a.cached ? "cache" : a.status === 304 ? "304" : String(a.status ?? "?")) }));
     const after = own.filter((a) => a.stage === 1 && zero > 0 && (a.start - zero) * 1000 > mark! && (a.start - zero) * 1000 <= mark! + AFTER * 1000).sort((a, b) => a.start - b.start)
       .map((a) => ({ file: fileIn(a.url), protocol: a.protocol, start: (a.start - zero) * 1000, end: a.end === undefined ? null : (a.end - zero) * 1000, wire: a.wire }));
-    writeFileSync(join(opts.out, `${opts.file}.json`), JSON.stringify({ stats, mark, shown, ready, titleTiming, movement, protocol, renderer, titleBytes, rewritten, title, rows, after, art, record, profile: profiled?.profile ? selfTimes(profiled.profile, 60, opts.dist) : null }, null, 1));
+    writeFileSync(join(opts.out, `${opts.file}.json`), JSON.stringify({ stats, mark, shown, ready, titleTiming, movement, protocol, renderer, titleBytes, titleAfterEnter, rewritten, title, rows, after, art, record, profile: profiled?.profile ? selfTimes(profiled.profile, 60, opts.dist) : null }, null, 1));
     const kib = (n: number): string => (n / 1024).toFixed(1).padStart(8);
     const sec = (ms: number | null): string => (ms === null ? "   after" : (ms / 1000).toFixed(2).padStart(8));
     const what = opts.name === "root" ? `a first visit to the cluster's title for ${opts.title} s, then Play, a name and the first place` : opts.name === "title" ? `the title for ${opts.title} s, then the game`
@@ -563,7 +567,7 @@ async function run(opts: { name: RunName; keep: boolean; map: string; dist: stri
       if (movement.playable) say("  first decoded cue on device " + sec(movement.playable - movement.pressed) + " s after unmute");
     }
     const sumOf = (rs: readonly { wire: number }[]): number => rs.reduce((n, r) => n + r.wire, 0);
-    if (opts.name === "title" || root) say(`  the title took ${kib(titleBytes)} KiB on the line before Enter, ${kib(sumOf(title.filter((t) => "by" in t)))} of them its workers'`);
+    if (opts.name === "title" || root) say(`  the title took ${kib(titleBytes)} KiB on the line before Enter, ${kib(sumOf(title.filter((t) => "by" in t)))} of them its workers'. Another ${kib(titleAfterEnter)} KiB arrived after Enter.`);
     // A title that takes the link for slow shows a still and fetches nothing ahead (client/core/startup-budget.ts).
     if (stats.still) say(`  the title showed its still and fetched nothing ahead: the browser called the link ${titleTiming?.link || "unknown"}`);
     if (twice) say(`  the first visit took ${kib(titleBytes)} KiB on the line`);

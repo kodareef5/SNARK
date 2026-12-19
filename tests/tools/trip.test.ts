@@ -7,7 +7,7 @@ import { runInNewContext } from "node:vm";
 import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { READ_READY, READ_REVEAL, STEP_PROBE, byFile, cameIn, median, waitedUntil, writtenAgain } from "../../tools/first-wait.ts";
+import { READ_READY, READ_REVEAL, STEP_PROBE, acrossEnter, byFile, cameIn, median, waitedUntil, writtenAgain } from "../../tools/first-wait.ts";
 import { WAIT_BODY, WAIT_BUILDINGS, WAIT_FIRSTS, WAIT_MAP } from "../../client/core/after-draw.ts";
 import { PASSES, PASS_CHECK, PASS_NEAR } from "../../client/core/passes.ts";
 import { App } from "../../client/core/app.ts";
@@ -227,4 +227,10 @@ test("a request's bytes are counted when they came, and an open one counts what 
   const open = { wire: 0, got: [1.0, 300, 2.0, 500] };
   expect([cameIn(open, 0, 1.5), cameIn(open, 0, 9)]).toEqual([300, 800]);
   expect([median([3, 1, 2]), median([4, 1, 2, 3]), Number.isNaN(median([]))]).toEqual([2, 2.5, true]);
+});
+
+test("Enter divides finished and cancelled title requests at navigation", () => {
+  const worker = { got: [1, 100, 2, 200, 3, 400], wire: 0 };
+  expect(acrossEnter(worker, 2)).toEqual({ wire: 300, afterEnter: 400 });
+  expect(acrossEnter({ ...worker, wire: 740, end: 4 }, 2)).toEqual({ wire: 300, afterEnter: 440 });
 });

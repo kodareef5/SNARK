@@ -1,5 +1,6 @@
 // A menu scene owns only a renderer. It has no gameplay connection, player slot or input channel.
 import { GlRenderer } from "../shell/gl.ts";
+import { SMALL_PART } from "../core/assets/residency.ts";
 import { WorkerPort } from "../assets/port.ts";
 import { WorkerCityMaker } from "../city/maker.ts";
 import { Scene, type RenderWorld } from "../core/render/scene.ts";
@@ -174,6 +175,7 @@ export async function runScene(canvas: HTMLCanvasElement | OffscreenCanvas, para
   };
   const port = new WorkerPort(manifest, "assets", tier.diskBytes, null, touchFirst);
   const scene = new Scene(world, reg, pack, { manifest, port });
+  if (live && !still && !capture) scene.assets.residency.flightBytes = SMALL_PART;
   // Show the subjects at a useful mip before a fresh visit spends bandwidth on their finest maps.
   // Once the viewer stays, the native residency queue refines the same textures in place.
   scene.assets.tier = live ? { ...tier, texture: 512, finishes: 256, reflectionHz: 0 } : tier;
