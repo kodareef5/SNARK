@@ -1,3 +1,46 @@
+v0.1.6 — 2026-12-19
+
+Creatures
+- Added 32 creatures across the forests, beaches and reefs.
+- Ride a Castoroides to gather wood. Wild beavers guard dams full of wood and cementing paste.
+- Feed a Daeodon to keep nearby allies healing. Rally tames or frighten enemies with a Yutyrannus roar.
+- Allosaurus, Direwolf and Deinonychus hunt in packs. Watch for a Carno charge or a Dilophosaur spit.
+- Dodge a Giganotosaurus bite. Heavy damage can send a tamed Giga into a rage and throw its rider.
+- A Kentrosaurus can pin attackers. A Kaprosuchus lunges from the water. A Basilisk hides underground.
+- Mine metal with an Ankylosaurus. The rebuilt Tek Anky walks the seabed and fires twin cannons.
+- Build a base on a Bronto platform saddle or take two passengers on a Gallimimus.
+- Tame an Equus by riding through its rears. Its saddle doubles as a mortar.
+- Switch an Iguanodon to all fours to save stamina. Turn berries into seeds in its inventory.
+- Pet a wild Hyaenodon away from the pack. Tamed Hyaenodons keep meat fresh and carry it at lower weight.
+- Fish with an Ichthyornis or stun swimmers with a Baryonyx tail sweep.
+- Grab and throw prey with either Karkinos claw. Hold jump to charge a leap.
+- Watch for stinging jellyfish and electric eels. A Basilosaurus resists jellyfish stings.
+- Fast mounts keep their footing at the bottom of ramps. Fallen creatures settle on slopes.
+- Set a Parasaur to warn its tribe of intruders. Tek Parasaurs see farther and identify targets.
+
+Equipment and building
+- Cut trees and carve carcasses with an Element-powered Tek chainsaw.
+- Upgrade an industrial forge to a Tek Forge at the Tek workstation.
+- Store mixed goods in a Tek Vault or stack a single resource in dedicated storage.
+- Nearby storage displays show contents and free space. Generators and forges show when they run.
+- Updated Tek equipment, first-person grips and fitted saddles.
+
+Sir. EE
+- Puts spare items away on return. Use /ee protect <item> to keep items and /ee consolidate to empty chests into vaults.
+- Collecting new cars has its own switch. Existing saves inherit the previous car setting.
+- Builds a Tek hall with a dino gateway, dedicated storage, a forge, generator bunkers and turret posts.
+- Takes stairs indoors, sprints on long swims and flies straight up out of enclosed yards.
+- Checks supply drops for chitin and hunts known prey up to 6 km away in a flight suit.
+- Tries another side of a blocked wreck. Salvaging wrecks and rubble now shows what you collected.
+
+Joining a world
+- Start playing once nearby streets and buildings are ready. Distant scenery and finer textures follow.
+- The title leaves room for the game to load. The local survivor gets priority as body details arrive.
+- Returning players reuse unchanged downloads after a server rebuild.
+
+Server owners
+- Rebuild the client and restart the server together. The autopilot controls and creature messages changed.
+
 v0.1.5 — 2026-12-18
 
 New creatures
